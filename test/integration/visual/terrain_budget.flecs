@@ -1,0 +1,111 @@
+// Six materials of a biome meet at the origin on a gray ground, each with its full weight there,
+// more than the four a cell draws: the resolve keeps the four that weigh the most around each
+// cell and fades the others out over the cell, so the colors blend without a seam at any cell
+// edge.
+using box.transform
+using box.material
+using box.texture
+using box.camera
+using box.view
+using box.light
+using box.terrain
+
+// frames: 40
+$ {
+  Scene: {terrain: {texture_blend: true}}
+}
+
+camera {
+  Position: {0, 34, 26}
+  Rotation: {-0.92, 0, 0}
+  Camera: {fov: 55}
+}
+
+main_view {
+  View: {camera: camera, clear: {enabled: true, color: {150, 170, 200, 255}}}
+}
+
+$ {
+  AmbientLight: {sky: {150, 170, 200}, ground: {70, 64, 56}, intensity: 0.6}
+}
+
+sun {
+  Rotation: {-1.1, 0.6, 0}
+  DirectionalLight: {intensity: 1.4 * flecs.script.math.PI}
+}
+
+template Ground {
+  prop seed: i32 = 1
+  prop r: f32 = 128
+  prop g: f32 = 128
+  prop b: f32 = 128
+
+  n { nodes.Noise: {frequency: 10, octaves: 3, seed: seed} }
+  color {
+    nodes.Ramp: {input: n, keys: [{0.2, {r * 0.75, g * 0.75, b * 0.75}}, {0.8, {r, g, b}}]}
+  }
+  albedo_map { Graph: {output: color, width: 128} }
+  PbrTextures: {albedo: albedo_map}
+  TerrainMaterial: {size: 2, variation: {tiling: 0, macro: 0}}
+}
+
+Ground gray(seed: 7, r: 140, g: 136, b: 130)
+Ground red(seed: 1, r: 200, g: 60, b: 50)
+Ground yellow(seed: 2, r: 210, g: 190, b: 60)
+Ground green(seed: 3, r: 70, g: 170, b: 60)
+Ground cyan(seed: 4, r: 60, g: 180, b: 190)
+Ground blue(seed: 5, r: 60, g: 80, b: 200)
+Ground purple(seed: 6, r: 170, g: 70, b: 190)
+
+land {
+  zero { nodes.Constant: {value: {0, 0, 0, 0}} }
+  height { nodes.Split: {input: zero, channel: ChannelR} }
+
+  at0 { nodes.Center: {x: 8.0000, z: 0.0000} }
+  d0 { nodes.Length: {input: at0} }
+  near0 {
+    nodes.Smoothstep: {input: d0, edge0_value: {16, 0, 0, 0}, edge1_value: {8, 0, 0, 0}}
+  }
+  at1 { nodes.Center: {x: 4.0000, z: 6.9282} }
+  d1 { nodes.Length: {input: at1} }
+  near1 {
+    nodes.Smoothstep: {input: d1, edge0_value: {16, 0, 0, 0}, edge1_value: {8, 0, 0, 0}}
+  }
+  at2 { nodes.Center: {x: -4.0000, z: 6.9282} }
+  d2 { nodes.Length: {input: at2} }
+  near2 {
+    nodes.Smoothstep: {input: d2, edge0_value: {16, 0, 0, 0}, edge1_value: {8, 0, 0, 0}}
+  }
+  at3 { nodes.Center: {x: -8.0000, z: 0.0000} }
+  d3 { nodes.Length: {input: at3} }
+  near3 {
+    nodes.Smoothstep: {input: d3, edge0_value: {16, 0, 0, 0}, edge1_value: {8, 0, 0, 0}}
+  }
+  at4 { nodes.Center: {x: -4.0000, z: -6.9282} }
+  d4 { nodes.Length: {input: at4} }
+  near4 {
+    nodes.Smoothstep: {input: d4, edge0_value: {16, 0, 0, 0}, edge1_value: {8, 0, 0, 0}}
+  }
+  at5 { nodes.Center: {x: 4.0000, z: -6.9282} }
+  d5 { nodes.Length: {input: at5} }
+  near5 {
+    nodes.Smoothstep: {input: d5, edge0_value: {16, 0, 0, 0}, edge1_value: {8, 0, 0, 0}}
+  }
+
+  six {
+    Biome: {layers: [
+      {material: gray, amount: 0.3},
+      {material: red, weight: near0, blend: BlendAdd},
+      {material: yellow, weight: near1, blend: BlendAdd},
+      {material: green, weight: near2, blend: BlendAdd},
+      {material: cyan, weight: near3, blend: BlendAdd},
+      {material: blue, weight: near4, blend: BlendAdd},
+      {material: purple, weight: near5, blend: BlendAdd}
+    ]}
+  }
+
+  Terrain: {height: height, biome: six, tile_size: 16, resolution: 33, levels: 4,
+    lod_distance: 48, extent: 80, min_height: -1, max_height: 1, budget: 128}
+  Rgb: {255, 255, 255}
+  PbrMaterial: {roughness: 0.95}
+}

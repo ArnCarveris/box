@@ -27,14 +27,22 @@ fn material_part(c: id) -> bool {
     component.has(core.pair(flecs.core.OnInstantiate, flecs.core.Inherit))
 }
 
-// Whether an entity is a material: a prefab with material components that is not a part of
-// another prefab, such as the parts of an object prefab
+// Whether a component is not part of a material, which a prefab that is only a material has
+fn prefab_own_part(c: id) -> bool {
+  const name = reflect.id(c)
+  !name.starts_with("flecs.") && !name.starts_with("(") && !name.starts_with("box.material.") &&
+    name != "Prefab"
+}
+
+// Whether an entity is a material: a prefab with material components and no other components
+// or parts, that is not a part of another prefab, such as the parts of an object prefab
 fn is_material(p: entity) -> bool {
   const none: entity = 0
   const parent = reflect.alive(p) ? p.parent() : none
   const part = parent != 0 ? parent.has(flecs.core.Prefab) : false
   reflect.alive(p) && p.has(flecs.core.Prefab) && !part &&
-    reflect.ids(p).any((c) -> { material_part(c) })
+    reflect.ids(p).any((c) -> { material_part(c) }) &&
+    !reflect.ids(p).any((c) -> { prefab_own_part(c) }) && shell.commands.core.ls(p).count() == 0
 }
 
 fn material_of(e: entity) -> entity {

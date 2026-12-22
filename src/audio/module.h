@@ -166,7 +166,7 @@ typedef struct box_audio_meter_job_t {
 } box_audio_meter_job_t;
 
 /** The state of the module in a world */
-typedef struct box_audio_module_t {
+struct box_audio_module_t {
     ecs_query_t *buses;           /**< AudioBus, disabled ones included */
     ecs_query_t *sources;         /**< AudioSource, disabled ones included, change detected */
     ecs_query_t *listeners;       /**< AudioListener with WorldTransform */
@@ -255,7 +255,7 @@ typedef struct box_audio_module_t {
     double time;                  /**< Seconds of output since the module started */
     float rate;                   /**< Frames per second of the output */
     box_audio_module_stats_t stats;  /**< Counters */
-} box_audio_module_t;
+};
 
 /** Singleton that owns the state of the module */
 typedef struct AudioModuleState {
@@ -564,12 +564,11 @@ float* box_audio_wavetable_load(
     int32_t *table_frames,
     int32_t *floats);
 
-/** Submit the build of the table of a Wavetable to box.jobs: of its kind, or from the frames
- * of its sound, which the job keeps or copies. Its result is kept only while the stamp it
- * carries is the last one of the Wavetable. A sound that still decodes submits nothing; one
- * that failed to load, is not a sound or is shorter than one frame logs one error that names
- * the Wavetable and leaves it built without a table; one of more frames than a table holds logs
- * one warning.
+/** Submit a Wavetable build to box.jobs using its kind or a retained copy of its sound frames. Keep
+ * only the result with the latest stamp.
+ *
+ * Wait for decoding. Report an error and leave the table empty for missing, failed or empty sounds.
+ * Warn when the sound exceeds the table capacity.
  *
  * @param world The world
  * @param state The state

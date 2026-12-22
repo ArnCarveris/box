@@ -157,6 +157,7 @@ static void box_gpu_hiz_history_free(
 {
     box_gpu_hiz_pages_release(h);
     ecs_vec_fini_t(NULL, &h->pages, box_gpu_hiz_page_t);
+    ecs_vec_fini_t(NULL, &h->outside, bool);
     ecs_map_fini(&h->ranges);
     ecs_os_free(h);
 }
@@ -250,6 +251,7 @@ static box_gpu_hiz_t* box_gpu_hiz_create(
     uint32_t i, size = width > height ? width : height;
     hiz->width = width;
     hiz->height = height;
+    hiz->serial = ++ c->history_serial;
     hiz->levels = 1;
     while (size > 1 && hiz->levels < BOX_GPU_HIZ_LEVELS) {
         size /= 2;
@@ -352,7 +354,9 @@ box_gpu_cull_history_t* box_gpu_hiz_history(
     if (!result) {
         result = ecs_os_calloc_t(box_gpu_cull_history_t);
         ecs_vec_init_t(NULL, &result->pages, box_gpu_hiz_page_t, 0);
+        ecs_vec_init_t(NULL, &result->outside, bool, 0);
         ecs_map_init(&result->ranges, NULL);
+        result->serial = ++ gpu->cull->history_serial;
         state->history = result;
     }
 
@@ -426,6 +430,7 @@ static box_gpu_hiz_page_t* box_gpu_hiz_page_new(
 
     box_gpu_hiz_page_t *result = ecs_vec_append_t(NULL, &h->pages, box_gpu_hiz_page_t);
     ecs_os_memset_t(result, 0, box_gpu_hiz_page_t);
+    h->serial = ++ gpu->cull->history_serial;
     result->capacity = (uint32_t)capacity;
     result->buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
         .usage = WGPUBufferUsage_Storage,
@@ -479,6 +484,7 @@ void box_gpu_hiz_ranges(
             (uint32_t)ecs_vec_count(&h->pages) - 1, page->used, words);
         page->used += words;
         missing -= words;
+        h->serial = ++ gpu->cull->history_serial;
     }
 }
 
@@ -511,6 +517,12 @@ WGPUBindGroup box_gpu_hiz_group(
         },
         { .binding = 1, .textureView = hiz->view }
     };
+
+    if (!p->group.group || p->group.count != 2 || p->group.entries[0].buffer != p->buffer ||
+        p->group.entries[1].textureView != hiz->view)
+    {
+        h->serial = ++ gpu->cull->history_serial;
+    }
 
     return box_gpu_group_get(gpu, &p->group, gpu->cull->history_layout, entries, 2);
 }

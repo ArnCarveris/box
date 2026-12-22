@@ -736,6 +736,8 @@ ECS_STRUCT(MeshShader, {
     bool vertex_data;       /**< Meshes with per vertex data (Mesh3.data0 to data3) */
     bool draw_range;        /**< Shapes with a DrawRange, which dither their fades */
     bool impostors;         /**< The cards of an Impostor, nothing else */
+    bool parallax;          /**< ParallaxOcclusion with a PbrTextures.height map */
+    bool vertex_colors;     /**< Use per-vertex colors in the mesh shader */
 });
 
 /** What the faces pointing away from the camera show, default BackFaceCull */
@@ -948,15 +950,15 @@ ECS_ENUM(TextureMappingMode, {
 
 /** How the texture coordinates of a material are made, default MappingUv with a size of 1 and a
  * blend of 0, inherited by instances, like TextureTransform, which applies after the mapping.
- * Parametric surfaces keep their own UVs, except as Sweep describes.
+ * Parametric surfaces other than a BeveledPrism keep their own UVs, except as Sweep describes.
  *
  * MappingObject projects the object position times the instance scale (over the TextureFrame
  * scale), MappingWorld the world position, MappingFrame the position in the nearest TextureFrame
  * (else the world), over size onto the dominant axis plane like a Box; blend mixes all three.
  *
- * MappingFit fits whole repeats of about size to every face from edge to edge (under half of
- * size: the start of one), on the bounds of flat shapes and the UVs of round ones, Arch and
- * ArchPanel (see TextureFit); other shapes log an error, and blend is ignored.
+ * MappingFit fits whole repeats near size to flat bounds or round, Arch and ArchPanel UVs (see
+ * TextureFit). Faces shorter than half size use a partial repeat. Parametric shapes such as Lathe,
+ * Sweep and Loft keep their UVs. MappingFit ignores blend.
  */
 ECS_STRUCT(TextureMapping, {
     TextureMappingMode mode; /**< Source of the texture coordinates */
@@ -1022,6 +1024,38 @@ ECS_STRUCT(PbrTextures, {
     ecs_entity_t emissive;  /**< Multiplied with the Emissive color times its strength */
     ecs_entity_t orm;       /**< Occlusion (red), roughness (green) and metallic (blue), stored */
     ecs_entity_t normal;    /**< Tangent space normal map, green points up the image */
+    ecs_entity_t height;    /**< Height map whose red is the height, stored, 1 at the surface
+                             *   and 0 ParallaxOcclusion.depth below it; only a
+                             *   ParallaxOcclusion and a TerrainMaterial sample it */
+});
+
+/** Depth of a constructed ParallaxOcclusion: world units between heights 1 and 0 */
+#define BOX_MATERIAL_PARALLAX_DEPTH (0.05f)
+
+/** Most steps of a constructed ParallaxOcclusion */
+#define BOX_MATERIAL_PARALLAX_STEPS (32)
+
+/** Distance of a constructed ParallaxOcclusion: world units from the camera at which it has
+ * faded out */
+#define BOX_MATERIAL_PARALLAX_DISTANCE (40.0f)
+
+/** Apply parallax occlusion mapping to PbrTextures.height. Sample each layer where the view ray
+ * meets the height field below the face. Instances inherit this material like Rgb. Defaults are
+ * depth 0.05, steps 32 and distance 40.
+ *
+ * March at most steps pixels and refine by binary search. Fade at grazing angles and in the last
+ * quarter of distance. Silhouettes, depth and shadows stay unchanged. Triplanar mapping shifts
+ * every projection by the dominant projection's offset.
+ *
+ * Needs a MeshShader with parallax, else it is ignored; transmissive shapes, Water, TextureBlend,
+ * terrain, 2D shapes and text ignore it. A shape without a height map draws without it.
+ */
+ECS_STRUCT(ParallaxOcclusion, {
+    float depth;            /**< World units from height 1, the surface, down to height 0; 0
+                             *   (or not finite) for no effect */
+    int32_t steps;          /**< Most steps of the march, clamped to 4..64 */
+    float distance;         /**< World distance from the camera at which the effect has faded
+                             *   out, over the last quarter of it; 0 for no fade */
 });
 
 /** Blend of up to four texture layers weighed by a mask (terrain, a path worn into turf), for
@@ -1032,8 +1066,8 @@ ECS_STRUCT(PbrTextures, {
  * shape are ignored except emissive; its Rgb, PbrMaterial, Tint and Emissive still apply.
  *
  * With a contrast above 0 layers meet at their heights, sharper with more contrast; 0 cross
- * fades. The alpha is the weighted alpha of the layers, which AlphaCutoff tests. 2D shapes ignore
- * it. A Terrain with a variation above 0 varies the brightness of its layers over the world.
+ * fades. The alpha is the weighted alpha of the layers, which AlphaCutoff tests. 2D shapes and
+ * Terrains ignore it; a Terrain chooses its materials by a Biome.
  */
 ECS_STRUCT(TextureBlend, {
     ecs_entity_t mask;      /**< Texture entity whose red, green, blue and alpha weigh layers
@@ -1044,16 +1078,40 @@ ECS_STRUCT(TextureBlend, {
                              *   0 for a flat height of 0.5; unused with a contrast of 0 */
     float contrast;         /**< Sharpness of the height based transitions, 0 (the default)
                              *   for the linear blend; not finite or negative is 0 */
-    float variation;        /**< On a Terrain, how far the albedo of the layers varies in
-                             *   brightness over patches of meters to tens of meters, from the
-                             *   height of layer 0: 0 (the default) for none, clamped to 0..1 */
-    int32_t strata;         /**< On a triplanar Terrain, one plus the layer whose beds follow the
-                             *   folds of the world strata, tinted by their formation, so a rock
-                             *   face does not repeat; 0 (the default) for none */
-    float strata_fold;      /**< Meters the strata rise and fall over hundreds of meters, and
-                             *   their beds thicken and thin over the height, 0 for none */
-    float strata_tint;      /**< How far the brightness and hue of the formations of the strata
-                             *   layer vary over the height, 0 for none, clamped to 0..1 */
+});
+
+/** Tiling of a constructed TextureVariation: the patches move and turn in full */
+#define BOX_MATERIAL_VARIATION_TILING (1.0f)
+
+/** Rotation of a constructed TextureVariation: the patches turn by any angle */
+#define BOX_MATERIAL_VARIATION_ROTATION (1.0f)
+
+/** Macro variation of a constructed TextureVariation */
+#define BOX_MATERIAL_VARIATION_MACRO (0.5f)
+
+/** Meters across the patches of the macro variation of a constructed TextureVariation */
+#define BOX_MATERIAL_VARIATION_MACRO_SCALE (40.0f)
+
+/** Breaks up the repeats of a TerrainMaterial (TerrainMaterial.variation): stochastic tiling
+ * moves and turns its images in patches, its normals with them, keeping their contrast, and the
+ * macro variation varies brightness, hue and roughness over macro_scale meters.
+ *
+ * A material with slabs or bricks on its tile grid takes tiling 0, one with rows rotation 0.
+ *
+ * @code
+ * paving { PbrTextures: {albedo: slabs}, TerrainMaterial: {variation: {tiling: 0, macro: 0.5}} }
+ * @endcode
+ */
+ECS_STRUCT(TextureVariation, {
+    float tiling;           /**< How far the stochastic tiling moves and turns the patches, 0
+                             *   for the plain repeat, clamped to 0..1, default 1 */
+    float rotation;         /**< Largest turn of a patch as a share of half a turn, 0 for a
+                             *   texture with a direction such as rows or planks, clamped to
+                             *   0..1, default 1 */
+    float macro;            /**< How far the brightness, hue and roughness vary over the world,
+                             *   0 for none, clamped to 0..1, default 0.5 */
+    float macro_scale;      /**< Meters across the patches of the macro variation, not positive
+                             *   or not finite for the default, 40 */
 });
 
 /** How a TextureLayer changes one property of the surface beneath it where it covers it */
@@ -1121,8 +1179,8 @@ ECS_STRUCT(TextureLayer, {
 });
 
 /** Up to BOX_MATERIAL_TEXTURE_LAYERS TextureLayer entities applied in order over the resolved
- * surface of a 3D shape, after its PbrTextures, TextureBlend or TileTerrain and before lighting,
- * inherited by instances and part of the batch of a shape like PbrTextures.
+ * surface of a 3D shape, after its PbrTextures, TextureBlend, TileTerrain or Terrain materials and
+ * before lighting, inherited by instances and part of the batch of a shape like PbrTextures.
  *
  * Shapes with the same layers share a batch and draw with a MeshShader with texture_layers. A
  * shape without TextureLayers or in a scene without such a MeshShader draws as without the
@@ -1139,6 +1197,12 @@ extern ECS_TAG_DECLARE(DynamicMaterial);
  * material of the entity or of a descendant projects from the position relative to the nearest
  * one, so shapes under one frame show one continuous texture that moves with it */
 extern ECS_TAG_DECLARE(TextureFrame);
+
+/** Marks a shape whose UVs are lengths in its units, a Roof, with a MappingObject TextureMapping:
+ * its texture coordinates are its UVs over the mapping size, as those of a Sweep are. The
+ * renderer adds it: not for scenes to set. It gives the shape a material record of its own. */
+extern ECS_TAG_DECLARE(TextureLengths);
+
 
 /** Keeps an entity and its descendants out of the shadow pass of every view */
 extern ECS_TAG_DECLARE(NoShadow);

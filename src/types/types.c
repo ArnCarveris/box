@@ -76,6 +76,38 @@ static void BoxGameClock(
     }
 }
 
+float box_effect_delta(
+    const ecs_world_t *world)
+{
+    const EffectTime *t = ecs_singleton_get(world, EffectTime);
+
+    return t ? t->delta_time : 0.0f;
+}
+
+double box_effect_time(
+    const ecs_world_t *world)
+{
+    const EffectTime *t = ecs_singleton_get(world, EffectTime);
+
+    return t ? t->time : 0.0;
+}
+
+/** Advance the effect time by the delta of the frame that starts, by 0 while
+ * EffectClock.paused.
+ *
+ * @param it Iterator of the system
+ */
+static void BoxEffectClock(
+    ecs_iter_t *it)
+{
+    const EffectClock *clock = ecs_singleton_get(it->world, EffectClock);
+    EffectTime *time = ecs_singleton_get_mut(it->world, EffectTime);
+    if (time) {
+        time->delta_time = clock && !clock->paused ? it->delta_time : 0.0f;
+        time->time += (double)time->delta_time;
+    }
+}
+
 /** Count down the (Expires, T) pairs by the game delta and remove T and the pair at 0.
  *
  * @param it Iterator over the entities with an (Expires, *) pair
@@ -173,6 +205,11 @@ void BoxTypesImport(
     box_types_default(world, GameClock, { .scale = 1.0f });
     ecs_singleton_add(world, GameClock);
     ecs_singleton_add(world, GameTime);
+    ECS_META_COMPONENT(world, EffectClock);
+    ECS_META_COMPONENT(world, EffectTime);
+    ecs_add_id(world, ecs_id(EffectTime), RuntimeState);
+    ecs_singleton_add(world, EffectClock);
+    ecs_singleton_add(world, EffectTime);
     ECS_TAG_DEFINE(world, UnscaledTime);
 
     ECS_META_COMPONENT(world, Play);
@@ -186,6 +223,12 @@ void BoxTypesImport(
         .entity = ecs_entity(world, { .name = "BoxGameClock" }),
         .phase = EcsPreFrame,
         .callback = BoxGameClock
+    });
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "BoxEffectClock" }),
+        .phase = EcsPreFrame,
+        .callback = BoxEffectClock
     });
 
     ECS_META_COMPONENT(world, Expires);

@@ -59,7 +59,8 @@ def state(app, member):
 
 
 def find(app, template, member, value):
-    for r in parse_value(app.exec("query box.editor.%s" % template)):
+    name = template if "." in template else "editor." + template
+    for r in parse_value(app.exec("query box.%s" % name)):
         fields = r["fields"][0]["value"]
         if list(fields.values())[0].get(member) == value:
             return r["entity"]
@@ -102,10 +103,10 @@ def test_click_outside_closes_context_menu(app):
 def test_component_picker_closes(app):
     resize(app, 1600, 900)
     app.exec("edit.select world.a")
-    app.wait_for("query box.editor.Button",
-                 lambda out: find(app, "Button", "label", "Add Component") is not None,
+    app.wait_for("query box.toolkit.Button",
+                 lambda out: find(app, "toolkit.Button", "label", "Add Component") is not None,
                  what="the Add Component button")
-    button = find(app, "Button", "label", "Add Component")
+    button = find(app, "toolkit.Button", "label", "Add Component")
 
     click(app, *center(app, button))
     app.wait_for('eval "box.editor.state.adding"', "true", what="the open component picker")
@@ -128,12 +129,12 @@ def test_component_picker_closes(app):
 
 def test_click_inside_picker_keeps_it_open(app):
     app.exec("edit.select world.a")
-    app.wait_for("query box.editor.Button",
-                 lambda out: find(app, "Button", "label", "Add Component") is not None,
+    app.wait_for("query box.toolkit.Button",
+                 lambda out: find(app, "toolkit.Button", "label", "Add Component") is not None,
                  what="the Add Component button")
-    click(app, *center(app, find(app, "Button", "label", "Add Component")))
+    click(app, *center(app, find(app, "toolkit.Button", "label", "Add Component")))
     app.wait_for('eval "box.editor.state.adding"', "true", what="the open component picker")
-    field = find(app, "Field", "placeholder", "Search components")
+    field = find(app, "toolkit.Field", "placeholder", "Search components")
     app.check(field is not None, "the picker has no search field")
     click(app, *center(app, field))
     app.exec("key_type Position")

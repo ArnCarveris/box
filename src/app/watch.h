@@ -71,6 +71,22 @@ char* box_file_locate_cwd(
 char* box_file_locate(
     const char *path);
 
+/** Name a file as box names the files of a project, the one name that the script of a file,
+ * App.scene and the editor agree on, whatever path names the file.
+ *
+ * The name is relative to the root of the project: the nearest of the working directory and its
+ * ancestors with an etc folder, the working directory when none has one. A relative path names
+ * the file box_file_locate_cwd finds, or a new file in the folder it finds.
+ *
+ * Separators become single slashes and "." and ".." components are resolved.
+ *
+ * @param path The file, absolute or relative
+ * @return The name, the clean absolute path of a file outside the root or that the name would
+ * not find, the clean path of a relative path that is not found, NULL for NULL
+ */
+char* box_file_relative(
+    const char *path);
+
 /** Read a file into memory, followed by a zero byte that the size does not count, so a text
  * file reads as a terminated string.
  *

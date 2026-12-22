@@ -4,6 +4,10 @@
  *
  * The main thread opens windows, measures surfaces and describes them as target resources in
  * the render packet; the backend creates the GPU objects on the thread that renders.
+ *
+ * A window outlives its surface: when the surface goes, as when a scene is replaced, the window
+ * stays open and the next surface that presents to a window adopts it with its size, position
+ * and focus. A window that no surface adopts closes once another surface presents to a window.
  */
 
 #define BOX_SURFACE_IMPL
@@ -20,10 +24,11 @@
 /** Largest width or height of a surface and of its render size, in pixels */
 #define BOX_SURFACE_MAX_SIZE (8192)
 
-/** A released target whose window closes once the packet that releases it was rendered */
+/** A released target and the window it presented to, which a surface may adopt once the
+ * release of the target is extracted */
 typedef struct box_surface_retired_t {
     uint32_t handle;        /**< Handle of the target */
-    box_window_t *window;   /**< The window, NULL for an offscreen target */
+    box_window_t *window;   /**< The window, NULL for an offscreen target or once adopted */
     int32_t packet;         /**< Packet that releases the target, 0 until it is extracted */
 } box_surface_retired_t;
 
@@ -40,6 +45,8 @@ typedef struct SurfaceImpl {
     box_window_t *window;           /**< The window, NULL for an offscreen target */
     int32_t window_width;           /**< Width in points the window was given */
     int32_t window_height;          /**< Height in points the window was given */
+    int32_t window_x;               /**< Left edge of the window in SurfaceStatus */
+    int32_t window_y;               /**< Top edge of the window in SurfaceStatus */
     box_render_target_desc_t desc;  /**< Description the backend last received */
     int32_t generation;             /**< Generation of the backend that received it */
     char *write_to_file;            /**< Surface.write_to_file the capture path was made from */
@@ -97,6 +104,9 @@ static void box_surface_retire(
         r->handle = impl->handle;
         r->window = impl->window;
         r->packet = 0;
+        if (impl->window) {
+            box_window_retire(impl->window);
+        }
     }
 
     for (i = 0; i < ecs_vec_count(&impl->captures); i ++) {
@@ -246,10 +256,39 @@ static int32_t box_surface_scaled(
     return result;
 }
 
-/** Give a surface its target handle and, unless it renders offscreen, its window.
+/** Take the window of the oldest retired target whose release was extracted, so the new
+ * target of the window is created after the old one is destroyed.
  *
- * In the browser the canvas is the window; box_window_new returns NULL without a canvas (node),
- * which is not a failure, so only glfw warns when it cannot open a window.
+ * @param world The world
+ * @param e The surface entity that adopts the window
+ * @param state The module state
+ * @return The window, NULL when no retired window is left
+ */
+static box_window_t* box_surface_adopt(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    box_surface_state_t *state)
+{
+    box_window_t *result = NULL;
+    int32_t i;
+    for (i = 0; i < ecs_vec_count(&state->retired) && !result; i ++) {
+        box_surface_retired_t *r = ecs_vec_get_t(&state->retired, box_surface_retired_t, i);
+        if (r->window && r->packet) {
+            result = r->window;
+            r->window = NULL;
+            box_window_adopt(result, world, e);
+        }
+    }
+
+    return result;
+}
+
+/** Give a surface its target handle and, unless it renders offscreen, its window: a retired
+ * window it adopts, else a new one.
+ *
+ * An adopted window keeps its size until the size of the Surface changes. In the browser the
+ * canvas is the window; box_window_new returns NULL without a canvas (node), which is not a
+ * failure, so only glfw warns when it cannot open a window.
  *
  * @param world The world
  * @param e The surface entity
@@ -275,8 +314,11 @@ static void box_surface_open(
 
     impl->window_width = box_surface_points(s->width);
     impl->window_height = box_surface_points(s->height);
-    impl->window = box_window_new(
-        world, e, impl->window_width, impl->window_height, "box");
+    impl->window = box_surface_adopt(world, e, state);
+    if (!impl->window) {
+        impl->window = box_window_new(
+            world, e, impl->window_width, impl->window_height, "box");
+    }
 #ifdef BOX_PLATFORM_GLFW
     if (!impl->window) {
         ecs_warn("cannot open a window, the surface renders offscreen");
@@ -459,6 +501,7 @@ static void box_surface_frame(
     box_render_resource_op_t op = BOX_RENDER_UPDATE;
     box_render_target_desc_t desc;
     float clear[4];
+    int32_t x = 0, y = 0;
     int32_t generation = box_render_get_backend(world)->generation;
     bool benchmark = box_surface_benchmark(world);
     bool vsync = s->vsync && !benchmark;
@@ -474,12 +517,22 @@ static void box_surface_frame(
         goto done;
     }
 
-    if (op == BOX_RENDER_CREATE || memcmp(&desc, &impl->desc, sizeof(desc))) {
+    if (impl->window) {
+        box_window_position(impl->window, &x, &y);
+    }
+
+    bool changed = op == BOX_RENDER_CREATE || memcmp(&desc, &impl->desc, sizeof(desc));
+    if (changed) {
         void *dst = box_render_packet_resource(
             p, BOX_RENDER_TARGET, op, impl->handle, sizeof(desc));
         ecs_os_memcpy_t(dst, &desc, box_render_target_desc_t);
         impl->desc = desc;
         impl->generation = generation;
+    }
+
+    if (changed || x != impl->window_x || y != impl->window_y) {
+        impl->window_x = x;
+        impl->window_y = y;
         ecs_set(world, e, SurfaceStatus, {
             .width = desc.width,
             .height = desc.height,
@@ -487,7 +540,10 @@ static void box_surface_frame(
             .point_height = desc.point_height,
             .render_width = desc.render_width,
             .render_height = desc.render_height,
-            .window = impl->window != NULL
+            .window = impl->window != NULL,
+            .window_id = impl->window ? box_window_id(impl->window) : 0,
+            .window_x = x,
+            .window_y = y
         });
     }
 
@@ -516,6 +572,8 @@ static void box_surface_frame(
     ecs_os_free(once);
     ecs_os_memcpy_n(target->clear, clear, float, 4);
     target->view_root = s->view_root;
+    target->on_demand = s->redraw == SurfaceRedrawOnChange;
+    target->changed = changed;
     if (s->texture) {
         box_render_texture_target(world, s->texture, impl->handle);
     }
@@ -524,7 +582,8 @@ done:
     return;
 }
 
-/** Release the targets of removed surfaces and close their windows once that rendered.
+/** Release the targets of removed surfaces and forget those that rendered their release and
+ * have no window left.
  *
  * @param world The world
  * @param state The module state
@@ -541,11 +600,30 @@ static void box_surface_release(
         if (!r->packet) {
             box_render_packet_resource(p, BOX_RENDER_TARGET, BOX_RENDER_DESTROY, r->handle, 0);
             r->packet = status->submitted + 1;
-        } else if (status->rendered >= r->packet) {
-            if (r->window) {
-                box_window_free(r->window);
-            }
+        } else if (status->rendered >= r->packet && !r->window) {
+            ecs_vec_remove_t(&state->retired, box_surface_retired_t, i);
+        }
+    }
+}
 
+/** Close the retired windows that no surface adopted once their target was released, when
+ * other surfaces present to windows. While none does they stay open for the next surface.
+ *
+ * @param world The world
+ * @param state The module state
+ * @param windows Number of surfaces that present to a window
+ */
+static void box_surface_close(
+    ecs_world_t *world,
+    box_surface_state_t *state,
+    int32_t windows)
+{
+    const RenderStatus *status = ecs_singleton_get(world, RenderStatus);
+    int32_t i;
+    for (i = ecs_vec_count(&state->retired) - 1; windows && i >= 0; i --) {
+        box_surface_retired_t *r = ecs_vec_get_t(&state->retired, box_surface_retired_t, i);
+        if (r->window && r->packet && status->rendered >= r->packet) {
+            box_window_free(r->window);
             ecs_vec_remove_t(&state->retired, box_surface_retired_t, i);
         }
     }
@@ -582,6 +660,7 @@ static void BoxSurfaceExtract(
     ecs_iter_t *it)
 {
     box_surface_state_t *state = it->ctx;
+    int32_t windows = 0;
     box_surface_release(it->world, state);
     box_render_texture_targets_clear(it->world);
     box_surface_claim(it->world, box_render_packet(it->world));
@@ -592,25 +671,52 @@ static void BoxSurfaceExtract(
         for (i = 0; i < it->count; i ++) {
             box_surface_frame(
                 it->stage, it->entities[i], &s[i], &impl[i], state, it->delta_time);
+            windows += impl[i].window != NULL;
         }
     }
+
+    box_surface_close(it->world, state, windows);
 }
 
-/** Process window events and stop the world when a window is closed.
+/** Count the frames the surfaces that redraw on change drew their views and kept their image.
  *
  * @param it The iterator of the system
  */
-static void BoxSurfacePoll(
+static void BoxSurfaceRedrawStatus(
     ecs_iter_t *it)
 {
-    box_window_poll();
+    const box_render_packet_t *p = box_render_packet(it->world);
+    int32_t i, t, count = ecs_vec_count(&p->targets);
     while (ecs_iter_next(it)) {
-        const SurfaceImpl *impl = ecs_field(it, SurfaceImpl, 0);
-        int32_t i;
+        const Surface *s = ecs_field(it, Surface, 0);
+        const SurfaceImpl *impl = ecs_field(it, SurfaceImpl, 1);
         for (i = 0; i < it->count; i ++) {
-            if (impl[i].window && box_window_closed(impl[i].window)) {
-                ecs_quit(it->world);
+            const box_render_target_t *frame = NULL;
+            if (s[i].redraw != SurfaceRedrawOnChange) {
+                continue;
             }
+
+            for (t = 0; t < count && !frame; t ++) {
+                const box_render_target_t *cur = ecs_vec_get_t(
+                    &p->targets, box_render_target_t, t);
+                frame = cur->handle == impl[i].handle ? cur : NULL;
+            }
+
+            if (!frame) {
+                continue;
+            }
+
+            const SurfaceRedrawStatus *cur = ecs_get(it->world, it->entities[i],
+                SurfaceRedrawStatus);
+            SurfaceRedrawStatus status = cur ? *cur : (SurfaceRedrawStatus){0};
+            if (frame->keep) {
+                status.kept ++;
+            } else {
+                status.drawn ++;
+                status.frame = p->frame;
+            }
+
+            ecs_set_ptr(it->stage, it->entities[i], SurfaceRedrawStatus, &status);
         }
     }
 }
@@ -640,6 +746,55 @@ static ecs_entity_t box_surface_first_window(
     }
 
     return result;
+}
+
+/** Process window events and stop the world when a window is closed, also a retired window
+ * that waits for a surface.
+ *
+ * @param it The iterator of the system
+ */
+static void BoxSurfacePoll(
+    ecs_iter_t *it)
+{
+    box_surface_state_t *state = it->ctx;
+    int32_t i;
+    const App *app = ecs_singleton_get(it->world, App);
+    if (app && app->headless) {
+        ecs_world_t *world = it->world;
+        const Input *in = ecs_id(Input) ? ecs_singleton_get(world, Input) : NULL;
+        if (in) {
+            ecs_entity_t e = in->surface && ecs_is_alive(world, in->surface)
+                ? in->surface : box_surface_first_window(world);
+            const Surface *s = e ? ecs_get(world, e, Surface) : NULL;
+            if (s && !s->texture) {
+                float width, height;
+                box_surface_point_size(s, ecs_get(world, e, SurfaceStatus), &width, &height);
+                if (width != in->size[0] || height != in->size[1]) {
+                    box_input_platform_push(world, &(InputEvent){
+                        .kind = InputResize, .surface = e, .value = {width, height}
+                    });
+                }
+            }
+        }
+    } else {
+        box_window_poll();
+    }
+
+    for (i = 0; i < ecs_vec_count(&state->retired); i ++) {
+        box_surface_retired_t *r = ecs_vec_get_t(&state->retired, box_surface_retired_t, i);
+        if (r->window && box_window_closed(r->window)) {
+            ecs_quit(it->world);
+        }
+    }
+
+    while (ecs_iter_next(it)) {
+        const SurfaceImpl *impl = ecs_field(it, SurfaceImpl, 0);
+        for (i = 0; i < it->count; i ++) {
+            if (impl[i].window && box_window_closed(impl[i].window)) {
+                ecs_quit(it->world);
+            }
+        }
+    }
 }
 
 /** Give the first window surface the size of the --surface option, when the run has one.
@@ -880,6 +1035,7 @@ void BoxSurfaceImport(
 
     ECS_META_COMPONENT(world, Anisotropy);
     ECS_META_COMPONENT(world, TextureQuality);
+    ECS_META_COMPONENT(world, SurfaceRedraw);
     ECS_META_COMPONENT(world, Surface);
     box_owned_hooks(world, Surface, BOX_OWNED_STR(Surface, write_to_file));
     box_types_default(world, Surface, {
@@ -894,6 +1050,8 @@ void BoxSurfaceImport(
     ECS_META_COMPONENT(world, SurfaceScheduleStatus);
     ecs_add_id(world, ecs_id(SurfaceScheduleStatus), RuntimeState);
     ecs_add_id(world, ecs_id(SurfaceStatus), RuntimeState);
+    ECS_META_COMPONENT(world, SurfaceRedrawStatus);
+    ecs_add_id(world, ecs_id(SurfaceRedrawStatus), RuntimeState);
     ECS_COMPONENT_DEFINE(world, SurfaceImpl);
     ecs_set_name_prefix(world, NULL);
 
@@ -936,7 +1094,8 @@ void BoxSurfaceImport(
         .entity = ecs_entity(world, { .name = "Poll" }),
         .phase = EcsPreFrame,
         .query.terms = {{ .id = ecs_id(SurfaceImpl), .inout = EcsIn }},
-        .run = BoxSurfacePoll
+        .run = BoxSurfacePoll,
+        .ctx = state
     });
 
     ecs_system(world, {
@@ -948,6 +1107,16 @@ void BoxSurfaceImport(
         },
         .run = BoxSurfaceExtract,
         .ctx = state
+    });
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "RedrawStatus" }),
+        .phase = RenderRedraw,
+        .query.terms = {
+            { .id = ecs_id(Surface), .inout = EcsIn },
+            { .id = ecs_id(SurfaceImpl), .inout = EcsIn }
+        },
+        .run = BoxSurfaceRedrawStatus
     });
 
     box_surface_commands_init(world);

@@ -231,3 +231,49 @@ void GpuStats_detail_off_when_closed(void) {
 
     ecs_fini(world);
 }
+
+void GpuStats_counts_newly_visible_triangles(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 10, .near_ = 0.1f,
+        .far_ = 1000});
+    ecs_set(world, camera, Position, {0, 0, 10});
+    ecs_entity_t view = ecs_new(world);
+    ecs_set(world, view, View, {.camera = camera,
+        .culling = {.enabled = true, .occlusion = true, .min_dimension_px = 1},
+        .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
+    for (int i = 0; i < 2; i ++) {
+        ecs_entity_t e = ecs_new(world);
+        ecs_set(world, e, Position, {i * 20, 0, 0});
+        ecs_set(world, e, Box, {1, 1, 1});
+        ecs_set(world, e, Rgb, {255, 255, 255});
+    }
+    ecs_entity_t surface = ecs_new(world);
+    ecs_set(world, surface, Surface, {.width = 64, .height = 64, .resolution_scale = 1});
+    ecs_progress(world, 0);
+    box_render_sync(world);
+    box_render_gpu_options_t options;
+    test_assert(box_render_gpu_get_options(world, &options));
+    options.stats_detail = true;
+    test_assert(box_render_gpu_set_options(world, &options));
+    for (int i = 0; i < 16; i ++) {
+        ecs_set(world, camera, Position, {20 * (i % 2), 0, 10});
+        ecs_progress(world, 0);
+        box_render_sync(world);
+    }
+    box_render_gpu_stats_t stats;
+    box_render_cull_stats_t cull;
+    test_assert(box_render_gpu_stats(world, &stats));
+    test_assert(box_render_gpu_cull_stats(world, view, &cull));
+    test_int(cull.visible, 1);
+    test_int(cull.indices, 36);
+    test_assert(stats.count.triangle_reads > 0);
+    test_int(stats.count.view_triangles, stats.count.triangle_reads * 12);
+    ecs_fini(world);
+}

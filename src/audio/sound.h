@@ -11,8 +11,6 @@
 #include "output.h"
 #include "analyze.h"
 
-typedef struct box_audio_module_t box_audio_module_t;
-
 /** One shot voices the module keeps track of at most, the oldest are forgotten beyond this */
 #define BOX_AUDIO_ONESHOT_MAX (1024)
 

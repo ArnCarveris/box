@@ -387,6 +387,7 @@ void BatchChunks_batch_over_cull_window_splits_frustums(void) {
                 -(float)(i / 10)});
             ecs_set(world, e, Box, {0.6f, 0.6f, 0.6f});
             ecs_set(world, e, Rgb, {40, (uint8_t)(100 + i), 200});
+            ecs_add(world, e, DynamicTransform);
         }
 
         ecs_entity_t s = ecs_new(world);

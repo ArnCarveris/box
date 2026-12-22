@@ -1,0 +1,30 @@
+using box.transform
+using box.geometry
+using box.material
+
+@tree ChildOf
+prefab Hut {
+  walls {
+    Position: {0, 0.5, 0}
+    Box: {2, 1, 2}
+    Rgb: {200, 180, 150}
+  }
+
+  roof {
+    Position: {0, 1.25, 0}
+    Box: {2.2, 0.5, 2.2}
+    Rgb: {120, 50, 40}
+  }
+}
+
+west {
+  Position: {-10, 0, 0}
+
+  hut_1 : Hut {
+    Position: {0, 0, -2}
+  }
+
+  hut_2 : Hut {
+    Position: {0, 0, 2}
+  }
+}

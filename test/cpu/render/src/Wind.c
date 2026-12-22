@@ -892,53 +892,6 @@ void Wind_spot_tile_renders_with_sway(void) {
     box_render_null_free(null);
 }
 
-/** Cascades with an interval are kept between their renders whether or not casters sway in the
- * scene */
-void Wind_cascades_keep_interval_with_sway(void) {
-    // atmosphere/wind
-    box_render_null_t *null;
-    ecs_entity_t view;
-    ecs_world_t *world = wind_world(&null, &view);
-    ecs_entity_t sun = ecs_new(world);
-    ecs_set(world, sun, Rotation, {(float)GLM_PI_2, 0, 0});
-    ecs_set(world, sun, DirectionalLight, {.intensity = 1});
-    View *v = ecs_get_mut(world, view, View);
-    v->shadows.enabled = true;
-    v->shadows.interval[0] = 2;
-    v->shadows.interval[1] = 2;
-    v->shadows.interval[2] = 2;
-    v->shadows.interval[3] = 2;
-    ecs_modified(world, view, View);
-    ecs_set(world, ecs_new(world), MeshShader, {.wind = true});
-    ecs_singleton_set(world, Wind, {.direction = {1, 0}, .speed = 5});
-    wind_box(world, 0, 0);
-    int32_t f;
-    wind_frame(world, null);
-    for (f = 0; f < 4; f ++) {
-        wind_frame(world, null);
-        test_assert(box_render_shadow_rendered(world, view) != 0xFu);
-    }
-
-    ecs_entity_t tree = wind_box(world, 2, 0);
-    ecs_set(world, tree, WindSway, {.bend = 0.05f, .height = 1});
-    wind_frame(world, null);
-    for (f = 0; f < 4; f ++) {
-        wind_frame(world, null);
-        test_assert(box_render_shadow_rendered(world, view) != 0xFu);
-    }
-
-    ecs_singleton_set(world, Wind, {.direction = {1, 0}, .speed = 0});
-    wind_frame(world, null);
-    wind_frame(world, null);
-    for (f = 0; f < 4; f ++) {
-        wind_frame(world, null);
-        test_assert(box_render_shadow_rendered(world, view) != 0xFu);
-    }
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
 /** The reach of a wind batch follows what it is computed from: the WindSway its slots inherit or
  * own, the slots it has and the speed of the Wind */
 void Wind_reach_follows_changes(void) {

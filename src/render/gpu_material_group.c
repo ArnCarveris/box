@@ -26,6 +26,7 @@
 #ifdef BOX_RENDER_WGPU
 
 _Static_assert(sizeof(box_render_texture_layer_t) == 144, "TextureLayer of mesh_layers.wgsl");
+_Static_assert(sizeof(box_gpu_blend_uniforms_t) == 2768, "BlendUniforms of blend.wgsl");
 
 /** Make the bind group layouts and pipeline layouts of the layers variants, once. A scene
  * without a TextureLayers batch never makes them.
@@ -243,6 +244,7 @@ static void box_gpu_binding_textures(
     }
 
     out[BOX_RENDER_TEXTURE_SLOTS] = self && e->desc.foam == self ? 0 : e->desc.foam;
+    out[BOX_RENDER_TEXTURE_SLOTS + 1] = self && e->desc.height == self ? 0 : e->desc.height;
 }
 
 /** Check whether a binding binds a texture handle.
@@ -256,7 +258,7 @@ static bool box_gpu_binding_binds(
     uint32_t handle)
 {
     int32_t i;
-    bool result = e->desc.foam == handle;
+    bool result = e->desc.foam == handle || e->desc.height == handle;
     for (i = 0; i < BOX_RENDER_TEXTURE_SLOTS; i ++) {
         result |= e->desc.textures[i] == handle;
     }
@@ -307,6 +309,7 @@ static void box_gpu_binding_sampled(
     }
 
     box_gpu_texture_graph_sampled(gpu, e->desc.foam);
+    box_gpu_texture_graph_sampled(gpu, e->desc.height);
     for (k = 0; e->desc.texture_layers && k < BOX_RENDER_LAYERS; k ++) {
         bool shows = l->values[k].color[3] > 0.0f;
         for (m = 0; shows && m < BOX_RENDER_LAYER_MAPS; m ++) {
@@ -332,14 +335,15 @@ WGPUBindGroup box_gpu_layer_group(
     uint32_t textures[BOX_GPU_MATERIAL_TEXTURES] = {0};
     WGPUBuffer buffers[BOX_RENDER_LAYERS];
     box_gpu_blend_group_t *bg = NULL;
-    uint32_t base = 0, count, flat = 0, k, m, layers;
+    uint32_t base = 0, count, k, m, layers;
+    uint64_t flat = 0;
     int32_t i;
     bool stale;
     box_gpu_layer_layouts(gpu);
     box_gpu_binding_sampled(gpu, packet, e);
     if (box_gpu_texture_blends(b)) {
         bg = box_gpu_blend_group_get(gpu, packet, b);
-        base = bg->arrays[0]->key.count;
+        base = bg->blend.palette ? 0 : bg->arrays[0]->key.count;
         for (k = 0; k < base; k ++) {
             sources[k] = bg->blend.contrast > 0.0f ? bg->blend.layers[k][BOX_RENDER_BLEND_HEIGHT]
                 : 0;
@@ -372,7 +376,7 @@ WGPUBindGroup box_gpu_layer_group(
         for (m = 0; m < BOX_RENDER_LAYER_MAPS; m ++) {
             uint32_t slice = base + k * BOX_RENDER_LAYER_MAPS + m;
             sources[slice] = l->maps[k][m];
-            flat |= m == BOX_RENDER_LAYER_NORMAL ? 1u << slice : 0u;
+            flat |= m == BOX_RENDER_LAYER_NORMAL ? (uint64_t)1 << slice : 0u;
         }
     }
 
@@ -413,36 +417,6 @@ WGPUBindGroup box_gpu_forward_group(
 {
     return box_gpu_layered(b)
         ? box_gpu_layer_group(gpu, packet, b) : box_gpu_material_group(gpu, packet, b);
-}
-
-uint64_t box_gpu_forward_content(
-    box_gpu_t *gpu,
-    const box_render_packet_t *packet,
-    const box_render_batch_t *b)
-{
-    uint64_t result = BOX_HASH_SEED;
-    box_gpu_binding_t *e = box_gpu_batch_binding(gpu, b);
-    WGPUBindGroup group = box_gpu_forward_group(gpu, packet, b);
-    if (box_gpu_texture_blends(b)) {
-        const box_gpu_blend_group_t *bg = &e->blend;
-        result = box_hash_bytes(result, &bg->blend, ECS_SIZEOF(bg->blend));
-        result = box_hash_bytes(result, bg->versions, ECS_SIZEOF(bg->versions));
-        uint32_t emissive = box_gpu_blend_serial(gpu, bg->emissive);
-        result = box_hash_bytes(result, &emissive, ECS_SIZEOF(uint32_t));
-        result = box_hash_bytes(result, &bg->wrap, ECS_SIZEOF(uint32_t));
-        result = box_hash_bytes(result, &bg->anisotropy, ECS_SIZEOF(uint32_t));
-    }
-
-    if (box_gpu_layered(b) && group) {
-        const box_gpu_layer_group_t *g = box_gpu_layer_group_of(gpu, e, b);
-        result = box_hash_bytes(result, &e->desc.layers, ECS_SIZEOF(e->desc.layers));
-        result = box_hash_bytes(result, g->textures, ECS_SIZEOF(g->textures));
-        result = box_hash_bytes(result, &e->desc.wrap, ECS_SIZEOF(uint32_t));
-        result = box_hash_bytes(result, &g->anisotropy, ECS_SIZEOF(uint32_t));
-        result = box_hash_bytes(result, &g->version, ECS_SIZEOF(g->version));
-    }
-
-    return result;
 }
 
 void box_gpu_layer_layouts_fini(
@@ -539,7 +513,8 @@ void box_gpu_binding_apply(
         e->sampled = -1;
         ecs_map_insert_ptr(&gpu->bindings, handle, e);
     } else if (ecs_os_memcmp(e->desc.textures, desc->textures, ECS_SIZEOF(desc->textures)) ||
-        e->desc.foam != desc->foam || e->desc.wrap != desc->wrap)
+        e->desc.foam != desc->foam || e->desc.height != desc->height ||
+        e->desc.wrap != desc->wrap)
     {
         box_gpu_binding_release(gpu, e);
     }
@@ -598,6 +573,8 @@ int32_t box_gpu_material_layout_entries(
         4 * sizeof(uint32_t));
     out[n ++] = box_gpu_entry_texture(BOX_GPU_MATERIAL_FOAM_BINDING, WGPUShaderStage_Fragment,
         WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D);
+    out[n ++] = box_gpu_entry_texture(BOX_GPU_MATERIAL_HEIGHT_BINDING, WGPUShaderStage_Fragment,
+        WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D);
 
     return n;
 }
@@ -624,6 +601,16 @@ int32_t box_gpu_blend_layout_entries(
         WGPUTextureSampleType_Float, WGPUTextureViewDimension_2DArray);
     out[n ++] = box_gpu_entry_texture(BOX_GPU_BLEND_BAKE, WGPUShaderStage_Fragment,
         WGPUTextureSampleType_Float, WGPUTextureViewDimension_2DArray);
+    out[n ++] = box_gpu_entry_texture(BOX_GPU_BLEND_PAGES, WGPUShaderStage_Fragment,
+        WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D);
+    out[n ++] = box_gpu_entry_texture(BOX_GPU_BLEND_PAGE_NORMAL, WGPUShaderStage_Fragment,
+        WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D);
+    out[n ++] = box_gpu_entry_texture(BOX_GPU_BLEND_PAGE_TABLE, WGPUShaderStage_Fragment,
+        WGPUTextureSampleType_Uint, WGPUTextureViewDimension_2D);
+    out[n ++] = box_gpu_entry_texture(BOX_GPU_BLEND_WIND, WGPUShaderStage_Fragment,
+        WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D);
+    out[n ++] = box_gpu_entry_texture(BOX_GPU_BLEND_PAGE_ORMH, WGPUShaderStage_Fragment,
+        WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D);
     out[n ++] = box_gpu_entry_dynamic(BOX_GPU_DRAW_KIND_BINDING, WGPUShaderStage_Fragment,
         4 * sizeof(uint32_t));
 
@@ -722,6 +709,11 @@ int32_t box_gpu_material_entries(
         .textureView = box_gpu_material_view(gpu, textures[BOX_RENDER_TEXTURE_SLOTS],
             BOX_RENDER_TEXTURE_SLOTS)
     };
+    out[n ++] = (WGPUBindGroupEntry){
+        .binding = BOX_GPU_MATERIAL_HEIGHT_BINDING,
+        .textureView = box_gpu_material_view(gpu, textures[BOX_RENDER_TEXTURE_SLOTS + 1],
+            BOX_RENDER_TEXTURE_SLOTS)
+    };
 
     return n;
 }
@@ -767,6 +759,7 @@ int32_t box_gpu_blend_entries(
         .binding = BOX_GPU_BLEND_BAKE,
         .textureView = box_gpu_terrain_bake_view(gpu, &g->blend, &bake_layout, &bake_serial)
     };
+    n += box_gpu_terrain_cache_entries(gpu, g->cache, &out[n]);
     out[n ++] = (WGPUBindGroupEntry){
         .binding = BOX_GPU_DRAW_KIND_BINDING,
         .buffer = gpu->draw_kinds,
@@ -885,7 +878,18 @@ uint32_t box_gpu_blend_generation(
     return tex ? tex->generation : 0;
 }
 
-/** Get the grid mesh whose mask atlas a terrain blend binds.
+/** Get the atlas of a grid mesh the palette of a terrain binds: its control atlas.
+ *
+ * @param m The mesh
+ * @return The atlas
+ */
+static box_gpu_terrain_atlas_t* box_gpu_blend_atlas(
+    box_gpu_mesh_t *m)
+{
+    return &m->terrain->control;
+}
+
+/** Get the grid mesh whose control atlas the palette of a terrain binds.
  *
  * @param gpu The backend
  * @param blend The blend record
@@ -898,7 +902,8 @@ static box_gpu_mesh_t* box_gpu_blend_terrain(
     box_gpu_mesh_t *result = blend->terrain
         ? ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, blend->terrain) : NULL;
 
-    return result && result->terrain && result->terrain->masks.view ? result : NULL;
+    return result && result->terrain && box_gpu_blend_atlas(result)->view
+        ? result : NULL;
 }
 
 /** Get the generation of the mask a blend group binds: the version of the mask atlas of a
@@ -914,7 +919,7 @@ static uint32_t box_gpu_blend_mask_generation(
 {
     box_gpu_mesh_t *m = box_gpu_blend_terrain(gpu, blend);
 
-    return blend->terrain ? (m ? m->terrain->masks.version : 0)
+    return blend->terrain ? (m ? box_gpu_blend_atlas(m)->version : 0)
         : box_gpu_blend_generation(gpu, blend->mask);
 }
 
@@ -925,7 +930,7 @@ WGPUTextureView box_gpu_blend_mask_view(
     box_gpu_mesh_t *m = box_gpu_blend_terrain(gpu, blend);
     box_gpu_texture_t *mask = blend->terrain ? NULL : box_gpu_blend_source(gpu, blend->mask);
 
-    return m ? m->terrain->masks.view : mask ? mask->linear : gpu->white->linear;
+    return m ? box_gpu_blend_atlas(m)->view : mask ? mask->linear : gpu->white->linear;
 }
 
 /** Release the bind group, the uniforms and the references to the arrays of a blend group.
@@ -947,6 +952,7 @@ static void box_gpu_blend_group_free(
 
     box_gpu_layout_group_release(gpu, &g->group);
     BOX_GPU_RELEASE(g->uniforms, wgpuBufferRelease);
+    box_gpu_terrain_cache_free(gpu, g->cache);
     ecs_os_memset_t(g, 0, box_gpu_blend_group_t);
 }
 
@@ -973,15 +979,26 @@ static void box_gpu_blend_group_bind(
         (mask && mask->single ? BOX_GPU_BLEND_SINGLE : 0) |
         (g->blend.tiles ? BOX_GPU_BLEND_TILES : 0) |
         (g->blend.terrain ? BOX_GPU_BLEND_TERRAIN : 0) |
-        (terrain ? BOX_GPU_BLEND_MASKED : 0);
+        (terrain ? BOX_GPU_BLEND_MASKED : 0) |
+        (g->blend.palette && g->arrays[BOX_RENDER_BLEND_NORMAL] &&
+            g->arrays[BOX_RENDER_BLEND_NORMAL]->key.codec == BOX_RENDER_CODEC_ASTC
+            ? BOX_GPU_BLEND_NORMAL_LA : 0);
     u.contrast = g->blend.contrast;
-    u.variation = g->blend.variation;
-    u.strata = g->blend.strata |
-        ((uint32_t)(glm_clamp(g->blend.strata_tint, 0.0f, 1.0f) * 255.0f + 0.5f) << 8);
-    u.strata_fold = g->blend.strata_fold;
-    u.grass = g->grass;
-    u.terrain = terrain
-        ? terrain->terrain->masks.texels | (terrain->terrain->masks.columns << 16) : 0;
+    ecs_os_memcpy(u.grass, g->grass, ECS_SIZEOF(u.grass));
+    ecs_os_memcpy(u.materials, g->blend.materials, ECS_SIZEOF(u.materials));
+    for (m = 0; m < BOX_RENDER_BLEND_SLICES; m ++) {
+        u.materials[m].grass = g->shares[m];
+    }
+
+    if (g->cache) {
+        u.cache = g->cache->written;
+    }
+
+    if (terrain) {
+        u.terrain = terrain->terrain->control_cells | (terrain->terrain->control_cell << 9) |
+            (terrain->terrain->control.columns << 16);
+    }
+
     box_gpu_terrain_bake_view(gpu, &g->blend, &u.bake, &g->bake_serial);
     for (m = 0; g->arrays[BOX_RENDER_BLEND_HEIGHT] && m < (int32_t)u.count; m ++) {
         uint32_t serial = g->arrays[BOX_RENDER_BLEND_HEIGHT]->serials[m];
@@ -1008,7 +1025,8 @@ static void box_gpu_blend_group_bind(
 
     g->mask_generation = box_gpu_blend_mask_generation(gpu, &g->blend);
     g->emissive_generation = box_gpu_blend_generation(gpu, g->emissive);
-    g->bound = gpu->blends->frame;
+    g->cache_version = g->cache ? g->cache->version : 0;
+    g->bound = ++ gpu->blends->binds;
     g->group = box_gpu_layout_group_create(gpu, &(WGPUBindGroupDescriptor){
         .layout = gpu->blend_layout,
         .entryCount = (size_t)count,
@@ -1040,7 +1058,10 @@ box_gpu_blend_group_t* box_gpu_blend_group_get(
         ? 0 : e->desc.textures[1];
     box_gpu_blend_group_t *g = &e->blend;
     int32_t m;
-    box_render_grass_far_t grass;
+    box_render_grass_far_t grass[BOX_RENDER_GRASS_FAR_MAX];
+    uint32_t shares[BOX_RENDER_BLEND_SLICES];
+    const uint32_t palette_maps[BOX_RENDER_BLEND_MAPS] = { BOX_RENDER_BLEND_ALBEDO,
+        BOX_GPU_PALETTE_ORMH, BOX_GPU_PALETTE_NORMAL };
     bool heights = false;
     bool stale, moved;
     if (g->checked == gpu->blends->frame && g->group) {
@@ -1048,16 +1069,18 @@ box_gpu_blend_group_t* box_gpu_blend_group_get(
     }
 
     g->checked = gpu->blends->frame;
-    box_render_grass_far_of(packet, r->terrain, &grass);
-    moved = ecs_os_memcmp(&grass, &g->grass, ECS_SIZEOF(box_render_grass_far_t)) != 0;
-    g->grass = grass;
+    box_render_grass_fars_of(packet, r->terrain, grass, shares);
+    moved = ecs_os_memcmp(grass, g->grass, ECS_SIZEOF(grass)) != 0;
+    bool reshared = ecs_os_memcmp(shares, g->shares, ECS_SIZEOF(shares)) != 0;
+    ecs_os_memcpy(g->grass, grass, ECS_SIZEOF(grass));
+    ecs_os_memcpy(g->shares, shares, ECS_SIZEOF(shares));
     if (g->group && g->seen_textures == gpu->texture_generation &&
         g->seen_meshes == gpu->mesh_serial && g->anisotropy == packet->anisotropy)
     {
         goto grass;
     }
 
-    for (m = 0; r->contrast > 0.0f && m < (int32_t)r->count; m ++) {
+    for (m = 0; !r->palette && r->contrast > 0.0f && m < (int32_t)r->count; m ++) {
         heights |= r->layers[m][BOX_RENDER_BLEND_HEIGHT] != 0;
     }
 
@@ -1068,14 +1091,21 @@ box_gpu_blend_group_t* box_gpu_blend_group_get(
         ecs_os_memcmp(&g->blend, r, ECS_SIZEOF(box_render_texture_blend_t)) ||
         g->mask_generation != box_gpu_blend_mask_generation(gpu, r) ||
         g->emissive_generation != box_gpu_blend_generation(gpu, emissive) ||
-        g->bake_serial != bake_serial;
+        g->bake_serial != bake_serial ||
+        g->cache_version != (g->cache ? g->cache->version : 0);
     g->blend = *r;
     g->emissive = emissive;
     g->wrap = e->desc.wrap;
     g->anisotropy = packet->anisotropy;
     for (m = 0; m < BOX_RENDER_BLEND_SOURCES; m ++) {
-        box_gpu_blend_array_t *a = m < BOX_RENDER_BLEND_MAPS || heights
-            ? box_gpu_blend_array(gpu, r, (uint32_t)m) : NULL;
+        box_gpu_blend_array_t *a = NULL;
+        if (r->palette) {
+            a = m < BOX_RENDER_BLEND_MAPS ? box_gpu_palette_array(gpu, r,
+                palette_maps[m]) : NULL;
+        } else if (m < BOX_RENDER_BLEND_MAPS || heights) {
+            a = box_gpu_blend_array(gpu, r, (uint32_t)m);
+        }
+
         if (a != g->arrays[m]) {
             if (g->arrays[m]) {
                 g->arrays[m]->refs --;
@@ -1098,17 +1128,37 @@ box_gpu_blend_group_t* box_gpu_blend_group_get(
     if (stale) {
         box_gpu_blend_group_bind(gpu, g);
         moved = false;
+        reshared = false;
     }
 
 grass:
     if (moved && g->uniforms) {
         box_gpu_queue_write_buffer(gpu->queue, g->uniforms,
-            offsetof(box_gpu_blend_uniforms_t, grass), &g->grass,
-            sizeof(box_render_grass_far_t));
+            offsetof(box_gpu_blend_uniforms_t, grass), g->grass, sizeof(g->grass));
+    }
+
+    if (reshared && g->uniforms) {
+        box_render_terrain_material_t materials[BOX_RENDER_BLEND_SLICES];
+        ecs_os_memcpy(materials, g->blend.materials, ECS_SIZEOF(materials));
+        for (m = 0; m < BOX_RENDER_BLEND_SLICES; m ++) {
+            materials[m].grass = g->shares[m];
+        }
+
+        box_gpu_queue_write_buffer(gpu->queue, g->uniforms,
+            offsetof(box_gpu_blend_uniforms_t, materials), materials, sizeof(materials));
     }
 
 done:
     return g;
+}
+
+void box_gpu_blend_group_rebind(
+    box_gpu_t *gpu,
+    box_gpu_blend_group_t *g)
+{
+    if (g->group) {
+        box_gpu_blend_group_bind(gpu, g);
+    }
 }
 
 void box_gpu_blends_prepare(
@@ -1150,6 +1200,7 @@ void box_gpu_blends_init(
     box_gpu_t *gpu)
 {
     gpu->blends = ecs_os_calloc_t(box_gpu_blends_t);
+    ecs_vec_init_t(NULL, &gpu->blends->arrays, box_gpu_blend_array_t*, 0);
     ecs_map_init(&gpu->blends->array_lookup, NULL);
     ecs_map_init(&gpu->blends->layer_buffers, NULL);
 }

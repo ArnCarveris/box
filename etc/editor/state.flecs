@@ -64,13 +64,17 @@ export const default_panels: PanelSlot[] = [
   {"inspector", "Inspector", "right", true, 820, 110, 340, 480},
   {"assets", "Assets", "bottom", true, 300, 300, 620, 320},
   {"script", "Script", "right", true, 340, 220, 640, 380},
-  {"console", "Console", "bottom", true, 360, 240, 640, 300}
+  {"console", "Console", "bottom", true, 360, 240, 640, 300},
+  {"jobs", "Jobs", "bottom", true, 380, 260, 640, 300}
 ]
 
 state {
   // The script of the scene that new entities are added to, 0 for none
   export mut scene: entity = 0
   export mut scene_file: string = ""
+
+  // The file and line the last assign wrote to, empty when it changed the world only
+  export mut written: string = ""
 
   // The scene file edit.open_scene loads in the next frame, empty for none
   export mut pending_scene: string = ""
@@ -102,6 +106,10 @@ state {
   export mut snap_scale: f32 = 0.1
   export mut grid: bool = true
 
+  // The effects that move with time play in the viewports while the game does not: wind,
+  // particles, water, fog and cloud drift, scrolling materials (EffectClock)
+  export mut effects: bool = true
+
   // The drag of a gizmo handle: the entities it changes, three numbers for each with the
   // value the drag started from, and how far the pointer went along the handle.
   //
@@ -120,20 +128,62 @@ state {
   export mut grab_axis: i32 = -1
   export mut grab_view: i32 = 0
 
+  // The drag of a point, see box.geometry.edit_points: the entity with the point, the index of
+  // the point, -1 while none is dragged, the point where the drag started in the space of the
+  // entity, the component and the list that hold it, its member, whether a Path2D lies in XZ,
+  // the list before the drag inserted the point, empty for a move, and the point under the
+  // pointer, -1 for none
+  export mut path_entity: entity = 0
+  export mut path_point: i32 = -1
+  export mut path_from: vec3 = {0, 0, 0}
+  export mut path_component: entity = 0
+  export mut path_list: string = ""
+  export mut path_member: string = ""
+  export mut path_xz: bool = false
+  export mut path_before: string = ""
+  export mut path_hover: i32 = -1
+  export mut path_hover_component: entity = 0
+  export mut path_hover_list: string = ""
+
+  // Whether the move tool drops the entities it moves on the ground, and for each entity it
+  // moves the bottom, the top and the center x and z of its world bounds where the drag started
+  export mut snap_ground: bool = false
+  export mut grab_bounds: f32[] = []
+
+  // The paths of the entities snap_to_ground drops on the ground once the terrains below them
+  // are resident, and whether it turns them to the normal of the ground
+  export mut ground_paths: string[] = []
+  export mut ground_align: bool = false
+
   // The undo history and the transaction that is open
   export mut undo: Step[] = []
   export mut redo: Step[] = []
   export mut txn: Step = {}
   export mut txn_depth: i32 = 0
+  export mut txn_frame: i32 = 0
 
-  // The line the status bar shows
+  // The line the status bar shows, and whether it is the error of a command that failed
   export mut status: string = "Ready"
+  export mut status_failed: bool = false
 
   // The cameras of the viewports, where the viewports are, and the viewport that was used
   // last, which frame and the commands that create entities follow
   export mut cams: ViewCam[] = default_cams
   export mut rects: ViewRect[] = [{0, 0, 640, 360}, {0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}]
   export mut view: i32 = 0
+
+  // The keys of fly_keys, look_keys and Shift that are held while a widget of the editor has the
+  // focus, which keeps them from Input
+  export mut fly_held: string[] = []
+
+  // How fast the keys of fly_keys fly the camera of a viewport, x to the right of the camera, y
+  // up in the world and z ahead of it along the ground, and the viewport
+  export mut fly_velocity: vec3 = {0, 0, 0}
+
+  // How fast the keys of look_keys turn the camera of that viewport, the yaw to the left and the
+  // pitch up in radians per second
+  export mut look_velocity: vec2 = {0, 0}
+  export mut fly_view: i32 = 0
 
   // The view and camera of the game the viewport takes its settings from, 0 for none
   export mut game_view: entity = 0
@@ -201,6 +251,14 @@ state {
   export mut material_naming: string = ""
   export mut material_proposal: string = ""
 
+  // The key of a curve or gradient member the inspector shows the fields of: the entity,
+  // component and member it is a key of as curve_target names them, and its index, -1 for none
+  export mut curve_target: string = ""
+  export mut curve_index: i32 = -1
+
+  export mut folded: string[] = []
+  export mut unfolded: string[] = []
+
   // Whether the list of keyboard shortcuts is open
   export mut shortcuts: bool = false
 
@@ -242,11 +300,13 @@ state {
   export mut console_history: string[] = []
   export mut console_output: string[] = []
 
-  // The code in the script editor, whether it was typed into the editor and not yet applied, and
-  // the code of the file the editor shows as it was read or saved. The editor selects the line
-  // script_goto and resets it to 0
+  // The code in the script editor, whether it was typed into the editor and not yet applied, the
+  // first error of the code its script rejected when it was last applied, and the code of the
+  // file the editor shows as it was read or saved. The editor selects the line script_goto and
+  // resets it to 0
   export mut script_text: string = ""
   export mut script_edited: bool = false
+  export mut script_rejected: string = ""
   export mut file_text: string = ""
   export mut script_goto: i32 = 0
 
@@ -257,6 +317,28 @@ state {
   export mut viewports: i32 = 1
   export mut focus_view: i32 = 0
   export mut restore_views: i32 = 4
+
+  export mut paint_path: string = ""
+  export mut paint_kind: string = ""
+  export mut paint_size: i32 = 1
+  export mut paint_back: string = "move"
+  export mut paint_from: string = ""
+  export mut paint_stroke: bool = false
+  export mut paint_at: bool = false
+  export mut paint_x: i32 = 0
+  export mut paint_z: i32 = 0
+
+  // The brush of the materials of a Terrain: whether it paints a material or erases paint, the
+  // material, its radius in meters and the amount a dab adds, where its last dab was, and the
+  // overlay of the terrain: none, the weight of overlay_material or the cells over budget
+  export mut paint_mode: string = "tiles"
+  export mut paint_material: string = ""
+  export mut paint_radius: f32 = 4
+  export mut paint_strength: f32 = 0.25
+  export mut paint_lx: f32 = 0
+  export mut paint_lz: f32 = 0
+  export mut terrain_overlay: string = ""
+  export mut overlay_material: string = ""
 }
 
 // The size of the workspace of the editor in points, the size of the window it fills
@@ -282,6 +364,30 @@ fn float_spot(x: f32, y: f32, screen: box.layout.Bounds) -> vec2 {
 // scale tool in either space, as an entity scales along its own axes
 fn gizmo_local() -> bool {
   state.space == "local" || state.tool == "scale"
+}
+
+fn painting() -> entity {
+  const root: entity = 0
+  const on = state.tool == "paint" && state.paint_path != "" && state.paint_mode == "tiles"
+  const e = on ? root.lookup(state.paint_path) : root
+  e != 0 && e.has(box.tiles.TileTerrain) ? e : root
+}
+
+// The Terrain the material brush paints, 0 when it is not in use
+fn brushing() -> entity {
+  const root: entity = 0
+  const on = state.tool == "paint" && state.paint_path != "" && state.paint_mode != "tiles"
+  const e = on ? root.lookup(state.paint_path) : root
+  e != 0 && e.has(box.terrain.Terrain) ? e : root
+}
+
+// The Terrain an overlay shows: the one the brush paints, else the active entity with a Terrain
+fn overlay_terrain() -> entity {
+  const root: entity = 0
+  const b = brushing()
+  const a = box.std.reflect.alive(state.active) && state.active.has(box.terrain.Terrain) ?
+    state.active : root
+  state.terrain_overlay == "" ? root : b != 0 ? b : a
 }
 
 // Whether a menu, a context menu, the list of components to add or the list of textures of a

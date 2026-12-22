@@ -17,6 +17,7 @@
 #include "gpu_batch.h"
 #include "gpu_cull.h"
 #include "gpu_forward.h"
+#include "gpu_effects.h"
 #include "gpu_material.h"
 #include "gpu_outline.h"
 #include <math.h>
@@ -28,6 +29,9 @@
 
 /** Widest line in pixels, which bounds the pixels the line pass looks at around each pixel */
 #define BOX_GPU_OUTLINE_REACH (8.0f)
+#define BOX_GPU_OUTLINE_TILE (16u)
+#define BOX_OUTLINE_FULL (0)
+#define BOX_OUTLINE_TILES (1)
 
 /** Packets a mask of a size no outline used is kept for */
 #define BOX_GPU_OUTLINE_KEEP (16)
@@ -42,16 +46,18 @@ typedef struct box_gpu_outline_uniforms_t {
 
 /** A mask of one size, which the targets of that size share */
 typedef struct box_gpu_outline_mask_t {
-    WGPUTexture texture;            /**< The mask, BOX_GPU_OUTLINE_FORMAT */
-    WGPUTextureView view;           /**< View of the mask */
+    WGPUTexture texture[2];            /**< The mask, BOX_GPU_OUTLINE_FORMAT */
+    WGPUTextureView view[2];           /**< View of the mask */
     uint32_t width;                 /**< Width in pixels */
     uint32_t height;                /**< Height in pixels */
     int64_t used;                   /**< Packet that used it last */
-    box_gpu_group_t group;          /**< Binds the uniforms and the mask to the line pass */
+    box_gpu_group_t group[2];          /**< Binds the uniforms and the mask to the line pass */
 } box_gpu_outline_mask_t;
 
 /** The outlines of the backend */
 struct box_gpu_outline_t {
+    WGPUBindGroupLayout tiles_layout;
+    const box_gpu_layout_t *tiles_pipeline_layout;
     WGPUBindGroupLayout layout;     /**< Uniform at a dynamic offset and mask of the line pass */
     const box_gpu_layout_t *pipeline_layout; /**< The layout of the line pass */
     box_gpu_pipeline_set_t pipelines; /**< Line pass per color format */
@@ -66,13 +72,24 @@ void box_gpu_outline_init(
     box_gpu_t *gpu)
 {
     box_gpu_outline_t *o = ecs_os_calloc_t(box_gpu_outline_t);
-    WGPUBindGroupLayoutEntry entries[2] = {
+    WGPUShaderStage stages = WGPUShaderStage_Fragment | WGPUShaderStage_Vertex;
+    WGPUBindGroupLayoutEntry entries[3] = {
         box_gpu_entry_dynamic(0, WGPUShaderStage_Fragment, sizeof(box_gpu_outline_uniforms_t)),
-        box_gpu_entry_texture(1, WGPUShaderStage_Fragment,
+        box_gpu_entry_texture(1, stages,
+            WGPUTextureSampleType_UnfilterableFloat, WGPUTextureViewDimension_2D),
+        box_gpu_entry_texture(2, stages,
             WGPUTextureSampleType_UnfilterableFloat, WGPUTextureViewDimension_2D)
     };
+    WGPUBindGroupLayoutEntry tile_entries[2] = {
+        box_gpu_entry_texture(1, WGPUShaderStage_Fragment,
+            WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
+        box_gpu_entry_sampler(3, WGPUShaderStage_Fragment, WGPUSamplerBindingType_Filtering)
+    };
+    o->tiles_layout = box_gpu_bind_layout_create(gpu,
+        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2, .entries = tile_entries });
+    o->tiles_pipeline_layout = box_gpu_layout_get(gpu, &o->tiles_layout, 1);
     o->layout = box_gpu_bind_layout_create(gpu,
-        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2, .entries = entries });
+        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 3, .entries = entries });
     o->pipeline_layout = box_gpu_layout_get(gpu, &o->layout, 1);
     ecs_vec_init_t(NULL, &o->masks, box_gpu_outline_mask_t, 0);
     ecs_vec_init_t(NULL, &o->entries, box_gpu_visible_t, 0);
@@ -86,9 +103,11 @@ void box_gpu_outline_init(
 static void box_gpu_outline_mask_free(
     box_gpu_outline_mask_t *m)
 {
-    box_gpu_group_release(&m->group);
-    BOX_GPU_RELEASE(m->view, wgpuTextureViewRelease);
-    BOX_GPU_RELEASE(m->texture, wgpuTextureRelease);
+    for (int32_t i = 0; i < 2; i ++) {
+        box_gpu_group_release(&m->group[i]);
+        BOX_GPU_RELEASE(m->view[i], wgpuTextureViewRelease);
+        BOX_GPU_RELEASE(m->texture[i], wgpuTextureRelease);
+    }
 }
 
 void box_gpu_outline_fini(
@@ -109,6 +128,7 @@ void box_gpu_outline_fini(
     box_gpu_pipeline_set_fini(&o->pipelines);
     box_gpu_ring_fini(&o->uniforms);
     box_gpu_ring_fini(&o->visible);
+    wgpuBindGroupLayoutRelease(o->tiles_layout);
     wgpuBindGroupLayoutRelease(o->layout);
     ecs_os_free(o);
     gpu->outline = NULL;
@@ -171,15 +191,16 @@ static box_gpu_outline_mask_t* box_gpu_outline_mask(
     if (!result) {
         result = ecs_vec_append_t(NULL, &o->masks, box_gpu_outline_mask_t);
         ecs_os_memset_t(result, 0, box_gpu_outline_mask_t);
-        result->texture = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
-            .usage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding,
-            .dimension = WGPUTextureDimension_2D,
-            .size = { width, height, 1 },
-            .format = BOX_GPU_OUTLINE_FORMAT,
-            .mipLevelCount = 1,
-            .sampleCount = 1
-        });
-        result->view = wgpuTextureCreateView(result->texture, NULL);
+        uint32_t cols = (width + BOX_GPU_OUTLINE_TILE - 1) / BOX_GPU_OUTLINE_TILE;
+        uint32_t rows = (height + BOX_GPU_OUTLINE_TILE - 1) / BOX_GPU_OUTLINE_TILE;
+        result->texture[BOX_OUTLINE_FULL] = box_gpu_fx_texture(
+            gpu, width, height, BOX_GPU_OUTLINE_FORMAT, 1);
+        result->texture[BOX_OUTLINE_TILES] = box_gpu_fx_texture(
+            gpu, cols, rows, WGPUTextureFormat_R8Unorm, 1);
+        for (i = 0; i < 2; i ++) {
+            result->view[i] = wgpuTextureCreateView(result->texture[i], NULL);
+        }
+
         result->width = width;
         result->height = height;
     }
@@ -339,7 +360,7 @@ static void box_gpu_outline_mask_record(
     uint32_t offset = (uint32_t)(slot * BOX_GPU_VIEW_STRIDE);
     WGPURenderPipeline bound = NULL;
     WGPURenderPassColorAttachment attachment = {
-        .view = mask->view,
+        .view = mask->view[BOX_OUTLINE_FULL],
         .depthSlice = WGPU_DEPTH_SLICE_UNDEFINED,
         .loadOp = WGPULoadOp_Clear,
         .storeOp = WGPUStoreOp_Store,
@@ -420,7 +441,7 @@ static uint32_t box_gpu_outline_uniform(
     return (uint32_t)at;
 }
 
-void box_gpu_outline_record(
+box_gpu_fullscreen_t box_gpu_outline_prepare(
     box_gpu_t *gpu,
     box_gpu_target_t *t,
     WGPUCommandEncoder encoder,
@@ -431,18 +452,24 @@ void box_gpu_outline_record(
     int32_t slot)
 {
     box_gpu_outline_t *o = gpu->outline;
+    box_gpu_fullscreen_t result = {0};
     WGPURenderPipeline line = NULL;
-    if (!o || !v->outline.count || !color || !t->depth || !t->depth_view) {
+    if (!o || !color || !t->depth || !t->depth_view) {
         goto done;
     }
 
     line = box_gpu_pipeline_set_get(gpu, &o->pipelines, 0, &(box_gpu_pass_desc_t){
         .shader = BOX_RENDER_SHADER_OUTLINE,
         .groups = o->pipeline_layout,
+        .vertex = "vs_line",
         .format = t->format,
         .blend = &box_gpu_blend_over
     });
-    if (!line) {
+    WGPURenderPipeline tiles = box_gpu_pipeline_set_get(gpu, &o->pipelines, 1,
+        &(box_gpu_pass_desc_t){ .shader = BOX_RENDER_SHADER_OUTLINE,
+            .groups = o->tiles_pipeline_layout, .format = WGPUTextureFormat_R8Unorm,
+            .fragment = "fs_tiles" });
+    if (!v->outline.count || !line || !tiles) {
         goto done;
     }
 
@@ -450,7 +477,7 @@ void box_gpu_outline_record(
         wgpuTextureGetWidth(t->depth), wgpuTextureGetHeight(t->depth));
     box_gpu_outline_mask_record(gpu, t, encoder, mask, packet, v, group, slot);
     uint32_t offset = box_gpu_outline_uniform(gpu, t, v);
-    WGPUBindGroupEntry entries[2] = {
+    WGPUBindGroupEntry entries[3] = {
         {
             .binding = 0,
             .buffer = o->uniforms.buffer,
@@ -458,30 +485,40 @@ void box_gpu_outline_record(
         },
         {
             .binding = 1,
-            .textureView = mask->view
+            .textureView = mask->view[BOX_OUTLINE_FULL]
+        },
+        {
+            .binding = 2,
+            .textureView = mask->view[BOX_OUTLINE_TILES]
         }
     };
-    WGPUBindGroup lines = box_gpu_group_get(gpu, &mask->group, o->layout, entries, 2);
-    WGPURenderPassColorAttachment attachment = {
-        .view = color,
-        .depthSlice = WGPU_DEPTH_SLICE_UNDEFINED,
-        .loadOp = WGPULoadOp_Load,
-        .storeOp = WGPUStoreOp_Store
+    WGPUBindGroupEntry tile_entries[2] = {
+        entries[1], { .binding = 3, .sampler = gpu->sampler }
     };
-    WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder,
-        &(WGPURenderPassDescriptor){
-            .colorAttachmentCount = 1,
-            .colorAttachments = &attachment
-        }, "outline");
-    box_gpu_pass_bind_pipeline(pass, line);
-    box_gpu_pass_bind_group(pass, 0, lines, 1, &offset);
-    box_gpu_pass_draw(pass, 3, 1, 0, 0);
-    wgpuRenderPassEncoderEnd(pass);
-    wgpuRenderPassEncoderRelease(pass);
+    WGPUBindGroup tile_inputs = box_gpu_group_get(gpu, &mask->group[BOX_OUTLINE_TILES],
+        o->tiles_layout, tile_entries, 2);
+    box_gpu_fullscreen_pass(gpu, encoder, &(box_gpu_fullscreen_t){
+        .view = mask->view[BOX_OUTLINE_TILES], .load = WGPULoadOp_Clear, .pipeline = tiles,
+        .group = tile_inputs, .label = "outline tiles" });
+    gpu->pending.draws ++;
+    WGPUBindGroup lines = box_gpu_group_get(gpu, &mask->group[BOX_OUTLINE_FULL],
+        o->layout, entries, 3);
+    uint32_t cols = (mask->width + BOX_GPU_OUTLINE_TILE - 1) / BOX_GPU_OUTLINE_TILE;
+    uint32_t rows = (mask->height + BOX_GPU_OUTLINE_TILE - 1) / BOX_GPU_OUTLINE_TILE;
+    result = (box_gpu_fullscreen_t){
+        .view = color,
+        .load = WGPULoadOp_Load,
+        .pipeline = line,
+        .group = lines,
+        .dynamic = true,
+        .offset = offset,
+        .quads = cols * rows,
+        .label = "outline"
+    };
     gpu->pending.draws ++;
     gpu->pending.outline_passes ++;
 done:
-    return;
+    return result;
 }
 
 #endif

@@ -1,0 +1,88 @@
+// A terrain for the TerrainModifier tests of test/gpu/render/src/TerrainModifier.c: a plane whose
+// height is a quarter of x, with a modifier of each kind on it where the stack has a known
+// height. A camera 20 m above the origin is the focus.
+
+using box.transform
+using box.material
+using box.texture
+using box.geometry
+using box.terrain
+using box.camera
+using box.view
+using box.light
+using box.world
+
+terrain_mods {
+  camera {
+    Position: {0, 20, 0}
+    Rotation: {-1.2, 0, 0}
+    Camera: {fov: 60, near_: 0.1, far_: 2000}
+    WorldFocus
+  }
+
+  view {
+    View: {camera: camera, clear: {enabled: true, color: {20, 30, 60, 255}}}
+  }
+
+  sun {
+    Rotation: {1.0, 0.6, 0}
+    DirectionalLight: {intensity: 3.14}
+  }
+
+  plane {
+    place  { nodes.Center: {} }
+    x      { nodes.Split: {input: place, channel: ChannelR} }
+    height { nodes.Multiply: {a: x, b_value: {0.25, 0.25, 0.25, 0.25}} }
+    Terrain: {height: height, tile_size: 16, resolution: 33, levels: 4, lod_distance: 48,
+              min_height: -40, max_height: 40, budget: 256, query_spacing: 0.5,
+              query_radius: 100}
+    Rgb: {120, 140, 90}
+    PbrMaterial: {roughness: 1}
+
+    flat {
+      Position: {-30, 3, 0}
+      Rectangle: {size: {8, 8}}
+      TerrainModifier: {target: TargetFixed, falloff: 2}
+    }
+
+    cut {
+      Position: {0, 0, 30}
+      Rectangle: {size: {8, 8}}
+      TerrainModifier: {target: TargetFixed, limit: LimitCut, falloff: 2}
+    }
+
+    fill {
+      Position: {44, 11, -30}
+      Rectangle: {size: {8, 8}}
+      TerrainModifier: {target: TargetFixed, limit: LimitFill, falloff: 2}
+    }
+
+    ramp {
+      Path3D: {start: {-20, 2, -50}, segments: [{kind: Line, end: {20, 6, -50}}]}
+      TerrainModifier: {width: 6, target: TargetPath, falloff: 2}
+    }
+
+    square {
+      Position: {30, 0, 30}
+      Rectangle: {size: {6, 6}}
+      TerrainModifier: {target: TargetGround, height: 1, falloff: 2}
+    }
+
+    level {
+      Position: {-30, 0, 30}
+      Rectangle: {size: {10, 10}}
+      TerrainModifier: {op: ModifierSmooth, smooth: 4, falloff: 2}
+    }
+
+    mound {
+      Position: {-30, 0, -20}
+      Rectangle: {size: {4, 4}}
+      TerrainModifier: {op: ModifierAdd, height: 4, falloff: 1}
+
+      soften {
+        Ellipse: {radius: {8, 8}}
+        TerrainModifier: {op: ModifierSmooth, smooth: 6, falloff: 2}
+      }
+    }
+  }
+}

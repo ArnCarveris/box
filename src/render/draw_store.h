@@ -57,16 +57,132 @@ DrawSlot* box_draws_slot_of(
  * @param e The entity
  * @param own The DrawRange of the entity, owned or inherited, NULL for none
  * @param out Receives the range of an instance with a card
+ * @param key Receives the range settings used by the batch
  * @return out for an instance with a card, else own
  */
 const DrawRange* box_draws_card_range(
     const box_render_draws_t *d,
     ecs_entity_t e,
     const DrawRange *own,
-    DrawRange *out);
+    DrawRange *out,
+    box_draw_key_t *key);
 
-/** Bring the changed cards into the batches of their keys and write their instances. The cards
- * of the batches that upload every frame are written every frame.
+/** Get the range of the shapes of an instance of the prefab of an impostor with cards: its own
+ * range, with the far end no farther than the distance of the impostor and its fade.
+ *
+ * @param d The state
+ * @param impostor The entity with the Impostor, 0 for none
+ * @param own The DrawRange of the shape, owned or inherited, NULL for none
+ * @param out Receives the range when the impostor has cards
+ * @param key Receives the range settings used by the batch
+ * @return out when the impostor has cards, else own
+ */
+const DrawRange* box_draws_impostor_range(
+    const box_render_draws_t *d,
+    ecs_entity_t impostor,
+    const DrawRange *own,
+    DrawRange *out,
+    box_draw_key_t *key);
+
+/** Find the key, mesh and material of the cards of an impostor that draw the records of GPU
+ * placement of an area beyond the distance of the impostor, in placed batches.
+ *
+ * @param world The world
+ * @param d The state
+ * @param area The pcg.Area entity
+ * @param impostor The prefab with the Impostor
+ * @param s Fade and tints of the record and its ancestors
+ * @param key Receives the key
+ * @param shape Receives the mesh of the cards
+ * @param material Receives the material of the cards, which points at the tints of s
+ * @param material_id Receives the slot of the material table
+ * @return Whether the impostor has cards that draw
+ */
+bool box_draws_placed_card(
+    ecs_world_t *world,
+    box_render_draws_t *d,
+    ecs_entity_t area,
+    ecs_entity_t impostor,
+    const DrawSlot *s,
+    box_draw_key_t *key,
+    ShapeMesh *shape,
+    box_draw_material_t *material,
+    uint32_t *material_id);
+
+/** Track a source of the cached appearance of a placed part.
+ *
+ * @param world The world
+ * @param d Draw extraction state
+ * @param e Entity to inspect
+ */
+void box_draws_placed_source(
+    const ecs_world_t *world,
+    box_render_draws_t *d,
+    ecs_entity_t e);
+
+/** Invalidate cached placements when a tracked source changes.
+ *
+ * @param it System or observer iterator
+ */
+void BoxDrawsPlacedOnChange(
+    ecs_iter_t *it);
+
+/** Create the state of the slots of the records of GPU placement.
+ *
+ * @param d The state
+ */
+void box_draws_placed_init(
+    box_render_draws_t *d);
+
+/** Register the observers of the changes of prefabs and disabled entities, whose parts the
+ * placed batches draw.
+ *
+ * @param world The world
+ */
+void box_draws_placed_observers(
+    ecs_world_t *world);
+
+/** Find the keys and shading of the parts of the placed batches again in the next update.
+ *
+ * @param d The state
+ */
+void box_draws_placed_changed(
+    box_render_draws_t *d);
+
+/** Free the state of the slots of the records of GPU placement.
+ *
+ * @param d The state
+ */
+void box_draws_placed_fini(
+    box_render_draws_t *d);
+
+/** Bring the slots of the records of GPU placement that draw without entities up to date with
+ * the tiles of the areas: a slot per part of the prefab of each record that draws.
+ *
+ * @param world The world
+ * @param d The state
+ */
+void box_draws_placed_update(
+    ecs_world_t *world,
+    box_render_draws_t *d);
+
+/** Move the handle of the last slot of a placed batch into a slot it vacates.
+ *
+ * @param d The state
+ * @param b The placed batch
+ * @param last The last slot
+ * @param slot The slot it moves to
+ * @return The DrawSlot of the handle, whose slot the caller sets
+ */
+DrawSlot* box_draws_placed_moved(
+    box_render_draws_t *d,
+    box_draw_batch_t *b,
+    int32_t last,
+    int32_t slot);
+
+/** Bring the changed cards into the batches of their keys and write their instances, then the
+ * slots of the records of GPU placement. The cards of the batches that upload every frame are
+ * written every frame.
  *
  * @param world The world
  * @param d The state
@@ -87,6 +203,7 @@ void box_draws_cards_update(
  * @param card The prefab of the cards, 0 to remove the cards of the impostor
  * @param distance Distance beyond which the cards draw, which the instances end at
  * @param fade Half width of the crossfade around the distance
+ * @param height Orthographic view height for the impostor transition
  */
 void box_draws_impostor(
     ecs_world_t *world,
@@ -94,7 +211,8 @@ void box_draws_impostor(
     ecs_entity_t impostor,
     ecs_entity_t card,
     float distance,
-    float fade);
+    float fade,
+    float height);
 
 /** Give an instance of the prefab of an impostor a card: a slot in the card batch of the
  * impostor at the transform of the instance, which no entity holds. Nothing happens when the

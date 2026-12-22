@@ -8,8 +8,10 @@ using state
 state {
   // The wake: a field of WaterRipples of WAKE_SIZE units on the water, its center WAKE_AHEAD up the
   // lagoon from the canoe so it reaches the fish ahead and fades out past the bottom of the view
-  // behind. Ripples spread at WAKE_WAVE_SPEED, well below the speed of the water, so the hull and
-  // the float leave a narrow V that drifts back with the water
+  // behind.
+
+  // Ripples spread at WAKE_WAVE_SPEED, well below the speed of the water, so the hull and the float
+  // leave a narrow V that drifts back with the water
   export const WAKE_SIZE: f32 = 64
   export const WAKE_RESOLUTION: i32 = 512
   export const WAKE_AHEAD: f32 = 20
@@ -42,9 +44,10 @@ lagoon {
   wake_center { Position: {canoe_x, 0, CANOE_Z - WAKE_AHEAD} }
 
   // The wake and the rings run in the frame of the water, which WaterFlow (play.flecs) carries
-  // toward the camera. Foam fades fast so the trail behind the canoe thins out before it leaves
-  // the view; the steepest crests of the V foam a little. After a restart the field is off for
-  // wake_calm frames, so the next run starts on calm water
+  // toward the camera. Foam fades fast so the trail behind the canoe thins out before it leaves the
+  // view; the steepest crests of the V foam a little.
+
+  // After a restart the field is off for wake_calm frames, so the next run starts on calm water
   water {
     WaterRipples: {
       size: wake_calm > 0 ? 0 : WAKE_SIZE,

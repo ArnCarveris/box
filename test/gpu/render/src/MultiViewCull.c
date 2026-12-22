@@ -4,7 +4,8 @@
  *
  * The camera looks down -z from the origin into a 64x64 image, with four cascades up to 40 units
  * and a sun at 45 degrees. The expected counts come from the frustums worked out on the CPU: the
- * view's from its projection, each cascade's from the cascade fit of its slice of the view.
+ * view's from its projection, each cascade's from the cascade fit of its slice of the view. The
+ * boxes have a DynamicTransform, so the cascades cull them in every frame instead of caching them.
  */
 
 #include <box.h>
@@ -230,6 +231,7 @@ static void boxes_new(
                 ecs_entity_t e = ecs_new(world);
                 ecs_set(world, e, Position, {center[0], center[1], center[2]});
                 ecs_set(world, e, Box, {1, 1, 1});
+                ecs_add(world, e, DynamicTransform);
                 ecs_set(world, e, Rgb, {255, 255, 255});
                 if (!shadow) {
                     ecs_add(world, e, NoShadow);
@@ -305,6 +307,7 @@ static void row_new(
         ecs_entity_t e = ecs_new(world);
         ecs_set(world, e, Position, {(float)(i % 5) * 2 - 4, 0, -10 - (float)(i / 5) * 3});
         ecs_set(world, e, Box, {1, 1, 1});
+        ecs_add(world, e, DynamicTransform);
         ecs_set(world, e, Rgb, {255, 255, 255});
     }
 }
@@ -533,5 +536,39 @@ void MultiViewCull_views_cull_separately(void) {
     test_int(ecs_get(world, right, CullStatus)->visible, 5);
     test_int(ecs_get(world, right, CullStatus)->frustum_culled, 3);
 
+    ecs_fini(world);
+}
+
+void MultiViewCull_shared_instance_pages(void) {
+    ecs_world_t *world = world_new();
+    ecs_entity_t camera, sun;
+    ecs_entity_t view = view_new(world, false, &camera, &sun);
+    ecs_set(world, ecs_new(world), MeshShader, {.alpha_cutout = true});
+    for (int i = 0; i < 4; i ++) {
+        for (int j = 0; j < (i < 2 ? 1 : 80); j ++) {
+            ecs_entity_t e = ecs_new(world);
+            ecs_set(world, e, Position, {i - 1.5f, 0, -6 - j * 0.25f});
+            ecs_set(world, e, Box, {0.2f, 0.2f, 0.2f});
+            ecs_add(world, e, DynamicTransform);
+            if (i & 1) {
+                ecs_add(world, e, TextureFrame);
+                ecs_set(world, e, TextureMapping, {.mode = MappingFrame, .size = 1});
+            }
+            if (i >= 2) {
+                ecs_set(world, e, AlphaCutoff, {0.5f});
+            }
+        }
+    }
+    frames(world, 4);
+    for (int i = 0; i < 3; i ++) {
+        int32_t all, instances;
+        frame_dispatches(world, &all, &instances);
+        test_int(instances, 2);
+        box_render_cull_stats_t stats;
+        test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
+        test_int(stats.tested, 162);
+        test_int(stats.visible, 162);
+        test_int(stats.casters_tested, 162 * CASCADES);
+    }
     ecs_fini(world);
 }

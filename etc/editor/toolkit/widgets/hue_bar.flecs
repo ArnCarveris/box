@@ -1,0 +1,68 @@
+module box.toolkit
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.input
+using box.ui
+using box.types
+using box.std
+
+// The bar of hues of a color picker, red at the top. Pressing or dragging in it reports a
+// change, letting go a submit
+template HueBar : Hot {
+  prop hue: f32 = 0
+  prop width: f32 = 14
+  prop height: f32 = 126
+
+  mut current: f32 = hue
+
+  Layout: {}
+  Item: {width: {mode: Fixed, value: width}, height: {mode: Fixed, value: height}}
+  Rect: {1, 1}
+  Image: {texture: images.hue}
+  Border: {radius: 3}
+  Cursor: {CursorResizeV}
+  Focusable
+
+  knob {
+    Position: {0, 0, 0}
+    Float: {h: Center, v: Middle, anchor_h: Center, anchor_v: Top, y: -hue * height,
+      clip: true}
+    Item: {width: {mode: Fixed, value: width + 4}, height: {mode: Fixed, value: 5}}
+    Rect: {1, 1}
+    Rgb: {255, 255, 255}
+    Border: {radius: 2, width: 1, color: {0, 0, 0, 170}}
+  }
+
+  async {
+    while true {
+      const e = await on.press(this)
+      current = flecs.script.math.clamp(0.5 - e.local_y / height, 0, 0.9999)
+      await ui.changed(this)
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.drag(this)
+
+      if e.delta_y != 0 {
+        current = flecs.script.math.clamp(0.5 - e.local_y / height, 0, 0.9999)
+        await ui.changed(this)
+      }
+    }
+  }
+
+  async {
+    while true {
+      await on.release(this)
+      await ui.submit(this)
+    }
+  }
+}

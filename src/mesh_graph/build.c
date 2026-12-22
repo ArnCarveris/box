@@ -341,6 +341,7 @@ static void box_mesh_graph_complete(
         } else if (t->generation == r->submitted && !r->dirty) {
             const char *error = failed->error ? failed->error : "an output has no value";
             ecs_err("%s", error);
+            box_job_fail(world, error);
             box_mesh_graph_status(world, r, LoadFailed, error);
         }
     }
@@ -503,6 +504,30 @@ static void box_mesh_graph_unsubmit(
     }
 }
 
+/** Find the shape a connected component of a plan evaluates the mesh of, when it evaluates one.
+ *
+ * @param plan The plan
+ * @param component The component
+ * @return The shape entity, 0 when the component evaluates the meshes of several
+ */
+static ecs_entity_t box_mesh_graph_target(
+    const box_mg_plan_t *plan,
+    int32_t component)
+{
+    const box_mg_target_t *targets = ecs_vec_first(&plan->targets);
+    int32_t i, count = ecs_vec_count(&plan->targets);
+    ecs_entity_t result = 0;
+    bool several = false;
+    for (i = 0; i < count && !several; i ++) {
+        if (targets[i].component == component && targets[i].entity != result) {
+            several = result != 0;
+            result = targets[i].entity;
+        }
+    }
+
+    return several ? 0 : result;
+}
+
 /** Submit a job for each connected component of the plan of a frame, so independent graphs
  * evaluate on separate workers, or free the plan when no target needs an evaluation.
  *
@@ -531,7 +556,8 @@ static void box_mesh_graph_submit(
             .complete = box_mesh_graph_complete,
             .ctx_free = box_mesh_graph_free,
             .ctx = job,
-            .group = g->jobs
+            .group = g->jobs,
+            .target = box_mesh_graph_target(plan, c)
         })) {
             box_mesh_graph_unsubmit(world, plan, c);
             box_mesh_graph_free(job);

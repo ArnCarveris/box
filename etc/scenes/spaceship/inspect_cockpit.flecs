@@ -12,7 +12,7 @@ main_view {
   View: {
     camera: camera,
     clear: {enabled: true, color: {9, 16, 24, 255}},
-    shadows: {enabled: true, cascades: 3, resolution: 2048, interval: [1, 2, 2]}
+    shadows: {enabled: true, cascades: 3, resolution: 2048}
   }
 }
 

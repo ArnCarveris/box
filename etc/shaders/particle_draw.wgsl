@@ -12,6 +12,7 @@
 #include "include/fog_blend.wgsl"
 #include "include/math.wgsl"
 #include "include/aerial.wgsl"
+#include "include/height_fog.wgsl"
 
 @group(0) @binding(0) var<uniform> view: View;
 
@@ -206,13 +207,14 @@ fn diffuse(n: vec3f, l: vec3f) -> f32 {
 
 // Light a white particle reflects toward the eye: the directional lights, the first through its
 // shadow map and light cookie, the point and spot lights of the cluster of the vertex and the
-// ambient light. A billboard has no meaningful surface, so it passes a zero normal and the cookie
-// reads an isotropic footprint.
+// ambient light. A billboard has no meaningful surface, so the cookie reads the footprint of a
+// pixel at its distance.
 fn particle_light(world: vec3f, n: vec3f, nearest: f32) -> vec3f {
     var sum = ambient(n);
     var shadow = shadow_factor(world, n);
     if (view.lights.x > 0u) {
-        shadow *= light_cookie(world, normalize(lights[0].position), vec3f(0.0));
+        cookie_pixel(world);
+        shadow *= light_cookie(world, normalize(lights[0].position));
     }
 
     for (var i = 0u; i < view.lights.x; i++) {
@@ -222,8 +224,8 @@ fn particle_light(world: vec3f, n: vec3f, nearest: f32) -> vec3f {
     }
 
     if (view.lights.y > view.lights.x) {
-        let cluster = cluster_index(view, cluster_view_position(view, world));
-        let first = 1u + 2u * cluster_count(view) + clusters[1u + 2u * cluster];
+        let cluster = cluster_index(cluster_view_position(world));
+        let first = 1u + 2u * cluster_count() + clusters[1u + 2u * cluster];
         let count = cluster_lights(clusters[2u + 2u * cluster]);
         for (var i = 0u; i < count; i++) {
             let light = lights[clusters[first + i]];
@@ -235,17 +237,6 @@ fn particle_light(world: vec3f, n: vec3f, nearest: f32) -> vec3f {
     }
 
     return sum;
-}
-
-// Color of a fragment seen through the atmosphere: an alpha particle is attenuated and adds the
-// in scattered light by its coverage, the light an additive one adds is only attenuated.
-fn aerial_perspective(color: vec3f, pos: vec4f, world: vec3f, blend: u32) -> vec3f {
-    let ap = aerial_sample(pos, world);
-    if (blend == PARTICLE_ADDITIVE) {
-        return color * ap.a;
-    }
-
-    return color * ap.a + ap.rgb;
 }
 
 @fragment
@@ -272,18 +263,22 @@ fn fs(in: VertexOut) -> @location(0) vec4f {
 
     color *= in.light;
 
+    // The atmosphere, the fog volumes and the height fog in front of a particle dim the light an
+    // additive one adds; an alpha one is dimmed and adds the in scattered light by its coverage.
+    var m = vec4f(0.0, 0.0, 0.0, 1.0);
     if (in.look.z != 0u && view.aerial.w > 0.0) {
-        color = aerial_perspective(color, in.clip, in.world, in.look.y);
+        m = aerial_sample(in.clip, in.world);
     }
 
     if (view.fog_grid.w > 0.0) {
-        // The fog in front of a particle dims the light an additive one adds; an alpha one is
-        // dimmed and adds the in scattered light by its coverage.
         let fog = fog_froxels(in.clip, in.world);
-        color *= fog.a;
-        if (in.look.y != PARTICLE_ADDITIVE) {
-            color += fog.rgb;
-        }
+        m = vec4f(m.rgb * fog.a + fog.rgb, m.a * fog.a);
+    }
+
+    m = height_fog_medium(m, in.clip, in.world, false);
+    color *= m.a;
+    if (in.look.y != PARTICLE_ADDITIVE) {
+        color += m.rgb;
     }
 
     if (in.look.y == PARTICLE_ADDITIVE) {

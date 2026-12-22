@@ -1,12 +1,15 @@
-// The tree generator on its own: one mature tree of each preset in a row on a meadow, from left
-// to right a beech, an oak, a birch, a spruce, a fir, a pine, a weeping willow and a dead snag,
-// with a row of young trees and a row of saplings of the same presets behind them, in a light
-// breeze. Every tree is two MeshGraph shapes, its bark and its foliage.
-//
-// The camera sees the whole row from 100 m. The cameras scope has a view of every mature tree
-// from 30 m (cameras.beech.at_30 and so on), from 5 m under its crown (cameras.beech.at_5) and
-// from 5 m beside its crown (cameras.beech.crown_5), and of the young trees and the saplings
-// from behind (cameras.young_left and young_right, cameras.saplings_left and saplings_right).
+// The tree generator on its own: one mature tree of each preset in a row on a meadow, from left to
+// right a beech, an oak, a birch, a spruce, a fir, a pine, a weeping willow and a dead snag, with a
+// row of young trees and a row of saplings of the same presets behind them, in a light breeze.
+
+// Every tree is two MeshGraph shapes, its bark and its foliage.
+
+// The camera sees the whole row from 100 m. The cameras scope has a view of every mature tree from
+// 30 m (cameras.beech.at_30 and so on), from 5 m under its crown (cameras.beech.at_5) and from 5 m
+// beside its crown (cameras.beech.crown_5),
+
+// and of the young trees and the saplings from behind (cameras.young_left and young_right,
+// cameras.saplings_left and saplings_right).
 include trees/generator
 
 using flecs.script
@@ -41,7 +44,8 @@ $ {
 
 shaders {
   opaque { MeshShader: {} }
-  tree { MeshShader: {alpha_cutout: true, diffuse_transmission: true, triplanar: true, wind: true, vertex_data: true} }
+  tree { MeshShader: {alpha_cutout: true, diffuse_transmission: true, triplanar: true, wind: true,
+    vertex_data: true} }
 }
 
 window {
@@ -114,10 +118,29 @@ cameras {
   TreeCameras snag(x: TREE_ROW_X + TREE_SPACING * 7, h: 11) { Position: {0, 0, 0} }
 
   // The young trees and the saplings from behind, the left and the right half of the rows
-  young_left { Position: {-28, 5, -78}; Rotation: {0.02, PI, 0}; Camera: {fov: 60, near_: 0.1, far_: 2000} }
-  young_right { Position: {28, 5, -78}; Rotation: {0.02, PI, 0}; Camera: {fov: 60, near_: 0.1, far_: 2000} }
-  saplings_left { Position: {-36, 2, -52}; Rotation: {-0.08, PI, 0}; Camera: {fov: 60, near_: 0.1, far_: 2000} }
-  saplings_right { Position: {20, 2, -52}; Rotation: {-0.08, PI, 0}; Camera: {fov: 60, near_: 0.1, far_: 2000} }
+  young_left {
+    Position: {-28, 5, -78}
+    Rotation: {0.02, PI, 0}
+    Camera: {fov: 60, near_: 0.1, far_: 2000}
+  }
+
+  young_right {
+    Position: {28, 5, -78}
+    Rotation: {0.02, PI, 0}
+    Camera: {fov: 60, near_: 0.1, far_: 2000}
+  }
+
+  saplings_left {
+    Position: {-36, 2, -52}
+    Rotation: {-0.08, PI, 0}
+    Camera: {fov: 60, near_: 0.1, far_: 2000}
+  }
+
+  saplings_right {
+    Position: {20, 2, -52}
+    Rotation: {-0.08, PI, 0}
+    Camera: {fov: 60, near_: 0.1, far_: 2000}
+  }
 }
 
 view {
@@ -158,7 +181,9 @@ view {
 tree_meadow_albedo {
   patches { nodes.Noise: {frequency: 5, octaves: 5, seed: 41} }
   blades { nodes.Noise: {frequency: 500, octaves: 2, seed: 42} }
-  grass { nodes.Ramp: {input: patches, keys: [{0.3, {72, 92, 40}}, {0.5, {86, 106, 46}}, {0.65, {100, 108, 54}}, {0.8, {78, 98, 42}}]} }
+  grass { nodes.Ramp: {input: patches,
+    keys: [{0.3, {72, 92, 40}}, {0.5, {86, 106, 46}}, {0.65, {100, 108, 54}},
+      {0.8, {78, 98, 42}}]} }
   speckle { nodes.Ramp: {input: blades, keys: [{0.3, {190, 190, 190}}, {0.7, {255, 255, 255}}]} }
   color { nodes.Multiply: {a: grass, b: speckle} }
   Graph: {output: color, width: 1024}

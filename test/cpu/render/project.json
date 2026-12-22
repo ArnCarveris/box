@@ -87,8 +87,18 @@
                     "texture_mapping_ids",
                     "texture_mapping_fit_pack",
                     "texture_mapping_fit_shapes",
+                    "unresolved_texture_keeps_last_good",
+                    "texture_mapping_fit_icosphere",
+                    "texture_mapping_fit_lathe",
                     "texture_mapping_fit_updates",
+                    "texture_mapping_fit_idle",
+                    "texture_mapping_fit_parent_scale",
+                    "texture_mapping_fit_dynamic",
+                    "texture_mapping_fit_prefab_mapping",
+                    "texture_mapping_fit_shape_removed",
                     "texture_mapping_fit_arch",
+                    "texture_mapping_lengths_pack",
+                    "texture_mapping_lengths_shapes",
                     "texture_mapping_world_pack",
                     "texture_mapping_world_ids",
                     "texture_mapping_frame_pack",
@@ -337,7 +347,9 @@
                     "layer_on_atmosphere_entity",
                     "offset_wraps_at_large_time",
                     "layer_limit_and_order",
-                    "layers_of_other_scene_ignored"
+                    "layers_of_other_scene_ignored",
+                    "cookie_casts_layer",
+                    "cookie_without_layer_casts_none"
                 ]
             },
             {
@@ -421,6 +433,8 @@
                     "every_surface_kind_uses_surface_store",
                     "shape_moves_to_surface_store_and_back",
                     "grow_steps",
+                    "records_kept_when_idle",
+                    "records_made_on_change",
                     "run_allocation",
                     "spawn_grows_pages_without_moves"
                 ]
@@ -493,6 +507,10 @@
                 "id": "BatchLod",
                 "testcases": [
                     "none_without_view_lod",
+                    "projected_mesh_graph",
+                    "projected_bevel",
+                    "projected_facets",
+                    "cloth_levels",
                     "levels_of_view",
                     "box_not_reduced",
                     "surface_levels",
@@ -504,8 +522,30 @@
                 "testcases": [
                     "tiles_one_batch",
                     "key_and_material_of_terrain",
+                    "morph_shadows",
                     "remove_empties_batch",
                     "instances_follow_tiles"
+                ]
+            },
+            {
+                "id": "TerrainPalette",
+                "testcases": [
+                    "slices_stable",
+                    "biome_ids",
+                    "material_record"
+                ]
+            },
+            {
+                "id": "TerrainResolve",
+                "testcases": [
+                    "compact_windows",
+                    "weights_sum_to_one",
+                    "cell_edges_match",
+                    "exact_within_budget",
+                    "tile_edges_match",
+                    "area_composite",
+                    "sparse_palette",
+                    "area_passes"
                 ]
             },
             {
@@ -906,7 +946,8 @@
                     "view_features_literal",
                     "view_features_from_scene",
                     "view_opts_out_of_scene_features",
-                    "scene_features_script"
+                    "scene_features_script",
+                    "other_scene_keeps_shapes"
                 ]
             },
             {
@@ -1054,7 +1095,6 @@
                     "calm_and_removed",
                     "spot_tile_kept_without_sway",
                     "spot_tile_renders_with_sway",
-                    "cascades_keep_interval_with_sway",
                     "reach_follows_changes",
                     "caster_box_follows_moves"
                 ]
@@ -1300,14 +1340,38 @@
                     "splits_end_at_max_distance",
                     "splits_end_at_camera_far",
                     "cascade_contains_slice",
+                    "cascade_groups",
                     "cascade_snapped_to_texels",
                     "cascade_reversed_z",
                     "default_settings"
                 ]
             },
             {
+                "id": "EffectClock",
+                "testcases": [
+                    "advances_and_pauses",
+                    "paused_holds_wind",
+                    "paused_holds_particle_preview",
+                    "paused_keeps_on_demand_surface"
+                ]
+            },
+            {
+                "id": "Redraw",
+                "testcases": [
+                    "idle_keeps",
+                    "always_draws",
+                    "camera_move_draws",
+                    "shape_edit_draws",
+                    "other_scene_keeps",
+                    "resize_draws",
+                    "bloom_settles",
+                    "capture_draws"
+                ]
+            },
+            {
                 "id": "SurfaceStatus",
                 "testcases": [
+                    "headless_input_size",
                     "default_size",
                     "status_written",
                     "module_child_fini",

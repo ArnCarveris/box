@@ -26,7 +26,7 @@ materials (material.md), effects (effects.md), atmosphere, textures, surfaces.
 | Component | Script name | Fields / meaning |
 |---|---|---|
 | `RenderSettings` (singleton) | `box.render.Settings` | `in_flight` packets 1..8 (default 2), `main_thread` (default true in the browser only); applied before the next frame |
-| `RenderStatus` (singleton, read only) | `box.render.Status` | `submitted`, `rendered`, `in_flight`, `stalls` (frames that waited for a free packet), `threaded`, `upload_bytes` (instance bytes uploaded last frame), `vsync`, `refresh_rate`, `presented`, `present_ms`, `presents_late`/`presents_early`, `device_losses`, `shadow_tiles`, `shadow_dropped`, `shadow_cascades`, `shadow_cascades_kept` |
+| `RenderStatus` (singleton, read only) | `box.render.Status` | `submitted`, `rendered`, `in_flight`, `stalls` (frames that waited for a free packet), `threaded`, `upload_bytes` (instance bytes uploaded last frame), `vsync`, `refresh_rate`, `presented`, `present_ms`, `presents_late`/`presents_early`, `device_losses`, `shadow_tiles`, `shadow_dropped` |
 | `CullStatus` (on each `View`, read only) | `box.render.CullStatus` | `frame`, `instances`, `visible`, `frustum_culled`, `occlusion_culled`, `batches_skipped`, `casters_skipped`; GPU only, arrives a variable number of frames late: wait for `frame`, don't count frames |
 | `Shader` | `box.shader.Shader` | `path` (WGSL file), `defines` (`NAME` or `NAME=value`, comma separated) |
 | `ShaderStatus` (read only) | `box.shader.Status` | `revision`, `ok`, `error` (`file:line: message`, NULL when ok) |
@@ -147,7 +147,7 @@ until every submitted packet rendered and its captures are written.
 ## Shaders
 
 Engine shaders are entities `box.shader.builtin.<name>` (`shape2d`,
-`shadow`, `cull`, `scatter`, `tonemap`, `bloom`, `smaa`, `gtao`, `fog`, `atmosphere`,
+`shadow`, `cull`, `scatter`, `resolve`, `bloom`, `smaa`, `gtao`, `atmosphere`,
 `debug_grid`, ...) with `Shader {path: "etc/shaders/<name>.wgsl"}`; the mesh shaders are
 `mesh_<hash>`, one per set of defines of `mesh.wgsl`. Most compile only once a batch uses them.
 

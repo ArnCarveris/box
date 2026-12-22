@@ -198,7 +198,14 @@ static bool box_validate_sweep_hook(
     ecs_entity_t entity,
     void *ptr)
 {
-    return box_validate_asset_shape(world, entity, ecs_id(Sweep), ptr);
+    Sweep value = ptr ? *(Sweep*)ptr : (Sweep){0};
+    for (ecs_entity_t e = entity; !value.path && e; e = ecs_get_parent(world, e)) {
+        if (ecs_has(world, e, Path3D)) {
+            value.path = e;
+        }
+    }
+
+    return box_validate_asset_shape(world, entity, ecs_id(Sweep), ptr ? &value : NULL);
 }
 
 /** Validate hook for Loft.
@@ -273,6 +280,35 @@ static bool box_validate_prism_hook(
     }
 
     box_validate_report(world, entity, "BeveledPrism", reason);
+done:
+    return true;
+}
+
+/** Validate hook for Roof.
+ *
+ * @param world The world
+ * @param entity The entity being validated
+ * @param ptr Pointer to the component value
+ * @return Always true; problems are only logged
+ */
+static bool box_validate_roof_hook(
+    ecs_world_t *world,
+    ecs_entity_t entity,
+    void *ptr)
+{
+    const Roof *roof = ptr;
+    if (!roof) {
+        goto done;
+    }
+
+    const char *reason = box_roof_footprint_error(roof);
+    if (!reason && (!isfinite(roof->pitch) || !isfinite(roof->overhang) ||
+        !isfinite(roof->thickness) || !isfinite(roof->sag) || !isfinite(roof->half_hip)))
+    {
+        reason = "pitch, overhang, thickness, sag, and half_hip must be finite";
+    }
+
+    box_validate_report(world, entity, "Roof", reason);
 done:
     return true;
 }
@@ -457,6 +493,7 @@ void box_geometry_validation_init(
     ecs_set_hooks(world, Lathe, {.on_validate = box_validate_lathe_hook});
     ecs_set_hooks(world, ProfileExtrusion, {.on_validate = box_validate_extrusion_hook});
     ecs_set_hooks(world, BeveledPrism, {.on_validate = box_validate_prism_hook});
+    ecs_set_hooks(world, Roof, {.on_validate = box_validate_roof_hook});
     ecs_set_hooks(world, Bevel, {.on_validate = box_validate_bevel_hook});
     ecs_set_hooks(world, ShapeMesh, {.on_validate = box_validate_mesh_hook});
     ecs_set_hooks(world, Mesh3, {.on_validate = box_validate_mesh3_hook});

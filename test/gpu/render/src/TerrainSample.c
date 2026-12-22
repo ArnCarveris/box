@@ -520,3 +520,91 @@ void TerrainSample_ground_layer(void) {
     ecs_os_free(path);
     ecs_fini(world);
 }
+
+void TerrainSample_level(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = ts_world(&terrain);
+    ts_wait(world, terrain, -8, -8, 72, 72);
+
+    ts_point_t points[TS_POINTS];
+    float results[TS_POINTS * 3][4];
+    double xz[TS_POINTS][2];
+    int32_t i, l, k;
+    ts_points(32, 32, 40, xz);
+    for (i = 0; i < TS_POINTS; i ++) {
+        ts_split(xz[i][0], &points[i].whole[0], &points[i].rest[0]);
+        ts_split(xz[i][1], &points[i].whole[1], &points[i].rest[1]);
+    }
+
+    test_bool(box_render_gpu_terrain_compute(world, terrain, "test/assets/terrain/level_probe.wgsl",
+        points, (uint32_t)sizeof(points), results, (uint32_t)sizeof(results), 1), true);
+    for (i = 0; i < TS_POINTS; i ++) {
+        test_flt(results[i * 3][0], 1.0f);
+        test_flt(results[i * 3 + 1][0], 0.0f);
+        test_flt(results[i * 3 + 2][0], 0.0f);
+    }
+
+    box_terrain_retain(world, terrain, (1u << 1) | (1u << 2));
+    for (k = 0; k < TS_FRAMES; k ++) {
+        int32_t count, resident = 0, retained = 0;
+        box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
+        for (i = 0; i < count; i ++) {
+            retained += tiles[i]->retained;
+            resident += tiles[i]->resident;
+        }
+
+        if (retained && resident == retained) {
+            break;
+        }
+
+        ts_frame(world);
+    }
+
+    ts_frame(world);
+    ts_frame(world);
+    test_bool(box_render_gpu_terrain_compute(world, terrain, "test/assets/terrain/level_probe.wgsl",
+        points, (uint32_t)sizeof(points), results, (uint32_t)sizeof(results), 1), true);
+    for (i = 0; i < TS_POINTS; i ++) {
+        float h = 0;
+        test_bool(box_terrain_height(world, terrain, xz[i][0], xz[i][1], &h), true);
+        for (l = 0; l < 3; l ++) {
+            const float *r = results[i * 3 + l];
+            test_flt(r[0], 1.0f);
+            test_flt(r[1], (float)l);
+            test_assert(fabsf(r[2] - h) < 0.1f * (float)(1 << l) + TS_HEIGHT_EPS);
+        }
+
+        test_assert(results[i * 3][3] != results[i * 3 + 1][3]);
+    }
+
+    ts_result_t drawn[TS_POINTS];
+    ts_probe_absolute(world, terrain, (const double (*)[2])xz, TS_POINTS, drawn);
+    ts_expect_queries(world, terrain, (const double (*)[2])xz, drawn, TS_POINTS, 0);
+    ts_expect_no_errors(world);
+    ecs_fini(world);
+}
+
+void TerrainSample_rectangular_resize(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = ts_world(&terrain);
+    Terrain *t = ecs_get_mut(world, terrain, Terrain);
+    t->extent = 60;
+    t->extent_z = 40;
+    ecs_modified(world, terrain, Terrain);
+    const double points[][2] = {{35, 32}, {32, 35}, {32, -35}};
+    ts_result_t results[3];
+    ts_wait(world, terrain, 30, 30, 36, 36);
+    ts_probe_absolute(world, terrain, points, 3, results);
+    test_flt(results[1].found, 1);
+    t = ecs_get_mut(world, terrain, Terrain);
+    t->extent_z = 33;
+    ecs_modified(world, terrain, Terrain);
+    ts_frame(world);
+    ts_wait(world, terrain, 30, 30, 36, 32);
+    ts_probe_absolute(world, terrain, points, 3, results);
+    test_flt(results[0].found, 1);
+    test_flt(results[1].found, 0);
+    test_flt(results[2].found, 0);
+    ts_expect_no_errors(world);
+    ecs_fini(world);
+}

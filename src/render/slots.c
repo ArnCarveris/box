@@ -1,7 +1,7 @@
 /**
  * @file render/slots.c
- * @brief Slots of the batches that no shape entity owns, the cards of the impostors, and the
- * lookups of the instance of a shape.
+ * @brief Slots of the batches that no shape entity owns, the cards of the impostors and the
+ * records of GPU placement (placed.c), and the lookups of the instance of a shape.
  *
  * The card of an instance of the prefab of a ready Impostor is a slot in the card batch of the
  * impostor at the transform of the instance, kept by the draws instead of by an entity, so cards
@@ -30,7 +30,7 @@ typedef struct box_draw_card_t {
 /** The cards of an impostor */
 typedef struct box_draw_impostor_t {
     ecs_entity_t card;      /**< Prefab with the mesh and material of the cards */
-    DrawRange range;        /**< Range of the cards: near at Impostor.distance, its fade */
+    Impostor range;        /**< Range of the cards: near at Impostor.distance, its fade */
     int32_t count;          /**< Cards of the instances of the impostor */
 } box_draw_impostor_t;
 
@@ -42,6 +42,7 @@ void box_draws_cards_init(
     ecs_map_init(&d->impostors, NULL);
     ecs_map_init(&d->card_sources, NULL);
     ecs_vec_init_t(NULL, &d->cards_dirty, ecs_entity_t, 0);
+    box_draws_placed_init(d);
 }
 
 void box_draws_cards_fini(
@@ -57,6 +58,7 @@ void box_draws_cards_fini(
     ecs_map_fini(&d->impostors);
     ecs_map_fini(&d->card_sources);
     ecs_vec_fini_t(NULL, &d->cards_dirty, ecs_entity_t);
+    box_draws_placed_fini(d);
 }
 
 /** Get the card of an instance.
@@ -156,18 +158,32 @@ const DrawRange* box_draws_card_range(
     const box_render_draws_t *d,
     ecs_entity_t e,
     const DrawRange *own,
-    DrawRange *out)
+    DrawRange *out,
+    box_draw_key_t *key)
 {
     const box_draw_card_t *c = box_draws_card_get(d, e);
-    const box_draw_impostor_t *imp = c
-        ? ecs_map_get_deref(&d->impostors, box_draw_impostor_t, c->impostor)
+
+    return box_draws_impostor_range(d, c ? c->impostor : 0, own, out, key);
+}
+
+const DrawRange* box_draws_impostor_range(
+    const box_render_draws_t *d,
+    ecs_entity_t impostor,
+    const DrawRange *own,
+    DrawRange *out,
+    box_draw_key_t *key)
+{
+    const box_draw_impostor_t *imp = impostor
+        ? ecs_map_get_deref(&d->impostors, box_draw_impostor_t, impostor)
         : NULL;
     const DrawRange *result = own;
     if (imp) {
+        key->view_height = imp->range.view_height;
+        key->range_limit = own && own->far_ > 0.0f ? own->far_ : 0.0f;
         out->near_ = own ? own->near_ : 0.0f;
-        out->far_ = imp->range.near_;
+        out->far_ = imp->range.distance;
         out->fade = imp->range.fade;
-        if (own && own->far_ > 0.0f && own->far_ < out->far_) {
+        if (!key->view_height && key->range_limit && key->range_limit < out->far_) {
             out->far_ = own->far_;
         }
 
@@ -254,7 +270,8 @@ static bool box_draws_card_key(
     key->shadow = !ecs_get_target_for_id(world, inst, EcsChildOf, NoShadow);
     key->fixture = key->shadow &&
         ecs_get_target_for_id(world, inst, EcsChildOf, LightFixture) != 0;
-    key->range[0] = imp->range.near_;
+    key->view_height = imp->range.view_height;
+    key->range[0] = imp->range.distance;
     key->range[2] = imp->range.fade;
     if (key->features & BOX_RENDER_FEATURE_PLANET_LIGHT) {
         ecs_entity_t planet = box_draws_planet_of(world, inst);
@@ -289,7 +306,7 @@ static void box_draws_card_write(
     box_draw_batch_t *b = box_draws_batch(d, s->batch);
     box_render_transform_t *transform = box_draws_slot_transform(b, s->slot);
     box_render_transform_t was = *transform;
-    bool record = d->shadow_record && box_draws_caster(b);
+    bool record = box_draws_shadow_records(d, b);
     WorldTransform buf;
     if (kinds & BOX_DRAW_TRANSFORM) {
         box_draws_transform(transform, box_transform_world(world, inst, &buf),
@@ -301,13 +318,12 @@ static void box_draws_card_write(
             box_draws_material_id(world, d, imp->card, false, false), b->key.planet), material);
     }
 
+    bool moved = ecs_os_memcmp_t(&was, transform, box_render_transform_t) != 0;
     if (record && !kept) {
-        box_draws_shadow_slot(world, d, b, s->slot);
-    } else if (record && ((kinds & BOX_DRAW_SHADING) ||
-        ecs_os_memcmp_t(&was, transform, box_render_transform_t)))
-    {
-        box_draws_shadow_region(world, d, b, &was, NULL);
-        box_draws_shadow_region(world, d, b, transform, NULL);
+        box_draws_shadow_slot(world, d, b, s->slot, 1);
+    } else if (record && ((kinds & BOX_DRAW_SHADING) || moved)) {
+        box_draws_shadow_region(world, d, b, &was, NULL, moved ? -1 : 0);
+        box_draws_shadow_region(world, d, b, transform, NULL, moved ? 1 : 0);
     }
 
     box_draws_slot_changed(b, s->slot, kinds);
@@ -372,6 +388,46 @@ static void box_draws_card_update(
     }
 }
 
+bool box_draws_placed_card(
+    ecs_world_t *world,
+    box_render_draws_t *d,
+    ecs_entity_t area,
+    ecs_entity_t impostor,
+    const DrawSlot *s,
+    box_draw_key_t *key,
+    ShapeMesh *shape,
+    box_draw_material_t *material,
+    uint32_t *material_id)
+{
+    const box_draw_impostor_t *imp = impostor
+        ? ecs_map_get_deref(&d->impostors, box_draw_impostor_t, impostor) : NULL;
+    const ShapeMesh *card = imp && ecs_is_alive(world, imp->card)
+        ? ecs_get(world, imp->card, ShapeMesh) : NULL;
+    box_draw_card_t c = { .impostor = impostor };
+    bool result = false;
+    if (imp) {
+        box_draws_placed_source(world, d, imp->card);
+    }
+
+    if (!card || !card->mesh || !ecs_is_alive(world, area) ||
+        !box_draws_card_key(world, d, area, &c, imp, card, key))
+    {
+        goto done;
+    }
+
+    key->placed = true;
+    key->dynamic_transform = false;
+    key->dynamic_material = false;
+    *shape = *card;
+    box_draws_shape_material(world, imp->card, s, material);
+    *material_id = box_draws_planet_material(
+        box_draws_material_id(world, d, imp->card, false, false),
+        key->planet);
+    result = true;
+done:
+    return result;
+}
+
 void box_draws_cards_update(
     ecs_world_t *world,
     box_render_draws_t *d)
@@ -399,6 +455,7 @@ void box_draws_cards_update(
     }
 
     ecs_vec_clear(&d->cards_dirty);
+    box_draws_placed_update(world, d);
 }
 
 void box_draws_card_remove(
@@ -472,7 +529,8 @@ void box_draws_impostor(
     ecs_entity_t impostor,
     ecs_entity_t card,
     float distance,
-    float fade)
+    float fade,
+    float height)
 {
     box_draw_impostor_t *imp = d
         ? ecs_map_get_deref(&d->impostors, box_draw_impostor_t, impostor) : NULL;
@@ -483,6 +541,7 @@ void box_draws_impostor(
 
     if (!card) {
         box_draws_impostor_remove(world, d, impostor, imp);
+        box_draws_placed_changed(d);
         goto done;
     }
 
@@ -498,13 +557,16 @@ void box_draws_impostor(
         changed = true;
     }
 
-    if (imp->range.near_ != distance || imp->range.fade != fade) {
-        imp->range = (DrawRange){ .near_ = distance, .fade = fade };
+    if (imp->range.distance != distance || imp->range.fade != fade ||
+        imp->range.view_height != height)
+    {
+        imp->range = (Impostor){ .distance = distance, .fade = fade, .view_height = height };
         moved = true;
     }
 
     if (changed || moved) {
         box_draws_cards_of(d, impostor, moved);
+        box_draws_placed_changed(d);
     }
 
 done:

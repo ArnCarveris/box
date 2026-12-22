@@ -181,6 +181,7 @@ typedef struct DrawSlot {
                      *   (box_draws_polygon_of), 0 for none */
     bool dirty;     /**< The entity is in the list of changed entities */
     uint8_t changed; /**< box_draw_kind_t, the streams its changes since the last extract write */
+    bool fitted;                /**< Whether the slot owns a fitted material */
     bool tinted;    /**< An ancestor has a Tint of a strength above 0 */
     box_draw_tint_t tint; /**< Tints of the ancestors, composed from the root down */
 } DrawSlot;
@@ -195,6 +196,7 @@ typedef struct box_draw_key_t {
     uint32_t pipeline;      /**< Shader handle of the pipeline */
     uint32_t depth;         /**< Shader handle of the depth prepass of a mesh, 0 for 2D shapes */
     uint8_t blend;          /**< Resolved BlendMode, Opaque unless the shape blends */
+    bool clip_only;             /**< Apply geometric cuts without testing alpha */
     bool cutout;            /**< A 3D shape with AlphaCutoff, alpha tested */
     bool transmissive;      /**< A 3D shape that has or inherits Transmission or Distortion
                              *   its MeshShader has: blend is AlphaBlend, so it draws in the
@@ -202,6 +204,8 @@ typedef struct box_draw_key_t {
     bool water;             /**< A 3D shape that has or inherits Water and whose MeshShader has
                              *   water: transmissive too, drawn without a TextureBlend */
     ecs_entity_t foam;      /**< Water.foam_texture of a water shape, 0 for none */
+    ecs_entity_t height;    /**< PbrTextures.height of a shape that draws with parallax, 0 for
+                             *   none */
     uint8_t back_face;      /**< BackFaceMode */
     uint8_t wrap;           /**< TextureWrap of the texture samplers */
     bool dynamic_transform; /**< The shapes have DynamicTransform, owned or inherited, or are
@@ -248,6 +252,8 @@ typedef struct box_draw_key_t {
     float range[3];         /**< DrawRange near, far and fade of 3D shapes with one, own or on a
                              *   ChildOf ancestor (box_draws_range), else 0: the cull pass drops
                              *   instances out of range, the pipelines dither fades (draw_range) */
+    float view_height;          /**< Orthographic height at the impostor transition */
+    float range_limit;          /**< Far limit of the original draw range */
     ecs_entity_t impostor;  /**< Entity with the Impostor whose cards the batch draws, one per
                              *   instance (box_draws_card), 0 for shapes: a batch of cards is
                              *   opaque, alpha tested and draws the atlases of the impostor */
@@ -277,6 +283,8 @@ typedef struct box_draw_key_t {
     ecs_entity_t atmosphere; /**< Nearest PlanetAtmosphere at or above a blended 3D shape, 0 for
                              *   none: its instances that are layers around the ground of the
                              *   planet draw before the atmosphere shells (box_draws_layer) */
+    bool placed;                /**< Meshes placed without instance entities. Each placed_slots
+                                 *   handle refers to a slot whose entity is the prefab part */
 } box_draw_key_t;
 
 /** Batch and slot of one glyph of a Text */
@@ -327,6 +335,8 @@ typedef struct box_draw_material_t {
     const TextureMapping *mapping; /**< Source of the texture coordinates of a 3D shape, ignored
                                  *   by 2D shapes */
     const TextureFit *fit;  /**< Repeats of a round shape with a MappingFit, NULL for none */
+    bool lengths;               /**< The shape has TextureLengths: a MappingObject divides its
+                                 *   UVs by the mapping size */
     const TextureScroll *scroll; /**< Endless UV scrolling of a 3D shape, ignored by 2D shapes */
     double time;                /**< Total render time the scroll offsets are computed at */
     double origin[3];           /**< Render origin the
@@ -356,6 +366,7 @@ typedef struct box_draw_material_t {
                                  *   with sway */
     const VertexReveal *reveal; /**< Hides the parts of a 3D mesh by its per vertex data, ignored
                                  *   by 2D shapes */
+    const ParallaxOcclusion *parallax; /**< Parallax mapping of a 3D shape, ignored in 2D */
     const VertexOcclusion *occlusion; /**< Occludes the indirect light of a 3D mesh by its per
                                  *   vertex data, ignored by 2D shapes */
     const Tint *tint;           /**< Tint of the shape itself, applied after the inherited */
@@ -577,6 +588,7 @@ typedef struct box_draw_frame_pose_t {
 typedef struct box_draw_binding_key_t {
     uint32_t textures[BOX_RENDER_TEXTURE_SLOTS]; /**< Texture handles of the layers */
     uint32_t foam;          /**< Texture handle of the foam texture of a water batch */
+    uint32_t height;        /**< Texture handle of the height map of a parallax batch */
     uint32_t wrap;          /**< TextureWrap of the sampler */
     uint32_t mesh;          /**< Mesh of a TextureBlend batch, the grid mesh of a Terrain with
                              *   masks, else 0 */
@@ -598,9 +610,30 @@ typedef struct box_draw_binding_t {
     bool sent;              /**< The backend of the packet generation has it */
 } box_draw_binding_t;
 
+/** What the record of an opaque mesh batch is made from besides its key, which the record of the
+ * extract before is sent again for while it holds */
+typedef struct box_draw_record_stamp_t {
+    uint64_t globals;       /**< box_render_draws_t.record_globals */
+    uint32_t instances;     /**< Handle of the transform stream of its page */
+    uint32_t first;         /**< First slot of its run */
+    uint32_t count;         /**< Instances */
+    float lod_pixels;           /**< Projected size used for detail selection */
+    float lod_radius;           /**< Shared radius for projecting the batch */
+    uint32_t lods[BOX_LOD_LEVELS_MAX]; /**< Mesh of each level of detail */
+    uint32_t atlas[3];      /**< Albedo, depth and normal atlas of its impostor */
+    float center[3];        /**< Center of the local bounds when bounded */
+    float extent[3];        /**< Extent of the local bounds when bounded */
+    float min[3];           /**< Minimum corner of the world bounds */
+    float max[3];           /**< Maximum corner of the world bounds */
+    float radius;           /**< Radius of the world bounds */
+    float wind_reach;       /**< Reach of its wind */
+    uint32_t flags;         /**< Bounded, world bounds valid, kept record valid */
+} box_draw_record_stamp_t;
+
 /** A batch: the entities of its slots, their instance data and what the GPU still needs */
 typedef struct box_draw_batch_t {
     box_draw_key_t key;     /**< Key of the batch */
+    uint64_t caster_hash;       /**< Hash of geometry and state affecting shadow casters */
     bool alive;             /**< The batch is in use, else it is on the free list */
     int32_t next;           /**< Next batch with the same hash, -1 for none */
     int32_t page;           /**< Instance page of its run, -1 before it has one */
@@ -610,6 +643,8 @@ typedef struct box_draw_batch_t {
                              *   the changed slots */
     uint32_t sent;          /**< Slots of its run the GPU holds the instances of: the instances
                              *   it had when it was last sent, 0 before */
+    uint64_t uploaded[BOX_DRAWS_STREAMS]; /**< Hash of each stream that uploads every frame as
+                             *   it was last sent, which tells the redraw whether it changed */
     int32_t from_page;      /**< Page of the run it moved out of in this extract */
     uint32_t from_first;    /**< First slot of that run */
     uint32_t from_count;    /**< Slots of that run whose instances the GPU copies into the new
@@ -632,6 +667,7 @@ typedef struct box_draw_batch_t {
     float local[6];         /**< Local center and extent every slot is bounded with, computed
                              *   once per send (box_draws_batch_local) */
     bool local_valid;       /**< local holds the bounds of the surfaces or of the mesh */
+    bool local_mesh;        /**< local holds the bounds of the mesh, which do not change */
     float world_min[3];     /**< Minimum corner of the world bounds of its slots, padded */
     float world_max[3];     /**< Maximum corner of the world bounds of its slots, padded */
     float world_radius;     /**< Largest radius of the world box of a slot, padded */
@@ -658,10 +694,15 @@ typedef struct box_draw_batch_t {
     float wind_min[3];      /**< Minimum corner of the box around the world box of every slot of
                              *   a wind caster batch, before its reach (box_draws_wind) */
     float wind_max[3];      /**< Maximum corner of that box */
+    float lod_pixels;           /**< Projected size used for detail selection */
+    float lod_radius;           /**< Common radius of uniformly scaled instances */
     uint32_t lods[BOX_LOD_LEVELS_MAX]; /**< Mesh of each level of detail the views of the packet
                              *   use, see box_render_batch_t.lods */
     int64_t record_frame;   /**< Frame of the packet its batch record was last sent in */
     int32_t record;         /**< Index of that record in the batches of the packet */
+    box_render_batch_t kept; /**< The record of an opaque mesh batch the last extract made,
+                             *   sent again while stamp holds */
+    box_draw_record_stamp_t stamp; /**< What kept was made from, flags 0 for none */
     int64_t transform_frame; /**< Frame of the packet the transform stream of its run was last
                              *   uploaded in */
     uint32_t transform_data; /**< Offset of that upload in the packet data, where the transform
@@ -672,6 +713,8 @@ typedef struct box_draw_batch_t {
                              *   slot i of a 2D batch starts at i * sizeof(box_render_shading_t) */
     ecs_vec_t entities;     /**< ecs_entity_t per slot */
     ecs_vec_t glyphs;       /**< int32_t per slot of a glyph batch, the glyph of its Text */
+    ecs_vec_t placed;       /**< int32_t per slot of a placed batch, its handle in
+                             *   box_render_draws_t.placed_slots */
     ecs_vec_t streams[BOX_DRAWS_STREAMS]; /**< The instance data of each stream of the layout of
                              *   its store, an element of the stride of the stream per slot, empty
                              *   for a stream the layout does not have.
@@ -837,6 +880,7 @@ typedef struct box_draw_materials_t {
     ecs_vec_t free;         /**< uint32_t, freed slots */
     ecs_map_t owned;        /**< Owner entity to its slot, with a pending bit above the low 32
                              *   bits while the owner of a shared slot waits to be hashed */
+    ecs_map_t origin_owners; /**< Owners whose water or wind records use the render origin */
     ecs_map_t contents;     /**< Hash of a record to the shared slot that holds it */
     ecs_vec_t pending;      /**< ecs_entity_t, owners of shared slots whose material changed */
     ecs_vec_t transiting;   /**< uint32_t, private slots of running material transitions */
@@ -856,8 +900,7 @@ typedef struct box_draw_materials_t {
     box_draw_water_waves_t *waves; /**< The wave table, NULL until a Water has WaterWaves */
     ecs_map_t caustics;     /**< Owner whose Water has WaterCaustics and a WaterFlow to its
                              *   box_draw_water_caustics_state_t, allocated */
-    double origin[3];       /**< Render origin the
-                             *   records were packed for; a change packs every owner again */
+    double origin[3];       /**< Render origin the records were packed for */
     double epoch;           /**< Total render time the words of the records that change with
                              *   the time are packed for; the shader moves them on by the clock
                              *   of the frame (box_render_material_clock_t) */
@@ -866,6 +909,9 @@ typedef struct box_draw_materials_t {
     box_render_material_clock_t clock; /**< Clock record 0 holds on the GPU, valid with
                              *   clock_sent */
     bool clock_sent;        /**< The buffer holds clock: no upload of record 0 replaced it */
+    ecs_vec_t cut_data;         /**< Packed cutout vectors sent to the backend */
+    int32_t cut_base;           /**< Offset of the cutout table in material storage */
+    uint64_t cut_revision;      /**< Last uploaded revision of the cutout table */
 } box_draw_materials_t;
 
 /** The root of a changed subtree and the streams the change writes for each of its entities */
@@ -894,6 +940,36 @@ typedef struct box_draw_walk_t {
 /** Value of a mesh in box_render_draws_t.meshes whose edge adjacency the backend received */
 #define BOX_DRAWS_MESH_EDGES (2)
 
+/** Geometry and material cached for one part of a placed prefab */
+typedef struct box_draw_placed_part_t {
+    box_draw_key_t key;         /**< Batch key of the part */
+    ShapeMesh shape;            /**< Mesh handle and scale of the shape */
+    box_render_mesh_shading_t shading; /**< Packed shading of the part */
+    box_render_surface_t surface; /**< Packed surface and bounds when the batch uses a surface */
+    uint64_t hash;              /**< Hash of the reusable draw data */
+    bool fitted;                /**< Whether the material needs fitting to each transform */
+    bool drawn;                 /**< Whether the part contributes a draw */
+} box_draw_placed_part_t;
+
+/** The slots of a tile of an area */
+typedef struct box_draw_placed_tile_t {
+    ecs_entity_t tint_area;     /**< Area supplying the inherited tint */
+    double frame[3];            /**< Origin of the last placement records */
+    ecs_vec_t records;          /**< Packed records retained for comparison */
+    ecs_entity_t area;         /**< The pcg.Area entity */
+    uint64_t tile;             /**< Key of the tile */
+    uint64_t generation;       /**< Generation of the records the slots were written for */
+    uint64_t shown_revision;   /**< Revision of the records that draw the slots are of */
+    uint64_t looks;            /**< Hash of the looks the slots were written with */
+    ecs_vec_t parts;           /**< Hash of the keys and shading of the parts and cards the
+                                *   slots were written with */
+    uint64_t found;            /**< placed_revision of the draws parts was hashed at */
+    int64_t tick;              /**< Update the tile was last in the rings in */
+    ecs_vec_t first;           /**< int32_t per record, its first handle in handles, -1 when
+                                *   it does not draw */
+    ecs_vec_t handles;         /**< int32_t, handles of the slots of the parts of the records */
+} box_draw_placed_tile_t;
+
 /** Main thread state of the instanced batches */
 typedef struct box_render_draws_t {
     ecs_query_t *dynamic_transform; /**< Shapes with DynamicTransform */
@@ -904,6 +980,9 @@ typedef struct box_render_draws_t {
     ecs_query_t *extended;          /**< Shapes with Sheen, ClearCoat, SpecularAnisotropy,
                                      *   DiffuseTransmission or Fresnel, self or up IsA, which
                                      *   need a mesh shader with their feature */
+    ecs_query_t *fit_dynamic;       /**< Shapes with a TextureFit and DynamicTransform, self or
+                                     *   up IsA, fitted every frame */
+    ecs_vec_t fit_dirty;            /**< ecs_entity_t, shapes whose TextureFit may have changed */
     uint32_t text_mesh;         /**< Mesh handle of the glyph quad */
     ecs_vec_t batches;          /**< box_draw_batch_t by index */
     ecs_vec_t free_batches;     /**< int32_t, indices of batches not in use */
@@ -918,10 +997,14 @@ typedef struct box_render_draws_t {
                                  *   during a walk of more than one root */
     ecs_vec_t walk;             /**< box_draw_walk_t, stack of a subtree walk */
     ecs_vec_t fade_links;       /**< box_draw_fade_link_t, ancestors of the subtree walks */
+    ecs_map_t lod_indices;      /**< Mesh indices used to estimate detail cost */
     ecs_map_t meshes;           /**< Mesh handles the backend received, to 1, or to
                                  *   BOX_DRAWS_MESH_EDGES when it received their edge adjacency
                                  *   too */
     ecs_vec_t released;         /**< uint32_t, meshes to release this frame */
+    uint64_t meshes_releases;   /**< box_mesh_cache_releases the meshes were last checked at */
+    int32_t meshes_checked;     /**< Meshes in meshes when they were last checked, -1 after a
+                                 *   check that released some, whose levels of detail it frees */
     ecs_vec_t blended;          /**< int32_t, blended batches the frame draws */
     ecs_vec_t sorted;           /**< box_draw_sorted_t, blended instances of one view */
     ecs_vec_t outlines;         /**< box_render_outline_t, outlined instances of one view */
@@ -959,7 +1042,10 @@ typedef struct box_render_draws_t {
     ecs_vec_t shadow_materials; /**< uint32_t, slots of the material table whose cutoff or UV
                                  *   transform, which alpha tested casters read, changed in this
                                  *   extract while recording */
-    bool shadow_record;         /**< Record shadow_regions, while a scene keeps shadow tiles */
+    bool shadow_record;         /**< Record shadow_regions, while a scene keeps shadow tiles or
+                                 *   a view renders shadows */
+    bool shadow_dynamic;        /**< Also record those of dynamic casters and of where the wind
+                                 *   moves casters, while a scene keeps shadow tiles */
     bool wind_blew;             /**< The wind blew in the last extract, so the swaying casters
                                  *   render their shadows once more where they came to rest */
     uint32_t sways;             /**< Changes of a WindSway since the start, which date the
@@ -990,8 +1076,26 @@ typedef struct box_render_draws_t {
     ecs_map_t impostors;        /**< Entity with Impostor to the prefab and range of its cards */
     ecs_map_t card_sources;     /**< Prefab of the cards of an impostor to the impostor */
     ecs_vec_t cards_dirty;      /**< ecs_entity_t, instances whose card may have changed */
-    ecs_vec_t fit_unsupported;  /**< ecs_entity_t, shapes a MappingFit may not support, which
-                                 *   the next frame reports (texture_fit.c) */
+    ecs_vec_t placed_scratch_handles; /**< Reusable list of placed slot handles */
+    ecs_vec_t placed_scratch_first; /**< Reusable offsets into the placed slot list */
+    ecs_vec_t placed_slots;     /**< DrawSlot of each handle of a slot of a placed batch */
+    ecs_vec_t placed_free;      /**< int32_t, handles of placed_slots given back */
+    ecs_map_t placed_tiles;     /**< Hash of an area and a tile to its box_draw_placed_tile_t */
+    ecs_vec_t placed_visuals;   /**< box_pcg_visual_t of this extract */
+    ecs_map_t placed_sources;   /**< Entities whose changes invalidate placed parts */
+    ecs_map_t placed_keys;      /**< Hash of a part entity, area and impostor to its index in
+                                 *   placed_parts plus one, while placed_revision is unchanged */
+    ecs_vec_t placed_parts;     /**< box_draw_placed_part_t, the keys of the parts found since
+                                 *   placed_revision last changed */
+    uint64_t placed_revision;   /**< Raised by a change that may change the key or shading of a
+                                 *   part: of a prefab or a disabled entity, of the Opacity or
+                                 *   Tint of an ancestor, of a scene, a shader or an impostor */
+    uint64_t placed_found;      /**< placed_revision placed_parts were found at */
+    int64_t placed_tick;        /**< Updates of the placed slots */
+    ecs_entity_t placed_impostor; /**< Impostor whose cards end the range of the placed part
+                                 *   whose key is found, 0 for none */
+    uint64_t record_globals;    /**< Hash of what every record of the extract is made from: the
+                                 *   origin and the serials of the texture handles and targets */
 } box_render_draws_t;
 
 /** Get the state of the draw extract of a world. While ecs_fini deletes the entities the state
@@ -1095,13 +1199,21 @@ void box_draws_observer(
     ecs_iter_action_t callback);
 
 /** Register the observers and the system that keep the TextureFit of the round shapes with a
- * MappingFit TextureMapping up to date (texture_fit.c).
+ * MappingFit TextureMapping and the TextureLengths of the shapes with a MappingObject one up to
+ * date (texture_fit.c).
  *
  * @param world The world
  * @param d The state
  */
 void box_draws_fit_init(
     ecs_world_t *world,
+    box_render_draws_t *d);
+
+/** Free the queue of the shapes to fit.
+ *
+ * @param d The state
+ */
+void box_draws_fit_fini(
     box_render_draws_t *d);
 
 /** Compute the batch key of a shape.

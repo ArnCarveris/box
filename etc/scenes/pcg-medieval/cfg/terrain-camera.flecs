@@ -1,0 +1,28 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.camera
+
+$ { box.app.FpsTarget: {0} }
+struct Trial(phase: i32)
+trial { Trial: {} }
+
+fn terrain_camera(lens: entity, x: f32, z: f32, frame: i32) {
+  const i = frame - 960
+
+  if frame < 600 {
+    trial[Trial].phase = 0
+  } else if i < 0 {
+    trial[Trial].phase = frame < 780 ? 1 : 33
+  } else if i < 360 {
+    const a = (i + 1) * PI / 90
+    trial[Trial].phase = i < 180 ? 2 : 3
+
+    if i == 0 || i == 180 { lens[Camera].ortho_height = i == 0 ? 12 : 108 }
+    lens[Rotation] = {-0.67, a, 0}
+    lens[Position] = {x + 50.951 * sin(a), 40.361, z + 50.951 * cos(a)}
+  } else {
+    trial[Trial].phase = 4
+    lens[Camera].ortho_height = i < 540 ? 60 + 48 * cos((i + 1) * PI / 90) : 48
+  }
+}

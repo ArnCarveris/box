@@ -9,20 +9,17 @@
  * tile covers it. Its textures are children of a container in the scene of the terrain.
  *
  * With Terrain.masks a tile also has the TextureGraph of the masks over the window of its heights
- * and of the masks of the next coarser level at every second texel, which the fragment stage
- * fades to as the grid morphs. The levels above 0 read the masks through a TexBlur per level.
+ * and of the masks of the next coarser level at every second texel, which the samplers fade to as
+ * the grid morphs. The levels above 0 read the masks through a TexBlur per level.
  */
 
-#include "tileset.h"
+#include "modifier.h"
 #include "../texture/texture.h"
 #include "../world/world.h"
 #include <math.h>
 #include <float.h>
 
 ECS_COMPONENT_DECLARE(TerrainTile);
-
-/** Tiles the focus of a terrain wants at most */
-#define BOX_TERRAIN_MAX_TILES (4096)
 
 /** Latest share of the range of a level where its morph into the grid of the coarser level
  * starts */
@@ -37,93 +34,12 @@ ECS_COMPONENT_DECLARE(TerrainTile);
 /** Tiles waiting for their heights at most, per tile of the budget */
 #define BOX_TERRAIN_WAITING (4)
 
-/** Reach of the TexBlur of the masks of a level above 0 in cells of the level: three standard
- * deviations, so a standard deviation of half a cell */
-#define BOX_TERRAIN_MASK_BLUR (1.5)
-
 /** Depth of the skirts of a tile in cells of its level */
 #define BOX_TERRAIN_SKIRT (0.1)
 
 /** Heights sampled along each axis of the square around a focus whose heights give its
  * clearance above or below the terrain */
 #define BOX_TERRAIN_CLEARANCE_SAMPLES (17)
-
-/** The values of a Terrain with its defaults and limits applied */
-typedef struct box_terrain_settings_t {
-    ecs_entity_t height;    /**< Height node */
-    ecs_entity_t masks;     /**< Masks node, 0 for none */
-    double tile_size;       /**< Edge of a tile of level 0 */
-    double lod_distance;    /**< Range of level 0 */
-    double extent;          /**< Half size, 0 unbounded */
-    float min_height;       /**< Bottom of the bounds */
-    float max_height;       /**< Top of the bounds */
-    int32_t resolution;     /**< Vertices per edge, odd */
-    int32_t levels;         /**< Levels of detail */
-    int32_t budget;         /**< Tiles made per frame */
-    int32_t pad;            /**< Zero */
-} box_terrain_settings_t;
-
-/** The heights of the grid around a focus that give its clearance (box_terrain_clearance) */
-typedef struct box_terrain_grid_t {
-    int32_t x0;             /**< Column of the first sample */
-    int32_t z0;             /**< Row of the first sample */
-    double step;            /**< Meters between the samples */
-    double lo;              /**< Lowest height known, above hi when none is */
-    double hi;              /**< Highest height known */
-    uint64_t revision;      /**< box_terrain_revision the heights were read at */
-    bool valid;             /**< The other members are set */
-} box_terrain_grid_t;
-
-struct box_terrain_ctx_t;
-
-/** The tiles of a terrain */
-typedef struct box_terrain_tiles_t {
-    box_terrain_tileset_t set; /**< The tiles, box_terrain_tile_t; its container is the parent of
-                             *   their texture entities and of the filters */
-    struct box_terrain_ctx_t *ctx; /**< The state of box.terrain */
-    ecs_entity_t filters[BOX_TERRAIN_LEVELS + 1]; /**< TexBlur node of the masks of each level
-                             *   above 0, children of the container, 0 until made */
-    box_terrain_settings_t settings; /**< Settings the tiles were made with */
-    bool made;              /**< settings holds the settings of the tiles */
-    double foci[BOX_TERRAIN_FOCI][3]; /**< Foci the tiles are selected for and morph around, x
-                             *   and z in the frame of the terrain and the clearance of the
-                             *   focus above or below the terrain around it */
-    int32_t focus_count;    /**< Foci in foci */
-    double placed[3];       /**< Position of the terrain the tiles were placed for */
-    bool positioned;        /**< placed holds a position */
-    bool blended;           /**< The terrain had a TextureBlend when the tiles were written */
-    int32_t created;        /**< Tiles made */
-    int32_t dropped;        /**< Tiles deleted */
-    ecs_vec_t nodes;        /**< box_terrain_node_t, the nodes the foci want, nearest first */
-    ecs_map_t roots;        /**< Keys of the root nodes the foci select */
-    bool selected;          /**< nodes and roots are those of the settings and foci */
-    double seen[BOX_TERRAIN_FOCI][3]; /**< Foci of the last frame as they are, x, z and y in the
-                             *   frame of the terrain */
-    int32_t seen_count;     /**< Foci in seen, -1 before the first frame */
-    box_terrain_grid_t grids[BOX_TERRAIN_FOCI]; /**< Heights around each focus */
-    double radius;          /**< Terrain.query_radius the clearances were measured with */
-    bool query_only;        /**< Terrain.query_only of the last frame */
-    uint64_t revision;      /**< box_terrain_revision of the last frame */
-    bool dirty;             /**< The status of a texture of a tile was set since the last update */
-    bool style;             /**< The terrain got or lost its TextureBlend since the tiles were
-                             *   written */
-    bool active;            /**< The last update changed a tile, so the next one may too */
-    int32_t updates;        /**< Updates that went over the tiles */
-    int32_t selects;        /**< Selections of the nodes the foci want */
-    int32_t version;        /**< Bumped when the record, the position or the drawing of a tile
-                             *   changed, or a tile was dropped */
-} box_terrain_tiles_t;
-
-/** State of box.terrain in a world */
-typedef struct box_terrain_ctx_t {
-    ecs_vec_t free_slots;   /**< int32_t, slots of the heights given back */
-    int32_t next_slot;      /**< Slot after the highest one taken */
-    ecs_map_t textures;     /**< Texture entity of a tile to the box_terrain_tiles_t of its
-                             *   terrain */
-    ecs_vec_t frames;       /**< box_terrain_frame_t, the terrains to update this frame */
-    ecs_entity_t module;    /**< The box.terrain module */
-    ecs_entity_t texture_observer; /**< The TextureStatus observer, made with the first terrain */
-} box_terrain_ctx_t;
 
 /** Singleton that owns the state of box.terrain */
 typedef struct TerrainState {
@@ -154,6 +70,8 @@ static void box_terrain_settings(
     out->lod_distance = fmin(fmax(out->lod_distance, 3.0 * out->tile_size),
         16.0 * out->tile_size);
     out->extent = isfinite(t->extent) && t->extent > 0.0f ? t->extent : 0.0;
+    out->extent_z = t->extent_z > 0 && t->extent_z < out->extent
+        ? t->extent_z : out->extent;
     out->min_height = t->min_height;
     out->max_height = t->max_height;
     if (!(isfinite(t->min_height) && isfinite(t->max_height) && t->max_height > t->min_height)) {
@@ -164,13 +82,7 @@ static void box_terrain_settings(
     out->budget = t->budget > 0 ? t->budget : 4;
 }
 
-/** Get the edge of a tile of a level.
- *
- * @param s The settings
- * @param level The level
- * @return Meters
- */
-static double box_terrain_size(
+double box_terrain_size(
     const box_terrain_settings_t *s,
     int32_t level)
 {
@@ -184,7 +96,7 @@ static double box_terrain_size(
  * @param level The level
  * @return Meters
  */
-static double box_terrain_range(
+double box_terrain_range(
     const box_terrain_settings_t *s,
     int32_t level)
 {
@@ -202,7 +114,7 @@ static double box_terrain_range(
  * @param level The level
  * @return Meters
  */
-static double box_terrain_morph(
+double box_terrain_morph(
     const box_terrain_settings_t *s,
     int32_t level)
 {
@@ -220,160 +132,6 @@ static int32_t box_terrain_half(
     int32_t v)
 {
     return v >= 0 ? v / 2 : -((-v + 1) / 2);
-}
-
-/** Get the distance from a focus to the rectangle of a node, its clearance inside it.
- *
- * @param s The settings
- * @param level The level
- * @param ix The column
- * @param iz The row
- * @param focus The focus, x and z in the frame of the terrain and its clearance
- * @return Meters
- */
-static double box_terrain_node_distance(
-    const box_terrain_settings_t *s,
-    int32_t level,
-    int32_t ix,
-    int32_t iz,
-    const double focus[3])
-{
-    double size = box_terrain_size(s, level);
-    double x0 = (double)ix * size, z0 = (double)iz * size;
-    double dx = fmax(fmax(x0 - focus[0], focus[0] - (x0 + size)), 0.0);
-    double dz = fmax(fmax(z0 - focus[1], focus[1] - (z0 + size)), 0.0);
-
-    return sqrt(dx * dx + dz * dz + focus[2] * focus[2]);
-}
-
-/** Get the distance from the nearest focus to the rectangle of a node.
- *
- * @param s The settings
- * @param level The level
- * @param ix The column
- * @param iz The row
- * @param foci The foci
- * @param count Number of foci
- * @return Meters, DBL_MAX without foci
- */
-static double box_terrain_nearest(
-    const box_terrain_settings_t *s,
-    int32_t level,
-    int32_t ix,
-    int32_t iz,
-    const double foci[][3],
-    int32_t count)
-{
-    double result = DBL_MAX;
-    int32_t i;
-    for (i = 0; i < count; i ++) {
-        result = fmin(result, box_terrain_node_distance(s, level, ix, iz, foci[i]));
-    }
-
-    return result;
-}
-
-/** Select the tiles of a node: the node itself, or the tiles of its four children while a focus
- * is within the range of the finer level.
- *
- * @param tiles The tiles, receive the nodes
- * @param s The settings
- * @param foci The foci
- * @param count Number of foci
- * @param level The level of the node
- * @param ix The column
- * @param iz The row
- */
-static void box_terrain_select_node(
-    box_terrain_tiles_t *tiles,
-    const box_terrain_settings_t *s,
-    const double foci[][3],
-    int32_t count,
-    int32_t level,
-    int32_t ix,
-    int32_t iz)
-{
-    double distance;
-    int32_t a, b;
-    if (!box_terrain_overlaps(s->extent, box_terrain_size(s, level), ix, iz)) {
-        goto done;
-    }
-
-    distance = box_terrain_nearest(s, level, ix, iz, foci, count);
-    if (level > 0 && distance < box_terrain_range(s, level - 1) &&
-        ecs_vec_count(&tiles->nodes) + 4 <= BOX_TERRAIN_MAX_TILES)
-    {
-        for (b = 0; b < 2; b ++) {
-            for (a = 0; a < 2; a ++) {
-                box_terrain_select_node(tiles, s, foci, count, level - 1, ix * 2 + a,
-                    iz * 2 + b);
-            }
-        }
-
-        goto done;
-    }
-
-    *ecs_vec_append_t(NULL, &tiles->nodes, box_terrain_node_t) = (box_terrain_node_t){
-        .level = level, .ix = ix, .iz = iz, .distance = distance };
-done:
-    return;
-}
-
-/** Select the tiles the foci want: the root nodes of the coarsest level within its range of a
- * focus (and inside the extent of a bounded terrain), refined around the foci, nearest first.
- *
- * @param tiles The tiles, receive the nodes and the root nodes
- * @param s The settings
- * @param foci The foci
- * @param count Number of foci
- */
-static void box_terrain_select(
-    box_terrain_tiles_t *tiles,
-    const box_terrain_settings_t *s,
-    const double foci[][3],
-    int32_t count)
-{
-    int32_t top = s->levels - 1, i, ix, iz;
-    double size = box_terrain_size(s, top), range = box_terrain_range(s, top);
-    ecs_vec_clear(&tiles->nodes);
-    ecs_map_clear(&tiles->roots);
-    for (i = 0; i < count; i ++) {
-        double lo_x = foci[i][0] - range, hi_x = foci[i][0] + range;
-        double lo_z = foci[i][1] - range, hi_z = foci[i][1] + range;
-        if (s->extent > 0.0) {
-            lo_x = fmax(lo_x, -s->extent);
-            lo_z = fmax(lo_z, -s->extent);
-            hi_x = fmin(hi_x, s->extent);
-            hi_z = fmin(hi_z, s->extent);
-        }
-
-        if (lo_x > hi_x || lo_z > hi_z) {
-            continue;
-        }
-
-        int32_t x0 = (int32_t)floor(lo_x / size), x1 = (int32_t)floor(hi_x / size);
-        int32_t z0 = (int32_t)floor(lo_z / size), z1 = (int32_t)floor(hi_z / size);
-        for (iz = z0; iz <= z1; iz ++) {
-            for (ix = x0; ix <= x1; ix ++) {
-                uint64_t key = box_terrain_key(top, ix, iz);
-                if (ecs_map_get(&tiles->roots, key) ||
-                    box_terrain_node_distance(s, top, ix, iz, foci[i]) >= range)
-                {
-                    continue;
-                }
-
-                ecs_map_insert(&tiles->roots, key, 1);
-                box_terrain_select_node(tiles, s, foci, count, top, ix, iz);
-            }
-        }
-    }
-
-    if (ecs_vec_count(&tiles->nodes) > 1) {
-        qsort(ecs_vec_first(&tiles->nodes), (size_t)ecs_vec_count(&tiles->nodes),
-            sizeof(box_terrain_node_t), box_terrain_node_compare);
-    }
-
-    tiles->selects ++;
 }
 
 /** Take a slot for the heights of a tile.
@@ -444,9 +202,7 @@ static bool box_terrain_contains(
     return level == outer->shape.level && ix == outer->shape.ix && iz == outer->shape.iz;
 }
 
-/** Get the node the tiles of a level read their masks from: the masks node at level 0, else
- * the TexBlur of the level, made under the container on first use and kept on the masks node
- * and the reach of the level.
+/** Get the node the tiles of a level read their masks from (box_terrain_blur).
  *
  * @param world The world
  * @param tiles The tiles of the terrain, with their settings
@@ -458,29 +214,39 @@ static ecs_entity_t box_terrain_filter(
     box_terrain_tiles_t *tiles,
     int32_t level)
 {
-    const box_terrain_settings_t *s = &tiles->settings;
-    ecs_entity_t result = s->masks;
-    if (!s->masks || level <= 0 || level > BOX_TERRAIN_LEVELS) {
-        goto done;
-    }
+    int32_t l = level < 0 ? 0 : level > BOX_TERRAIN_LEVELS ? BOX_TERRAIN_LEVELS : level;
 
-    double cell = box_terrain_size(s, level) / (double)(s->resolution - 1);
-    float radius = (float)(BOX_TERRAIN_MASK_BLUR * cell);
-    result = tiles->filters[level];
-    if (!result || !ecs_is_alive(world, result)) {
-        result = tiles->set.container
-            ? ecs_new_w_pair(world, EcsChildOf, tiles->set.container) : ecs_new(world);
-        tiles->filters[level] = result;
-    }
-
-    const TexBlur *blur = ecs_get(world, result, TexBlur);
-    if (!blur || blur->input != s->masks || blur->radius != radius) {
-        ecs_set(world, result, TexBlur, { .input = s->masks, .radius = radius });
-    }
-
-done:
-    return result;
+    return box_terrain_blur(world, tiles, level, tiles->settings.masks, &tiles->filters[l],
+        tiles->set.container);
 }
+
+/** Get the texture entities of a tile: its heights, rough heights, masks, coarse masks and
+ * rule images, 0 for those it does not have.
+ *
+ * @param t The tile
+ * @param out Receives the entities
+ * @return Entities in out
+ */
+static int32_t box_terrain_tile_textures(
+    const box_terrain_tile_t *t,
+    ecs_entity_t *out)
+{
+    const TerrainTile *v = &t->shape;
+    int32_t i, count = 4;
+    out[0] = v->texture;
+    out[1] = v->rough;
+    out[2] = v->masks;
+    out[3] = v->coarse;
+    for (i = 0; i < v->rule_count; i ++) {
+        out[count ++] = v->rules[i];
+        out[count ++] = v->coarse_rules[i];
+    }
+
+    return count;
+}
+
+/** Most texture entities of a tile */
+#define BOX_TERRAIN_TILE_TEXTURES (4 + 2 * BOX_TERRAIN_TILE_RULES)
 
 /** Check whether the image of a texture of a tile is computed.
  *
@@ -497,6 +263,35 @@ static bool box_terrain_texture_ready(
     return !texture || (status && status->state == LoadReady && status->revision > 0);
 }
 
+/** Get the revision of the control of a tile: a hash of its stack and of the revisions of the
+ * images of its rules, 0 without the palette.
+ *
+ * @param world The world
+ * @param t The tile
+ * @return The revision, never 0 with the palette
+ */
+static uint32_t box_terrain_tile_control(
+    const ecs_world_t *world,
+    const box_terrain_tile_t *t)
+{
+    const TerrainTile *v = &t->shape;
+    uint64_t hash = box_hash_bytes(BOX_HASH_SEED, &v->stack, ECS_SIZEOF(uint32_t));
+    hash = box_hash_bytes(hash, &t->restacks, ECS_SIZEOF(int32_t));
+    int32_t i, k;
+    for (i = 0; v->palette && i < v->rule_count; i ++) {
+        ecs_entity_t rules[2] = { v->rules[i], v->coarse_rules[i] };
+        for (k = 0; k < 2; k ++) {
+            const TextureStatus *status = rules[k]
+                ? ecs_get(world, rules[k], TextureStatus) : NULL;
+            int32_t revision = status ? status->revision : 0;
+            hash = box_hash_bytes(hash, &rules[k], ECS_SIZEOF(ecs_entity_t));
+            hash = box_hash_bytes(hash, &revision, ECS_SIZEOF(int32_t));
+        }
+    }
+
+    return v->palette ? (uint32_t)(hash ^ (hash >> 32)) | 1u : 0u;
+}
+
 /** Check whether a texture of a tile failed to load, so that its heights never come.
  *
  * @param world The world
@@ -507,11 +302,10 @@ static bool box_terrain_tile_failed(
     const ecs_world_t *world,
     const box_terrain_tile_t *t)
 {
-    const TerrainTile *v = &t->shape;
-    ecs_entity_t textures[4] = { v->texture, v->rough, v->masks, v->coarse };
+    ecs_entity_t textures[BOX_TERRAIN_TILE_TEXTURES];
     bool result = false;
-    int32_t i;
-    for (i = 0; i < 4; i ++) {
+    int32_t i, count = box_terrain_tile_textures(t, textures);
+    for (i = 0; i < count; i ++) {
         const TextureStatus *status = textures[i]
             ? ecs_get(world, textures[i], TextureStatus) : NULL;
         result = result || (status && status->state == LoadFailed);
@@ -571,11 +365,12 @@ static void box_terrain_tile_write(
     v.min_height = t->measured ? t->low : s->min_height;
     v.max_height = t->measured ? t->high : s->max_height;
     v.bounded = s->extent > 0.0;
-    v.masked = v.masks && v.coarse && ecs_has(world, e, TextureBlend);
+    v.palette = tiles->palette && v.rule_count > 0;
+    v.stack = v.palette ? t->stack.hash : 0;
     v.clip[0] = (float)(-s->extent - cx);
-    v.clip[1] = (float)(-s->extent - cz);
+    v.clip[1] = (float)(-s->extent_z - cz);
     v.clip[2] = (float)(s->extent - cx);
-    v.clip[3] = (float)(s->extent - cz);
+    v.clip[3] = (float)(s->extent_z - cz);
     if (ecs_os_memcmp_t(&t->shape, &v, TerrainTile)) {
         t->shape = v;
         tiles->version ++;
@@ -629,6 +424,7 @@ static void* box_terrain_tile_make(
     double cell = size / (double)(s->resolution - 1);
     int32_t texels = s->resolution + 2 * BOX_TERRAIN_BORDER;
     float priority = (float)-node->distance;
+    t->owner = tiles;
     t->shape.level = node->level;
     t->shape.ix = node->ix;
     t->shape.iz = node->iz;
@@ -651,20 +447,6 @@ static void* box_terrain_tile_make(
         .priority = priority
     });
     ecs_set(world, t->shape.texture, TextureReadback, { .keep = false });
-    const TextureGraph *heights = ecs_get(world, t->shape.texture, TextureGraph);
-    TextureGraphWindow window = heights->window;
-    int32_t coarse = box_terrain_coarse_texels(s->resolution);
-    t->shape.rough = ecs_new_w_pair(world, EcsChildOf, tiles->set.container);
-    ecs_set(world, t->shape.rough, TextureGraph, {
-        .output = s->height,
-        .width = coarse,
-        .height = coarse,
-        .domain = DomainWorld,
-        .window = window,
-        .format = GraphFloat,
-        .priority = priority
-    });
-    ecs_set(world, t->shape.rough, TextureReadback, { .keep = false });
     if (s->masks) {
         t->shape.masks = ecs_new_w_pair(world, EcsChildOf, tiles->set.container);
         ecs_set(world, t->shape.masks, TextureGraph, {
@@ -672,29 +454,22 @@ static void* box_terrain_tile_make(
             .width = texels,
             .height = texels,
             .domain = DomainWorld,
-            .window = window,
+            .window = ecs_get(world, t->shape.texture, TextureGraph)->window,
             .format = GraphLinear,
             .priority = priority
         });
-        t->shape.coarse = ecs_new_w_pair(world, EcsChildOf, tiles->set.container);
-        ecs_set(world, t->shape.coarse, TextureGraph, {
-            .output = box_terrain_filter(world, tiles, node->level + 1),
-            .width = coarse,
-            .height = coarse,
-            .domain = DomainWorld,
-            .window = window,
-            .format = GraphLinear,
-            .priority = priority
-        });
+        ecs_get(world, t->shape.masks, TextureEntry)->texture->base_only = true;
     }
 
-    tiles->created ++;
-    ecs_map_insert_ptr(&ctx->textures, t->shape.texture, tiles);
-    ecs_map_insert_ptr(&ctx->textures, t->shape.rough, tiles);
-    if (t->shape.masks) {
-        ecs_map_insert_ptr(&ctx->textures, t->shape.masks, tiles);
-        ecs_map_insert_ptr(&ctx->textures, t->shape.coarse, tiles);
+    t->lean = node->retained;
+    if (!t->lean) {
+        box_terrain_tile_coarse(world, tiles, t, priority);
     }
+
+    box_terrain_tile_rules(world, tiles, t, priority);
+    box_terrain_tile_chain(world, tiles, t);
+    tiles->created ++;
+    box_terrain_tile_own(tiles, t);
 
     return t;
 }
@@ -710,6 +485,7 @@ static void box_terrain_tile_want(
 {
     box_terrain_tile_t *t = tile;
     t->wanted = true;
+    t->retained = node->retained;
     t->distance = node->distance;
 }
 
@@ -746,17 +522,17 @@ static void box_terrain_tile_drop(
     box_terrain_tiles_t *tiles = (box_terrain_tiles_t*)set;
     box_terrain_ctx_t *ctx = tiles->ctx;
     box_terrain_tile_t *t = tile;
-    const TerrainTile *v = &t->shape;
-    ecs_entity_t textures[4] = { v->texture, v->rough, v->masks, v->coarse };
-    int32_t i;
-    for (i = 0; entities && i < 4; i ++) {
+    ecs_entity_t textures[BOX_TERRAIN_TILE_TEXTURES];
+    int32_t i, count = box_terrain_tile_textures(t, textures);
+    for (i = 0; entities && i < count; i ++) {
         if (textures[i] && ecs_is_alive(world, textures[i])) {
             ecs_delete(world, textures[i]);
         }
     }
 
+    box_terrain_tile_unchain(world, tiles, t);
     box_terrain_slot_give(ctx, t->shape.slot);
-    for (i = 0; i < 4; i ++) {
+    for (i = 0; i < count; i ++) {
         if (textures[i]) {
             ecs_map_remove(&ctx->textures, textures[i]);
         }
@@ -786,7 +562,7 @@ static void box_terrain_drop_all(
 {
     box_terrain_tileset_clear(world, &tiles->set, true);
     tiles->positioned = false;
-    tiles->style = true;
+    tiles->stale = true;
 }
 
 /** Stop drawing every tile under a coarser tile that draws, so the tiles that draw do not
@@ -893,6 +669,17 @@ static bool box_terrain_selected(
     return ecs_map_get(&tiles->roots, box_terrain_key(level, ix, iz)) != NULL;
 }
 
+/** Check whether a tile can draw: it is ready and has what drawing reads.
+ *
+ * @param t The tile
+ * @return Whether it can draw
+ */
+static bool box_terrain_drawable(
+    const box_terrain_tile_t *t)
+{
+    return t->ready && !t->lean;
+}
+
 /** Decide which tiles draw: a wanted tile that is ready; for one that is not, its nearest ready
  * ancestor, else its ready descendants; and no tile under a coarser tile that draws.
  *
@@ -915,17 +702,17 @@ static void box_terrain_resolve(
     for (i = 0; i < count; i ++) {
         list[i]->drawn = false;
         list[i]->keep = false;
-        ready += list[i]->ready;
+        ready += box_terrain_drawable(list[i]);
     }
 
     for (i = 0; i < count; i ++) {
         box_terrain_tile_t *t = list[i], *found = NULL;
         int32_t level = t->shape.level, ix = t->shape.ix, iz = t->shape.iz;
-        if (!t->wanted) {
+        if (!t->wanted || t->retained) {
             continue;
         }
 
-        if (t->ready) {
+        if (box_terrain_drawable(t)) {
             t->drawn = true;
             continue;
         }
@@ -935,7 +722,7 @@ static void box_terrain_resolve(
             ix = box_terrain_half(ix);
             iz = box_terrain_half(iz);
             found = box_terrain_find(tiles, level, ix, iz);
-            found = found && found->ready ? found : NULL;
+            found = found && box_terrain_drawable(found) ? found : NULL;
         }
 
         if (found) {
@@ -946,7 +733,9 @@ static void box_terrain_resolve(
 
         for (j = 0; j < count && ready; j ++) {
             box_terrain_tile_t *d = list[j];
-            if (d->ready && d->shape.level < t->shape.level && box_terrain_contains(t, d)) {
+            if (box_terrain_drawable(d) && d->shape.level < t->shape.level &&
+                box_terrain_contains(t, d))
+            {
                 d->drawn = true;
                 d->keep = true;
             }
@@ -960,7 +749,8 @@ static void box_terrain_resolve(
 
     for (i = 0; i < count; i ++) {
         box_terrain_tile_t *t = list[i];
-        if (t->enabled && t->ready && !t->drawn && box_terrain_selected(tiles, t, levels) &&
+        if (t->enabled && box_terrain_drawable(t) && !t->drawn &&
+            box_terrain_selected(tiles, t, levels) &&
             !box_terrain_covered(tiles, t, levels))
         {
             t->drawn = true;
@@ -1140,14 +930,14 @@ static bool box_terrain_measure(
     ecs_entity_t textures[2] = { t->shape.texture, t->shape.rough };
     float lo = FLT_MAX, hi = -FLT_MAX;
     bool result = false;
-    int32_t k, i;
+    int32_t k, i, read = t->shape.rough ? 2 : 1;
     if (t->measured) {
-        for (k = 0; k < 2; k ++) {
+        for (k = 0; k < read; k ++) {
             const TextureStatus *status = ecs_get(world, textures[k], TextureStatus);
             result |= status && status->revision > t->revisions[k];
         }
 
-        for (k = 0; result && k < 2; k ++) {
+        for (k = 0; result && k < read; k ++) {
             ecs_set(world, textures[k], TextureReadback, { .keep = false });
         }
 
@@ -1156,12 +946,12 @@ static bool box_terrain_measure(
     }
 
     if (!box_texture_readback(world, t->shape.texture, &copies[0]) ||
-        !box_texture_readback(world, t->shape.rough, &copies[1]))
+        (read > 1 && !box_texture_readback(world, t->shape.rough, &copies[1])))
     {
         goto done;
     }
 
-    for (k = 0; k < 2; k ++) {
+    for (k = 0; k < read; k ++) {
         const float *texels = copies[k].data;
         int32_t n = copies[k].width * copies[k].height;
         if (copies[k].format != ReadbackR32Float || !texels) {
@@ -1176,14 +966,14 @@ static bool box_terrain_measure(
         }
     }
 
-    for (k = 0; k < 2; k ++) {
+    for (k = 0; k < read; k ++) {
         const TextureStatus *status = ecs_get(world, textures[k], TextureStatus);
         if (status && status->revision > copies[k].revision) {
             goto done;
         }
     }
 
-    for (k = 0; k < 2; k ++) {
+    for (k = 0; k < read; k ++) {
         t->revisions[k] = copies[k].revision;
         ecs_remove(world, textures[k], TextureReadback);
     }
@@ -1218,11 +1008,23 @@ static void box_terrain_status(
         bytes += 2 * ((int64_t)texels * texels * 4 + (int64_t)coarse * coarse * 4);
     }
 
+    if (tiles->settings.rule_count) {
+        int32_t cell = box_terrain_cell_intervals(tiles->settings.resolution);
+        int32_t cells = (tiles->settings.resolution - 1) / cell;
+        int32_t fine = box_terrain_resolve_texels(cells, cell);
+        int32_t wide = box_terrain_resolve_texels(cells / 2, cell);
+        bytes += (int64_t)tiles->settings.rule_count * ((int64_t)fine * fine + wide * wide) * 4 +
+            (int64_t)(cells + cells / 2) * (cell + 1) * cells * (cell + 1) * 4;
+    }
+
     for (i = 0; i < ecs_vec_count(&tiles->set.list); i ++) {
         const box_terrain_tile_t *t = *ecs_vec_get_t(&tiles->set.list, box_terrain_tile_t*, i);
         status.tiles[t->shape.level] += t->drawn;
         status.drawn += t->drawn;
-        status.pending += t->wanted && !t->ready;
+        status.over_budget += t->drawn ? t->over_budget : 0;
+        status.pending += t->graph_pending || t->restack_pending || t->reshape_pending ||
+            (t->wanted && !t->ready) || (t->drawn && t->shape.palette &&
+            tiles->resolver && t->resolved != t->shape.control);
         status.gpu_bytes += bytes;
     }
 
@@ -1247,10 +1049,10 @@ static void BoxTerrainOnTextureStatus(
     box_terrain_ctx_t *ctx = it->ctx;
     int32_t i;
     for (i = 0; i < it->count; i ++) {
-        box_terrain_tiles_t *tiles = ecs_map_get_deref(&ctx->textures, box_terrain_tiles_t,
+        box_terrain_tile_t *t = ecs_map_get_deref(&ctx->textures, box_terrain_tile_t,
             it->entities[i]);
-        if (tiles) {
-            tiles->dirty = true;
+        if (t) {
+            t->owner->dirty = true;
         }
     }
 }
@@ -1282,7 +1084,7 @@ static box_terrain_tiles_t* box_terrain_tiles_of(
         ecs_map_init(&result->roots, NULL);
         ecs_vec_init_t(NULL, &result->nodes, box_terrain_node_t, 0);
         result->seen_count = -1;
-        result->style = true;
+        result->stale = true;
         result->active = true;
         if (!ctx->texture_observer) {
             ctx->texture_observer = box_state_observer(world, TerrainState, {
@@ -1294,10 +1096,12 @@ static box_terrain_tiles_t* box_terrain_tiles_of(
         }
     }
 
+    result->entity = e;
     if (box_terrain_tileset_contain(world, &result->set, scene)) {
         ecs_os_memset_n(result->filters, 0, ecs_entity_t, BOX_TERRAIN_LEVELS + 1);
+        ecs_os_memset(result->rule_filters, 0, ECS_SIZEOF(result->rule_filters));
         result->positioned = false;
-        result->style = true;
+        result->stale = true;
         result->active = true;
     }
 
@@ -1314,6 +1118,227 @@ static uint8_t box_terrain_tile_bits(
     const box_terrain_tile_t *t)
 {
     return (uint8_t)((t->wanted ? 1 : 0) | (t->drawn ? 2 : 0) | (t->keep ? 4 : 0));
+}
+
+/** Defer a graph refresh to the terrain edit scheduler.
+ *
+ * @param world The world
+ * @param texture Texture entity
+ * @return Whether the tile owns the refresh
+ */
+static bool box_terrain_defer_refresh(
+    const ecs_world_t *world,
+    ecs_entity_t texture)
+{
+    bool result = false;
+    const TerrainState *state = ecs_singleton_get(world, TerrainState);
+    box_terrain_ctx_t *ctx = state ? state->state : NULL;
+    box_terrain_tile_t *t = ctx && ctx->spread
+        ? ecs_map_get_deref(&ctx->textures, box_terrain_tile_t, texture) : NULL;
+    if (!t || !t->ready) {
+        goto done;
+    }
+
+    t->owner->dirty = true;
+    t->graph_pending = true;
+    t->graph_changed = true;
+    result = true;
+done:
+    return result;
+}
+
+/** Queue the dirty texture graphs of one tile.
+ *
+ * @param registry Texture registry
+ * @param t Terrain tile
+ * @return Estimated number of texels to evaluate
+ */
+static double box_terrain_refresh_tile(
+    box_textures_t *registry,
+    box_terrain_tile_t *t)
+{
+    ecs_entity_t textures[BOX_TERRAIN_TILE_TEXTURES];
+    int32_t count = box_terrain_tile_textures(t, textures);
+    double texels = 0;
+    for (int32_t i = 0; i < count; i ++) {
+        box_texture_t *tex = box_texture_entry(registry, textures[i]);
+        if (tex && tex->graph_dirty) {
+            const box_texture_graph_t *graph = tex->graph;
+            if (graph) {
+                double border = graph->apron * 2.0;
+                texels += (graph->width + border) * (graph->height + border) *
+                    fmax(1.0, graph->node_count / 8.0);
+            } else {
+                double size = t->owner->settings.resolution;
+                texels += size * size;
+            }
+
+            box_texture_graph_list(registry, tex);
+        }
+    }
+
+    t->graph_pending = false;
+
+    return texels;
+}
+
+/** Estimate the cost of refreshing a terrain tile.
+ *
+ * @param t Terrain tile
+ * @param texels Number of texels
+ * @param height Whether the tile height needs updating
+ * @return Milliseconds
+ */
+static double box_terrain_refresh_ms(
+    const box_terrain_tile_t *t,
+    double texels,
+    bool height)
+{
+    int32_t resolution = t->owner->settings.resolution;
+    int32_t cell = box_terrain_cell_intervals(resolution);
+    int32_t cells = (resolution - 1) / cell;
+    int32_t fine = box_terrain_resolve_texels(cells, cell);
+    int32_t coarse = t->lean ? 0 : box_terrain_resolve_texels(cells / 2, cell);
+    uint32_t samples = (uint32_t)(fine * fine + coarse * coarse);
+    double units = box_terrain_units(samples, t->stack.materials);
+    double controls = box_terrain_control_ms(units, t->stack.materials);
+    if (height) {
+        texels += samples * 2;
+    }
+
+    return .01 + controls + texels / 1000000.0;
+}
+
+/** Finish terrain edits within the frame budget and publish tile state.
+ *
+ * @param world The world
+ * @param tiles Terrain tile set
+ * @param local Local positions of the foci
+ * @param palette Material palette
+ * @param edited Whether modifiers changed
+ * @param shaped Whether the shape changed
+ * @param restyle Whether to update material settings
+ * @param refocus Whether the focus changed
+ * @param moved Whether the terrain moved
+ * @return Whether any tile changed
+ */
+static bool box_terrain_finish_tiles(
+    ecs_world_t *world,
+    box_terrain_tiles_t *tiles,
+    const double local[3],
+    const TerrainPalette *palette,
+    bool edited,
+    bool shaped,
+    bool restyle,
+    bool refocus,
+    bool moved)
+{
+    bool changed = false;
+    box_terrain_tile_t **list = ecs_vec_first(&tiles->set.list);
+    int32_t tile_count = ecs_vec_count(&tiles->set.list);
+    box_terrain_ctx_t *ctx = tiles->ctx;
+    box_terrain_work_t *w = &ctx->work;
+    int32_t start = tiles->edit_cursor;
+    bool submit = !ctx->spread || (w->edits < BOX_TERRAIN_REFRESH_TILES &&
+        w->planned_ms < w->allowance_ms);
+    tiles->edit_pending = false;
+    for (int32_t i = 0; i < tile_count; i ++) {
+        int32_t index = (start + i) % tile_count;
+        box_terrain_tile_t *t = list[index];
+        bool fresh = t->fresh;
+        int32_t edits = t->restacks + t->reshapes;
+        bool measured = !fresh && box_terrain_measure(world, t);
+        bool restacked = !fresh && box_terrain_tile_restack(world, tiles, t, palette,
+            restyle, edited, submit);
+        bool reshaped = !fresh && (shaped || t->reshape_pending) &&
+            box_terrain_tile_rechain(world, tiles, t, submit);
+        double texels = 0;
+        bool submitted_edit = edits != t->restacks + t->reshapes;
+        if (t->graph_changed) {
+            box_terrain_track_edit(tiles, t);
+            t->graph_changed = false;
+        }
+
+        if (t->graph_pending && (submit || submitted_edit || !ctx->spread)) {
+            texels = box_terrain_refresh_tile(ctx->registry, t);
+            submitted_edit = true;
+        }
+
+        bool pending = t->graph_pending || t->restack_pending || t->reshape_pending;
+        if (t->queued_at) {
+            int32_t age = w->generation - t->queued_at;
+            w->oldest = age > w->oldest ? age : w->oldest;
+            if (!pending) {
+                if (!w->oldest_submit || t->requested_at < w->oldest_submit) {
+                    w->oldest_submit = t->requested_at;
+                }
+
+                w->latest_submit = t->requested_at > w->latest_submit ?
+                    t->requested_at : w->latest_submit;
+                t->queued_at = 0;
+            }
+        }
+
+        w->cpu_pending += pending;
+        tiles->edit_pending |= pending;
+        if (submitted_edit) {
+            tiles->edit_cursor = index + 1;
+            w->edits ++;
+            double spent = (double)(ecs_os_now() - ctx->start) * 1e-6;
+            w->planned_ms += box_terrain_refresh_ms(t, texels, reshaped);
+            submit = !ctx->spread || (w->edits < BOX_TERRAIN_REFRESH_TILES &&
+                w->planned_ms < w->allowance_ms &&
+                spent + spent / (double)w->edits < ctx->main_left);
+        }
+
+        t->fresh = false;
+        changed |= reshaped;
+        if (fresh || refocus || restyle || measured || restacked) {
+            box_terrain_tile_write(world, tiles, &tiles->settings, tiles->entity, t);
+        }
+
+        uint32_t control = t->computed ? box_terrain_tile_control(world, t) : 0u;
+        if (control != t->shape.control) {
+            t->shape.control = control;
+            tiles->version ++;
+        }
+
+        if (fresh || moved) {
+            box_terrain_tile_place(tiles, &tiles->settings, t, local);
+        }
+
+        changed |= measured || t->drawn != t->enabled ||
+            box_terrain_tile_bits(t) != t->before;
+        if (t->drawn != t->enabled) {
+            t->enabled = t->drawn;
+            tiles->version ++;
+        }
+
+        bool resident = t->retained && t->ready && !t->drawn;
+        if (resident != t->resident) {
+            t->resident = resident;
+            tiles->version ++;
+        }
+    }
+
+    return changed;
+}
+
+void box_terrain_tile_own(
+    box_terrain_tiles_t *tiles,
+    box_terrain_tile_t *t)
+{
+    ecs_entity_t textures[BOX_TERRAIN_TILE_TEXTURES];
+    int32_t i, count = box_terrain_tile_textures(t, textures);
+    for (i = 0; i < count; i ++) {
+        if (textures[i]) {
+            ecs_map_ensure(&tiles->ctx->textures, textures[i])[0] = (ecs_map_val_t)t;
+            box_texture_t *tex = box_texture_entry(tiles->ctx->registry, textures[i]);
+            if (tex) {
+                tex->defer_refresh = box_terrain_defer_refresh;
+            }
+        }
+    }
 }
 
 /** Update the tiles of a terrain: select the tiles the foci want, make the missing ones nearest
@@ -1348,6 +1373,12 @@ static void box_terrain_update(
     }
 
     box_terrain_settings(value, &s);
+    const TerrainPalette *palette = f->palette ? ecs_get(world, e, TerrainPalette) : NULL;
+    s.rule_count = palette ? palette->rules : 0;
+    if (s.rule_count) {
+        ecs_os_memcpy_n(s.rules, palette->outputs, ecs_entity_t, s.rule_count);
+    }
+
     bool reset = !tiles->made ||
         ecs_os_memcmp(&tiles->settings, &s, ECS_SIZEOF(box_terrain_settings_t)) ||
         radius != tiles->radius || value->query_only != tiles->query_only;
@@ -1363,21 +1394,32 @@ static void box_terrain_update(
     bool moved = !tiles->positioned || local[0] != tiles->placed[0] ||
         local[1] != tiles->placed[1] || local[2] != tiles->placed[2];
     bool news = revision != tiles->revision;
-    if (!reset && !walked && !moved && !news && !tiles->dirty && !tiles->style &&
-        !tiles->active)
+    bool repalette = f->palette != tiles->palette || f->stack != tiles->stack;
+    bool prepare = palette && palette->areas && palette->areas->prepare && !value->query_only;
+    bool edited = palette && palette->areas && ecs_vec_count(&palette->areas->dirty);
+    const box_terrain_modifiers_t *mods = box_terrain_modifiers_get(world, e);
+    bool shaped = mods && ecs_vec_count(&mods->dirty);
+    if (!prepare && !reset && !walked && !moved && !news && !tiles->dirty && !tiles->stale &&
+        !tiles->active && !repalette && !edited && !shaped)
     {
         goto done;
     }
 
     ecs_os_memcpy_n(tiles->seen, seen, double, 3 * BOX_TERRAIN_FOCI);
+    tiles->palette = f->palette;
+    tiles->stack = f->stack;
     tiles->seen_count = count;
     tiles->revision = revision;
     tiles->radius = radius;
     tiles->query_only = value->query_only;
     budget = s.budget;
     s.budget = tiles->settings.budget;
+    bool resized = s.extent != tiles->settings.extent || s.extent_z != tiles->settings.extent_z;
+    box_terrain_settings_t prev = tiles->settings;
+    prev.extent = s.extent;
+    prev.extent_z = s.extent_z;
     if (tiles->made &&
-        ecs_os_memcmp(&tiles->settings, &s, ECS_SIZEOF(box_terrain_settings_t)))
+        ecs_os_memcmp(&prev, &s, ECS_SIZEOF(box_terrain_settings_t)))
     {
         box_terrain_drop_all(world, tiles);
     }
@@ -1395,6 +1437,11 @@ static void box_terrain_update(
         goto status;
     }
 
+    if (prepare) {
+        box_terrain_prepare_rules(world, tiles, palette->areas);
+        palette->areas->prepare = false;
+    }
+
     for (i = 0; i < count; i ++) {
         around[i][0] = f->foci[i][0];
         around[i][1] = f->foci[i][1];
@@ -1403,20 +1450,14 @@ static void box_terrain_update(
     }
 
     bool refocus = count && box_terrain_refocus(tiles, around, count);
-    if (!reset && !moved && !news && !refocus && !tiles->dirty && !tiles->style &&
-        !tiles->active)
+    if (!reset && !moved && !news && !refocus && !tiles->dirty && !tiles->stale &&
+        !tiles->active && !repalette && !edited && !shaped)
     {
         goto done;
     }
 
-    bool restyle = false;
-    if (tiles->style) {
-        bool blended = ecs_has(world, e, TextureBlend);
-        restyle = blended != tiles->blended;
-        tiles->blended = blended;
-        tiles->style = false;
-    }
-
+    bool restyle = repalette;
+    tiles->stale = false;
     bool changed = reset || moved || refocus || restyle;
     tiles->updates ++;
     tiles->dirty = false;
@@ -1429,11 +1470,19 @@ static void box_terrain_update(
         box_terrain_tile_t *t = list[i];
         t->before = box_terrain_tile_bits(t);
         t->wanted = false;
+        t->retained = false;
+        if (!t->computed) {
+            ecs_entity_t textures[BOX_TERRAIN_TILE_TEXTURES];
+            int32_t k, n = box_terrain_tile_textures(t, textures);
+            t->computed = true;
+            for (k = 0; k < n; k ++) {
+                t->computed = t->computed && box_terrain_texture_ready(world, textures[k]);
+            }
+        }
+
         if (!t->ready) {
-            t->ready = box_terrain_texture_ready(world, t->shape.texture) &&
-                box_terrain_texture_ready(world, t->shape.rough) &&
-                box_terrain_texture_ready(world, t->shape.masks) &&
-                box_terrain_texture_ready(world, t->shape.coarse);
+            t->ready = t->computed &&
+                (!t->shape.palette || !tiles->resolver || t->resolved);
             changed |= t->ready;
         }
 
@@ -1448,6 +1497,11 @@ static void box_terrain_update(
 
         int32_t limit = s.budget * BOX_TERRAIN_WAITING - waiting;
         limit = limit < s.budget ? limit : s.budget;
+        if (mods && mods->probing) {
+            limit = 0;
+            tiles->stale = true;
+        }
+
         missing = box_terrain_tileset_want(world, &tiles->set,
             ecs_vec_first(&tiles->nodes), ecs_vec_count(&tiles->nodes), limit, &made);
     } else {
@@ -1456,31 +1510,23 @@ static void box_terrain_update(
         }
     }
 
+    box_terrain_tiles_fatten(world, tiles);
     box_terrain_resolve(tiles, s.levels, count > 0);
-    drops = box_terrain_tileset_drop(world, &tiles->set, s.budget * BOX_TERRAIN_DROPS);
     list = ecs_vec_first(&tiles->set.list);
     for (i = 0; i < ecs_vec_count(&tiles->set.list); i ++) {
         box_terrain_tile_t *t = list[i];
-        bool fresh = t->fresh;
-        bool measured = !fresh && box_terrain_measure(world, t);
-        t->fresh = false;
-        if (fresh || refocus || restyle || measured) {
-            box_terrain_tile_write(world, tiles, &s, e, t);
-        }
-
-        if (fresh || moved) {
-            box_terrain_tile_place(tiles, &s, t, local);
-        }
-
-        changed |= measured || t->drawn != t->enabled ||
-            box_terrain_tile_bits(t) != t->before;
-        if (t->drawn != t->enabled) {
-            t->enabled = t->drawn;
+        bool wait = t->wanted && t->computed && !t->ready;
+        if (wait != t->waiting) {
+            t->waiting = wait;
             tiles->version ++;
         }
     }
 
-    tiles->active = changed || made || drops;
+    drops = box_terrain_tileset_drop(world, &tiles->set, s.budget * BOX_TERRAIN_DROPS);
+    changed |= box_terrain_finish_tiles(world, tiles, local, palette, edited, shaped,
+        restyle, refocus || resized, moved);
+
+    tiles->active = tiles->edit_pending || changed || made || drops;
 status:
     box_terrain_status(world, e, tiles, missing);
 done:
@@ -1500,6 +1546,7 @@ static void box_terrain_frame(
     const Terrain *value,
     box_terrain_frame_t *out)
 {
+    ecs_os_memset_t(out, 0, box_terrain_frame_t);
     out->entity = e;
     out->value = *value;
     out->scene = box_view_scene_of(world, e);
@@ -1511,13 +1558,41 @@ static void box_terrain_frame(
  * is immediate to create the textures of the tiles, and updates the terrains after the
  * iteration as it sets their status.
  *
+ * The modifiers and the biomes update only when what they read changed (the watch of the state)
+ * or their last update changed something.
+ *
  * @param it The iterator of the system
  */
 static void BoxTerrainUpdate(
     ecs_iter_t *it)
 {
     box_terrain_ctx_t *ctx = it->ctx;
+    box_textures_t *textures = box_textures_get(it->world);
     int32_t i, count;
+    if (!ctx->kinds && textures) {
+        box_terrain_node_kinds(it->world);
+        box_terrain_paint_node_kind(it->world);
+        box_terrain_weight_node_kind(it->world);
+        ctx->kinds = true;
+    }
+
+    const LoadSamples *load = ecs_id(LoadSamples)
+        ? ecs_singleton_get(it->world, LoadSamples) : NULL;
+    const App *app = ecs_id(App) ? ecs_singleton_get(it->world, App) : NULL;
+    const AppStatus *status = ecs_id(AppStatus) ? ecs_singleton_get(it->world, AppStatus) : NULL;
+    bool spread = load && app && status && status->running && (!app->headless || app->async_loads);
+    ctx->registry = textures;
+    ctx->spread = spread;
+    ctx->main_left = spread ? box_terrain_left(box_frame_sample(&load->main, 0), ctx->work.main_ms)
+        : DBL_MAX;
+    double service = spread ? box_frame_sample(&load->render, 0) +
+        box_frame_sample(&load->gpu, 0) : 0;
+    double pressure = spread ? fmax(service, box_frame_sample(&load->main, 0)) : 0;
+    ctx->work = (box_terrain_work_t){
+        .service_ms = box_terrain_estimate(ctx->work.service_ms, service),
+        .allowance_ms = box_terrain_allowance(ctx->work.planned_ms, pressure),
+        .generation = (int32_t)ecs_get_world_info(it->world)->frame_count_total };
+    ctx->start = ecs_os_now();
     ecs_vec_clear(&ctx->frames);
     while (ecs_iter_next(it)) {
         const Terrain *values = ecs_field(it, Terrain, 0);
@@ -1529,13 +1604,72 @@ static void BoxTerrainUpdate(
 
     box_terrain_frame_t *frames = ecs_vec_first(&ctx->frames);
     count = ecs_vec_count(&ctx->frames);
-    for (i = 0; i < count; i ++) {
-        box_terrain_update(it->world, ctx, &frames[i]);
+    bool derive = box_terrain_watch_take(it->world, &ctx->watch) || ctx->busy;
+    if (derive) {
+        box_terrain_watch_clear(&ctx->watch);
+        ctx->busy = false;
+        ctx->derived ++;
     }
 
-    for (i = 0; i < count; i ++) {
+    for (int32_t turn = 0; turn < count; turn ++) {
+        i = (ctx->first + turn) % count;
+        if (derive) {
+            box_terrain_watch_add(it->world, &ctx->watch, frames[i].entity);
+            uint64_t begin = ecs_os_now();
+            box_terrain_modifiers_update(it->world, &frames[i]);
+            uint64_t split = ecs_os_now();
+            box_terrain_biome_update(it->world, &frames[i]);
+            ctx->work.modifiers_ms += (double)(split - begin) * 1e-6;
+            ctx->work.biome_ms += (double)(ecs_os_now() - split) * 1e-6;
+            ctx->busy |= box_terrain_derived_busy(it->world, frames[i].entity);
+        } else {
+            box_terrain_biome_kept(it->world, &frames[i]);
+        }
+
+        uint64_t begin = ecs_os_now();
+        box_terrain_update(it->world, ctx, &frames[i]);
+        ctx->work.tiles_ms += (double)(ecs_os_now() - begin) * 1e-6;
+    }
+
+    uint64_t queries = ecs_os_now();
+    for (int32_t turn = 0; turn < count; turn ++) {
+        i = (ctx->first + turn) % count;
+        frames[i].deadline = spread ? ctx->start + (uint64_t)(ctx->main_left * 1e6) : 0;
         box_terrain_query_update(it->world, &frames[i]);
     }
+
+    ctx->first = spread && count && ctx->work.cpu_pending ? (ctx->first + 1) % count : 0;
+    uint64_t end = ecs_os_now();
+    ctx->work.query_ms = (double)(end - queries) * 1e-6;
+    ctx->work.main_ms = (double)(end - ctx->start) * 1e-6;
+}
+
+box_terrain_watch_t* box_terrain_derived_watch(
+    const ecs_world_t *world)
+{
+    const TerrainState *state = ecs_id(TerrainState)
+        ? ecs_singleton_get(world, TerrainState) : NULL;
+
+    return state && state->state ? &state->state->watch : NULL;
+}
+
+box_terrain_work_t box_terrain_main_work(
+    const ecs_world_t *world)
+{
+    const TerrainState *state = ecs_id(TerrainState)
+        ? ecs_singleton_get(world, TerrainState) : NULL;
+    const box_terrain_ctx_t *ctx = state ? state->state : NULL;
+
+    return ctx ? ctx->work : (box_terrain_work_t){0};
+}
+
+int32_t box_terrain_derived(
+    const ecs_world_t *world)
+{
+    const TerrainState *state = ecs_id(TerrainState)
+        ? ecs_singleton_get(world, TerrainState) : NULL;
+
+    return state && state->state ? state->state->derived : 0;
 }
 
 /** Free the tiles of a terrain, without deleting entities.
@@ -1651,6 +1785,8 @@ static void BoxTerrainOnRemoveTerrain(
         }
 
         box_terrain_query_release(it->stage, e);
+        box_terrain_biome_release(it->stage, e);
+        box_terrain_modifiers_release(it->stage, e);
         ecs_remove(it->stage, e, TerrainTiles);
         ecs_remove(it->stage, e, TerrainQueryTiles);
         ecs_remove(it->stage, e, TerrainStatus);
@@ -1669,19 +1805,14 @@ static void box_terrain_ctx_free(
     void *ptr)
 {
     box_terrain_ctx_t *ctx = ptr;
+    box_terrain_watch_fini(NULL, &ctx->watch);
     ecs_map_fini(&ctx->textures);
     ecs_vec_fini_t(NULL, &ctx->free_slots, int32_t);
     ecs_vec_fini_t(NULL, &ctx->frames, box_terrain_frame_t);
     ecs_os_free(ctx);
 }
 
-/** Get the tiles of a terrain.
- *
- * @param world The world
- * @param terrain The terrain entity
- * @return The tiles, NULL before its first update
- */
-static box_terrain_tiles_t* box_terrain_tiles_get(
+box_terrain_tiles_t* box_terrain_tiles_get(
     const ecs_world_t *world,
     ecs_entity_t terrain)
 {
@@ -1690,20 +1821,50 @@ static box_terrain_tiles_t* box_terrain_tiles_get(
     return c ? c->tiles : NULL;
 }
 
-/** Mark the tiles of every terrain that got or lost its TextureBlend, so their next update
- * writes whether they draw with masks again.
- *
- * @param it The iterator of the observer
- */
-static void BoxTerrainOnMaterial(
-    ecs_iter_t *it)
+void box_terrain_tile_budget(
+    ecs_world_t *world,
+    ecs_entity_t texture,
+    int32_t cells,
+    uint32_t control)
 {
-    int32_t i;
-    for (i = 0; i < it->count; i ++) {
-        box_terrain_tiles_t *tiles = box_terrain_tiles_get(it->world, it->entities[i]);
-        if (tiles) {
-            tiles->style = true;
-        }
+    const TerrainState *state = ecs_singleton_get(world, TerrainState);
+    box_terrain_ctx_t *ctx = state ? state->state : NULL;
+    box_terrain_tile_t *t = ctx
+        ? ecs_map_get_deref(&ctx->textures, box_terrain_tile_t, texture) : NULL;
+    if (t && t->shape.texture == texture && t->shape.control == control &&
+        t->over_budget != cells)
+    {
+        t->over_budget = cells;
+        t->owner->dirty = true;
+    }
+}
+
+void box_terrain_tile_resolved(
+    ecs_world_t *world,
+    ecs_entity_t texture,
+    uint32_t control)
+{
+    const TerrainState *state = ecs_singleton_get(world, TerrainState);
+    box_terrain_ctx_t *ctx = state ? state->state : NULL;
+    box_terrain_tile_t *t = ctx
+        ? ecs_map_get_deref(&ctx->textures, box_terrain_tile_t, texture) : NULL;
+    if (t && t->shape.texture == texture && t->shape.control == control &&
+        t->resolved != control)
+    {
+        t->resolved = control;
+        t->owner->dirty = true;
+    }
+}
+
+void box_terrain_resolver(
+    ecs_world_t *world,
+    ecs_entity_t terrain,
+    bool resolver)
+{
+    box_terrain_tiles_t *tiles = box_terrain_tiles_get(world, terrain);
+    if (tiles && tiles->resolver != resolver) {
+        tiles->resolver = resolver;
+        tiles->dirty = true;
     }
 }
 
@@ -1737,58 +1898,6 @@ int32_t box_terrain_tiles_version(
     return tiles ? tiles->version : 0;
 }
 
-box_terrain_tile_t* const* box_terrain_tiles(
-    const ecs_world_t *world,
-    ecs_entity_t terrain,
-    int32_t *count)
-{
-    const box_terrain_tiles_t *tiles = box_terrain_tiles_get(world, terrain);
-    *count = tiles ? ecs_vec_count(&tiles->set.list) : 0;
-
-    return tiles && *count ? ecs_vec_first(&tiles->set.list) : NULL;
-}
-
-bool box_terrain_window(
-    const ecs_world_t *world,
-    ecs_entity_t terrain,
-    box_terrain_window_t *out)
-{
-    const box_terrain_tiles_t *tiles = box_terrain_tiles_get(world, terrain);
-    bool result = false;
-    int32_t level, i, reach;
-    ecs_os_memset_t(out, 0, box_terrain_window_t);
-    if (!tiles || !tiles->made || !tiles->settings.height || !tiles->focus_count) {
-        goto done;
-    }
-
-    const box_terrain_settings_t *s = &tiles->settings;
-    reach = (int32_t)ceil(s->lod_distance / s->tile_size) + 2 + BOX_TERRAIN_WINDOW_MARGIN;
-    out->levels = s->levels;
-    out->cells = 2 * reach;
-    out->cells = out->cells > BOX_TERRAIN_WINDOW_CELLS ? BOX_TERRAIN_WINDOW_CELLS : out->cells;
-    out->resolution = s->resolution;
-    out->focus_count = tiles->focus_count;
-    out->tile_size = s->tile_size;
-    out->extent = s->extent;
-    for (i = 0; i < tiles->focus_count; i ++) {
-        out->foci[i][0] = tiles->foci[i][0];
-        out->foci[i][1] = tiles->foci[i][1];
-    }
-
-    for (level = 0; level < s->levels; level ++) {
-        double size = box_terrain_size(s, level), range = box_terrain_range(s, level);
-        double morph = box_terrain_morph(s, level), fc = tiles->foci[0][2];
-        out->first[level][0] = (int32_t)floor(tiles->foci[0][0] / size) - out->cells / 2;
-        out->first[level][1] = (int32_t)floor(tiles->foci[0][1] / size) - out->cells / 2;
-        out->morph[level][0] = (float)sqrt(fmax(morph * morph - fc * fc, 0.0));
-        out->morph[level][1] = (float)sqrt(fmax(range * range - fc * fc, 0.0));
-    }
-
-    result = true;
-done:
-    return result;
-}
-
 void box_terrain_tiles_import(
     ecs_world_t *world)
 {
@@ -1797,6 +1906,13 @@ void box_terrain_tiles_import(
     ecs_map_init(&ctx->textures, NULL);
     ecs_vec_init_t(NULL, &ctx->free_slots, int32_t, 0);
     ecs_vec_init_t(NULL, &ctx->frames, box_terrain_frame_t, 0);
+    box_terrain_watch_init(world, &ctx->watch);
+    ecs_id_t kinds[] = { ecs_id(Terrain), ecs_id(TerrainArea), ecs_id(TerrainModifier),
+        ecs_id(TerrainAnchor), ecs_id(Biome), ecs_id(TerrainMaterial), ecs_id(TerrainPaint),
+        ecs_id(TerrainSculpt) };
+    for (int32_t k = 0; k < (int32_t)(sizeof(kinds) / sizeof(kinds[0])); k ++) {
+        box_terrain_watch_kind(world, &ctx->watch, kinds[k]);
+    }
 
     ECS_COMPONENT_DEFINE(world, TerrainState);
     box_state_hooks(world, TerrainState, box_terrain_ctx_free);
@@ -1830,15 +1946,5 @@ void box_terrain_tiles_import(
         .query.terms = {{ .id = ecs_id(Terrain), .src.id = EcsSelf }},
         .events = { EcsOnRemove },
         .callback = BoxTerrainOnRemoveTerrain
-    });
-
-    ecs_observer(world, {
-        .entity = ecs_entity(world, { .name = "OnTextureBlend" }),
-        .query.terms = {
-            { .id = ecs_id(TextureBlend) },
-            { .id = ecs_id(Terrain), .src.id = EcsSelf, .inout = EcsInOutFilter }
-        },
-        .events = { EcsOnAdd, EcsOnRemove },
-        .callback = BoxTerrainOnMaterial
     });
 }

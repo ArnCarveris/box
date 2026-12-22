@@ -81,33 +81,20 @@ static void box_gpu_blend_state(
     out->alpha = alpha;
 }
 
-/** Depth state of a pipeline of the forward cache */
-typedef enum box_gpu_depth_mode_t {
-    BOX_GPU_DEPTH_GREATER,          /**< Forward, compare Greater, opaque draws write depth */
-    BOX_GPU_DEPTH_EQUAL,            /**< Forward after a depth prepass, compare Equal */
-    BOX_GPU_DEPTH_PREPASS,          /**< Depth prepass, no color target */
-    BOX_GPU_DEPTH_COUNT,            /**< Depth prepass counting the overdraw of a view */
-    BOX_GPU_DEPTH_MASK,             /**< Outline mask, compare Always without depth writes */
-    BOX_GPU_DEPTH_MASK_FRONT        /**< Outline mask of what is in front, compare GreaterEqual
-                                     *   biased toward the camera, without depth writes */
-} box_gpu_depth_mode_t;
-
 /** The depth and stencil state of a forward pipeline.
  *
- * @param blend The blend mode; only opaque pipelines write depth
+ * @param writes Whether the pipeline writes the depth (box_gpu_forward_state_writes)
  * @param shape2d Whether the pipeline draws 2D shapes, which pass on equal depth
  * @param equal Whether the pipeline draws after a depth prepass, which passes on equal depth only
- * @param transmissive Whether the pipeline draws transmissive surfaces, which write no depth
  * @param water Whether the pipeline draws water, which only draws where the stencil is dry
  * @param portal Whether the pipeline draws only where the stencil holds the portal region of
  * the reference (box_gpu_portal_stencil_test); water also only where it is dry
  * @return The depth and stencil state
  */
 static WGPUDepthStencilState box_gpu_forward_depth(
-    uint32_t blend,
+    bool writes,
     bool shape2d,
     bool equal,
-    bool transmissive,
     bool water,
     bool portal)
 {
@@ -120,8 +107,7 @@ static WGPUDepthStencilState box_gpu_forward_depth(
 
     WGPUDepthStencilState depth = {
         .format = BOX_GPU_DEPTH_FORMAT,
-        .depthWriteEnabled = blend == Opaque && !equal && !transmissive
-            ? WGPUOptionalBool_True : WGPUOptionalBool_False,
+        .depthWriteEnabled = writes ? WGPUOptionalBool_True : WGPUOptionalBool_False,
         .depthCompare = compare,
         .stencilFront = { .compare = WGPUCompareFunction_Always },
         .stencilBack = { .compare = WGPUCompareFunction_Always }
@@ -190,11 +176,16 @@ typedef struct box_gpu_forward_state_t {
                                      *   (fs_shadow) */
     uint64_t slice : 1;             /**< The 2D shapes are Rects with an ImageSlice (fs_slice) */
     uint64_t polygon : 1;           /**< The 2D shapes are polygons (Polygon2D) */
-    uint64_t terrain_bake : 1;      /**< The pipeline bakes the layers of terrain tiles
+    uint64_t terrain_bake : 1;      /**< The pipeline bakes the field of terrain tiles
                                      *   (box_gpu_terrain_bake_pipeline) */
     uint64_t portal : 1;            /**< The fragments draw only where the stencil holds the
                                      *   portal region of the reference
                                      *   (box_gpu_portal_stencil_test) */
+    uint64_t terrain_page : 1;      /**< The pipeline bakes the pages of a material cache or,
+                                     *   into an R8 target, the wind bands of a terrain
+                                     *   (box_gpu_terrain_page_pipeline) */
+    uint64_t pooled : 1;            /**< The vertex stage pulls the vertices of a pooled draw
+                                     *   (vs_pool, vs_depth_pool) */
 } box_gpu_forward_state_t;
 
 /** Pack the state of a pipeline into its key in the forward cache.
@@ -213,6 +204,7 @@ static uint64_t box_gpu_forward_key(
         ((uint64_t)s->surface << 12) | ((uint64_t)s->mirrored << 11) |
         ((uint64_t)s->wind << 10) | ((uint64_t)s->layers << 9) | ((uint64_t)s->data << 8) |
         ((uint64_t)s->range << 7) | ((uint64_t)s->impostor << 6) |
+        ((uint64_t)s->terrain_page << 5) | ((uint64_t)s->pooled << 4) |
         ((uint64_t)s->box_shadow << 3) | ((uint64_t)s->slice << 2) |
         ((uint64_t)s->polygon << 1) | (uint64_t)s->terrain_bake | ((uint64_t)s->portal << 63);
 }
@@ -221,8 +213,8 @@ static uint64_t box_gpu_forward_key(
  * compiled for (the features of the MeshShader the batch matched), not what the shapes of the
  * batch use of it, so every batch of a shader draws with the same pipelines.
  *
- * The tiles of a Terrain follow their batch instead: its TextureBlend and TextureLayers pick the
- * entry points of the terrain shader.
+ * The tiles of a Terrain follow their batch instead: its biome and TextureLayers pick the entry
+ * points of the terrain shader.
  *
  * @param gpu The backend
  * @param b The batch of a mesh shader
@@ -318,6 +310,17 @@ done:
     return result;
 }
 
+/** Check whether the forward pipeline of a state writes the depth.
+ *
+ * @param s The state (box_gpu_forward_state)
+ * @return Whether it writes the depth: opaque, not transmissive and not after a depth prepass
+ */
+static bool box_gpu_forward_state_writes(
+    const box_gpu_forward_state_t *s)
+{
+    return s->blend == Opaque && s->depth != BOX_GPU_DEPTH_EQUAL && !s->transmissive;
+}
+
 /** Create the forward pipeline of a state. The 2D shape shader draws over equal depths and lifts
  * the depth of a fragment by the rank of its instance, so coplanar shapes draw in order.
  *
@@ -349,6 +352,10 @@ static box_gpu_pipeline_t* box_gpu_forward_create(
     WGPUBlendState blend_state;
     WGPUVertexBufferLayout buffers[3];
     box_gpu_mesh_vertex_layout(buffers);
+    if (s->pooled) {
+        box_gpu_pool_vertex_layout(buffers);
+    }
+
     box_gpu_blend_state(shape2d && blend == Opaque ? AlphaBlend : blend, &blend_state);
     WGPUColorTargetState target = {
         .format = (WGPUTextureFormat)s->format,
@@ -371,8 +378,8 @@ static box_gpu_pipeline_t* box_gpu_forward_create(
         .targetCount = 1,
         .targets = &target
     };
-    WGPUDepthStencilState depth = box_gpu_forward_depth(blend, shape2d, equal, s->transmissive,
-        s->water, s->portal);
+    WGPUDepthStencilState depth = box_gpu_forward_depth(box_gpu_forward_state_writes(s), shape2d,
+        equal, s->water, s->portal);
     const box_gpu_layout_t *groups = layers
         ? box_gpu_layer_pipeline_layout(gpu, s->texture_blend)
         : s->texture_blend ? gpu->blend_mesh_layout : gpu->mesh_layout;
@@ -380,12 +387,13 @@ static box_gpu_pipeline_t* box_gpu_forward_create(
         .vertex = {
             .module = shader,
             .entryPoint = {
-                .data = terrain ? "vs_terrain" : s->impostor ? "vs_impostor" : "vs",
+                .data = terrain ? "vs_terrain" : s->impostor ? "vs_impostor" :
+                    s->pooled ? "vs_pool" : "vs",
                 .length = WGPU_STRLEN
             },
             .constantCount = shape2d ? 1 : 0,
             .constants = shape2d ? &vertex_constant : NULL,
-            .bufferCount = s->data ? 3 : 2,
+            .bufferCount = s->pooled ? 1 : s->data ? 3 : 2,
             .buffers = buffers
         },
         .primitive = {
@@ -431,8 +439,15 @@ static void box_gpu_prepass_state(
     out->water = false;
     out->surface = false;
     out->wind = false;
+    if (count == WGPUTextureFormat_Undefined && out->cutout && b->clip_only &&
+        !out->terrain && !out->impostor)
+    {
+        out->depth = BOX_GPU_DEPTH_CLIP;
+    }
+
+    out->cutout = count == WGPUTextureFormat_Undefined &&
+        ((out->cutout && b->cutout) || (out->range && box_render_batch_ranged(b)));
     out->range = false;
-    out->cutout = false;
 }
 
 /** Create a depth prepass pipeline of a state. It has no color target, writes the depth with
@@ -455,6 +470,7 @@ static box_gpu_pipeline_t* box_gpu_prepass_create(
     const box_gpu_forward_state_t *s)
 {
     bool counts = s->depth == BOX_GPU_DEPTH_COUNT;
+    bool probe = s->depth == BOX_GPU_DEPTH_PROBE;
     bool front = s->depth == BOX_GPU_DEPTH_MASK_FRONT;
     bool mask = front || s->depth == BOX_GPU_DEPTH_MASK;
     const char *entry = counts ? "fs_count" : mask ? "fs_mask" : "fs_depth";
@@ -470,6 +486,16 @@ static box_gpu_pipeline_t* box_gpu_prepass_create(
 
     WGPUVertexBufferLayout buffers[3];
     box_gpu_mesh_vertex_layout(buffers);
+    if (s->pooled) {
+        vertex = "vs_depth_pool";
+        box_gpu_pool_vertex_layout(buffers);
+    }
+
+    if (s->depth == BOX_GPU_DEPTH_CLIP) {
+        vertex = s->pooled ? "vs_clip_pool" : "vs_clip";
+        entry = "fs_clip";
+    }
+
     WGPUBlendState add = {
         .color = {
             .operation = WGPUBlendOperation_Add,
@@ -489,18 +515,18 @@ static box_gpu_pipeline_t* box_gpu_prepass_create(
 
     WGPUColorTargetState target = {
         .format = (WGPUTextureFormat)s->format,
-        .blend = &add,
-        .writeMask = WGPUColorWriteMask_All
+        .blend = probe ? NULL : &add,
+        .writeMask = probe ? WGPUColorWriteMask_None : WGPUColorWriteMask_All
     };
     WGPUFragmentState fragment = {
         .module = shader,
         .entryPoint = { .data = entry, .length = WGPU_STRLEN },
-        .targetCount = counts || mask ? 1 : 0,
-        .targets = counts || mask ? &target : NULL
+        .targetCount = counts || mask || probe ? 1 : 0,
+        .targets = counts || mask || probe ? &target : NULL
     };
     WGPUDepthStencilState depth = {
         .format = BOX_GPU_DEPTH_FORMAT,
-        .depthWriteEnabled = mask ? WGPUOptionalBool_False : WGPUOptionalBool_True,
+        .depthWriteEnabled = mask || probe ? WGPUOptionalBool_False : WGPUOptionalBool_True,
         .depthCompare = front ? WGPUCompareFunction_GreaterEqual
             : mask ? WGPUCompareFunction_Always : WGPUCompareFunction_Greater,
         .stencilFront = { .compare = WGPUCompareFunction_Always },
@@ -522,7 +548,7 @@ static box_gpu_pipeline_t* box_gpu_prepass_create(
         .vertex = {
             .module = shader,
             .entryPoint = { .data = vertex, .length = WGPU_STRLEN },
-            .bufferCount = s->data ? 3 : 2,
+            .bufferCount = s->pooled ? 1 : s->data ? 3 : 2,
             .buffers = buffers
         },
         .primitive = {
@@ -532,7 +558,8 @@ static box_gpu_pipeline_t* box_gpu_prepass_create(
         },
         .depthStencil = &depth,
         .multisample = { .count = 1, .mask = 0xFFFFFFFF },
-        .fragment = &fragment
+        .fragment = s->depth == BOX_GPU_DEPTH_PREPASS && !s->cutout && !s->impostor
+            ? NULL : &fragment
     };
 
     return box_gpu_render_pipeline_hold(gpu, &desc, groups);
@@ -643,6 +670,10 @@ WGPURenderPipeline box_gpu_forward_pipeline_tested(
     box_gpu_pipeline_t *e;
     WGPUShaderModule shader;
     uint64_t key;
+    if (box_gpu_terrain_unshaded(gpu, b)) {
+        goto done;
+    }
+
     if (p && p->format == format && p->forward[equal][mirrored][portal]) {
         result = p->forward[equal][mirrored][portal];
         goto done;
@@ -668,6 +699,7 @@ WGPURenderPipeline box_gpu_forward_pipeline_tested(
     if (p && result && result == box_gpu_pipeline_render(e)) {
         if (p->format != format) {
             ecs_os_memset(p->forward, 0, ECS_SIZEOF(p->forward));
+            ecs_os_memset(p->pooled, 0, ECS_SIZEOF(p->pooled));
             p->format = format;
         }
 
@@ -676,6 +708,17 @@ WGPURenderPipeline box_gpu_forward_pipeline_tested(
 
 done:
     return result;
+}
+
+bool box_gpu_forward_writes_depth(
+    box_gpu_t *gpu,
+    const box_render_batch_t *b,
+    bool equal)
+{
+    box_gpu_forward_state_t state;
+
+    return box_gpu_forward_state(gpu, b, BOX_GPU_HDR_FORMAT, equal, false, &state) &&
+        box_gpu_forward_state_writes(&state);
 }
 
 WGPURenderPipeline box_gpu_terrain_bake_pipeline(
@@ -715,8 +758,6 @@ WGPURenderPipeline box_gpu_terrain_bake_pipeline(
         goto done;
     }
 
-    WGPUVertexBufferLayout buffers[3];
-    box_gpu_mesh_vertex_layout(buffers);
     WGPUColorTargetState targets[BOX_GPU_TERRAIN_BAKE_LAYERS];
     for (i = 0; i < BOX_GPU_TERRAIN_BAKE_LAYERS; i ++) {
         targets[i] = (WGPUColorTargetState){
@@ -734,8 +775,97 @@ WGPURenderPipeline box_gpu_terrain_bake_pipeline(
     WGPURenderPipelineDescriptor desc = {
         .vertex = {
             .module = shader,
-            .entryPoint = { .data = "vs_terrain_bake", .length = WGPU_STRLEN },
-            .bufferCount = 2,
+            .entryPoint = { .data = "vs_terrain_bake", .length = WGPU_STRLEN }
+        },
+        .primitive = {
+            .topology = WGPUPrimitiveTopology_TriangleList,
+            .frontFace = WGPUFrontFace_CCW,
+            .cullMode = WGPUCullMode_None
+        },
+        .multisample = { .count = 1, .mask = 0xFFFFFFFF },
+        .fragment = &fragment
+    };
+
+    e = box_gpu_forward_add(gpu, key, box_gpu_render_pipeline_hold(gpu, &desc, layout));
+found:
+    result = box_gpu_forward_settle(gpu, key, e);
+done:
+    return result;
+}
+
+WGPURenderPipeline box_gpu_terrain_page_pipeline(
+    box_gpu_t *gpu,
+    const box_render_batch_t *b,
+    const box_gpu_layout_t *layout,
+    int32_t kind)
+{
+    static const char *vertices[3] = { "vs_terrain_page", "vs_terrain_fill", "vs_terrain" };
+    static const char *fragments[3] = {
+        "fs_terrain_page", "fs_terrain_wind", "fs_terrain_feedback" };
+    WGPURenderPipeline result = NULL;
+    WGPUTextureFormat formats[BOX_GPU_TERRAIN_PAGE_LAYERS];
+    uint32_t targets_count = BOX_GPU_TERRAIN_PAGE_LAYERS, i;
+    box_gpu_pipeline_t *e;
+    WGPUShaderModule shader;
+    uint64_t key;
+    if (!box_render_is_terrain(b->pipeline) || !box_gpu_texture_blends(b) ||
+        !b->surface || !layout || kind < 0 || kind > BoxGpuTerrainPassFeedback)
+    {
+        goto done;
+    }
+
+    for (i = 0; i < BOX_GPU_TERRAIN_PAGE_LAYERS; i ++) {
+        formats[i] = box_gpu_terrain_page_format(BOX_RENDER_CODEC_NONE, i);
+    }
+
+    if (kind != BoxGpuTerrainPassPage) {
+        formats[0] = kind == BoxGpuTerrainPassWind
+            ? BOX_GPU_TERRAIN_WIND_FORMAT : BOX_GPU_TERRAIN_FEEDBACK_FORMAT;
+        targets_count = 1;
+    }
+
+    key = box_gpu_forward_key(&(box_gpu_forward_state_t){
+        .shader = b->pipeline,
+        .format = formats[0],
+        .terrain = true,
+        .depth = BOX_GPU_DEPTH_PREPASS,
+        .texture_blend = true,
+        .surface = true,
+        .layers = box_gpu_layered(b),
+        .terrain_page = true
+    });
+    e = ecs_map_get_deref(&gpu->forward, box_gpu_pipeline_t, key);
+    if (e) {
+        goto found;
+    }
+
+    shader = box_gpu_shader_get(gpu, b->pipeline);
+    if (!shader) {
+        goto done;
+    }
+
+    WGPUVertexBufferLayout buffers[3];
+    box_gpu_mesh_vertex_layout(buffers);
+    WGPUColorTargetState targets[BOX_GPU_TERRAIN_PAGE_LAYERS];
+    for (i = 0; i < targets_count; i ++) {
+        targets[i] = (WGPUColorTargetState){
+            .format = formats[i],
+            .writeMask = kind == BoxGpuTerrainPassFeedback
+                ? WGPUColorWriteMask_None : WGPUColorWriteMask_All
+        };
+    }
+
+    WGPUFragmentState fragment = {
+        .module = shader,
+        .entryPoint = { .data = fragments[kind], .length = WGPU_STRLEN },
+        .targetCount = targets_count,
+        .targets = targets
+    };
+    WGPURenderPipelineDescriptor desc = {
+        .vertex = {
+            .module = shader,
+            .entryPoint = { .data = vertices[kind], .length = WGPU_STRLEN },
+            .bufferCount = kind == BoxGpuTerrainPassFeedback ? 2u : 0u,
             .buffers = buffers
         },
         .primitive = {
@@ -804,6 +934,123 @@ done:
     return result;
 }
 
+bool box_gpu_poolable(
+    box_gpu_t *gpu,
+    const box_render_batch_t *b)
+{
+    box_gpu_forward_state_t state = {0};
+    bool result = false;
+    if (b->view != -1 || b->blend != Opaque || b->transmissive || b->impostor ||
+        !box_render_is_mesh(b->pipeline) || box_render_is_terrain(b->pipeline))
+    {
+        goto done;
+    }
+
+    box_gpu_mesh_state(gpu, b, &state);
+    result = !state.impostor && !state.transmissive;
+done:
+    return result;
+}
+
+/** Get the pipeline of a state from the forward cache, creating it on first use.
+ *
+ * @param gpu The backend
+ * @param state The state
+ * @param shader Shader handle of its module
+ * @param prepass Whether it is a depth prepass pipeline
+ * @param settled Receives whether it is the pipeline of the current module, not one kept while
+ * that one is created
+ * @return The pipeline, NULL until it exists
+ */
+static WGPURenderPipeline box_gpu_forward_cached(
+    box_gpu_t *gpu,
+    const box_gpu_forward_state_t *state,
+    uint32_t shader,
+    bool prepass,
+    bool *settled)
+{
+    uint64_t key = box_gpu_forward_key(state);
+    WGPURenderPipeline result = NULL;
+    box_gpu_pipeline_t *e = ecs_map_get_deref(&gpu->forward, box_gpu_pipeline_t, key);
+    if (!e) {
+        WGPUShaderModule module = box_gpu_shader_get(gpu, shader);
+        if (!module) {
+            goto done;
+        }
+
+        e = box_gpu_forward_add(gpu, key, prepass ? box_gpu_prepass_create(gpu, module, state)
+            : box_gpu_forward_create(gpu, module, state));
+    }
+
+    result = box_gpu_forward_settle(gpu, key, e);
+    *settled = result && result == box_gpu_pipeline_render(e);
+done:
+    return result;
+}
+
+WGPURenderPipeline box_gpu_forward_pipeline_pooled(
+    box_gpu_t *gpu,
+    WGPUTextureFormat format,
+    const box_render_batch_t *b,
+    bool equal,
+    bool portal)
+{
+    box_gpu_batch_t *r = box_gpu_batch_get(gpu, b);
+    box_gpu_batch_pipelines_t *p = r && r->pipelines.format == format ? &r->pipelines : NULL;
+    WGPURenderPipeline result = p ? p->pooled[equal][portal] : NULL;
+    box_gpu_forward_state_t state;
+    bool settled = false;
+    if (!result && box_gpu_poolable(gpu, b) &&
+        box_gpu_forward_state(gpu, b, format, equal, false, &state))
+    {
+        state.pooled = 1;
+        state.portal = portal;
+        result = box_gpu_forward_cached(gpu, &state, b->pipeline, false, &settled);
+        if (p && settled) {
+            p->pooled[equal][portal] = result;
+        }
+    }
+
+    return result;
+}
+
+WGPURenderPipeline box_gpu_prepass_pipeline_pooled(
+    box_gpu_t *gpu,
+    const box_render_batch_t *b,
+    WGPUTextureFormat count,
+    bool portal)
+{
+    box_gpu_batch_t *r = count == WGPUTextureFormat_Undefined
+        ? box_gpu_batch_get(gpu, b) : NULL;
+    WGPURenderPipeline result = r ? r->pipelines.prepass_pooled[portal] : NULL;
+    box_gpu_forward_state_t state;
+    bool settled = false;
+    if (!result && box_gpu_poolable(gpu, b)) {
+        box_gpu_prepass_state(gpu, b, count, &state);
+        state.pooled = 1;
+        state.portal = portal;
+        result = box_gpu_forward_cached(gpu, &state, b->depth, true, &settled);
+        if (r && settled) {
+            r->pipelines.prepass_pooled[portal] = result;
+        }
+    }
+
+    return result;
+}
+
+WGPURenderPipeline box_gpu_probe_pipeline(
+    box_gpu_t *gpu,
+    WGPUTextureFormat format,
+    const box_render_batch_t *b)
+{
+    box_gpu_forward_state_t state;
+    box_gpu_prepass_state(gpu, b, format, &state);
+    state.depth = BOX_GPU_DEPTH_PROBE;
+    bool settled;
+
+    return box_gpu_forward_cached(gpu, &state, b->depth, true, &settled);
+}
+
 WGPURenderPipeline box_gpu_outline_pipeline(
     box_gpu_t *gpu,
     const box_render_batch_t *b,
@@ -848,13 +1095,20 @@ void box_gpu_draw_prewarm(
     bool prepass)
 {
     int32_t i;
+    bool outline = v->outline.width > 0.0f;
     for (i = 0; i < v->shader_count; i ++) {
         const box_render_mesh_shader_t *m = &v->shaders[i];
         uint64_t key = ((uint64_t)m->shader << 52) | ((uint64_t)m->features << 20) |
-            ((uint64_t)m->blend << 14) | ((uint64_t)format << 1) | (uint64_t)prepass;
+            ((uint64_t)m->blend << 14) | ((uint64_t)format << 1) | (uint64_t)prepass |
+            ((uint64_t)outline << 63);
         bool transmissive = m->features & BOX_RENDER_FEATURE_TRANSMISSIVE;
         bool water = m->features & BOX_RENDER_FEATURE_WATER;
-        if (ecs_map_get(&gpu->forward_prewarmed, key) || !box_gpu_shader_get(gpu, m->shader)) {
+        if (ecs_map_get(&gpu->forward_prewarmed, key)) {
+            continue;
+        }
+
+        WGPUShaderModule shader = box_gpu_shader_get(gpu, m->shader);
+        if (!shader) {
             continue;
         }
 
@@ -875,9 +1129,43 @@ void box_gpu_draw_prewarm(
             .water = water
         };
         box_gpu_forward_pipeline(gpu, format, &b, false);
-        if (prepass && b.blend == Opaque) {
-            box_gpu_forward_pipeline(gpu, format, &b, true);
-            box_gpu_prepass_pipeline(gpu, &b, WGPUTextureFormat_Undefined, false);
+        WGPUShaderModule depth = box_gpu_shader_get(gpu, m->depth);
+        box_gpu_layout_use_t use = {0};
+        const char *mask = b.features & BOX_RENDER_FEATURE_IMPOSTORS
+            ? "fs_impostor_mask" : "fs_mask";
+        if (outline && box_gpu_shader_use(gpu, depth,
+            (WGPUStringView){ mask, WGPU_STRLEN }, &use))
+        {
+            box_gpu_outline_pipeline(gpu, &b, false);
+            box_gpu_outline_pipeline(gpu, &b, true);
+        }
+
+        if (b.blend == Opaque) {
+            if (box_gpu_shader_use(gpu, shader, (WGPUStringView){ "vs_pool", WGPU_STRLEN },
+                &use))
+            {
+                box_gpu_forward_pipeline_pooled(gpu, format, &b, prepass, false);
+            }
+
+            if (prepass) {
+                box_gpu_forward_pipeline(gpu, format, &b, true);
+                bool pool = box_gpu_shader_use(gpu, depth,
+                    (WGPUStringView){ "vs_depth_pool", WGPU_STRLEN }, &use);
+                bool cutout = b.cutout;
+                bool range = (b.features & BOX_RENDER_FEATURE_DRAW_RANGE) != 0;
+                bool clip = cutout && !(b.features & BOX_RENDER_FEATURE_IMPOSTORS);
+                int32_t states = clip ? 3 : cutout || range ? 2 : 1;
+                for (int32_t j = 0; j < states; j ++) {
+                    b.clip_only = j == 2;
+                    b.cutout = cutout && j != 0;
+                    b.range[1] = range && j != 0 ? 1.0f : 0.0f;
+                    box_gpu_prepass_pipeline(gpu, &b, WGPUTextureFormat_Undefined, false);
+                    if (pool) {
+                        box_gpu_prepass_pipeline_pooled(gpu, &b, WGPUTextureFormat_Undefined,
+                            false);
+                    }
+                }
+            }
         }
     }
 }

@@ -1,0 +1,87 @@
+using box.transform
+using box.material
+using box.texture
+using box.camera
+using box.view
+using box.light
+using box.terrain
+
+// frames: 40
+$ {
+  Scene: {terrain: {texture_blend: true, triplanar: true}}
+}
+
+camera {
+  Position: {0, 42, 70}
+  Rotation: {-0.5, 0, 0}
+  Camera: {fov: 55}
+}
+
+main_view {
+  View: {camera: camera, clear: {enabled: true, color: {150, 170, 200, 255}},
+    shadows: {enabled: true}}
+}
+
+$ {
+  AmbientLight: {sky: {150, 170, 200}, ground: {70, 64, 56}, intensity: 0.6}
+}
+
+sun {
+  Rotation: {-0.8, 0.6, 0}
+  DirectionalLight: {intensity: 1.4 * flecs.script.math.PI}
+  Rgb: {255, 245, 230}
+}
+
+template Ground {
+  prop seed: i32 = 1
+  prop frequency: f32 = 8
+  prop r: f32 = 128
+  prop g: f32 = 128
+  prop b: f32 = 128
+  prop strength: f32 = 1
+  prop size: f32 = 2
+  prop sharpness: f32 = 4
+  prop triplanar: bool = false
+
+  n { nodes.Noise: {frequency: frequency, octaves: 4, seed: seed} }
+  color {
+    nodes.Ramp: {input: n, keys: [{0.25, {r * 0.6, g * 0.6, b * 0.6}}, {0.75, {r, g, b}}]}
+  }
+  bumps { nodes.Normal: {height: n, strength: strength} }
+  albedo_map { Graph: {output: color, width: 256} }
+  normal_map { Graph: {output: bumps, width: 256, format: GraphLinear} }
+  height_map { Graph: {output: n, width: 256, format: GraphLinear} }
+  PbrTextures: {albedo: albedo_map, normal: normal_map, height: height_map}
+  TerrainMaterial: {size: size, sharpness: sharpness, triplanar: triplanar}
+}
+
+Ground grass(seed: 11, frequency: 12, r: 92, g: 138, b: 50, strength: 1, size: 2)
+Ground dirt(seed: 12, frequency: 10, r: 140, g: 108, b: 74, strength: 1.5, size: 3)
+Ground rock(seed: 13, frequency: 6, r: 150, g: 146, b: 140, strength: 3, size: 6,
+  sharpness: 8, triplanar: true)
+
+land {
+  ridge { nodes.Noise: {frequency: 0.012, octaves: 5, fractal: NoiseRidged, seed: 7} }
+  height { nodes.Multiply: {a: ridge, b_value: {22, 22, 22, 22}} }
+  slope { nodes.Slope: {height: height} }
+  steep {
+    nodes.Smoothstep: {input: slope, edge0_value: {0.55, 0, 0, 0}, edge1_value: {0.8, 0, 0, 0}}
+  }
+  patches { nodes.Noise: {frequency: 0.05, octaves: 3, seed: 21} }
+  bare {
+    nodes.Smoothstep: {input: patches, edge0_value: {0.5, 0, 0, 0}, edge1_value: {0.6, 0, 0, 0}}
+  }
+
+  meadow {
+    Biome: {layers: [
+      {material: grass},
+      {material: dirt, weight: bare},
+      {material: rock, weight: steep}
+    ]}
+  }
+
+  Terrain: {height: height, biome: meadow, tile_size: 16, resolution: 33, levels: 5,
+    lod_distance: 48, extent: 160, min_height: -1, max_height: 24, budget: 128}
+  Rgb: {255, 255, 255}
+  PbrMaterial: {roughness: 0.95}
+}

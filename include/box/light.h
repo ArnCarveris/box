@@ -94,6 +94,9 @@ ECS_STRUCT(LightCookie, {
     float softness;       /**< Default 0.5, which with threshold 0.5 passes t through; 0 is a
                            *   hard step at threshold */
     float strength;       /**< The cookie is mix(1, lit, strength), default 1 */
+    ecs_entity_t clouds;  /**< CloudLayer supplying the plane texture, height, wind and
+                           *   thresholds, 0 for none. For thickness h, lit = exp(-3 * density *
+                           *   h^2 / max(l.y, 0.1)) */
 });
 
 /** Omnidirectional light. Intensity is the irradiance on a facing surface 1 unit away: at distance
@@ -173,6 +176,9 @@ ECS_STRUCT(ShadowAtlas, {
     int32_t resolution;  /**< Edge of the atlas in texels, default 2048 */
     int32_t min_tile;    /**< Smallest tile edge a light is shrunk to before it gets none,
                           *   default 64 */
+    float min_caster_texels; /**< Projected size in texels of a tile below which a caster is
+                          *   not drawn into that tile, 0 for none; 4 for a scene without a
+                          *   ShadowAtlas */
 });
 
 /** Baked indirect lighting of a scene, placed on a Scene root or as a singleton for the default
@@ -399,7 +405,7 @@ ECS_STRUCT(FogVolume, {
     float noise_scale;       /**< World size of the largest billows, default 4. The noise is in
                               *   world space, not in the box: a volume that moves or turns
                               *   does not drag its billows along */
-    vec3 wind;               /**< World units per second the noise moves, times the world time,
+    vec3 wind;               /**< World units per second the noise moves, times the effect time,
                               *   so a fixed --delta-time renders the same frames every run,
                               *   default {0, 0, 0} */
     FogVolumeShape shape;    /**< Shape of the fog in the box, default FogVolumeBox. The box

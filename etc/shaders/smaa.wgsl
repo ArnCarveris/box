@@ -1,10 +1,12 @@
 // SMAA 1x, a port of the reference SMAA shader (Jorge Jimenez et al., MIT, see
 // src/render/smaa/LICENSE) with color edge detection, diagonal and corner detection:
 // `edges` finds the edges of the image (binding 0) by the contrast of its colors, clamped to
-// 0..1 and encoded to sRGB, into an RG8 image cleared to 0; `weights` searches along those
-// edges (binding 3) for their ends and looks up the coverage of the pattern they form in the
-// area texture (binding 4), with the search texture (binding 5) to find the ends; `blend` mixes
-// every pixel with its neighbors by the weights (binding 6), in linear light, all four channels.
+// 0..1 and encoded to sRGB, or read encoded from an image in display range, into an RG8 image
+// cleared to 0; `weights`, a compute pass, searches along the edges (binding 3) of the pixels
+// that have them for their ends and looks up the coverage of the pattern they form in the area
+// texture (binding 4), with the search texture (binding 5) to find the ends, and writes the
+// weights of those pixels alone (binding 7); `blend` mixes every pixel with its neighbors by the
+// weights (binding 6) of the pixels whose edges it reads, in linear light, all four channels.
 #include "include/effect.wgsl"
 
 struct Smaa {
@@ -12,6 +14,8 @@ struct Smaa {
     metrics: vec4f,
     // x: threshold, y: search steps, z: diagonal search steps, 0 off, w: corner rounding 0..1
     params: vec4f,
+    // x: 1 when the edges read the image sRGB encoded, y, z, w: unused
+    encoded: vec4f,
 };
 
 @group(0) @binding(2) var<uniform> smaa: Smaa;
@@ -19,6 +23,7 @@ struct Smaa {
 @group(0) @binding(4) var area_texture: texture_2d<f32>;
 @group(0) @binding(5) var search_texture: texture_2d<f32>;
 @group(0) @binding(6) var weights_texture: texture_2d<f32>;
+@group(0) @binding(7) var weights_out: texture_storage_2d<rgba8unorm, write>;
 
 // Factor of the local contrast adaptation of the edge detection
 const LOCAL_CONTRAST: f32 = 2.0;
@@ -32,29 +37,6 @@ const AREA_SUBTEX: f32 = 1.0 / 7.0;
 const SEARCH_SIZE: vec2f = vec2f(66.0, 33.0);
 const SEARCH_PACKED_SIZE: vec2f = vec2f(64.0, 16.0);
 
-struct EdgesOut {
-    @builtin(position) pos: vec4f,
-    @location(0) uv: vec2f,
-    @location(1) offset0: vec4f,
-    @location(2) offset1: vec4f,
-    @location(3) offset2: vec4f,
-};
-
-struct WeightsOut {
-    @builtin(position) pos: vec4f,
-    @location(0) uv: vec2f,
-    @location(1) pixcoord: vec2f,
-    @location(2) offset0: vec4f,
-    @location(3) offset1: vec4f,
-    @location(4) offset2: vec4f,
-};
-
-struct BlendOut {
-    @builtin(position) pos: vec4f,
-    @location(0) uv: vec2f,
-    @location(1) offset: vec4f,
-};
-
 // Round halves away from zero, as HLSL does.
 fn round_away2(x: vec2f) -> vec2f {
     return sign(x) * floor(abs(x) + 0.5);
@@ -64,46 +46,13 @@ fn round_away4(x: vec4f) -> vec4f {
     return sign(x) * floor(abs(x) + 0.5);
 }
 
-@vertex fn edges_vs(@builtin(vertex_index) i: u32) -> EdgesOut {
-    let f = fullscreen(i);
-    let m = smaa.metrics;
-    var o: EdgesOut;
-    o.pos = f.pos;
-    o.uv = f.uv;
-    o.offset0 = m.xyxy * vec4f(-1.0, 0.0, 0.0, -1.0) + f.uv.xyxy;
-    o.offset1 = m.xyxy * vec4f(1.0, 0.0, 0.0, 1.0) + f.uv.xyxy;
-    o.offset2 = m.xyxy * vec4f(-2.0, 0.0, 0.0, -2.0) + f.uv.xyxy;
-    return o;
-}
+fn color_point(p: vec2i) -> vec3f {
+    let c = textureLoad(input_texture, p, 0).rgb;
+    if (smaa.encoded.x > 0.0) {
+        return c;
+    }
 
-@vertex fn weights_vs(@builtin(vertex_index) i: u32) -> WeightsOut {
-    let f = fullscreen(i);
-    let m = smaa.metrics;
-    var o: WeightsOut;
-    o.pos = f.pos;
-    o.uv = f.uv;
-    o.pixcoord = f.uv * m.zw;
-    o.offset0 = m.xyxy * vec4f(-0.25, -0.125, 1.25, -0.125) + f.uv.xyxy;
-    o.offset1 = m.xyxy * vec4f(-0.125, -0.25, -0.125, 1.25) + f.uv.xyxy;
-    o.offset2 = m.xxyy * vec4f(-2.0, 2.0, -2.0, 2.0) * smaa.params.y +
-        vec4f(o.offset0.xz, o.offset1.yw);
-    return o;
-}
-
-@vertex fn blend_vs(@builtin(vertex_index) i: u32) -> BlendOut {
-    let f = fullscreen(i);
-    var o: BlendOut;
-    o.pos = f.pos;
-    o.uv = f.uv;
-    o.offset = smaa.metrics.xyxy * vec4f(1.0, 0.0, 0.0, 1.0) + f.uv.xyxy;
-    return o;
-}
-
-// Point read of the image at uv, clamped to its edges, clamped to 0..1 and encoded to sRGB.
-fn color_point(uv: vec2f) -> vec3f {
-    let size = vec2i(smaa.metrics.zw);
-    let p = clamp(vec2i(floor(uv * smaa.metrics.zw)), vec2i(0), size - 1);
-    return srgb_encode(clamp(textureLoad(input_texture, p, 0).rgb, vec3f(0.0), vec3f(1.0)));
+    return srgb_encode(clamp(c, vec3f(0.0), vec3f(1.0)));
 }
 
 // Largest channel difference of two colors.
@@ -113,22 +62,24 @@ fn color_delta(a: vec3f, b: vec3f) -> f32 {
 }
 
 // Color edge detection with local contrast adaptation: r is an edge on the left, g on the top.
-@fragment fn edges(v: EdgesOut) -> @location(0) vec4f {
+@fragment fn edges(v: FullscreenOut) -> @location(0) vec4f {
+    let p = vec2i(v.pos.xy);
+    let last = vec2i(smaa.metrics.zw) - 1;
     let threshold = vec2f(smaa.params.x);
-    let c = color_point(v.uv);
+    let c = color_point(p);
     var delta = vec4f(0.0);
-    delta.x = color_delta(c, color_point(v.offset0.xy));
-    delta.y = color_delta(c, color_point(v.offset0.zw));
+    delta.x = color_delta(c, color_point(vec2i(max(p.x - 1, 0), p.y)));
+    delta.y = color_delta(c, color_point(vec2i(p.x, max(p.y - 1, 0))));
     var e = step(threshold, delta.xy);
     if (dot(e, vec2f(1.0)) == 0.0) {
         discard;
     }
 
-    delta.z = color_delta(c, color_point(v.offset1.xy));
-    delta.w = color_delta(c, color_point(v.offset1.zw));
+    delta.z = color_delta(c, color_point(vec2i(min(p.x + 1, last.x), p.y)));
+    delta.w = color_delta(c, color_point(vec2i(p.x, min(p.y + 1, last.y))));
     var max_delta = max(delta.xy, delta.zw);
-    delta.z = color_delta(c, color_point(v.offset2.xy));
-    delta.w = color_delta(c, color_point(v.offset2.zw));
+    delta.z = color_delta(c, color_point(vec2i(max(p.x - 2, 0), p.y)));
+    delta.w = color_delta(c, color_point(vec2i(p.x, max(p.y - 2, 0))));
     max_delta = max(max_delta, delta.zw);
     let final_delta = max(max_delta.x, max_delta.y);
     e *= step(vec2f(final_delta), LOCAL_CONTRAST * delta.xy);
@@ -344,31 +295,63 @@ fn corner_vertical(w: vec2f, uv: vec4f, d: vec2f) -> vec2f {
     return w * saturate(factor);
 }
 
-// Blending weights of the edges of the pixel, SMAA 1x (subsample indices 0): rg for its top
-// edge, ba for its left edge. Pixels without edges end right after reading them.
-@fragment fn weights(v: WeightsOut) -> @location(0) vec4f {
+const SMAA_TILE = 16u;
+const SMAA_PIXELS = SMAA_TILE * SMAA_TILE;
+var<workgroup> horizontal: atomic<u32>;
+var<workgroup> vertical: atomic<u32>;
+var<workgroup> edges_in_tile: array<u32, SMAA_PIXELS>;
+
+@compute @workgroup_size(SMAA_TILE, SMAA_TILE) fn weights(@builtin(workgroup_id) group: vec3u,
+    @builtin(local_invocation_index) index: u32, @builtin(global_invocation_id) id: vec3u)
+{
     let m = smaa.metrics;
+    if (all(vec2f(id.xy) < m.zw)) {
+        let flags = textureLoad(edges_texture, id.xy, 0).rg;
+        if (flags.y > 0.0) {
+            let slot = atomicAdd(&horizontal, 1u);
+            edges_in_tile[slot] = index | (u32(flags.x) << 16u) | (1u << 17u);
+        } else if (flags.x > 0.0) {
+            let slot = SMAA_PIXELS - 1u - atomicAdd(&vertical, 1u);
+            edges_in_tile[slot] = index | (1u << 16u);
+        } else {
+            textureStore(weights_out, id.xy, vec4f(0.0));
+        }
+    }
+    workgroupBarrier();
+    let bits = edges_in_tile[index];
+    if (bits == 0u) {
+        return;
+    }
+
+    let key = bits & 0xffffu;
+    let pixel = group.xy * SMAA_TILE + vec2u(key % SMAA_TILE, key / SMAA_TILE);
+    var e = vec2f(f32((bits >> 16u) & 1u), f32(bits >> 17u));
+    let pixcoord = vec2f(pixel) + 0.5;
+    let uv = pixcoord * m.xy;
+    let offset0 = m.xyxy * vec4f(-0.25, -0.125, 1.25, -0.125) + uv.xyxy;
+    let offset1 = m.xyxy * vec4f(-0.125, -0.25, -0.125, 1.25) + uv.xyxy;
+    let offset2 = m.xxyy * vec4f(-2.0, 2.0, -2.0, 2.0) * smaa.params.y +
+        vec4f(offset0.xz, offset1.yw);
     var w = vec4f(0.0);
-    var e = edges_at(v.uv);
     if (e.g > 0.0) {
         var diag = vec2f(0.0);
         if (smaa.params.z > 0.0) {
-            diag = diag_weights(v.uv, e);
+            diag = diag_weights(uv, e);
         }
 
         if (diag.x == -diag.y) {
             var coords = vec3f(0.0);
-            coords.x = search_x_left(v.offset0.xy, v.offset2.x);
-            coords.y = v.offset1.y;
+            coords.x = search_x_left(offset0.xy, offset2.x);
+            coords.y = offset1.y;
             var d = vec2f(coords.x, 0.0);
             let e1 = edges_at(coords.xy).r;
-            coords.z = search_x_right(v.offset0.zw, v.offset2.y);
+            coords.z = search_x_right(offset0.zw, offset2.y);
             d.y = coords.z;
-            d = abs(round_away2(m.zz * d - v.pixcoord.xx));
+            d = abs(round_away2(m.zz * d - pixcoord.xx));
             let e2 = textureSampleLevel(edges_texture, input_sampler, coords.zy, 0.0,
                 vec2i(1, 0)).r;
             let a = area(sqrt(d), e1, e2, 0.0);
-            coords.y = v.uv.y;
+            coords.y = uv.y;
             let rg = corner_horizontal(a, coords.xyzy, d);
             w.x = rg.x;
             w.y = rg.y;
@@ -381,34 +364,36 @@ fn corner_vertical(w: vec2f, uv: vec4f, d: vec2f) -> vec2f {
 
     if (e.r > 0.0) {
         var coords = vec3f(0.0);
-        coords.y = search_y_up(v.offset1.xy, v.offset2.z);
-        coords.x = v.offset0.x;
+        coords.y = search_y_up(offset1.xy, offset2.z);
+        coords.x = offset0.x;
         var d = vec2f(coords.y, 0.0);
         let e1 = edges_at(coords.xy).g;
-        coords.z = search_y_down(v.offset1.zw, v.offset2.w);
+        coords.z = search_y_down(offset1.zw, offset2.w);
         d.y = coords.z;
-        d = abs(round_away2(m.ww * d - v.pixcoord.yy));
+        d = abs(round_away2(m.ww * d - pixcoord.yy));
         let e2 = textureSampleLevel(edges_texture, input_sampler, coords.xz, 0.0,
             vec2i(0, 1)).g;
         let a = area(sqrt(d), e1, e2, 0.0);
-        coords.x = v.uv.x;
+        coords.x = uv.x;
         let ba = corner_vertical(a, coords.xyxz, d);
         w.z = ba.x;
         w.w = ba.y;
     }
 
-    return w;
+    textureStore(weights_out, vec2i(pixel), w);
 }
 
 // Mix the pixel with the neighbor across its strongest edge by the weights, in linear light.
-@fragment fn blend(v: BlendOut) -> @location(0) vec4f {
+@fragment fn blend(v: FullscreenOut) -> @location(0) vec4f {
     let m = smaa.metrics;
-    let here = textureSampleLevel(weights_texture, input_sampler, v.uv, 0.0);
-    let a = vec4f(
-        textureSampleLevel(weights_texture, input_sampler, v.offset.xy, 0.0).a,
-        textureSampleLevel(weights_texture, input_sampler, v.offset.zw, 0.0).g,
-        here.z,
-        here.x);
+    let p = vec2i(v.pos.xy);
+    let last = vec2i(m.zw) - 1;
+    let right = min(p + vec2i(1, 0), last);
+    let bottom = min(p + vec2i(0, 1), last);
+    let here = textureLoad(weights_texture, p, 0);
+    let a = vec4f(textureLoad(weights_texture, right, 0).a,
+        textureLoad(weights_texture, bottom, 0).g, here.z, here.x);
+
     if (dot(a, vec4f(1.0)) < 1e-5) {
         return textureSampleLevel(input_texture, input_sampler, v.uv, 0.0);
     }

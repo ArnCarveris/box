@@ -208,10 +208,19 @@ def test_rows_keep_order_as_components_change(app):
               "scene" % shown[at - 1])
 
 
-def test_rows_keep_their_state_as_rows_above_change(app):
+def test_row_state_stays_with_entities_as_rows_above_change(app):
     wait_order(app, lambda o: "box_39" in o, "the row of box_39")
     app.exec("edit.expand box_20")
     wait_order(app, lambda o: "box_20.lamp" in o, "the row of box_20.lamp")
+    app.exec("edit.rename_begin box_25")
+    out = app.wait_for("query box.editor.RenameField", lambda out: len(parse_value(out)) == 1,
+                       what="the rename field of box_25")
+    field = parse_value(out)[0]["entity"]
+    app.wait_for("get %s.input box.ui.TextEditStatus.focused" % field, "true",
+                 what="the focus in the rename field")
+    app.exec("key_press End")
+    app.exec("key_type _x")
+    app.wait_input()
 
     scene = parse_value(app.exec('eval "box.editor.state.scene.path()"'))
     code = "prefab Lamp {\n  Position: {0, 1, 0}\n}\n\nextra : Lamp {}\n\nbox_03 {"
@@ -230,6 +239,8 @@ def test_rows_keep_their_state_as_rows_above_change(app):
               == ["box_20"], "the expanded entities changed")
     for r in parse_value(app.exec("query box.editor.TreeRow")):
         path = r["fields"][0]["value"]["box.editor.TreeRow"]["e"]
+        if path == "box_25":
+            continue
         text = parse_value(app.exec("get %s.caption box.text.Text.value" % r["entity"]))
         app.check(text == path.split(".")[-1], "the row of %s is captioned %r" % (path, text))
         try:
@@ -238,3 +249,18 @@ def test_rows_keep_their_state_as_rows_above_change(app):
             badge = None
         app.check(badge == ("Lamp" if path == "extra" else None),
                   "the row of %s shows the badge %r" % (path, badge))
+
+    out = parse_value(app.exec("query box.editor.RenameField"))
+    app.check(len(out) == 1, "there are %d rename fields" % len(out))
+    app.check(out[0]["fields"][0]["value"]["box.editor.RenameField"]["e"] == "box_25",
+              "the rename field edits %s" % out[0]["fields"][0]["value"])
+    app.check(parse_value(app.exec("get %s.input box.ui.TextEdit.value" % out[0]["entity"])) ==
+              "box_25_x", "the typed name was lost when the rows above changed")
+    app.check(parse_value(app.exec("get %s.input box.ui.TextEditStatus.focused" %
+                                   out[0]["entity"])), "the rename field lost the focus")
+
+    app.exec("key_press Enter")
+    app.wait_input()
+    shown = wait_order(app, lambda o: "box_25_x" in o, "the row of box_25_x")
+    app.check("box_25" not in shown and "box_24" in shown and "box_26" in shown,
+              "the rename went to another entity: %s" % shown)

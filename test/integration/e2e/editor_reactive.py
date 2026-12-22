@@ -24,8 +24,8 @@ def move(app, x):
 
 def test_inspector_follows_set_and_system_modified(app):
     app.exec("edit.select mover")
-    field = "get %s box.editor.NumberField.value" % POSITION_X
-    app.wait_for("query box.editor.NumberField", lambda out: POSITION_X in out)
+    field = "get %s box.toolkit.NumberField.value" % POSITION_X
+    app.wait_for("query box.toolkit.NumberField", lambda out: POSITION_X in out)
     app.wait_for(field, '"1"', what="the initial X field")
     move(app, 7)
     app.wait_for(field, '"7"', what="the X field after set")
@@ -36,7 +36,7 @@ def test_inspector_follows_set_and_system_modified(app):
 
 def test_script_panel_follows_failed_apply(app):
     app.exec("edit.edit_script mover")
-    app.wait_for("query box.editor.Label", lambda out: SCRIPT_STATUS + ".message_ok" in out)
+    app.wait_for("query box.toolkit.Label", lambda out: SCRIPT_STATUS + ".message_ok" in out)
     app.wait_for("get %s.message_ok box.text.Text.value" % SCRIPT_STATUS, '"No errors"')
     try:
         app.exec('edit.script_apply "mover { MissingComponent }"')
@@ -44,7 +44,7 @@ def test_script_panel_follows_failed_apply(app):
         app.check("MissingComponent" in str(exc.output), "the apply command failed unexpectedly")
     else:
         app.fail("the invalid script applied successfully")
-    app.wait_for("query box.editor.Label", lambda out: SCRIPT_STATUS + '.message"' in out
+    app.wait_for("query box.toolkit.Label", lambda out: SCRIPT_STATUS + '.message"' in out
                  and "MissingComponent" in out, what="the apply error in the panel")
 
 
@@ -105,7 +105,7 @@ def test_viewport_rect_follows_dock_resize(app):
 
 def test_number_field_focuses_its_input(app):
     app.exec("edit.select mover")
-    app.wait_for("query box.editor.NumberField", lambda out: POSITION_X in out)
+    app.wait_for("query box.toolkit.NumberField", lambda out: POSITION_X in out)
     pos = value(app.exec("get %s box.transform.WorldTransform.position" % POSITION_X))
     point = value(app.exec('eval "box.picking.project(box.editor.ui.view, {%g, %g, 0})"' %
                            (pos["x"], pos["y"])))

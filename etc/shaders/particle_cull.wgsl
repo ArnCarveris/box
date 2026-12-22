@@ -1,5 +1,6 @@
 #include "include/particle.wgsl"
 #include "include/particle_draw.wgsl"
+#include "include/receiver_mark.wgsl"
 
 const SCAN_WORDS: u32 = 3u;
 const ARGS: u32 = 4u;
@@ -20,6 +21,8 @@ struct Cull {
 @group(0) @binding(6) var<storage, read_write> scan: array<u32>;
 @group(0) @binding(7) var<storage, read_write> args: array<u32>;
 @group(0) @binding(8) var<storage, read_write> visible: array<u32>;
+@group(0) @binding(9) var<uniform> receiver_view: Receivers;
+@group(0) @binding(10) var<storage, read_write> receiver_masks: array<atomic<u32>>;
 
 var<workgroup> masks: array<atomic<u32>, 2>;
 var<workgroup> sums: array<u32, 256>;
@@ -167,4 +170,30 @@ fn cull_write(
     let below = countOneBits(mask & ((1u << bit) - 1u)) +
         select(countOneBits(low), 0u, local < 32u);
     visible[scan[at * SCAN_WORDS + 2u] + below] = at * CHUNK + local;
+}
+
+// Mark the texels of the receiver masks of a view that its lit particles in the frustum cover,
+// as they sample the shadow of the sun where they are drawn (particle_light).
+@compute @workgroup_size(64)
+fn cull_receivers(
+    @builtin(local_invocation_index) local: u32,
+    @builtin(workgroup_id) group: vec3u,
+    @builtin(num_workgroups) groups: vec3u)
+{
+    let c = group.y * groups.x + group.x;
+    if (c >= cull.range.y) {
+        return;
+    }
+
+    let chunk = chunks[cull.range.x + c];
+    let emitter = blocks[chunk.x].emitter;
+    if (emitter.params.w <= 0.0 || !kept(chunk, local)) {
+        return;
+    }
+
+    let p = particles[emitter.gradient_max.z + chunk.y + local];
+    let t = particle_life_age(
+        particle_life(emitter.spawn.y, p.index, emitter.life.y, emitter.life.z), p.remaining);
+    let center = particle_drawn_center(emitter, p);
+    receiver_sphere(center, reach(emitter, p, t, center));
 }

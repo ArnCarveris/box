@@ -1,0 +1,63 @@
+include cfg/common
+include cfg/autumn
+include cfg/editor
+
+using box.world
+using box.transform
+using box.geometry
+
+camera {
+  Position: {0, 40.361, 50.951}
+  Rotation: {-0.67, 0, 0}
+  box.camera.Camera: {ortho: true, ortho_height: 48, near_: 0.1, far_: 180}
+}
+
+ground { village {
+  box.terrain.Rectangle: {size: {44, 32}}
+  pcg.Area: {rule: town, seed: 31}
+  River bend(depth: 0.8, width: 3.05, seed: 9) {
+    Path3D: {start: {-10, 0, -6}, segments: [
+      {kind: PathCentripetal, end: {-10, 0, 1}},
+      {kind: PathCentripetal, end: {-4, 0, 4}},
+      {kind: PathCentripetal, end: {3, 0, 2}},
+      {kind: PathCentripetal, end: {5, 0, 4}},
+      {kind: PathCentripetal, end: {6, 0, 6}},
+      {kind: PathCentripetal, end: {8, 0, 6}},
+      {kind: PathCentripetal, end: {10, 0, 4}},
+      {kind: PathCentripetal, end: {11, 0, 3}},
+      {kind: PathCentripetal, end: {11, 0, 1}},
+      {kind: PathCentripetal, end: {10, 0, -1}},
+      {kind: PathCentripetal, end: {7, 0, -2}},
+      {kind: PathCentripetal, end: {5, 0, -3}},
+      {kind: PathCentripetal, end: {5, 0, -5}},
+      {kind: PathCentripetal, end: {5, 0, -7}}
+    ]}
+    PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0},
+      {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}]}
+  }
+
+  PlantingPlot grove(kind: Planting.Forest, width: 8, depth: 7, seed: 11) {
+    Position: {-4, 0, -5}
+  }
+
+  Gable cottage(footprint: pcg.rect(3.9, 3.3), width: 3.9, depth: 3.3, seed: 12) {
+    Position: {-15, 0, 4}
+  }
+
+  mask {
+    Position: {0, 0, 8}
+    box.terrain.Rectangle: {size: {6, 4}}
+    box.terrain.TerrainArea: {biome: pathBiome, falloff: 0.3, opacity: 1}
+  }
+
+  mound {
+    Position: {14, 0, -5}
+    box.terrain.Ellipse: {radius: {2, 2}}
+    box.terrain.TerrainModifier: {op: ModifierFlatten, target: TargetFixed, height: 1,
+      limit: LimitFill, falloff: 0.5, strength: 1}
+  }
+} }
+
+async {
+  adjust(tools.terrainSize, 128, false)
+}

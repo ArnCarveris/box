@@ -1,13 +1,16 @@
 // Forest: a clearing in a deep forest with a brook, through the seasons, rain and snow, wind and
 // the time of day, set with the sliders of the panel (H hides it). Fly with the camera controller.
-//
-// The forest library (forest/library) brings the state the sliders write, the wind, the
-// materials, the bark, leaves and trees, the undergrowth, the boulders, the sky and light and the
-// HUD. This scene adds one file per concern in forest/: the layout functions that place things,
-// the floor, the ground, the brook, the stands the trees grow in, the undergrowth scattered on
-// the floor, what falls from the trees in the wind, the air (light shafts, mist over the brook
-// and motes), the insects, the view, the rain, sleet or snow that falls around the camera, the
-// sound of the wind, the brook, the rain, the birds and the crickets, and the animals.
+
+// The forest library (forest/library) brings the state the sliders write, the wind, the materials,
+// the bark, leaves and trees, the undergrowth, the boulders, the sky and light and the HUD.
+
+// This scene adds one file per concern in forest/: the layout functions that place things, the
+// floor, the ground, the brook, the stands the trees grow in, the undergrowth scattered on the
+// floor, what falls from the trees in the wind, the air (light shafts,
+
+// mist over the brook and motes), the insects, the view, the rain, sleet or snow that falls around
+// the camera, the sound of the wind, the brook, the rain, the birds and the crickets, and the
+// animals.
 include ui/widgets
 include trees/generator
 include forest/library
@@ -50,6 +53,7 @@ shaders {
       texture_layers: true
     }
   }
+
   water { box.material.MeshShader: {water: true, texture_layers: true, planar_reflection: true} }
   layered_vertex {
     box.material.MeshShader: {
@@ -60,6 +64,7 @@ shaders {
       vertex_data: true
     }
   }
+
   layered_mixed {
     box.material.MeshShader: {
       texture_blend: true,
@@ -69,6 +74,7 @@ shaders {
       surfaces: true
     }
   }
+
   layered_mixed_vertex {
     box.material.MeshShader: {
       texture_blend: true,

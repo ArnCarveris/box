@@ -1,0 +1,7 @@
+using box.material
+using box.texture
+
+prefab Wall {
+  Rgb: {r: 255, g: 255, b: 255}
+  PbrTextures: {albedo: stone}
+}

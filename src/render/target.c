@@ -36,6 +36,26 @@ WGPURenderPipeline box_gpu_blit_pipeline(
     });
 }
 
+WGPURenderPipeline box_gpu_blit_alpha_pipeline(
+    box_gpu_t *gpu,
+    WGPUTextureFormat format)
+{
+    static const WGPUBlendState keep_color = {
+        .color = { .operation = WGPUBlendOperation_Add, .srcFactor = WGPUBlendFactor_Zero,
+            .dstFactor = WGPUBlendFactor_One },
+        .alpha = { .operation = WGPUBlendOperation_Add, .srcFactor = WGPUBlendFactor_One,
+            .dstFactor = WGPUBlendFactor_Zero }
+    };
+
+    return box_gpu_pipeline_set_get(gpu, &gpu->blits, 1, &(box_gpu_pass_desc_t){
+        .shader = BOX_RENDER_SHADER_BLIT,
+        .layout = gpu->blit_pipeline_layout,
+        .fragment = "fs_alpha",
+        .format = format,
+        .blend = &keep_color
+    });
+}
+
 /** Create a 2D color texture.
  *
  * @param gpu The backend
@@ -133,11 +153,11 @@ static WGPUTextureFormat box_gpu_canvas_srgb(
 /** Create the surface of the page canvas and pick its format.
  *
  * Canvases only take formats without sRGB encoding, so the canvas is configured with the
- * preferred format and the views render into an sRGB view of its image, which is also a copy
- * source for the opaque snapshot of transmission and captures.
+ * preferred format and the views render into an sRGB view of its image, which the opaque
+ * snapshot of transmission also samples and captures copy.
  *
- * A canvas takes copy source usage with any of its formats, and emdawnwebgpu reports no
- * usages in its capabilities, so the usage is not taken from them.
+ * A canvas takes copy source and texture binding usage with any of its formats, and
+ * emdawnwebgpu reports no usages in its capabilities, so the usage is not taken from them.
  *
  * @param gpu The backend
  * @param t The target
@@ -154,7 +174,8 @@ static void box_gpu_canvas_surface(
     WGPUSurfaceCapabilities caps = {0};
     t->surface = wgpuInstanceCreateSurface(gpu->instance, &desc);
     t->format = WGPUTextureFormat_BGRA8UnormSrgb;
-    t->usage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_CopySrc;
+    t->usage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_CopySrc |
+        WGPUTextureUsage_TextureBinding;
     if (wgpuSurfaceGetCapabilities(t->surface, NULL, &caps) == WGPUStatus_Success) {
         if (caps.formatCount) {
             t->format = box_gpu_canvas_srgb(caps.formats[0]);
@@ -313,8 +334,8 @@ static void box_gpu_target_scene(
 
 /** Make the textures of a target match its description.
  *
- * Its depth can be copied: a view with transmissive draws copies it next to its opaque
- * snapshot (box_gpu_transmission_record).
+ * Its depth can be copied: a view with transmissive draws and fog volumes copies it for the
+ * depth of its glass (box_gpu_transmission_glass).
  *
  * @param gpu The backend
  * @param t The target
@@ -424,7 +445,7 @@ static void box_gpu_target_surface(
         t->immediate |= caps.presentModes[i] == WGPUPresentMode_Immediate;
     }
 
-    t->usage |= caps.usages & WGPUTextureUsage_CopySrc;
+    t->usage |= caps.usages & (WGPUTextureUsage_CopySrc | WGPUTextureUsage_TextureBinding);
     wgpuSurfaceCapabilitiesFreeMembers(caps);
 done:
     return;

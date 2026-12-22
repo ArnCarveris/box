@@ -37,6 +37,17 @@ typedef struct box_render_gpu_api_t {
     int64_t bundles;            /**< Render bundles executed */
 } box_render_gpu_api_t;
 
+/** What a buffer the GPU backend maps for reading on the main thread is for */
+typedef enum box_render_map_purpose_t {
+    BOX_RENDER_MAP_OTHER,       /**< Stats, timestamps and the counts of passes */
+    BOX_RENDER_MAP_TEXTURE,     /**< A TextureReadback of a texture graph */
+    BOX_RENDER_MAP_PLACEMENT,   /**< The records of GPU placement jobs */
+    BOX_RENDER_MAP_LIGHT,       /**< The light clusters */
+    BOX_RENDER_MAP_CAPTURE,     /**< A capture of an image */
+    BOX_RENDER_MAP_INSPECT,     /**< A buffer read back for inspection or a test */
+    BOX_RENDER_MAP_PURPOSES     /**< Number of purposes */
+} box_render_map_purpose_t;
+
 /** Counters of the GPU backend that a publish adds to: totals since it was created, and what is
  * alive, kept by adding what was created and subtracting what was released. Every member is an
  * int64_t, so the counters add up as one array. */
@@ -85,12 +96,12 @@ typedef struct box_render_gpu_counters_t {
     int64_t terrain_bakes;      /**< Terrain tiles whose cells of the bake atlas were baked: a
                                  *   new tile, a changed material or a sun that turned */
 
-    int64_t transmission_snapshots; /**< Snapshots recorded for transmission, per frame of a
-                                 *   view one before its first transmissive draw and one before
-                                 *   each later one overlapping the draws since, at most 4 */
+    int64_t transmission_snapshots; /**< Snapshots recorded for transmission, before the first
+                                 *   transmissive draw of a view and each later overlapping one,
+                                 *   at most 4, taken when a fragment of their draws shows */
     int64_t transmission_textures; /**< Snapshot textures created for transmission, one per
-                                 *   color format of the views of a target that draw a
-                                 *   Transmission shape, again only when its render size changes */
+                                 *   target whose views draw a Transmission shape, again only
+                                 *   when its render size changes */
     int64_t forward_passes;     /**< Forward render passes begun for the views: one per frame,
                                  *   two (early and late) for a view that culls by occlusion
                                  *   without a depth prepass.
@@ -122,14 +133,16 @@ typedef struct box_render_gpu_counters_t {
     int64_t atmosphere_views;   /**< Views and targets whose sky view and aerial perspective
                                  *   exist */
     int64_t atmosphere_builds;  /**< Times the LUTs of an atmosphere were built */
+    int64_t cloud_dome_rows;    /**< Rows of the cloud domes of the views made, the passes that
+                                 *   light the cloud layers of a sky */
     int64_t atmosphere_ns[BOX_RENDER_ATMOS_PASSES]; /**< GPU time of each atmosphere pass the
                                  *   GPU profile measured, by box_render_atmos_pass_t, 0 without
                                  *   timestamp queries */
     int64_t atmosphere_passes[BOX_RENDER_ATMOS_PASSES]; /**< Passes whose GPU time
                                  *   atmosphere_ns holds */
-    int64_t grass_passes;       /**< Compute passes placing grass blades: per frame one per lit
-                                 *   view with a Grass, one before the depth pyramid of an occlusion
-                                 *   culled view for its cascades, and those for light tiles */
+    int64_t grass_passes;       /**< Compute passes of the grass blades: per frame one per lit
+                                 *   view with a Grass, one after the depth pyramid of an
+                                 *   occlusion culled view, and those for light tiles */
     int64_t grass_ns;           /**< GPU time of the grass compute passes and of the passes that
                                  *   draw the blades into the shadows the GPU profile measured,
                                  *   0 without timestamp queries */
@@ -137,18 +150,21 @@ typedef struct box_render_gpu_counters_t {
     int64_t grass_cascades;     /**< Cascades of the directional light the grass blades cast
                                  *   into, one per pass that drew them */
     int64_t grass_tiles;        /**< Spot and point light tiles the grass blades cast into */
-    int64_t grass_generated[BOX_GRASS_LODS]; /**< Blades the grass passes placed in the patches
-                                 *   the views saw, per level of detail, read back */
+    int64_t grass_generated[BOX_GRASS_LODS]; /**< Blades of the caches within the distance of
+                                 *   the patches the views saw, per level of detail, read back */
     int64_t grass_drawn[BOX_GRASS_LODS]; /**< Blades of those the views drew per level of
                                  *   detail, read back */
     int64_t grass_culled_patches; /**< Patches in the frustum of a view that culls by
-                                 *   occlusion that placed no blades as they were behind its
+                                 *   occlusion that drew no blades as they were behind its
                                  *   depth pyramid, read back */
     int64_t grass_culled_blades; /**< Blades in the frustum of such a view dropped as they were
                                  *   behind it, read back */
-    int64_t grass_reads;        /**< Packets whose blades grass_generated, grass_drawn and the
-                                 *   culled patches and blades hold: those rendered while
-                                 *   box_render_gpu_options_t.stats_detail or GPU timing is on */
+    int64_t grass_built_patches; /**< Patches the caches of the grass blades made, read back,
+                                 *   of every packet up to the last readback */
+    int64_t grass_built_blades; /**< Blades of those patches, read back */
+    int64_t grass_reads;        /**< Packets whose blades the grass counts hold: those
+                                 *   rendered while box_render_gpu_options_t.stats_detail or GPU
+                                 *   timing is on */
     int64_t shadow_tiles;       /**< Shadow atlas tiles rendered */
     int64_t shadow_reused;      /**< Shadow atlas tiles kept from an earlier frame instead of
                                  *   rendered */
@@ -157,9 +173,11 @@ typedef struct box_render_gpu_counters_t {
     int64_t shadow_draws;       /**< Draw calls recorded in the shadow passes of the cascades
                                  *   and the atlas tiles, not those of the probe captures; a
                                  *   point light tile draws each caster draw once per octant */
-    int64_t shadow_cascades;    /**< Cascades of views rendered */
-    int64_t shadow_cascades_kept; /**< Cascades of views kept from an earlier frame instead of
-                                 *   rendered, sampled with the matrix they rendered with */
+    int64_t shadow_cascades;    /**< Cascades of views whose cache of static casters rendered
+                                 *   whole */
+    int64_t shadow_cascades_kept; /**< Cascades of views that kept their cache of static
+                                 *   casters, rendering at most the strips and regions that
+                                 *   changed */
     int64_t copies_direct;      /**< Copies between buffers (box_render_copy_t) that went from
                                  *   their source buffer straight into their destination */
     int64_t copies_staged;      /**< Copies between buffers that went through the staging
@@ -213,11 +231,36 @@ typedef struct box_render_gpu_counters_t {
     int64_t packet_views;       /**< Views of the packets */
     int64_t packet_bytes;       /**< Bytes of data the resources and uploads of the packets
                                  *   point into */
+    int64_t maps[BOX_RENDER_MAP_PURPOSES]; /**< Buffers mapped for reading, by purpose
+                                 *   (box_render_map_purpose_t) */
+    int64_t pcg_batches;        /**< Batches of GPU placement jobs recorded */
+    int64_t pcg_jobs;           /**< GPU placement jobs recorded */
+    int64_t pcg_dispatches;     /**< Compute dispatches of the GPU placement batches */
+    int64_t pcg_reads;          /**< Batches of GPU placement whose records were read back */
+    int64_t pcg_ns;             /**< GPU time of the GPU placement passes the GPU profile
+                                 *   measured, 0 without timestamp queries */
+    int64_t pcg_timed;          /**< GPU placement passes whose GPU time pcg_ns holds */
+    int64_t placed_draws;       /**< Indirect draw calls of the batches of placed records
+                                 *   (box_render_batch_t.placed) and pooled draws recorded in the
+                                 *   view, prepass and shadow passes, a pooled draw counted once */
+    int64_t pooled_draws;       /**< Pooled draws among them (box_gpu_cull_pool_t) */
+    int64_t pooled_runs;        /**< Draws of a batch or a level of one that the pooled draws
+                                 *   drew instead of a draw call each */
     box_render_gpu_api_t api;   /**< Commands recorded through the webgpu API */
 } box_render_gpu_counters_t;
 
+/** Block compression of the texture arrays of the palettes of terrains */
+typedef enum box_render_texture_codec_t {
+    BOX_RENDER_CODEC_AUTO,      /**< BC where the device has it, else ASTC, else none */
+    BOX_RENDER_CODEC_NONE,      /**< Uncompressed: RGBA8 albedo and ORMH, RG8 normal */
+    BOX_RENDER_CODEC_BC,        /**< BC7 albedo, BC3 ORMH, BC5 normal */
+    BOX_RENDER_CODEC_ASTC       /**< ASTC 4x4: RGB albedo, RGBA ORMH, two plane normal */
+} box_render_texture_codec_t;
+
 /** Values of the GPU backend that a publish copies: what it holds now and what it did last */
 typedef struct box_render_gpu_gauges_t {
+    int64_t impostor_frame;     /**< Frame of the impostor update */
+    int64_t impostor_retry;     /**< Impostor updates waiting for a retry */
     int32_t width;              /**< Width of the last configured target */
     int32_t height;             /**< Height of the last configured target */
     int32_t render_width;       /**< Render width of the last configured target */
@@ -232,11 +275,30 @@ typedef struct box_render_gpu_gauges_t {
     int64_t copy_staging_peak;  /**< Most bytes copy_staging held at a publish */
     int64_t blend_bytes;        /**< Bytes of the texture arrays of the TextureBlend layers now,
                                  *   with their mip levels */
+    int64_t palette_bytes;      /**< Bytes of the texture arrays of the palettes now, part of
+                                 *   blend_bytes */
+    box_render_texture_codec_t palette_codec; /**< Codec the palette arrays were last built
+                                 *   with */
+    int64_t terrain_cache_bytes; /**< Bytes of the pools of the material caches of the terrains
+                                 *   now */
+    box_render_texture_codec_t terrain_cache_codec; /**< Codec the pool of the last material
+                                 *   cache made was compressed with */
+    int32_t terrain_cache_wanted; /**< Pages the material caches wanted in the last packet */
+    int32_t terrain_cache_baked; /**< Pages they baked in it */
+    int32_t terrain_cache_budget; /**< Pages their budget of GPU time allowed in it, or every
+                                 *   page they wanted in a packet that does not spread its work */
+    int32_t terrain_cache_pinned; /**< Pages of their pinned levels that were not resident at
+                                 *   the start of it, baked whatever the budget */
+    float terrain_cache_page_ms; /**< Milliseconds of the GPU a page bake takes, measured with
+                                 *   timestamps, else an estimate */
+    float terrain_cache_fixed_ms; /**< Milliseconds of the GPU the page bakes of a packet take
+                                 *   besides their pages, measured, else an estimate */
     int64_t cluster_entries;    /**< Light and probe index entries the cluster buffers of the
                                  *   views hold together now */
     int32_t texture_graphs;     /**< Texture graphs alive */
-    int32_t texture_graph_programs; /**< Generated stage programs alive, shared by the graphs
-                                 *   of one structure */
+    int32_t texture_graph_programs; /**< Generated stage programs graphs use, shared by the
+                                 *   graphs of one structure; idle programs kept for a graph of
+                                 *   their structure are not counted */
     int64_t texture_graph_pool_bytes; /**< Bytes of the pooled intermediate textures now */
     int64_t texture_graph_key_bytes; /**< Bytes of the key images of the interpolated texture
                                  *   graphs now */
@@ -389,6 +451,93 @@ typedef struct box_render_texture_read_t {
                                  *   NULL when failed, freed by the caller */
 } box_render_texture_read_t;
 
+/** Cells over budget of a terrain tile the GPU backend resolved */
+typedef struct box_render_terrain_budget_t {
+    uint32_t control;           /**< Handle of the control data measured */
+    ecs_entity_t tile;          /**< Texture entity of the heights of the tile */
+    int32_t cells;              /**< Its cells whose deficit is above BOX_TERRAIN_DEFICIT */
+} box_render_terrain_budget_t;
+
+/** Take the cells over budget of the terrain tiles the GPU backend of a world resolved since the
+ * last call.
+ *
+ * @param world The world
+ * @param out Receives box_render_terrain_budget_t
+ * @return Whether the world renders with the GPU backend
+ */
+bool box_render_gpu_terrain_budgets(
+    ecs_world_t *world,
+    ecs_vec_t *out);
+
+/** The control of a terrain tile the GPU backend resolved */
+typedef struct box_render_terrain_resolve_t {
+    ecs_entity_t tile;          /**< Texture entity of the heights of the tile */
+    uint32_t control;           /**< Revision of the control resolved (TerrainTile.control) */
+} box_render_terrain_resolve_t;
+
+/** Take the controls of the terrain tiles the GPU backend of a world resolved since the last
+ * call. A control is reported once the passes that resolve it are recorded, before any draw
+ * that reads it.
+ *
+ * @param world The world
+ * @param out Receives box_render_terrain_resolve_t
+ * @return Whether the world renders with the GPU backend, which resolves the controls
+ */
+bool box_render_gpu_terrain_resolves(
+    ecs_world_t *world,
+    ecs_vec_t *out);
+
+/** The counters and records of a batch of GPU placement the backend read back (gpu_pcg.c) */
+typedef struct box_render_pcg_result_t {
+    uint64_t serial;            /**< Serial of the batch */
+    uint32_t *words;            /**< Counters and records of its jobs, owned by the receiver, NULL
+                                 *   when the batch did not run */
+    uint32_t count;             /**< Words */
+} box_render_pcg_result_t;
+
+/** Take the results of the batches of GPU placement the backend of a world read back since the
+ * last call.
+ *
+ * @param world The world
+ * @param out Receives box_render_pcg_result_t
+ * @return Whether the world renders with the GPU backend, which runs the batches
+ */
+bool box_render_gpu_pcg_results(
+    ecs_world_t *world,
+    ecs_vec_t *out);
+
+/** The control of a terrain tile with a biome read back from the GPU backend, for tests: its
+ * cell of the control atlas of its grid mesh (gpu_terrain_resolve.c) */
+typedef struct box_render_terrain_control_read_t {
+    uint32_t slot;              /**< Slot of the tile */
+    int32_t cells;              /**< Cells along an edge of the tile */
+    int32_t cell;               /**< Intervals along an edge of a cell */
+    int32_t width;              /**< Texels across the region read */
+    int32_t height;             /**< Texels down the region read */
+    uint8_t *texels;            /**< RGBA8 texels, rows first, freed by the caller */
+} box_render_terrain_control_read_t;
+
+/** Request a readback of the control of the terrain tile of a slot from the GPU backend of a
+ * world, delivered once the tile was resolved and the copy mapped.
+ *
+ * @param world The world
+ * @param slot The slot (TerrainTile.slot)
+ * @return Whether the world renders with the GPU backend
+ */
+bool box_render_gpu_terrain_control_read(
+    ecs_world_t *world,
+    uint32_t slot);
+
+/** Take the control readbacks the GPU backend of a world delivered since the last call.
+ *
+ * @param world The world
+ * @param out Receives box_render_terrain_control_read_t
+ * @return Whether the world renders with the GPU backend
+ */
+bool box_render_gpu_terrain_control_reads(
+    ecs_world_t *world,
+    ecs_vec_t *out);
+
 /** Request a readback of the image of a texture graph of the GPU backend of a world, or of the
  * value of one of its nodes, which the graph then keeps materialized in a texture.
  *
@@ -447,11 +596,8 @@ bool box_render_texture_graph_reads(
 
 /** Settings of the GPU backend, fixed when it is created */
 typedef struct box_render_gpu_backend_desc_t {
-    bool no_shader_cache;       /**< Every entry point of a shader module is renamed with a
-                                 *   suffix unique to the backend, and so are the entry points
-                                 *   the pipelines name. The name is part of the code the driver
-                                 *   compiles on every platform, so no shader cache of the OS,
-                                 *   driver or browser holds a compile of it */
+    bool no_shader_cache;       /**< Add a unique suffix to shader and pipeline entry points to
+                                 *   force a fresh compile across OS, browser and driver caches */
     bool clear_shader_cache;    /**< The shader cache of the OS is removed when the backend is
                                  *   created, before its device compiles a shader: the Metal
                                  *   shader cache of the process on macOS, a warning elsewhere */
@@ -493,7 +639,22 @@ typedef struct box_render_gpu_device_t {
     bool clip_distances;        /**< The device has the clip distances feature, which clips the
                                  *   octants of the point light tiles */
     int32_t texture_layers;     /**< maxTextureArrayLayers of the device, 0 before it exists */
+    bool texture_bc;            /**< The device has texture-compression-bc */
+    bool texture_astc;          /**< The device has texture-compression-astc */
 } box_render_gpu_device_t;
+
+/** Choose the codec of the palettes from a request and the features of a device: the request,
+ * the first the device has for BOX_RENDER_CODEC_AUTO, none when the device lacks it.
+ *
+ * @param request The codec requested
+ * @param bc Whether the device has texture-compression-bc
+ * @param astc Whether the device has texture-compression-astc
+ * @return BOX_RENDER_CODEC_NONE, _BC or _ASTC
+ */
+box_render_texture_codec_t box_render_texture_codec_select(
+    box_render_texture_codec_t request,
+    bool bc,
+    bool astc);
 
 /** Read the device of the GPU backend of a world.
  *
@@ -507,7 +668,7 @@ bool box_render_gpu_device(
 
 /** Pass labels a GPU timing tells apart at most; the passes of further labels count only in
  * the totals */
-#define BOX_RENDER_GPU_TIMING_LABELS (48)
+#define BOX_RENDER_GPU_TIMING_LABELS (96)
 
 /** Timings the GPU backend keeps until box_render_gpu_timings takes them; it drops newer ones */
 #define BOX_RENDER_GPU_TIMING_KEEP (1024)
@@ -518,7 +679,10 @@ bool box_render_gpu_device(
  * a tiled GPU overlap, so the times of the labels add up to busy_ms, the time the GPU worked.
  */
 typedef struct box_render_gpu_timing_t {
+    box_terrain_work_t terrain; /**< Terrain work associated with this sample */
+    bool incomplete;            /**< Whether timing data is incomplete */
     int64_t frame;          /**< Frame the packet was extracted in, box_render_packet_t.frame */
+    double begin_ms;            /**< Time spent starting the frame in milliseconds */
     double busy_ms;         /**< Milliseconds the GPU worked on the passes of the packet */
     double span_ms;         /**< Milliseconds from the start of the first pass to the end of the
                              *   last, busy_ms plus the time the GPU idled between them */
@@ -589,6 +753,11 @@ typedef struct box_render_gpu_options_t {
     int32_t cull_copies;        /**< Undrawn copies of the cascade 0 frustum each shadowed view
                                  *   culls (>= 0), read by box_gpu_cull_stats_read, so a test can
                                  *   cull more than BOX_GPU_CULL_GROUP_VIEWS, as cascades + i */
+    box_render_texture_codec_t palette_codec; /**< Codec requested for the palette arrays,
+                                 *   BOX_RENDER_CODEC_AUTO by default; one the device lacks falls
+                                 *   back to none */
+    float terrain_bake_ms;      /**< GPU budget in ms for page bakes without load waits, default
+                                 *   1. Bake at least one page and all missing pinned pages */
 } box_render_gpu_options_t;
 
 /** Read the options of the GPU backend of a world.

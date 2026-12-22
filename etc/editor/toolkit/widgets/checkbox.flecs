@@ -1,0 +1,57 @@
+module box.toolkit
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.input
+using box.ui
+using box.types
+using box.std
+
+// A box with a check mark. A click reports a change, the parent reads current
+template Checkbox : Hot {
+  prop value: bool = false
+  prop locked: bool = false
+
+  mut current: bool = value
+  mut seen: bool = value
+
+  const edge = hover && !locked ? skin.muted : skin.edge
+
+  Layout: {direction: Row, h: Center, v: Middle}
+  Item: {width: {mode: Fixed, value: 16}, height: {mode: Fixed, value: 16}}
+  Rect: {1, 1}
+  Rgb: current ? (locked ? skin.faint : skin.accent) : skin.field
+  Border: {width: current ? 0 : 1, radius: 3, color: solid(edge)}
+
+  if !locked {
+    Cursor: {CursorPointer}
+  }
+
+  if current {
+    Icon mark(name: "check", size: 13, color: skin.accent_text)
+  }
+
+  async {
+    if value != seen {
+      seen = value
+      current = value
+    }
+  }
+
+  async {
+    while true {
+      await on.click(this)
+
+      if !locked {
+        current = !current
+        await ui.changed(this)
+      }
+    }
+  }
+}

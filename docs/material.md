@@ -45,7 +45,7 @@ unset fields.
 | `PbrTextures` | `albedo`, `emissive`, `orm`, `normal` (texture entities, 0 none) | Albedo display encoded, multiplies Rgb and opacity. ORM stored: R occlusion, G x roughness, B x metallic. Normal: tangent space, green up |
 | `texture.Transform` | `scale_x` 1, `scale_y` 1, `offset_x` 0, `offset_y` 0 | UV scale then offset; UV 0,0 = top left |
 | `texture.Wrap` (enum) | `Repeat` (default), `Clamp`, `Mirror` | Sampler addressing |
-| `texture.Mapping` | `mode` MappingUv / MappingObject / MappingWorld / MappingFrame / MappingFit, `size` 1, `blend` 0 | Planar projection on the dominant normal axis; `blend` > 0 = triplanar (needs a `MeshShader` with `triplanar`). MappingFit: whole repeats of about `size` on every face, from edge to edge, on Box, RoundedBox, Quad, Triangle, RightTriangle, the prisms, Stairs, Cylinder, Cone, Frustum, Tube, Capsule, Sphere, HemiSphere, Torus, and on Arch and ArchPanel, whose faces on their bounds fit the bounds and whose faces around the opening or along the edge fit along their length; other shapes log an error |
+| `texture.Mapping` | `mode` MappingUv / MappingObject / MappingWorld / MappingFrame / MappingFit, `size` 1, `blend` 0 | Planar projection on the dominant normal axis; `blend` > 0 = triplanar (needs a `MeshShader` with `triplanar`). MappingFit: whole repeats of about `size` on every face, from edge to edge, on Box, RoundedBox, Quad, Triangle, RightTriangle, the prisms, Stairs, Cylinder, Cone, Frustum, Tube, Capsule, Sphere, IcoSphere, HemiSphere, Torus, and on Arch and ArchPanel, whose faces on their bounds fit the bounds and whose faces around the opening or along the edge fit along their length; other shapes keep their own UVs |
 | `texture.Frame` (tag) | | Frame for MappingFrame (and the scale reference of MappingObject) for its subtree |
 | `texture.Scroll` | `velocity`, `normal_velocity` (texture widths/s) | Endless UV scroll; `normal_velocity` needs a `MeshShader` with `texture_scroll` |
 | `texture.Blend` | `mask`, `layers[4]` (entities with PbrTextures + optional texture.Transform), `heights[4]`, `contrast` 0 | Mask RGBA weighs layers 0..3; needs a `MeshShader` with `texture_blend`. Shape's PbrTextures ignored except emissive |
@@ -214,7 +214,8 @@ prefab Grass { Quad: {0.3, 0.8}; PbrTextures: {albedo: blade}; AlphaCutoff: {}
   shader moves scroll offsets and phases on from a per-frame clock (`DynamicMaterial` and
   transitions pack every frame).
 - `WindSway` costs a material read and the sway math per vertex in every pass of its batches,
-  and re-renders the shadow tiles and cascades of its casters every frame while the wind blows.
+  and re-renders the shadow tiles of its casters every frame while the wind blows, and the
+  cascades whose texels its sway is not small against.
 - Put materials on prefabs so instances share them; avoid `DynamicMaterial` unless values truly
   change every frame.
 - `PbrTextures` and `texture.Blend` are part of the batch, not the material table: every distinct

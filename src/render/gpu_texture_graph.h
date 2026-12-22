@@ -45,8 +45,6 @@
 /** Bytes of the cached values no graph uses kept by default (TextureGraphCache.budget) */
 #define BOX_GPU_TG_CACHE_BUDGET (256ll * 1024 * 1024)
 
-/** Texels of graph nodes a frame that spreads its evaluations (box_render_packet_t.spread)
- * computes per sixtieth of a second, about the heights and masks of a terrain tile */
 #define BOX_GPU_TG_SPREAD_TEXELS (700000.0f)
 
 /** Share of the texels waiting such a frame computes at least, so a backlog still drains */
@@ -57,6 +55,10 @@
 
 /** Timestamp readbacks of the evaluations in flight */
 #define BOX_GPU_TG_STAMPS (4)
+
+/** Programs no graph uses that are kept for a graph of their structure, so that a graph that
+ * is deleted and created again does not compile its stages again */
+#define BOX_GPU_TG_IDLE_PROGRAMS (64)
 
 /** Bytes between the resolved timestamps of two readbacks, the alignment of a resolve */
 #define BOX_GPU_TG_STAMP_STRIDE (256)
@@ -267,7 +269,10 @@ typedef struct box_gpu_tg_eval_t {
 typedef struct box_gpu_texgraphs_t {
     ecs_map_t kinds;            /**< Kind id to box_gpu_tg_kind_t* */
     ecs_map_t graphs;           /**< Texture handle to box_gpu_tg_graph_t* */
-    ecs_map_t programs;         /**< Key to box_gpu_tg_program_t* */
+    ecs_map_t programs;         /**< Key to box_gpu_tg_program_t*, also of the idle programs */
+    ecs_vec_t prepare;          /**< Graph programs awaiting preparation */
+    ecs_vec_t idle;             /**< box_gpu_tg_program_t* no graph uses, kept for a graph of
+                                 *   their key, the least recently released first */
     ecs_map_t stages;           /**< Shader handle of a stage to its box_gpu_tg_program_t* */
     ecs_vec_t layouts;          /**< box_gpu_tg_layout_t* */
     ecs_vec_t pool;             /**< box_gpu_tg_pooled_t* */
@@ -573,6 +578,16 @@ box_gpu_tg_graph_t* box_gpu_tg_source_graph(
     box_gpu_texgraphs_t *tg,
     uint32_t handle);
 
+/** Check whether a graph image reflects its current inputs.
+ *
+ * @param gpu GPU backend
+ * @param handle Resource handle
+ * @return Whether the image is current
+ */
+bool box_gpu_texture_graph_current(
+    box_gpu_t *gpu,
+    uint32_t handle);
+
 /** Get the serial of the image a texture of a graph samples now: the serial of the image of its
  * handle, a new one in every packet for the image of a target, which renders every frame.
  *
@@ -671,6 +686,14 @@ void box_gpu_tg_propagate(
 bool box_gpu_tg_sources_changed(
     box_gpu_t *gpu,
     box_gpu_texgraphs_t *tg,
+    const box_gpu_tg_graph_t *graph);
+
+/** Estimate the work of the fused graph dispatches.
+ *
+ * @param graph Compiled texture graph
+ * @return Number of texels dispatched
+ */
+int64_t box_gpu_tg_dispatch_texels(
     const box_gpu_tg_graph_t *graph);
 
 /** Give the evaluations of a packet their compute passes: one that samples the single channel
@@ -913,10 +936,9 @@ void box_gpu_tg_stamps_resolve(
     box_gpu_texgraphs_t *tg,
     WGPUCommandEncoder encoder);
 
-/** Block on the device until the timestamps of the evaluations submitted so far are read and
- * added to the counters, the part of the flush of the backend for the texture graphs. The
- * resolve of the timestamps of the last packet is recorded after a wait for its passes. The
- * browser maps from its event loop, so there it returns at once.
+/** Wait for submitted graph evaluations and add their GPU timestamps to the counters. Resolve the
+ * last packet after its passes finish. Return immediately in the browser, where mapping runs on the
+ * event loop.
  *
  * @param gpu The backend
  * @param tg The graph state
@@ -927,9 +949,11 @@ void box_gpu_tg_stamps_flush(
 
 /** Map the readbacks whose copies were submitted; box_gpu_tg_poll maps the timestamps.
  *
+ * @param gpu The backend
  * @param tg The graph state
  */
 void box_gpu_tg_map(
+    box_gpu_t *gpu,
     box_gpu_texgraphs_t *tg);
 
 /** Check whether a packet has to record work for the graphs that are not evaluated: timestamps
@@ -1000,10 +1024,6 @@ void box_gpu_texture_graph_compiled(
 /** Evaluate the texture graphs whose stages exist and whose image is out of date or, animated,
  * due an update at the time of the packet, deliver their outcomes and readbacks and evict cached
  * values over the budget.
- *
- * A packet that does not wait for its loads (box_render_packet_t.spread) evaluates out of date
- * graphs up to BOX_GPU_TG_SPREAD_TEXELS texels of nodes per sixtieth of a second, or one
- * BOX_GPU_TG_SPREAD_SHARE of those waiting if more, and leaves the rest to the next packets.
  *
  * It runs after the resources of a packet applied and before the mip levels are generated, so
  * the passes of the packet sample the new images.

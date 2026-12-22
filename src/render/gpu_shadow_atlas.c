@@ -430,7 +430,8 @@ void box_gpu_atlas_render(
         if (box_gpu_atlas_target(gpu, a)) {
             box_gpu_cull_casters_add(gpu, packet, a->scene, i, ecs_vec_get_t(
                 &packet->shadow_tiles, box_render_shadow_tile_t, a->first),
-                ecs_vec_get_t(&gpu->shadows->atlas_renders, bool, a->first), a->count);
+                ecs_vec_get_t(&gpu->shadows->atlas_renders, bool, a->first), a->count,
+                a->min_texels);
         }
     }
 

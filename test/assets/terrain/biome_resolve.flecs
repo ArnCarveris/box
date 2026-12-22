@@ -1,0 +1,91 @@
+using box.transform
+using box.material
+using box.texture
+using box.terrain
+using box.camera
+using box.view
+using box.light
+using box.world
+
+terrain_resolve {
+  Scene: {terrain: {texture_blend: true, triplanar: true}}
+
+  camera {
+    Position: {0, 160, 0}
+    Rotation: {-1.5707964, 0, 0}
+    Camera: {fov: 60, near_: 0.5, far_: 4000}
+    WorldFocus
+  }
+
+  view {
+    View: {camera: camera, clear: {enabled: true, color: {255, 0, 255, 255}}}
+  }
+
+  sun {
+    Rotation: {-1.5707964, 0, 0}
+    DirectionalLight: {intensity: 2}
+  }
+
+  c0 { nodes.Constant: {value: {0.8, 0.2, 0.2, 1}} }
+  c1 { nodes.Constant: {value: {0.2, 0.8, 0.2, 1}} }
+  c2 { nodes.Constant: {value: {0.2, 0.2, 0.8, 1}} }
+  c3 { nodes.Constant: {value: {0.8, 0.8, 0.2, 1}} }
+  c4 { nodes.Constant: {value: {0.2, 0.8, 0.8, 1}} }
+  c5 { nodes.Constant: {value: {0.8, 0.2, 0.8, 1}} }
+  a0 { Graph: {output: c0, width: 4} }
+  a1 { Graph: {output: c1, width: 4} }
+  a2 { Graph: {output: c2, width: 4} }
+  a3 { Graph: {output: c3, width: 4} }
+  a4 { Graph: {output: c4, width: 4} }
+  a5 { Graph: {output: c5, width: 4} }
+  m0 {
+    PbrTextures: {albedo: a0}
+    TerrainMaterial: {size: 2, variation: {tiling: 0, macro: 0}}
+  }
+  m1 {
+    PbrTextures: {albedo: a1}
+    TerrainMaterial: {size: 2, variation: {tiling: 0, macro: 0}}
+  }
+  m2 {
+    PbrTextures: {albedo: a2}
+    TerrainMaterial: {size: 2, variation: {tiling: 0, macro: 0}}
+  }
+  m3 {
+    PbrTextures: {albedo: a3}
+    TerrainMaterial: {size: 2, variation: {tiling: 0, macro: 0}}
+  }
+  m4 {
+    PbrTextures: {albedo: a4}
+    TerrainMaterial: {size: 2, variation: {tiling: 0, macro: 0}}
+  }
+  m5 {
+    PbrTextures: {albedo: a5}
+    TerrainMaterial: {size: 2, variation: {tiling: 0, macro: 0}}
+  }
+
+  land {
+    zero { nodes.Constant: {value: {0, 0, 0, 0}} }
+    flat { nodes.Split: {input: zero, channel: ChannelR} }
+
+    mixed {
+      Biome: {layers: [
+        {material: m0},
+        {material: m1, noise: {scale: 24, threshold: 0.45, fade: 0.2, seed: 1}},
+        {material: m2, noise: {scale: 20, threshold: 0.5, fade: 0.25, seed: 2}},
+        {material: m3, noise: {scale: 28, threshold: 0.5, fade: 0.3, seed: 3}, blend: BlendAdd},
+        {material: m4, noise: {scale: 16, threshold: 0.55, fade: 0.2, seed: 4},
+          height: {min: -5, max: 5, fade: 1}},
+        {material: m5, noise: {scale: 22, threshold: 0.5, fade: 0.2, seed: 5}, amount: 0.8},
+        {material: m1, noise: {scale: 30, threshold: 0.6, fade: 0.2, seed: 6},
+          blend: BlendMax},
+        {material: m2, noise: {scale: 26, threshold: 0.3, fade: 0.3, seed: 7},
+          blend: BlendMultiply}
+      ]}
+    }
+
+    Terrain: {height: flat, biome: mixed, tile_size: 64, resolution: 33, levels: 2,
+      lod_distance: 160, min_height: -10, max_height: 80, budget: 512}
+    Rgb: {255, 255, 255}
+    PbrMaterial: {roughness: 1}
+  }
+}

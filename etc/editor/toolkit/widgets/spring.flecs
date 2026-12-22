@@ -1,0 +1,19 @@
+module box.toolkit
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.input
+using box.ui
+using box.types
+using box.std
+
+// Takes the free space of a row or a column
+template Spring {
+  Item: {width: {mode: Grow}, height: {mode: Grow}}
+}

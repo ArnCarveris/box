@@ -1,13 +1,14 @@
 /**
  * @file render/gpu_grass_shadow.c
- * @brief Shadows of the grass blades of the webgpu backend: the placement of the blades that cast
+ * @brief Shadows of the grass blades of the webgpu backend: the cull of the blades that cast
  * within the shadow distance of a Grass and their draws into the cascades and the light tiles.
  *
- * A compute pass of a view places the blades that cast at coarser levels, which a render pass
- * after the casters of each cascade they cast into draws into its layer (grass.wgsl vs_shadow).
+ * The compute pass of a view culls the blades of its cache that cast at coarser levels into
+ * their own lists, which a render pass after the casters of each cascade they cast into draws
+ * into its layer (grass.wgsl vs_shadow), again in every frame as the blades bend in its wind.
  *
- * The atlas of a scene whose Grass casts into the lights places them around the camera of its
- * first view and draws them into each spot and point light tile.
+ * The atlas of a scene whose Grass casts into the lights culls them from the cache of its first
+ * view around its camera and draws them into each spot and point light tile.
  */
 
 #include "gpu.h"
@@ -42,32 +43,6 @@ done:
     return result;
 }
 
-void box_gpu_grass_entity_shadows(
-    box_gpu_t *gpu,
-    box_gpu_grass_entity_t *e,
-    uint32_t capacity)
-{
-    if (e->shadow_blades && e->shadow_capacity == capacity) {
-        goto done;
-    }
-
-    BOX_GPU_RELEASE(e->shadow_blades, wgpuBufferRelease);
-    BOX_GPU_RELEASE(e->shadow_counters, wgpuBufferRelease);
-    e->shadow_capacity = capacity;
-    e->shadow_recorded = 0;
-    if (!capacity) {
-        goto done;
-    }
-
-    e->shadow_blades = box_gpu_grass_buffer(gpu,
-        (uint64_t)capacity * BOX_GRASS_LODS * sizeof(box_gpu_grass_blade_t),
-        WGPUBufferUsage_Storage);
-    e->shadow_counters = box_gpu_grass_buffer(gpu, BOX_GPU_GRASS_COUNTERS,
-        WGPUBufferUsage_Storage | WGPUBufferUsage_Indirect);
-done:
-    return;
-}
-
 /** Get a shadow pipeline: the blades that cast as triangle strips, both sides, depth only into a
  * shadow map with reversed Z, as the shadow pipelines of the casters write it.
  *
@@ -92,27 +67,26 @@ static WGPURenderPipeline box_gpu_grass_shadow_pipeline(
     });
 }
 
-/** Make params of a Grass place the blades that cast shadows: out to its shadow distance, at
- * the coarser levels of the shadows, thinning and shrinking away from where the shadows start to
+/** Make a frame of a Grass cull the blades that cast shadows: out to its shadow distance, at the
+ * coarser levels of the shadows, thinning and shrinking away from where the shadows start to
  * fade.
  *
  * @param e The Grass
  * @param direction Direction toward the light whose shadows sweep the frustum
  * @param reach How far along the light the shadows sweep it, 0 for none
- * @param out The params of box_gpu_grass_params around the camera out to the shadow distance
+ * @param out The frame of box_gpu_grass_frame out to the shadow distance
  */
-static void box_gpu_grass_cast_params(
+static void box_gpu_grass_cast_frame(
     const box_gpu_grass_entity_t *e,
     const float direction[3],
     float reach,
-    box_gpu_grass_params_t *out)
+    box_gpu_grass_frame_t *out)
 {
     const box_render_grass_t *g = &e->grass;
     float fade = box_render_grass_shadow_fade(g);
-    out->ground[3] = box_render_grass_shadow_thin(g);
     out->lod[0] = 0.0f;
     out->lod[1] = g->shadow * BOX_RENDER_GRASS_SHADOW_LOD;
-    out->lod[2] = g->shadow;
+    out->lod[2] = box_render_grass_shadow_thin(g);
     out->lod[3] = fade < g->lod[2] * 0.85f ? fade : g->lod[2] * 0.85f;
     out->light[0] = direction[0];
     out->light[1] = direction[1];
@@ -155,71 +129,63 @@ static WGPURenderPassEncoder box_gpu_grass_shadow_pass(
     return pass;
 }
 
-/** Record the indirect draws of the levels of the blades of a Grass that cast shadows, with
- * params of the cascade or the tile in the ring.
+/** Record the indirect draws of the levels of the blades of a Grass that cast shadows, with a
+ * frame of the cascade or the tile in the ring.
  *
  * @param gpu The backend
  * @param s The grass passes
  * @param pass The shadow pass of the grass
- * @param e The Grass
- * @param params Its params with the projection and the light of the cascade or the tile
+ * @param c The cache of the Grass
+ * @param mode The lists of the blades that cast, box_gpu_grass_mode_t
+ * @param frame Their frame with the projection and the light of the cascade or the tile
  * @return Whether its blades were drawn, false when the ring is full
  */
 static bool box_gpu_grass_cast(
     box_gpu_t *gpu,
     box_gpu_grass_t *s,
     WGPURenderPassEncoder pass,
-    const box_gpu_grass_entity_t *e,
-    const box_gpu_grass_params_t *params)
+    const box_gpu_grass_cache_t *c,
+    int32_t mode,
+    const box_gpu_grass_frame_t *frame)
 {
     bool result = false;
-    uint32_t l;
-    if (s->params_used >= s->params_capacity || !e->shadow_draw_group.group) {
+    uint32_t offset;
+    if (!c->draw_group.group || !box_gpu_grass_frame_write(gpu, s, frame, &offset)) {
         goto done;
     }
 
-    uint32_t offset = s->params_used * BOX_GPU_GRASS_PARAMS_STRIDE;
-    s->params_used ++;
-    box_gpu_queue_write_buffer(gpu->queue, s->params, offset, params, sizeof(*params));
-    box_gpu_pass_bind_group(pass, 1, e->shadow_draw_group.group, 1, &offset);
-    for (l = 0; l < BOX_GRASS_LODS; l ++) {
-        box_gpu_pass_draw_indirect(pass, e->shadow_counters, (uint64_t)l * 16u);
-        gpu->pending.shadow_draws ++;
-    }
-
+    gpu->pending.shadow_draws += box_gpu_grass_draws(pass, c, mode, offset);
     result = true;
 done:
     return result;
 }
 
-void box_gpu_grass_place_shadows(
+void box_gpu_grass_cull_shadows(
     box_gpu_t *gpu,
     box_gpu_grass_t *s,
     WGPUComputePassEncoder pass,
     const box_render_packet_t *packet,
     box_gpu_grass_entity_t *e,
+    box_gpu_grass_cache_t *c,
     const box_render_view_t *v,
     const box_gpu_lens_t *lens,
     const box_gpu_view_uniforms_t *u)
 {
-    box_gpu_grass_params_t params;
+    box_gpu_grass_frame_t frame;
     uint32_t offset = 0;
-    if (!e->shadow_place_group.group || !box_render_grass_cascades(&e->grass, &v->shadows)) {
+    if (!c->caps[BOX_GPU_GRASS_CASTERS] || !box_render_grass_cascades(&e->grass, &v->shadows)) {
         goto done;
     }
 
     const float *light = v->shadows.direction;
     float reach = box_render_grass_shadow_reach(&e->grass, light);
-    uint32_t n = box_gpu_grass_params(packet, e, lens->camera, e->grass.shadow,
-        e->shadow_capacity, &params);
-    ecs_os_memcpy_n(params.view_proj, lens->view_proj, float, 16);
-    box_gpu_grass_pixel(v, lens, u, params.pixel);
-    box_gpu_grass_cast_params(e, light, reach, &params);
-    if (box_gpu_grass_dispatch(gpu, s, pass, e, &params, n, e->shadow_place_group.group,
-        &offset))
-    {
-        e->shadow_recorded = s->recording;
-        e->shadow_params = params;
+    box_gpu_grass_frame(packet, e, c, e->grass.shadow, BOX_GPU_GRASS_CASTERS, &frame);
+    ecs_os_memcpy_n(frame.view_proj, lens->view_proj, float, 16);
+    box_gpu_grass_pixel(v, lens, u, frame.pixel);
+    box_gpu_grass_cast_frame(e, light, reach, &frame);
+    if (box_gpu_grass_cull(gpu, s, pass, c, &frame, &offset)) {
+        c->shadow_recorded = s->recording;
+        c->shadow_frame = frame;
     }
 
 done:
@@ -231,44 +197,54 @@ uint32_t box_gpu_grass_cascades(
     const box_render_packet_t *packet,
     const box_render_view_t *v)
 {
-    uint32_t result = 0;
-    int32_t i, count = ecs_vec_count(&packet->grasses);
-    if (!box_gpu_grass_drawn(gpu, packet, v)) {
-        goto done;
-    }
-
-    for (i = 0; i < count; i ++) {
-        const box_render_grass_t *g = ecs_vec_get_t(&packet->grasses, box_render_grass_t, i);
-        if (g->scene == v->scene) {
-            result |= box_render_grass_cascades(g, &v->shadows);
-        }
-    }
-
-done:
-    return result;
-}
-
-void box_gpu_grass_shadow(
-    box_gpu_t *gpu,
-    WGPUCommandEncoder encoder,
-    const box_render_view_t *v,
-    int32_t cascade,
-    WGPUTextureView layer,
-    const float *matrix,
-    bool late)
-{
     box_gpu_grass_t *s = gpu->grass;
-    WGPURenderPassEncoder pass = NULL;
-    WGPURenderPipeline pipeline = NULL;
-    box_gpu_grass_params_t params;
-    if (!s || !s->active || s->view != v || s->shadows_late != late) {
+    uint32_t result = 0, casters = 0;
+    if (!s || s->view != v) {
         goto done;
     }
 
     ecs_map_iter_t it = ecs_map_iter(&s->entities);
     while (ecs_map_next(&it)) {
         box_gpu_grass_entity_t *e = ecs_map_ptr(&it);
-        if (e->shadow_recorded != s->recording || !e->shadow_recorded ||
+        if (e->frame != packet->frame || e->grass.scene != v->scene) {
+            continue;
+        }
+
+        uint32_t mask = box_render_grass_cascades(&e->grass, &v->shadows);
+        casters |= mask;
+        const box_gpu_grass_cache_t *c = box_gpu_grass_cache_find(e, v->view);
+        if (c && c->shadow_recorded && c->shadow_recorded == s->recording) {
+            result |= mask;
+        }
+    }
+
+    if (casters) {
+        box_gpu_grass_shadow_pipeline(gpu, false);
+    }
+
+done:
+    return result;
+}
+
+bool box_gpu_grass_shadow(
+    box_gpu_t *gpu,
+    WGPURenderPassEncoder pass,
+    const box_render_view_t *v,
+    int32_t cascade,
+    const float *matrix)
+{
+    box_gpu_grass_t *s = gpu->grass;
+    WGPURenderPipeline pipeline = NULL;
+    box_gpu_grass_frame_t frame;
+    if (!s || !s->active || s->view != v) {
+        goto done;
+    }
+
+    ecs_map_iter_t it = ecs_map_iter(&s->entities);
+    while (ecs_map_next(&it)) {
+        box_gpu_grass_entity_t *e = ecs_map_ptr(&it);
+        const box_gpu_grass_cache_t *c = box_gpu_grass_cache_find(e, v->view);
+        if (!c || c->shadow_recorded != s->recording || !c->shadow_recorded ||
             !(box_render_grass_cascades(&e->grass, &v->shadows) & (1u << cascade)))
         {
             continue;
@@ -280,39 +256,34 @@ void box_gpu_grass_shadow(
                 goto done;
             }
 
-            pass = box_gpu_grass_shadow_pass(gpu, s, encoder, layer);
+            box_gpu_pass_bind_group(pass, 0, s->empty_group, 0, NULL);
             box_gpu_pass_bind_pipeline(pass, pipeline);
+            gpu->pending.grass_cascades ++;
         }
 
-        params = e->shadow_params;
-        ecs_os_memcpy_n(params.view_proj, matrix, float, 16);
-        box_gpu_grass_cast(gpu, s, pass, e, &params);
-    }
-
-    if (pass) {
-        wgpuRenderPassEncoderEnd(pass);
-        wgpuRenderPassEncoderRelease(pass);
-        gpu->pending.grass_cascades ++;
+        frame = c->shadow_frame;
+        ecs_os_memcpy_n(frame.view_proj, matrix, float, 16);
+        box_gpu_grass_cast(gpu, s, pass, c, BOX_GPU_GRASS_CASTERS, &frame);
     }
 
 done:
-    return;
+    return pipeline != NULL;
 }
 
-/** Find the camera the blades of the scene of an atlas cast into its light tiles around: that
- * of the first lit view of the scene with a depth.
+/** Find the view the blades of the scene of an atlas cast into its light tiles around: the
+ * first lit view of the scene with a depth, whose caches they are culled from.
  *
  * @param packet The packet
  * @param scene The scene of the atlas
- * @param out Receives the local position of the camera
- * @return Whether the scene has such a view
+ * @param out Receives the local position of its camera
+ * @return The view, NULL when the scene has none
  */
-static bool box_gpu_grass_atlas_camera(
+static const box_render_view_t* box_gpu_grass_atlas_view(
     const box_render_packet_t *packet,
     ecs_entity_t scene,
     float out[3])
 {
-    bool result = false;
+    const box_render_view_t *result = NULL;
     int32_t i, count = ecs_vec_count(&packet->views);
     for (i = 0; i < count && !result; i ++) {
         const box_render_view_t *v = ecs_vec_get_t(&packet->views, box_render_view_t, i);
@@ -322,7 +293,7 @@ static bool box_gpu_grass_atlas_camera(
             out[0] = box_render_view_cull_transform(v)[3][0];
             out[1] = box_render_view_cull_transform(v)[3][1];
             out[2] = box_render_view_cull_transform(v)[3][2];
-            result = true;
+            result = v;
         }
     }
 
@@ -337,7 +308,7 @@ bool box_gpu_grass_lights(
     bool result = false;
     float camera[3];
     int32_t i, count = ecs_vec_count(&packet->grasses);
-    if (!gpu->grass || !box_gpu_grass_atlas_camera(packet, scene, camera)) {
+    if (!gpu->grass || !box_gpu_grass_atlas_view(packet, scene, camera)) {
         goto done;
     }
 
@@ -350,18 +321,18 @@ done:
     return result;
 }
 
-/** Place the blades of the Grass entities of the scene of an atlas that cast into its light
- * tiles around the camera of the first view of the scene, all of them within their shadow
- * distance.
+/** Cull the blades of the Grass entities of the scene of an atlas that cast into its light
+ * tiles from their caches for the first view of the scene, updated around its camera, all of
+ * them within their shadow distance.
  *
  * @param gpu The backend
  * @param s The grass passes
  * @param encoder The encoder
  * @param packet The packet
  * @param scene The scene of the atlas
- * @return Whether blades were placed
+ * @return Whether blades were culled
  */
-static bool box_gpu_grass_atlas_place(
+static bool box_gpu_grass_atlas_cull(
     box_gpu_t *gpu,
     box_gpu_grass_t *s,
     WGPUCommandEncoder encoder,
@@ -370,13 +341,12 @@ static bool box_gpu_grass_atlas_place(
 {
     static const float up[3] = { 0.0f, 1.0f, 0.0f };
     WGPUComputePassEncoder pass = NULL;
-    box_gpu_grass_params_t params;
+    box_gpu_grass_frame_t frame;
     float camera[3];
     bool result = false;
     uint32_t offset;
-    if (!box_gpu_grass_atlas_camera(packet, scene, camera) ||
-        !box_gpu_grass_place_pipelines(gpu))
-    {
+    const box_render_view_t *v = box_gpu_grass_atlas_view(packet, scene, camera);
+    if (!v || !box_gpu_grass_pipelines(gpu)) {
         goto done;
     }
 
@@ -385,24 +355,23 @@ static bool box_gpu_grass_atlas_place(
     ecs_map_iter_t it = ecs_map_iter(&s->entities);
     while (ecs_map_next(&it)) {
         box_gpu_grass_entity_t *e = ecs_map_ptr(&it);
-        if (e->frame != packet->frame || e->grass.scene != scene ||
-            !e->grass.shadow_lights || !e->shadow_place_group.group)
+        if (e->frame != packet->frame || e->grass.scene != scene || !e->grass.shadow_lights ||
+            !(e->grass.shadow > 0.0f))
         {
             continue;
         }
 
+        box_gpu_grass_cache_t *c = box_gpu_grass_cache(gpu, s, e, v->view);
         if (!pass) {
             pass = box_gpu_grass_pass(gpu, encoder);
         }
 
-        uint32_t n = box_gpu_grass_params(packet, e, camera, e->grass.shadow,
-            e->shadow_capacity, &params);
-        box_gpu_grass_cast_params(e, up, 0.0f, &params);
-        if (box_gpu_grass_dispatch(gpu, s, pass, e, &params, n, e->shadow_place_group.group,
-            &offset))
-        {
-            e->shadow_recorded = s->recording;
-            e->shadow_params = params;
+        box_gpu_grass_update(gpu, s, pass, packet, e, c, camera);
+        box_gpu_grass_frame(packet, e, c, e->grass.shadow, BOX_GPU_GRASS_LIGHTS, &frame);
+        box_gpu_grass_cast_frame(e, up, 0.0f, &frame);
+        if (box_gpu_grass_cull(gpu, s, pass, c, &frame, &offset)) {
+            c->lights_recorded = s->recording;
+            c->lights_frame = frame;
             result = true;
         }
     }
@@ -437,8 +406,8 @@ static bool box_gpu_grass_tile(
     WGPURenderPipeline point)
 {
     bool octahedral = tile->projection == BOX_RENDER_SHADOW_OCTAHEDRAL, result = false;
-    box_gpu_grass_params_t params;
-    int32_t o;
+    box_gpu_grass_frame_t frame;
+    int32_t o, i;
     if (octahedral && !point) {
         goto done;
     }
@@ -447,26 +416,33 @@ static bool box_gpu_grass_tile(
     ecs_map_iter_t it = ecs_map_iter(&s->entities);
     while (ecs_map_next(&it)) {
         box_gpu_grass_entity_t *e = ecs_map_ptr(&it);
-        if (e->shadow_recorded != s->recording || !e->shadow_recorded ||
-            e->grass.scene != scene || !e->grass.shadow_lights)
-        {
+        if (e->grass.scene != scene || !e->grass.shadow_lights) {
             continue;
         }
 
-        params = e->shadow_params;
-        ecs_os_memcpy_n(params.light, tile->position, float, 3);
-        for (o = 0; o < (octahedral ? BOX_RENDER_SHADOW_OCTANTS : 1); o ++) {
-            if (octahedral) {
-                ecs_os_memset_n(params.view_proj, 0, float, 16);
-                params.light[3] = 2.0f + (float)o;
-                params.planes[0] = tile->near_;
-                params.planes[1] = tile->far_;
-            } else {
-                ecs_os_memcpy_n(params.view_proj, tile->matrix, float, 16);
-                params.light[3] = 1.0f;
+        for (i = 0; i < ecs_vec_count(&e->caches); i ++) {
+            const box_gpu_grass_cache_t *c = *ecs_vec_get_t(&e->caches,
+                box_gpu_grass_cache_t*, i);
+            if (c->lights_recorded != s->recording || !c->lights_recorded) {
+                continue;
             }
 
-            result = box_gpu_grass_cast(gpu, s, pass, e, &params) || result;
+            frame = c->lights_frame;
+            ecs_os_memcpy_n(frame.light, tile->position, float, 3);
+            for (o = 0; o < (octahedral ? BOX_RENDER_SHADOW_OCTANTS : 1); o ++) {
+                if (octahedral) {
+                    ecs_os_memset_n(frame.view_proj, 0, float, 16);
+                    frame.light[3] = 2.0f + (float)o;
+                    frame.planes[0] = tile->near_;
+                    frame.planes[1] = tile->far_;
+                } else {
+                    ecs_os_memcpy_n(frame.view_proj, tile->matrix, float, 16);
+                    frame.light[3] = 1.0f;
+                }
+
+                result = box_gpu_grass_cast(gpu, s, pass, c, BOX_GPU_GRASS_LIGHTS, &frame) ||
+                    result;
+            }
         }
     }
 
@@ -492,7 +468,7 @@ void box_gpu_grass_atlas(
 
     WGPURenderPipeline spot = box_gpu_grass_shadow_pipeline(gpu, false);
     WGPURenderPipeline point = box_gpu_grass_shadow_pipeline(gpu, true);
-    if (!spot || !box_gpu_grass_atlas_place(gpu, s, encoder, packet, a->scene)) {
+    if (!spot || !box_gpu_grass_atlas_cull(gpu, s, encoder, packet, a->scene)) {
         goto done;
     }
 

@@ -216,7 +216,7 @@ char* box_gpu_tg_code(
     int32_t line = 1, i, k, first_line, n = (int32_t)graph->desc.node_count;
     ecs_vec_t used;
     char text[256], name[32];
-    ecs_vec_init_t(NULL, &used, uint32_t, 0);
+    ecs_vec_init_t(NULL, &used, const char*, 0);
     box_gpu_tg_append(&buf, &line, tg->prelude);
     box_gpu_tg_lines(&stage->lines, 1, line - 1, -1);
     box_gpu_tg_append(&buf, &line, "\n");
@@ -227,16 +227,17 @@ char* box_gpu_tg_code(
             continue;
         }
 
-        for (k = 0; k < ecs_vec_count(&used); k ++) {
-            seen = seen || *ecs_vec_get_t(&used, uint32_t, k) == graph->nodes[i].kind;
+        kind = box_gpu_tg_kind(tg, graph->nodes[i].kind);
+        for (k = 0; !seen && k < ecs_vec_count(&used); k ++) {
+            const char *source = *ecs_vec_get_t(&used, const char*, k);
+            seen = source == kind->source || !strcmp(source, kind->source);
         }
 
         if (seen) {
             continue;
         }
 
-        *ecs_vec_append_t(NULL, &used, uint32_t) = graph->nodes[i].kind;
-        kind = box_gpu_tg_kind(tg, graph->nodes[i].kind);
+        *ecs_vec_append_t(NULL, &used, const char*) = kind->source;
         first_line = line;
         box_gpu_tg_append(&buf, &line, kind->source);
         if (kind->source[0] && kind->source[ecs_os_strlen(kind->source) - 1] != '\n') {
@@ -325,7 +326,7 @@ char* box_gpu_tg_code(
     box_gpu_tg_lines(&stage->lines, line, line, stage->root);
     box_gpu_tg_append(&buf, &line, text);
     box_gpu_tg_append(&buf, &line, "}\n");
-    ecs_vec_fini_t(NULL, &used, uint32_t);
+    ecs_vec_fini_t(NULL, &used, const char*);
 
     return ecs_strbuf_get(&buf);
 }

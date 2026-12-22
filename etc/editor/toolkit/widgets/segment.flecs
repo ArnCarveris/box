@@ -1,0 +1,22 @@
+module box.toolkit
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.input
+using box.ui
+using box.types
+using box.std
+
+// A row of buttons drawn as one control, for a choice between a few tools
+template Segment {
+  Layout: {direction: Row, v: Middle, padding: {2, 2, 2, 2}, spacing: 2}
+  Rect: {1, 1}
+  Rgb: skin.field
+  Border: {width: 1, radius: skin.radius + 1, color: solid(skin.line)}
+}

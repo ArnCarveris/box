@@ -1,6 +1,6 @@
 /**
  * @file command/scripts.c
- * @brief The commands that load and unload script files and run a command line, and the
+ * @brief The commands that load, unload and write scripts and run a command line, and the
  * commands that scripts define: the scripts of etc/commands, loaded when box is imported.
  *
  * A script adds a command by declaring a function in the module box.command.commands. A script
@@ -50,14 +50,15 @@ static void box_command_scripts_dtor(
  * loaded already.
  *
  * @param world The world
- * @param file The file, relative to the working directory or an ancestor
+ * @param file The file, named by box_file_relative for the entity
  * @return The script entity, 0 when the file was not found or failed to load
  */
 static ecs_entity_t box_command_script_load(
     ecs_world_t *world,
     const char *file)
 {
-    char *path = box_file_locate_cwd(file);
+    char *name = box_file_relative(file);
+    char *path = name ? box_file_locate_cwd(name) : NULL;
     ecs_entity_t scope, result = 0;
     const EcsScript *loaded;
     if (!path) {
@@ -66,7 +67,7 @@ static ecs_entity_t box_command_script_load(
     }
 
     scope = ecs_set_scope(world, 0);
-    result = ecs_new_from_path_w_sep(world, 0, file, "/", "/");
+    result = ecs_new_from_path_w_sep(world, 0, name, "/", "/");
     if (ecs_has(world, result, EcsScript)) {
         if (ecs_script_reload(world, result, NULL)) {
             result = 0;
@@ -84,6 +85,7 @@ static ecs_entity_t box_command_script_load(
 
 done:
     ecs_os_free(path);
+    ecs_os_free(name);
 
     return result;
 }
@@ -103,6 +105,54 @@ static void box_cmd_script_load(
 {
     (void)argc;
     *(ecs_entity_t*)result->ptr = box_command_script_load(ctx->world, *(char**)argv[0].ptr);
+}
+
+/** The script_of command: the script a file is loaded as, the entity named after the name
+ * box_file_relative gives the file, as script_load and include name it. A reactive script calls
+ * it again when the script is loaded or unloaded.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The file
+ * @param result Receives the script entity, 0 when the file is not loaded
+ */
+static void box_cmd_script_of(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_world_t *world = ctx->world;
+    char *named = box_file_relative(*(char**)argv[0].ptr);
+    const char *file = named;
+    ecs_entity_t cur = 0;
+    bool found = false;
+    (void)argc;
+    while (file && file[0]) {
+        const char *slash = strchr(file, '/');
+        size_t len = slash ? (size_t)(slash - file) : strlen(file);
+        if (len) {
+            char *name = ecs_os_malloc((ecs_size_t)len + 1);
+            memcpy(name, file, len);
+            name[len] = '\0';
+            ecs_function_read_child(ctx, cur, name);
+            cur = ecs_lookup_child(world, cur, name);
+            ecs_os_free(name);
+            found = cur != 0;
+            if (!cur) {
+                break;
+            }
+        }
+
+        file = slash ? slash + 1 : file + len;
+    }
+
+    if (found) {
+        ecs_function_read_has(ctx, cur, ecs_id(EcsScript));
+    }
+
+    *(ecs_entity_t*)result->ptr = found && ecs_has(world, cur, EcsScript) ? cur : 0;
+    ecs_os_free(named);
 }
 
 /** The script_unload command: queue a script to be unloaded at the start of the next frame, so
@@ -162,6 +212,56 @@ static void BoxCommandUnload(
     ecs_vec_fini_t(NULL, &unloads, ecs_entity_t);
 done:
     return;
+}
+
+/** The script_try_write command: replace the code of a script and return the errors that
+ * evaluating it logged, instead of logging them.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The script and its code
+ * @param result Receives the errors, one per line, empty when the code evaluated
+ */
+static void box_cmd_script_try_write(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_world_t *world = ctx->world;
+    ecs_entity_t script = *(ecs_entity_t*)argv[0].ptr;
+    const char *code = *(char**)argv[1].ptr;
+    ecs_strbuf_t buf = ECS_STRBUF_INIT;
+    ecs_vec_t errors;
+    const EcsScript *s;
+    int32_t i;
+    (void)argc;
+    s = script && ecs_is_alive(world, script) ? ecs_get(world, script, EcsScript) : NULL;
+    if (!s || s->template_) {
+        ecs_err("not a script");
+        goto done;
+    }
+
+    ecs_vec_init_t(NULL, &errors, char*, 0);
+    ecs_log_start_collect_errors(&errors);
+    ecs_script(world, { .entity = script, .code = code ? code : "" });
+    ecs_log_stop_collect_errors();
+    for (i = 0; i < ecs_vec_count(&errors); i ++) {
+        char *error = ecs_vec_get_t(&errors, char*, i)[0];
+        if (i) {
+            ecs_strbuf_appendch(&buf, '\n');
+        }
+
+        ecs_strbuf_appendstr(&buf, error);
+        ecs_os_free(error);
+    }
+
+    ecs_vec_fini_t(NULL, &errors, char*);
+done:
+    *(char**)result->ptr = ecs_strbuf_get(&buf);
+    if (!*(char**)result->ptr) {
+        *(char**)result->ptr = ecs_os_strdup("");
+    }
 }
 
 /** The run command: run a command line and return its output as text. Outside of a session
@@ -253,6 +353,17 @@ void box_command_scripts_init(
             },
             .callback = box_cmd_script_load
         });
+    box_command_register(world, "The script a file is loaded as, 0 when it is not loaded",
+        (ecs_function_desc_t){
+            .name = "script_of",
+            .return_type = ecs_id(ecs_entity_t),
+            .params = {
+                { .name = "file", .type = ecs_id(ecs_string_t),
+                  .brief = "File, as script_load or an include names it" }
+            },
+            .callback = box_cmd_script_of,
+            .reactive = true
+        });
     box_command_register(world,
         "Delete what a script created and the script, at the start of the next frame",
         (ecs_function_desc_t){
@@ -262,6 +373,17 @@ void box_command_scripts_init(
                 { .name = "script", .type = ecs_id(ecs_entity_t), .brief = "Script to unload" }
             },
             .callback = box_cmd_script_unload
+        });
+    box_command_register(world,
+        "Replace the code of a script and return the errors it logged instead of logging them",
+        (ecs_function_desc_t){
+            .name = "script_try_write",
+            .return_type = ecs_id(ecs_string_t),
+            .params = {
+                { .name = "script", .type = ecs_id(ecs_entity_t), .brief = "Script" },
+                { .name = "code", .type = ecs_id(ecs_string_t), .brief = "Script code" }
+            },
+            .callback = box_cmd_script_try_write
         });
     box_command_register(world, "Run a command line and return its output as text",
         (ecs_function_desc_t){

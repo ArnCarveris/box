@@ -12,29 +12,36 @@ using state
 using assets
 
 // The landmarks of the infinite forest: rare things a walk comes across, placed by a ChunkGrid of
-// LANDMARK_CELL cells within LANDMARK_RANGE of the focus. A cell decides from seeded hashes of
-// absolute positions and from the heights and masks of the terrain (box.terrain), so a landmark
-// is where it was each time its cell loads, and every piece stands on the terrain under it.
-//
+// LANDMARK_CELL cells within LANDMARK_RANGE of the focus.
+
+// A cell decides from seeded hashes of absolute positions and from the heights and masks of the
+// terrain (box.terrain), so a landmark is where it was each time its cell loads, and every piece
+// stands on the terrain under it.
+
 // - boulder fields and crags of stacked slabs on the scree at the foot of the rock walls
 // - a fallen trunk across a forest trail, its root plate torn up on one side
 // - a wooden signpost at a crossing of the trails, a board toward each trail
+
 // - a giant old oak or beech alone in the middle of a clearing
 // - a mossy ruined wall or a cairn on a knoll, and a pond in a hollow: the terrain makes both
 //   at its landmark sites (terrain.flecs), each in a small glade
-//
-// One landmark per cell comes from two hashed points in the middle of the cell: a boulder field
-// or a crag where the point is on scree, a fallen trunk where it is on a straight stretch of a
-// trail in the forest. The others are where the terrain has a feature: on a lattice of
-// LANDMARK_STEP meters, a signpost at the lattice point where the dirt of a crossing peaks, a
-// giant at the point most in the middle of a clearing, a pond at the lowest point of a hollow,
+
+// One landmark per cell comes from two hashed points in the middle of the cell: a boulder field or
+// a crag where the point is on scree, a fallen trunk where it is on a straight stretch of a trail
+// in the forest.
+
+// The others are where the terrain has a feature: on a lattice of LANDMARK_STEP meters, a signpost
+// at the lattice point where the dirt of a crossing peaks, a giant at the point most in the middle
+// of a clearing, a pond at the lowest point of a hollow,
+
 // a ruin or cairn at the highest point of a knoll. Each of these is the extreme among the 5 by 5
 // lattice points around it, so a feature gets one landmark even where it spans cells.
-//
+
 // The landmarks clear the trees and the undergrowth through the masks: the giants stand in the
-// grass of the clearings, the ruins, cairns and ponds in the grass of their glades, the trunks
-// and signposts on the dirt of the trails and the boulders on the scree, where the trees and the
-// shrubs do not grow (stands.flecs, undergrowth.flecs).
+// grass of the clearings, the ruins, cairns and ponds in the grass of their glades, the trunks and
+// signposts on the dirt of the trails and the boulders on the scree,
+
+// where the trees and the shrubs do not grow (stands.flecs, undergrowth.flecs).
 state {
   // Cells of LANDMARK_CELL meters within LANDMARK_RANGE of the focus, LANDMARK_BUDGET a frame
   // within LANDMARK_BUDGET_MS. A cell reads the terrain up to LANDMARK_REACH meters beyond its
@@ -242,7 +249,8 @@ state {
     box.terrain.known(infinite_forest.land, x0 - LANDMARK_REACH, z0 - LANDMARK_REACH) &&
       box.terrain.known(infinite_forest.land, x0 + size + LANDMARK_REACH, z0 - LANDMARK_REACH) &&
       box.terrain.known(infinite_forest.land, x0 - LANDMARK_REACH, z0 + size + LANDMARK_REACH) &&
-      box.terrain.known(infinite_forest.land, x0 + size + LANDMARK_REACH, z0 + size + LANDMARK_REACH) &&
+      box.terrain.known(infinite_forest.land, x0 + size + LANDMARK_REACH,
+      z0 + size + LANDMARK_REACH) &&
       box.terrain.known(infinite_forest.brooks, x0, z0) &&
       box.terrain.known(infinite_forest.brooks, x0 + size, z0 + size)
   }
@@ -321,7 +329,8 @@ state {
   // grass around it, and a little hash that breaks ties
   fn wild_mark_giant_key(x: f64, z: f64) -> f64 {
     const ok = wild_mark_m(x, z, 1) > 0.95 &&
-      box.terrain.slope(infinite_forest.land, x, z) < 0.15 && wild_mark_h(x, z) < WILD_BROAD_HEIGHT + 30
+      box.terrain.slope(infinite_forest.land, x, z) < 0.15 && wild_mark_h(x,
+      z) < WILD_BROAD_HEIGHT + 30
     ok ? wild_mark_ring_sum(x, z, 18, 1) + wild_mark_ring_sum(x, z, 36, 1) +
       0.001 * wild_mark_hash(floor(x / LANDMARK_STEP), floor(z / LANDMARK_STEP), 3) : -1
   }
@@ -577,6 +586,7 @@ assets {
       const size = k == 0 ? 2.4 + 0.9 * v : 0.6 + 1.9 * v * v
       const bx = x + r * cos(a)
       const bz = z + r * sin(a)
+
       if k < n && wild_mark_m(bx, bz, 0) < 0.4 {
         "boulder_{k}" {
           Position: {bx - x, wild_mark_h(bx, bz) - 0.12 * size, bz - z}
@@ -591,6 +601,7 @@ assets {
       const r = 1.2 + rng.f(4.5)
       const mx = x + r * cos(a)
       const mz = z + r * sin(a)
+
       if wild_mark_m(mx, mz, 0) < 0.4 {
         "moss_{k}" : WildMarkMoss {
           Position: {mx - x, wild_mark_h(mx, mz) - 0.03, mz - z}
@@ -935,6 +946,7 @@ assets {
       const wx = ox + t * ax
       const wz = oz + t * az
       const hw = wild_mark_h(wx, wz)
+
       for c in 0..5 {
         if c < n {
           const b = (c - 2 * floor(c / 2)) * 0.3 - 0.15
@@ -962,6 +974,7 @@ assets {
       const wx = ox + t * bx
       const wz = oz + t * bz
       const hw = wild_mark_h(wx, wz)
+
       for c in 0..5 {
         if c < n {
           const b = (c - 2 * floor(c / 2)) * 0.3 - 0.15
@@ -1076,6 +1089,7 @@ assets {
       if kind == 1 {
         landmark {
           Position: {px - x0, 0, pz - z0}
+
           if style < 0.62 {
             WildBoulderField: {x: px, z: pz, seed: seed}
           } else {
@@ -1121,6 +1135,7 @@ assets {
                 "giant_{i}_{j}" {
                   Position: {x - x0, h0, z - z0}
                   Rotation: {0, 6.2832 * wild_mark_hash(ix, iz, 20), 0}
+
                   if wild_mark_hash(ix, iz, 21) < 0.5 {
                     tree { (IsA, oak_giant) }
                   } else {
@@ -1148,6 +1163,7 @@ assets {
             if h0 > wild_mark_ring_max(x, z, 22) + 1.6 && wild_mark_highest(x, z) {
               "knoll_{i}_{j}" {
                 Position: {x - x0, 0, z - z0}
+
                 if wild_mark_hash(ix, iz, 22) < 0.6 {
                   WildRuin: {x: x, z: z, seed: lseed}
                 } else {

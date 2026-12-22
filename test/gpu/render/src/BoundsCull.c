@@ -477,7 +477,8 @@ void BoundsCull_cascades_skip_outside(void) {
     test_assert(stats.casters_visible > 0);
 
     box_render_cull_stats_t one;
-    test_bool(box_render_gpu_cull_frustum(world, view, 0, &one), true);
+    test_bool(box_render_gpu_cull_frustum(world, view, BOX_GPU_CASCADE_STATIC(0, 0), &one),
+        true);
     test_int(one.skipped, 1);
     test_assert(one.visible > 0);
 
@@ -561,7 +562,7 @@ void BoundsCull_transition_out_drawn(void) {
 
     box_render_cull_stats_t one;
     test_bool(box_render_gpu_cull_frustum(on, on_view, 0, &one), true);
-    test_int(one.skipped, 1);
+    test_int(one.visible, 1);
     ecs_fini(on);
 
     test_assert(!memcmp(a, b, 64 * 64 * 4));

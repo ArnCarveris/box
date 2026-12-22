@@ -1,0 +1,10 @@
+include stage
+include kit
+include plots
+
+using box.world
+
+meadow_tufts {
+  box.terrain.Rectangle: {size: {43.2, 31.1}}
+  pcg.Area: {rule: tufts, seed: 11}
+}

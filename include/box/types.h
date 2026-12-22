@@ -314,10 +314,10 @@ ECS_STRUCT(LoadStatus, {
     char *error;      /**< Why the last load failed, NULL unless state is LoadFailed */
 });
 
-/** Clock of the game, a singleton. Gameplay advances with it: particle effects, movement,
- * animators, the drift of light cookies and the time of day. UI, audio and rendering keep the
- * time of the world, and so does an entity with UnscaledTime. Pause or slow it down to pause or
- * slow the game. */
+/** Singleton controlling the speed of particles, movement, animation, light cookie drift and time
+ * of day. UI, audio, rendering and UnscaledTime use world time. Effects that continue while the
+ * game is paused use EffectClock.
+ */
 ECS_STRUCT(GameClock, {
     bool paused; /**< The game stands still, default false */
     float scale; /**< Seconds of game time per second of the world, default 1 */
@@ -329,6 +329,23 @@ ECS_STRUCT(GameClock, {
 ECS_STRUCT(GameTime, {
     float delta_time; /**< Seconds the game advances in this frame, 0 while paused */
     double time;      /**< Seconds the game advanced since the world started, at the end of
+                       *   this frame */
+});
+
+/** Clock of the scene effects that move whether or not the game plays, a singleton: wind and
+ * what it sways, fog and cloud drift, water, scrolling and distortion materials, and particle
+ * previews with the flicker of their lights.
+ *
+ * Pause it to hold them still, as the editor does while its effects are off. */
+ECS_STRUCT(EffectClock, {
+    bool paused; /**< The effects stand still, default false */
+});
+
+/** Time of the effect clock, a singleton the engine writes at the start of every frame from the
+ * EffectClock of then. */
+ECS_STRUCT(EffectTime, {
+    float delta_time; /**< Seconds the effects advance in this frame, 0 while paused */
+    double time;      /**< Seconds the effects advanced since the world started, at the end of
                        *   this frame */
 });
 
@@ -379,6 +396,23 @@ float box_game_delta(
  * @return The seconds
  */
 double box_game_time(
+    const ecs_world_t *world);
+
+/** Get the seconds the effects advance this frame: the delta of the frame, 0 while
+ * EffectClock.paused, EffectTime.delta_time.
+ *
+ * @param world The world or a stage
+ * @return The seconds, 0 while the effects are paused
+ */
+float box_effect_delta(
+    const ecs_world_t *world);
+
+/** Get the effect time at the end of this frame, EffectTime.time.
+ *
+ * @param world The world or a stage
+ * @return The seconds
+ */
+double box_effect_time(
     const ecs_world_t *world);
 
 /** Member of a component that owns heap memory. */
@@ -436,7 +470,8 @@ typedef struct box_owned_t {
     box_types_owned_hooks(world, ecs_id(T), (const box_owned_t[]){ __VA_ARGS__ },\
         (int32_t)(sizeof((const box_owned_t[]){ __VA_ARGS__ }) / sizeof(box_owned_t)))
 
-/** Install ctor, dtor, copy and move hooks that free, deep copy and hand over owned members.
+/** Install ctor, dtor, copy, move and equals hooks that free, deep copy, hand over and compare
+ * owned members.
  *
  * Must be called before the component is used.
  *
@@ -520,10 +555,9 @@ void* box_types_state(
 /** Create an observer that reads the state of a singleton with box_types_state_hooks each time
  * it runs and passes it to its callback as it->ctx.
  *
- * The observer does nothing once the world no longer has the state, so a module's observers
- * never see its freed state while the world is deleted, nor while ecs_fini deletes the entities
- * when the state hooks free the state whole. The state hooks are installed before the observer
- * is created. The descriptor sets neither ctx, callback_ctx nor run.
+ * Install state hooks before creating the observer. Once the world loses the state, the observer
+ * does nothing, including during ecs_fini, so it cannot access freed state. Leave ctx,
+ * callback_ctx and run unset in the descriptor.
  *
  * @param world The world
  * @param component The singleton

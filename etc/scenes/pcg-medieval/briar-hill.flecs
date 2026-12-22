@@ -1,0 +1,120 @@
+include cfg/common
+include cfg/summer
+include cfg/editor
+
+using box.world
+using box.transform
+using box.geometry
+using box.material
+using box.light
+using box.atmosphere
+using box.grass
+
+sun {
+  LightPalette: {sunlight: 4.14, sky: {161, 180, 217}, earth: {206, 173, 139}, brightness: 1.24,
+    backdrop: {139, 179, 223}}
+  TimeOfDay: {hour: 16.4167, day_of_year: 172, latitude: 48, north: 173.65, sun: sun}
+  Rgb: {255, 214, 158}
+}
+
+ground { Rgb: {133, 145, 73} }
+field {
+  Grass: {
+    terrain: ground, materials: [{grassSurface, 1}], density: 166, min_height: 0.1,
+    max_height: 0.38,
+    min_width: 0.021, max_width: 0.04, base_color: {81, 109, 47}, tip_color: {175, 179, 77},
+    clump_size: 0.8, clump_follow: 0.72, variation: 0.72, lod: [76, 92, 108], field_pixels: 15,
+    seed: 23
+  }
+}
+
+camera {
+  Position: {-35.20802, 11.76676, 51.63655}
+  Rotation: {-0.119, -0.57, 0}
+  box.camera.Camera: {ortho: true, ortho_height: 10.65, near_: 0.1, far_: 180}
+}
+
+ground {
+  village {
+    box.terrain.Rectangle: {size: {44, 32}}
+    pcg.Area: {rule: town, seed: 31}
+
+    Gable house_1(footprint: pcg.rect(4.59, 4.12), width: 4.59, depth: 4.12, height: 3.67,
+      rise: 2.39, sag: 0.19, masonry: true, rendered: true, finish: honey, seed: 1) {
+      Position: {0, 2.06, -4.55}
+      Rotation: {0, 0.0, 0}
+      EntryDoor door_2(side: 3, u: 0.4, id: 2)
+      Window window_3(side: 0, u: 0.45, y: 1.94, id: 3)
+      Window window_122(side: 3, u: 0.68, y: 2.71, id: 122)
+    }
+
+    Gable tower_4(tower: true, footprint: pcg.rect(1.84, 1.84), masonry: true, form: RoofHip,
+      width: 1.84, depth: 1.84, height: 2.17, rise: 1.61, rendered: true, round: true,
+      finish: honey, seed: 4) {
+      Position: {1.47, 4.3, -2.69}
+      Window window_5(side: 0, u: 0.94, y: 1.15, id: 5)
+    }
+
+    Ivy ivy_6(seed: 6) { Position: {-0.47, 0, -2.42} }
+    Ivy ivy_7(seed: 7) { Position: {2.45, 0, -2.43} }
+    Lantern lantern_8(seed: 8) { Position: {-2.37, 0, -3.27} }
+    Road road_9(width: 1, seed: 9) {
+      Path3D: {start: {-2.65, 0, -4.73}, segments: [
+        {kind: PathCentripetal, end: {-4, 0, -3.66}},
+        {kind: PathCentripetal, end: {-5.44, 0, 1.33}},
+        {kind: PathCentripetal, end: {-7, 0, 3.74}}
+      ]}
+      PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}, {0, 0}]}
+    }
+
+    Rampart wall_10(width: 0.44, height: 1.81, seed: 10, finish: honey) {
+      Path3D: {start: {-7.4, 0, -5.8}, segments: [
+        {kind: PathCentripetal, end: {-7.3, 0, 0.32}},
+        {kind: PathCentripetal, end: {-5.3, 0, 2.4}}
+      ]}
+      PathPoints: {points: [{0, 3.12}, {0, 1.44}, {0, 2.38}]}
+    }
+
+    Rampart wall_11(width: 0.45, height: 0.88, seed: 11, finish: honey) {
+      Path3D: {start: {-5.3, 0, 2.4}, segments: [
+        {kind: PathCentripetal, end: {-1.5, 0, 2.5}},
+        {kind: PathCentripetal, end: {1.7, 0, 1.73}},
+        {kind: PathCentripetal, end: {5.4, 0, -0.3}},
+        {kind: PathCentripetal, end: {5.2, 0, -4}},
+        {kind: PathCentripetal, end: {2.12, 0, -5.2}}
+      ]}
+      PathPoints: {points: [{0, 2.38}, {0, 1.67}, {0, 2.52}, {0, 2.84}, {0, 1.25}, {0, 3.3}]}
+    }
+
+    Terrace terrace_116(radius: 4.1, height: 2.06, finish: moss,
+      seed: 116) { Position: {0, 0, -4.55} }
+    Road road_117(width: 1.16, seed: 117) {
+      Path3D: {start: {1.62, 0, 0.24}, segments: [
+        {kind: PathCentripetal, end: {1.6, 0, 1.6}},
+        {kind: PathCentripetal, end: {3.3, 0, 5.1}}
+      ]}
+      PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}]}
+    }
+
+    Lantern lantern_118(seed: 118) { Position: {-3.1, 0, -2} }
+    Ivy ivy_119(seed: 119) { Position: {-3.1, 0, 2.62} }
+    Ivy ivy_120(seed: 120) { Position: {0, 0, 2.32} }
+    Ivy ivy_121(seed: 121) { Position: {-1.64, 0, -2.2} }
+    PlantingPlot north_wood(kind: Forest, width: 34, depth: 7.5,
+      seed: 501) { Position: {0, 0, -11.2} }
+    PlantingPlot west_copse(kind: Forest, width: 5.4, depth: 9.5,
+      seed: 502) { Position: {-12, 0, -3.1} }
+    PlantingPlot east_copse(kind: Forest, width: 4.6, depth: 9.5,
+      seed: 503) { Position: {10.5, 0, -3.4} }
+    PlantingPlot low_border(kind: Vegetation, width: 15, depth: 1.7,
+      seed: 504) { Position: {0, 0, -1.3} }
+    PlantingPlot flower_border_1(kind: Flowers, width: 3.5, depth: 1.46,
+      seed: 510) { Position: {-0.86, 0, -2.24} }
+    PlantingPlot flower_border_2(kind: Flowers, width: 1.46, depth: 1.46,
+      seed: 511) { Position: {2.82, 0, -1.65} }
+    PlantingPlot flower_border_3(kind: Flowers, width: 4.5, depth: 1.3,
+      seed: 512) { Position: {-1.4, 0, 3.24} }
+    PlantingPlot flower_border_4(kind: Flowers, width: 2.1, depth: 1.3,
+      seed: 513) { Position: {2.9, 0, 3.24} }
+  }
+}

@@ -32,6 +32,8 @@ typedef struct box_web_t {
     ecs_entity_t component; /**< Surface component, 0 until the world has one */
     vec2 size;              /**< Point size of the surface that presents to the canvas */
     box_input_dom_pointer_t pointer; /**< Cursor and pointer lock of the canvas */
+    bool with_meta[BOX_KEY_COUNT]; /**< Keys that went down while meta was held, whose keyup
+                                    *   macOS browsers do not send */
 } box_web_t;
 
 /** Check whether the page has the canvas, which a run under node does not.
@@ -139,6 +141,22 @@ EM_JS(void, box_web_cursor_css, (int shape), {
     document.querySelector('#canvas').style.cursor = names[shape] || 'default';
 });
 
+/** Check whether the user agent runs on a Mac, iPhone or iPad, from navigator.userAgentData or
+ * navigator.platform.
+ *
+ * @return Whether it does
+ */
+EM_JS(bool, box_web_mac, (void), {
+    var nav = typeof navigator !== 'undefined' ? navigator : null;
+    var platform = nav && ((nav.userAgentData && nav.userAgentData.platform) || nav.platform) || "";
+    return /mac|iphone|ipad|ipod/i.test(platform);
+});
+
+bool box_input_platform_mac(void)
+{
+    return box_web_mac();
+}
+
 /** Check whether the page has the keyboard focus, which a pointer lock ended by a blur lacks.
  *
  * @return Whether the document has focus
@@ -148,6 +166,9 @@ EM_JS(bool, box_web_has_focus, (void), {
 });
 
 /** Push a key event and its text, and resume the audio: the event is a user gesture.
+ *
+ * A browser on macOS sends no keyup for a key that goes down while Cmd is held, so the keys other
+ * than modifiers that went down with meta come up when meta does.
  *
  * @param type Keydown or keyup
  * @param event The keyboard event
@@ -160,10 +181,23 @@ static bool box_web_key(
     void *ctx)
 {
     box_web_t *web = ctx;
-    bool result;
+    bool result, down = type == EMSCRIPTEN_EVENT_KEYDOWN;
+    Key k = box_input_dom_key(event->code);
+    int32_t i;
     box_audio_web_gesture();
     result = box_input_dom_on_key(web->world, web->surface, event->code, event->key,
-        type == EMSCRIPTEN_EVENT_KEYDOWN, event->repeat, event->ctrlKey || event->metaKey);
+        down, event->repeat, event->ctrlKey || event->metaKey);
+    if (k < KeyShiftLeft || k > KeySuperRight) {
+        web->with_meta[k] = down && event->metaKey;
+    } else if (!down && (k == KeySuperLeft || k == KeySuperRight)) {
+        for (i = KeyNone + 1; i < BOX_KEY_COUNT; i ++) {
+            if (web->with_meta[i]) {
+                web->with_meta[i] = false;
+                box_input_platform_push(web->world, &(InputEvent){
+                    .kind = InputKeyUp, .key = (Key)i, .surface = web->surface });
+            }
+        }
+    }
 
     return result;
 }
@@ -556,6 +590,15 @@ done:
 }
 
 #else
+
+bool box_input_platform_mac(void)
+{
+#ifdef __APPLE__
+    return true;
+#else
+    return false;
+#endif
+}
 
 void box_input_web_attach(
     ecs_world_t *world,

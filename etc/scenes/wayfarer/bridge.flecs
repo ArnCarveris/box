@@ -69,7 +69,8 @@ assets {
       }
     }
 
-    MapTab system_tab(label: systems[view_sys].name, active: map_mode == MAP_SYSTEM, x: 70, w: 150) {
+    MapTab system_tab(label: systems[view_sys].name, active: map_mode == MAP_SYSTEM, x: 70,
+      w: 150) {
       async {
         while true {
           await on.change(this)
@@ -248,6 +249,11 @@ assets {
 
   template BridgeLayer {
     Scene: {}
+
+    shaders {
+      opaque { MeshShader: {} }
+      alpha { MeshShader: {blend: AlphaBlend} }
+    }
 
     ScreenCamera camera()
 

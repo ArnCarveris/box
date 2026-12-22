@@ -141,11 +141,9 @@ ECS_STRUCT(ParticleEmitter, {
     ParticleRange opacity;  /**< Opacity the color is drawn with, default {1, 1} */
     vec3 acceleration;      /**< Acceleration in world units per second squared, default
                              *   {0, 0, 0} */
-    float inherit_velocity; /**< Share of the velocity of the emitter a particle gets at spawn:
-                             *   its world velocity, measured from the WorldTransform between
-                             *   frames, relative to the frame of reference of the drift, so an
-                             *   emitter at rest under a drift gives its particles minus the
-                             *   drift, default 0; unused with local */
+    float inherit_velocity; /**< Share of the emitter's world velocity minus drift inherited at
+                             *   spawn. Measured from WorldTransform between frames. Defaults to
+                             *   0. Ignored with local */
     rgb color;              /**< Display encoded color, default {255, 255, 255} */
     rgb color_variance;     /**< Display encoded amount per channel the color of a particle
                              *   is drawn around color, clamped to 0 to 255, default
@@ -425,6 +423,17 @@ ECS_STRUCT(ParticleStats, {
     int32_t dropped;        /**< Bursts since the previous frame that a full budget dropped */
 });
 
+/** Emitters that play while the game clock holds, a world singleton an editor sets so that the
+ * effects it edits play in its viewport while the game is paused.
+ *
+ * While enabled every emitter and lingering pool advances with the EffectClock instead of the
+ * GameClock, which neither its pause nor its scale changes.
+ */
+ECS_STRUCT(ParticlePreview, {
+    bool enabled;           /**< Advance the emitters with the EffectClock, default
+                             *   false for the GameClock */
+});
+
 /** What box_particle_burst_at does with a burst while a budget of ParticleSettings is full */
 ECS_ENUM(EffectOverflow, {
     EffectRecycle = 0,      /**< The instance that has played longest plays the burst instead */
@@ -494,13 +503,69 @@ ecs_entity_t box_particle_burst_at(
     const dvec3 position,
     float scale);
 
+/** Get the value a ParticleCurve member of a particle component has without keys, the default
+ * of its field: 1 for the multipliers, 0 for rotation and the velocities and forces of
+ * ParticleMotion.
+ *
+ * @param component ParticleCurves, ParticleMotion, ParticleTimeline or ParticleLight
+ * @param member Name of the member, such as size
+ * @return The value, 0 for another component or member
+ */
+float box_particle_curve_default(
+    ecs_entity_t component,
+    const char *member);
+
+/** Insert a key into a gradient in order of time with the color the gradient has there, or keep
+ * the key that is less than BOX_CURVE_KEY_GAP away from the time.
+ *
+ * @param gradient The gradient, its keys owned with the default allocator
+ * @param time Time of the key
+ * @return Index of the key, -1 when the time is not finite
+ */
+int32_t box_particle_gradient_insert(
+    ParticleGradient *gradient,
+    float time);
+
+/** Move a key of a gradient to a time, at least BOX_CURVE_KEY_GAP from the keys next to it so
+ * the keys keep their order; a key whose neighbours are closer keeps its time.
+ *
+ * @param gradient The gradient
+ * @param index Index of the key, nothing changes when it is out of range
+ * @param time The time, nothing changes when it is not finite
+ */
+void box_particle_gradient_move(
+    ParticleGradient *gradient,
+    int32_t index,
+    float time);
+
+/** Remove a key from a gradient.
+ *
+ * @param gradient The gradient, its keys owned with the default allocator
+ * @param index Index of the key, nothing changes when it is out of range
+ */
+void box_particle_gradient_erase(
+    ParticleGradient *gradient,
+    int32_t index);
+
+/** Get the display encoded color of the keys of a gradient at a time, blended in linear light
+ * as the particles draw it: white without keys and for a gradient that is not valid.
+ *
+ * @param gradient The gradient
+ * @param time Normalized age, 0 to 1
+ * @return The color
+ */
+rgb box_particle_gradient_color(
+    const ParticleGradient *gradient,
+    float time);
+
 /** Register the box.particle module.
  *
  * Makes the render extract keep a pool for every enabled ParticleEmitter, simulate it in the
  * compute passes of the packet, draw it in the views of its scene and drive its ParticleLight,
  * and writes ParticleStats.
  *
- * Plays the effects of box_particle_burst_at within the budgets of ParticleSettings.
+ * Plays the effects of box_particle_burst_at within the budgets of ParticleSettings. Its script
+ * functions read and edit the gradients of components and give the defaults of curves.
  *
  * @param world The world
  */

@@ -14,6 +14,11 @@ fn cam_forward(c: ViewCam) -> vec3 {
   {-sin(c.yaw) * cp, sin(c.pitch), -cos(c.yaw) * cp}
 }
 
+// The direction a camera looks in along the ground
+fn cam_heading(c: ViewCam) -> vec3 {
+  {-sin(c.yaw), 0, -cos(c.yaw)}
+}
+
 // The direction to the right of the screen of a camera
 fn cam_right(c: ViewCam) -> vec3 {
   {cos(c.yaw), 0, -sin(c.yaw)}

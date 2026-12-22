@@ -1,0 +1,2 @@
+include bench-interactions
+include cfg/workload

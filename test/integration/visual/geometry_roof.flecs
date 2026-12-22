@@ -1,0 +1,170 @@
+// Roofs over convex footprints of 3 to 6 corners with tile textures whose UVs are in metres, so
+// the courses keep their size and run along the eaves on every face.
+//
+// Front: a hip over a trapezoid that ends in a ridge, a gable whose ridge falls with the plot,
+// its gable ends filled from roof_edge, and a sagging half hip. Back: a hip over a triangle, a
+// shed and a gable over a canted six-corner footprint.
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.camera
+using box.view
+using box.light
+using box.texture
+
+tiles_h {
+  Gen: {
+    width: 512,
+    seed: 21,
+    layers: [
+      {kind: GenBlocks, courses: 7, per_course: 5, gap: 0.016, softness: 0.05, jitter: 0.05,
+        stagger: 0.5, tones: 3, amount: 1, id_amount: 0.12},
+      {kind: GenNoise, frequency: 6, octaves: 1, amount: 0.05}
+    ]
+  }
+}
+
+tiles {
+  Gen: {
+    source: tiles_h,
+    output: GenAlbedo,
+    palette: [{255, 255, 255}, {240, 222, 214}, {255, 238, 210}],
+    colors: [{0, {112, 40, 22}}, {0.35, {176, 70, 40}}, {0.85, {214, 102, 58}},
+      {1, {240, 146, 96}}]
+  }
+}
+
+tiles_n { Gen: {source: tiles_h, output: GenNormal, strength: 2.4} }
+
+camera {
+  Position: {0, 21, 15}
+  Rotation: {-0.9, 0, 0}
+  Camera: {fov: 50}
+}
+
+main_view {
+  View: {
+    camera: camera,
+    clear: {enabled: true, color: {150, 180, 215, 255}},
+    shadows: {enabled: true}
+  }
+}
+
+sun {
+  Rotation: {-0.7, 2.6, 0}
+  DirectionalLight: {intensity: 3.5}
+}
+
+$ {
+  AmbientLight: {sky: {150, 175, 210}, ground: {65, 60, 55}, intensity: 0.8}
+}
+
+floor {
+  Position: {0, -0.1, -4}
+  Box: {44, 0.2, 30}
+  Rgb: {110, 140, 90}
+}
+
+prefab RoofTiles {
+  Rgb: {255, 255, 255}
+  PbrTextures: {albedo: tiles, normal: tiles_n}
+  texture.Transform: {0.4, 0.4}
+}
+
+prefab Wall {
+  Rgb: {235, 220, 190}
+}
+
+hip {
+  Position: {-11, 0, 3}
+  walls : Wall {
+    Position: {0, 1.5, 0}
+    BeveledPrism: {footprint: [{-2.5, 3}, {2.5, 2.4}, {4.2, -6}, {-3.6, -5}], depth: 3}
+  }
+
+  roof : RoofTiles {
+    Position: {0, 3, 0}
+    Roof: {
+      footprint: [{-2.5, 3}, {2.5, 2.4}, {4.2, -6}, {-3.6, -5}],
+      pitch: 0.8, overhang: 0.4, thickness: 0.15
+    }
+  }
+}
+
+gable {
+  Position: {0, 0, 3}
+  walls : Wall {
+    Position: {0, 1.5, 0}
+    BeveledPrism: {footprint: [{-3, 3}, {3, 3}, {2, -6}, {-2, -6}], depth: 3}
+  }
+
+  roof : RoofTiles {
+    Position: {0, 3, 0}
+    Roof: {
+      footprint: [{-3, 3}, {3, 3}, {2, -6}, {-2, -6}],
+      form: RoofGable, ridge_edge: 1, pitch: 0.8, overhang: 0.4, thickness: 0.15
+    }
+  }
+
+  const front = roof_edge(roof, 0)
+  const back = roof_edge(roof, 2)
+  front_gable : Wall {
+    Position: {0, 3, 3}
+    Rotation: {-1.5708, 0, 0}
+    BeveledPrism: {footprint: [{-3, 0}, {3, 0}, {front.peak_from - 3, front.peak}], depth: 0.1}
+  }
+
+  back_gable : Wall {
+    Position: {0, 3, -6}
+    Rotation: {-1.5708, 0, 0}
+    BeveledPrism: {footprint: [{-2, 0}, {2, 0}, {2 - back.peak_from, back.peak}], depth: 0.1}
+  }
+}
+
+halfhip {
+  Position: {11, 0, 3}
+  walls : Wall {
+    Position: {0, 1.5, 0}
+    BeveledPrism: {footprint: [{-3, 3}, {3, 3}, {3, -6}, {-3, -6}], depth: 3}
+  }
+
+  roof : RoofTiles {
+    Position: {0, 3, 0}
+    Roof: {
+      footprint: [{-3, 3}, {3, 3}, {3, -6}, {-3, -6}],
+      form: RoofHalfHip, ridge_edge: 1, pitch: 0.85, overhang: 0.4, thickness: 0.15,
+      sag: 0.15, half_hip: 0.45
+    }
+  }
+}
+
+pyramid {
+  Position: {-11, 0, -11}
+  roof : RoofTiles {
+    Position: {0, 1, 0}
+    Roof: {footprint: [{-4, 2}, {4, 2}, {0, -4}], pitch: 0.7, overhang: 0.3, thickness: 0.15}
+  }
+}
+
+shed {
+  Position: {0, 0, -11}
+  roof : RoofTiles {
+    Position: {0, 1, 0}
+    Roof: {
+      footprint: [{-3, 2}, {3, 2}, {3, -3}, {-3, -3}],
+      form: RoofShed, ridge_edge: 0, pitch: 0.45, overhang: 0.3, thickness: 0.2
+    }
+  }
+}
+
+canted {
+  Position: {11, 0, -11}
+  roof : RoofTiles {
+    Position: {0, 1, 0}
+    Roof: {
+      footprint: [{-3.5, 1.5}, {-2, 3}, {2, 3}, {3.5, 1.5}, {3.5, -4}, {-3.5, -4}],
+      form: RoofGable, ridge_edge: 4, pitch: 0.8, overhang: 0.4, thickness: 0.15
+    }
+  }
+}

@@ -1,0 +1,62 @@
+include bench-town
+include pcg-medieval/cfg/terrain-camera
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.terrain
+
+townTrial {}
+async {
+  const lane = v2_terrain.town.castle_lane
+  const none: entity = 0
+  mut i = 0
+
+  while i < 1504 {
+    if i == 780 { player.view[box.view.Outline].active = lane }
+
+    if i == 960 { player.view[box.view.Outline].active = none }
+    terrain_camera(player, 32, -47, i)
+    await next_frame()
+    i += 1
+  }
+
+  i = 0
+
+  while i < 672 {
+    const j = i % 96
+    const d = sin(PI * (j + 1) / 96)
+    trial[Trial].phase = 23 + floor(i / 96)
+
+    if i < 96 || i >= 576 {
+      mut line = lane[Path2D]
+      line.segments[0].end = {29 + 6 * d, -47}
+      lane[Path2D] = line
+
+      if i >= 576 { player[Position].x = 32 + 180 * d }
+    } else if i < 192 {
+      lane[TerrainArea].width = 4.4 + 3 * d
+    } else if i < 288 {
+      lane[TerrainArea].priority = j % 8 < 4 ? 3 : 1
+    } else if i < 384 {
+      lane[TerrainArea].falloff = 1.2 + 1.5 * d
+    } else if i < 480 {
+      v2_terrain.town.squares[Position].x = 6 * d
+    } else {
+      v2_terrain.moat_counterscarp.north[TerrainModifier].height = -1.05 + d
+
+      if j % 2 == 0 {
+        lane[TerrainArea].opacity = 1 - d
+      } else {
+        mut rules = terrain_biomes.countryside[Biome]
+        rules.layers[6].slope.min = 32 + 4 * d
+        terrain_biomes.countryside[Biome] = rules
+      }
+    }
+
+    await next_frame()
+    i += 1
+  }
+
+  trial[Trial].phase = 9
+}

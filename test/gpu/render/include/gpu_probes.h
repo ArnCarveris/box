@@ -22,15 +22,18 @@
 #include "gpu_planar.h"
 #include "gpu_shadow.h"
 #include "gpu_terrain.h"
+#include "gpu_texture.h"
+#include "gpu_texture_blend.h"
 #include "gpu_water.h"
 #include "preprocess.h"
 #include "render_test.h"
 #include <box-render_null/zh3.h>
+#include <math.h>
 
-/** A grass blade the GPU backend placed, read back for tests */
+/** A grass blade the GPU backend drew, read back for tests */
 typedef struct box_render_grass_blade_t {
     float position[3];          /**< Local world position of its base in the packet that
-                                 *   placed it */
+                                 *   made it */
     float yaw;                  /**< Angle of its facing around the vertical in radians */
     float height;               /**< Height in meters, shrunk where it fades out */
     float width;                /**< Width at its base in meters, widened with distance and
@@ -110,6 +113,78 @@ static inline bool box_gpu_read_texture(
     wgpuBufferRelease(staging);
 
     return mapped != NULL;
+}
+
+/** Decode a level of a slice of a palette array into floats as the shaders sample it, through
+ * box_gpu_palette_decoder into an RGBA32Float image, waiting for the copy.
+ *
+ * @param gpu The backend
+ * @param a The array
+ * @param slice The slice
+ * @param level The level
+ * @param out Receives 4 floats per texel of the level, row by row
+ * @return Whether the level was decoded, false while the decode pipeline does not exist
+ */
+static inline bool box_gpu_read_palette(
+    box_gpu_t *gpu,
+    box_gpu_blend_array_t *a,
+    uint32_t slice,
+    uint32_t level,
+    float *out)
+{
+    WGPURenderPipeline pipeline = box_gpu_palette_decoder(gpu);
+    uint32_t width = wgpuTextureGetWidth(a->texture) >> level;
+    uint32_t height = wgpuTextureGetHeight(a->texture) >> level;
+    bool result = false;
+    width = width ? width : 1;
+    height = height ? height : 1;
+    if (!pipeline) {
+        goto done;
+    }
+
+    WGPUTextureViewDescriptor desc = WGPU_TEXTURE_VIEW_DESCRIPTOR_INIT;
+    desc.format = wgpuTextureGetFormat(a->texture);
+    desc.dimension = WGPUTextureViewDimension_2D;
+    desc.baseMipLevel = level;
+    desc.mipLevelCount = 1;
+    desc.baseArrayLayer = slice;
+    desc.arrayLayerCount = 1;
+    if (desc.format == BOX_GPU_TEXTURE_FORMAT && a->key.map == BOX_RENDER_BLEND_ALBEDO) {
+        desc.format = BOX_GPU_TEXTURE_SRGB;
+    }
+
+    WGPUTextureView source = wgpuTextureCreateView(a->texture, &desc);
+    WGPUTexture target = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
+        .usage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_CopySrc,
+        .dimension = WGPUTextureDimension_2D,
+        .size = { width, height, 1 },
+        .format = WGPUTextureFormat_RGBA32Float,
+        .mipLevelCount = 1,
+        .sampleCount = 1
+    });
+    WGPUTextureView view = wgpuTextureCreateView(target, NULL);
+    WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
+        .layout = gpu->blends->encode_layout,
+        .entryCount = 1,
+        .entries = &(WGPUBindGroupEntry){ .binding = 0, .textureView = source }
+    });
+    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
+    box_gpu_fullscreen_pass(gpu, encoder, &(box_gpu_fullscreen_t){
+        .view = view,
+        .load = WGPULoadOp_Clear,
+        .pipeline = pipeline,
+        .group = group,
+        .label = "palette decode"
+    });
+    box_gpu_submit(gpu, encoder);
+    result = box_gpu_read_texture(gpu, target, 0, (WGPUOrigin3D){0}, width, height,
+        WGPUTextureFormat_RGBA32Float, out);
+    wgpuBindGroupRelease(group);
+    wgpuTextureViewRelease(view);
+    wgpuTextureViewRelease(source);
+    wgpuTextureRelease(target);
+done:
+    return result;
 }
 
 /** Get the bytes of a buffer the GPU backend of a world created for a handle.
@@ -550,10 +625,137 @@ done:
     return result;
 }
 
-/** Read back the blades of a level of a Grass.
+/** Run a compute shader of a WGSL file over an input buffer and read back its output: group 0
+ * binds the input read only at binding 0 and the output at binding 1, entry point main.
+ *
+ * Only call this when the main thread renders, after box_render_sync.
+ *
+ * @param world The world
+ * @param path The WGSL file
+ * @param in The input
+ * @param in_size Bytes of the input, a multiple of 4, not 0
+ * @param out Receives the output
+ * @param out_size Bytes of the output, a multiple of 4
+ * @param groups Workgroups dispatched along x
+ * @return Whether the output was copied
+ */
+static inline bool box_render_gpu_compute(
+    ecs_world_t *world,
+    const char *path,
+    const void *in,
+    uint32_t in_size,
+    void *out,
+    uint32_t out_size,
+    uint32_t groups)
+{
+    bool result = false;
+    box_shader_output_t code = {0};
+    WGPUShaderModule module = NULL;
+    WGPUBindGroupLayout layout = NULL;
+    WGPUPipelineLayout pipeline_layout = NULL;
+    WGPUComputePipeline pipeline = NULL;
+    WGPUBuffer input = NULL, output = NULL;
+    WGPUBindGroup group = NULL;
+    box_gpu_t *gpu = !in_size || !out_size || (out_size & 3) || (in_size & 3) || !groups
+        ? NULL : box_gpu_inspect(world, "box_render_gpu_compute");
+    if (!gpu) {
+        goto done;
+    }
+
+    if (box_shader_preprocess(&(box_shader_desc_t){ .path = path }, &code)) {
+        ecs_err("%s", code.error ? code.error : path);
+        goto done;
+    }
+
+    WGPUShaderSourceWGSL wgsl = {
+        .chain = { .sType = WGPUSType_ShaderSourceWGSL },
+        .code = { .data = code.code, .length = WGPU_STRLEN }
+    };
+    module = wgpuDeviceCreateShaderModule(gpu->device, &(WGPUShaderModuleDescriptor){
+        .nextInChain = &wgsl.chain,
+        .label = { .data = path, .length = WGPU_STRLEN }
+    });
+    WGPUBindGroupLayoutEntry entries[2] = {
+        box_gpu_entry_readonly(0, WGPUShaderStage_Compute, 0),
+        box_gpu_entry_storage(1, WGPUShaderStage_Compute)
+    };
+    layout = box_gpu_bind_layout_create(gpu, &(WGPUBindGroupLayoutDescriptor){
+        .entryCount = 2,
+        .entries = entries
+    });
+    pipeline_layout = box_gpu_pipeline_layout1(gpu, layout);
+    pipeline = wgpuDeviceCreateComputePipeline(gpu->device, &(WGPUComputePipelineDescriptor){
+        .layout = pipeline_layout,
+        .compute = {
+            .module = module,
+            .entryPoint = { .data = "main", .length = WGPU_STRLEN }
+        }
+    });
+    input = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+        .usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst,
+        .size = in_size
+    });
+    box_gpu_queue_write_buffer(gpu->queue, input, 0, in, in_size);
+    output = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+        .usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc,
+        .size = out_size
+    });
+    WGPUBindGroupEntry bindings[2] = {
+        { .binding = 0, .buffer = input, .size = in_size },
+        { .binding = 1, .buffer = output, .size = out_size }
+    };
+    group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
+        .layout = layout,
+        .entryCount = 2,
+        .entries = bindings
+    });
+    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
+    WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "probe");
+    box_gpu_compute_bind_pipeline(pass, pipeline);
+    box_gpu_compute_bind_group(pass, 0, group, 0, NULL);
+    box_gpu_compute_dispatch(pass, groups, 1, 1);
+    box_gpu_compute_pass_end(pass);
+    box_gpu_submit(gpu, encoder);
+    result = box_gpu_read(gpu, output, 0, out_size, out);
+done:
+    BOX_GPU_RELEASE(group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(output, wgpuBufferRelease);
+    BOX_GPU_RELEASE(input, wgpuBufferRelease);
+    BOX_GPU_RELEASE(pipeline, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(module, wgpuShaderModuleRelease);
+    box_shader_output_fini(&code);
+
+    return result;
+}
+
+/** Convert a half float to a float.
+ *
+ * @param h The bits of the half float
+ * @return The float
+ */
+static inline float box_gpu_grass_half(
+    uint32_t h)
+{
+    uint32_t sign = (h >> 15) & 1u, exponent = (h >> 10) & 31u, mantissa = h & 1023u;
+    float result;
+    if (exponent == 0) {
+        result = ldexpf((float)mantissa, -24);
+    } else if (exponent == 31) {
+        result = mantissa ? NAN : INFINITY;
+    } else {
+        result = ldexpf((float)(mantissa | 1024u), (int)exponent - 25);
+    }
+
+    return sign ? -result : result;
+}
+
+/** Read back the blades of a level of the list of the view of a cache of a Grass.
  *
  * @param gpu The backend
- * @param e The Grass
+ * @param c The cache
+ * @param blades The blades of the cache
  * @param level The level
  * @param count Its blades
  * @param out Receives box_render_grass_blade_t
@@ -561,7 +763,8 @@ done:
  */
 static inline bool box_gpu_grass_read_level(
     box_gpu_t *gpu,
-    const box_gpu_grass_entity_t *e,
+    const box_gpu_grass_cache_t *c,
+    const box_gpu_grass_blade_t *blades,
     uint32_t level,
     uint32_t count,
     ecs_vec_t *out)
@@ -572,36 +775,38 @@ static inline bool box_gpu_grass_read_level(
         goto done;
     }
 
-    box_gpu_grass_blade_t *blades = ecs_os_malloc_n(box_gpu_grass_blade_t, (int32_t)count);
-    result = box_gpu_read(gpu, e->blades,
-        level * e->capacity * (uint32_t)sizeof(box_gpu_grass_blade_t),
-        count * (uint32_t)sizeof(box_gpu_grass_blade_t), blades);
+    uint32_t cap = c->caps[BOX_GPU_GRASS_VIEW];
+    uint32_t *instances = ecs_os_malloc_n(uint32_t, (int32_t)count * 4);
+    result = box_gpu_read(gpu, c->instances,
+        ((uint64_t)c->lists[BOX_GPU_GRASS_VIEW] + (uint64_t)level * cap) * 16u,
+        count * 16u, instances);
     for (i = 0; result && i < count; i ++) {
+        const box_gpu_grass_blade_t *blade = &blades[instances[i * 4u]];
         box_render_grass_blade_t *b = ecs_vec_append_t(NULL, out, box_render_grass_blade_t);
-        ecs_os_memcpy_n(b->position, blades[i].position, float, 3);
-        b->yaw = blades[i].yaw;
-        b->height = blades[i].height;
-        b->width = blades[i].width;
-        b->tint[0] = 2.0f * (float)(blades[i].tint & 255u) / 255.0f;
-        b->tint[1] = 2.0f * (float)((blades[i].tint >> 8) & 255u) / 255.0f;
-        b->tint[2] = 2.0f * (float)((blades[i].tint >> 16) & 255u) / 255.0f;
-        b->stiffness = (float)((blades[i].tint >> 24) & 15u) / 15.0f;
-        b->phase = (float)(blades[i].tint >> 28) / 16.0f;
+        ecs_os_memcpy_n(b->position, blade->position, float, 3);
+        b->yaw = (float)(blade->facing & 65535u) / 65535.0f * 6.28318530718f;
+        b->height = box_gpu_grass_half(instances[i * 4u + 1u] & 65535u);
+        b->width = box_gpu_grass_half(instances[i * 4u + 1u] >> 16);
+        b->tint[0] = 2.0f * (float)(blade->tint & 255u) / 255.0f;
+        b->tint[1] = 2.0f * (float)((blade->tint >> 8) & 255u) / 255.0f;
+        b->tint[2] = 2.0f * (float)((blade->tint >> 16) & 255u) / 255.0f;
+        b->stiffness = (float)((blade->tint >> 24) & 15u) / 15.0f;
+        b->phase = (float)(blade->tint >> 28) / 16.0f;
         b->level = (int32_t)level;
     }
 
-    ecs_os_free(blades);
+    ecs_os_free(instances);
 done:
     return result;
 }
 
-/** Read back the blades of a Grass as the last view that placed them left them, waiting for the
- * copy, for tests. Only call this when the main thread renders, after box_render_sync.
+/** Read back the blades of a Grass the last view that culled them drew, waiting for the copy,
+ * for tests. Only call this when the main thread renders, after box_render_sync.
  *
  * @param world The world
  * @param grass The Grass entity
  * @param out Receives box_render_grass_blade_t, the blades of level 0 first
- * @return Whether the backend placed blades of the Grass and they were read
+ * @return Whether the backend culled blades of the Grass and they were read
  */
 static inline bool box_render_gpu_grass_blades(
     ecs_world_t *world,
@@ -609,21 +814,25 @@ static inline bool box_render_gpu_grass_blades(
     ecs_vec_t *out)
 {
     bool result = false;
-    uint32_t counters[BOX_GPU_GRASS_COUNTERS / sizeof(uint32_t)], l;
+    uint32_t draws[BOX_GPU_GRASS_MODE_WORDS], l;
     box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_grass_blades");
     box_gpu_grass_entity_t *e = gpu && gpu->grass ? ecs_map_get_deref(&gpu->grass->entities,
         box_gpu_grass_entity_t, grass) : NULL;
-    if (!e || !e->recorded || !e->counters) {
+    const box_gpu_grass_cache_t *c = e ? e->last : NULL;
+    if (!c || !c->recorded || !c->state) {
         goto done;
     }
 
-    result = box_gpu_read(gpu, e->counters, 0, BOX_GPU_GRASS_COUNTERS, counters);
+    box_gpu_grass_blade_t *blades = ecs_os_malloc((ecs_size_t)c->sizes[0]);
+    result = box_gpu_read(gpu, c->state, 0, sizeof(draws), draws) &&
+        box_gpu_read(gpu, c->blades, 0, (uint32_t)c->sizes[0], blades);
     for (l = 0; result && l < BOX_GRASS_LODS; l ++) {
-        uint32_t count = counters[l * 4u + 1u];
-        count = count > e->capacity ? e->capacity : count;
-        result = box_gpu_grass_read_level(gpu, e, l, count, out);
+        uint32_t count = draws[l * 4u + 1u];
+        count = count > c->caps[BOX_GPU_GRASS_VIEW] ? c->caps[BOX_GPU_GRASS_VIEW] : count;
+        result = box_gpu_grass_read_level(gpu, c, blades, l, count, out);
     }
 
+    ecs_os_free(blades);
 done:
     return result;
 }

@@ -1,8 +1,8 @@
 /**
  * @file box/fps.h
  * @brief The fps panel: a chart of the recent frame times and the mean, worst and rate of the
- * last second, at the top right of the surface. The load panel: a chart per thread of the time
- * it worked in the recent frames.
+ * last second, at the top right of the surface. The load panels: a panel per thread with a chart
+ * of the time it worked in the recent frames.
  *
  * FpsPanel opens and closes it, from C, a script, the REST API or the fps command. A scene under
  * BOX_FPS_UI drawn by BOX_FPS_VIEW at BOX_VIEW_ORDER_FPS, over the editor and under the console,
@@ -39,15 +39,16 @@ extern "C" {
 #define BOX_FPS_VIEW "fps.view"
 
 /** Path of the layout root that fills the surface, a column of the open panels at its top
- * right: the fps panel above the load panel */
+ * right: the fps panel above the load panels above the GPU stats panel */
 #define BOX_FPS_SCREEN "fps.ui.screen"
 
 /** Path of the panel, anchored to the top right of the surface, the instance of
  * BOX_FPS_TEMPLATE */
 #define BOX_FPS_PANEL "fps.ui.screen.panel"
 
-/** Path of the heading of the panel, a Text above the chart */
-#define BOX_FPS_HEADING BOX_FPS_PANEL ".heading"
+/** Path of the title of the panel, a Text in the heading row above the chart, left of the
+ * close button */
+#define BOX_FPS_HEADING BOX_FPS_PANEL ".heading.name"
 
 /** Path of the chart. Its children are BOX_FPS_CHART_BARS, the parent of the bars, and the
  * reference lines line_60 and line_30 over them. It has no Layout, so a bar that changes lays
@@ -76,7 +77,7 @@ extern "C" {
 #define BOX_FPS_TEMPLATE "box.fps.FpsWidget"
 
 /** Path of the template of the script of a chart: the bars in bars and the reference lines
- * line_60 and line_30 over them, which the fps panel and every row of the load panel have */
+ * line_60 and line_30 over them, which the fps panel and every load panel have */
 #define BOX_FPS_CHART_TEMPLATE "box.fps.FpsChart"
 
 /** Path of the template of the script that every bar of the chart instantiates */
@@ -147,40 +148,36 @@ extern "C" {
 /** Color of a bar of a frame under 30 fps, exported as box.fps.red */
 #define BOX_FPS_RED ((rgb){ 230, 65, 55 })
 
-/** Path of the load panel, anchored to the top right of the surface below the fps panel, the
- * instance of BOX_LOAD_TEMPLATE */
-#define BOX_LOAD_PANEL "fps.ui.screen.load"
-
-/** Path of the heading of the load panel, a Text above the rows */
-#define BOX_LOAD_HEADING BOX_LOAD_PANEL ".heading"
-
-/** Path of the template of the script that the load panel instantiates */
+/** Path of the template of the script that every load panel instantiates. Its prop thread, an
+ * i32, is the index of the series of LoadSamples the panel shows, which box.fps sets. */
 #define BOX_LOAD_TEMPLATE "box.fps.LoadWidget"
 
-/** Rows of the load panel, one per member of LoadSamples */
+/** Load panels, one per member of LoadSamples */
 #define BOX_LOAD_ROWS (5)
 
-/** Paths of the rows of the load panel in the order of LoadSamples. A row has a head, the Texts
- * name, times and percent, over a chart like BOX_FPS_CHART, whose bars are in chart.bars. */
-#define BOX_LOAD_MAIN BOX_LOAD_PANEL ".main"
+/** BOX_LOAD_TEMPLATE panels follow LoadSamples order below the fps panel at top right. Each has
+ * heading.name, heading.note and heading.close above chart.bars (see BOX_FPS_CHART), with
+ * summary.times and summary.percent below.
+ */
+#define BOX_LOAD_MAIN "fps.ui.screen.load_main"
 
-/** Path of the row of the time the renderer worked */
-#define BOX_LOAD_RENDER BOX_LOAD_PANEL ".render"
+/** Path of the load panel of the time the renderer worked */
+#define BOX_LOAD_RENDER "fps.ui.screen.load_render"
 
-/** Path of the row of the time the renderer waited on the GPU */
-#define BOX_LOAD_GPU BOX_LOAD_PANEL ".gpu"
+/** Path of the load panel of the time the renderer waited on the GPU */
+#define BOX_LOAD_GPU "fps.ui.screen.load_gpu"
 
-/** Path of the row of the time the audio thread rendered */
-#define BOX_LOAD_AUDIO BOX_LOAD_PANEL ".audio"
+/** Path of the load panel of the time the audio thread rendered */
+#define BOX_LOAD_AUDIO "fps.ui.screen.load_audio"
 
-/** Path of the row of the time the busiest job worker worked */
-#define BOX_LOAD_JOBS BOX_LOAD_PANEL ".jobs"
+/** Path of the load panel of the time the busiest job worker worked */
+#define BOX_LOAD_JOBS "fps.ui.screen.load_jobs"
 
 /** Name of the phase of box.fps that ends the frame of the main thread for LoadSamples, after
  * EcsPostFrame and box.render.Submit */
 #define BOX_LOAD_END_PHASE "box.fps.LoadEnd"
 
-/** Path of the GPU stats panel, below the load panel in the column at the top right of the
+/** Path of the GPU stats panel, below the load panels in the column at the top right of the
  * surface, the instance of BOX_GPU_TEMPLATE */
 #define BOX_GPU_PANEL "fps.ui.screen.gpu"
 
@@ -199,8 +196,9 @@ extern "C" {
 
 /** The fps panel singleton: whether it is shown and how often it shows new samples.
  *
- * A change applies in the next frame. The panel shows FrameSamples (box/app.h), takes neither
- * the pointer nor the keyboard and takes its background, text and border from UiTheme.
+ * A change applies in the next frame. The panel shows FrameSamples (box/app.h) and takes its
+ * background, text and border from UiTheme. Only its close button takes the pointer, a click on
+ * it runs the fps command; everything else lets the pointer through, and it takes no keys.
  */
 ECS_STRUCT(FpsPanel, {
     bool open;          /**< Shown, the fps command flips it */
@@ -223,15 +221,27 @@ ECS_STRUCT(FpsSummary, {
     double fps;         /**< Frames per second, 1000 / mean_ms, 0 without samples */
 });
 
-/** The load panel singleton: whether it is shown and how often it shows new samples.
+/** The load panels that are closed while LoadPanel is open, one per member of LoadSamples */
+ECS_STRUCT(LoadThreads, {
+    bool main;          /**< The main thread */
+    bool render;        /**< The renderer working */
+    bool gpu;           /**< The renderer waiting on the GPU */
+    bool audio;         /**< The audio thread */
+    bool jobs;          /**< The busiest job worker */
+});
+
+/** The load panels singleton: whether they are shown and how often they show new samples.
  *
- * A change applies in the next frame. The panel shows LoadSamples, takes neither the pointer
- * nor the keyboard and takes its background, text and border from UiTheme.
+ * A change applies in the next frame. The panels show LoadSamples, a panel per thread, and take
+ * their background, text and border from UiTheme. Only their close buttons take the pointer, a
+ * click on one runs load with the name of its thread.
  */
 ECS_STRUCT(LoadPanel, {
-    bool open;          /**< Shown, the load command flips it */
+    bool open;          /**< Shown, the load command flips it and opens every panel */
     float interval;     /**< Seconds between two updates from the samples the engine adds,
                          *   BOX_FPS_INTERVAL by default; 0 or less updates on every sample */
+    LoadThreads closed; /**< Panels not shown while open; load <thread> flips one and closes
+                         *   LoadPanel when it closes the last */
 });
 
 /** Milliseconds the threads of box worked in the recent frames, one sample per frame, written by
@@ -261,7 +271,7 @@ ECS_STRUCT(LoadStat, {
     double share;       /**< Percent of the frame time the thread worked, 0 without samples */
 });
 
-/** The last second of LoadSamples, read by the heads of the rows of the load panel. Written
+/** The last second of LoadSamples, read by the summaries of the load panels. Written
  * while it is open, when LoadSamples is notified and the panel shows it differently: frames,
  * workers, a time to a tenth, a share to a whole number or the color of a mean changed.
  *
@@ -280,7 +290,8 @@ ECS_STRUCT(LoadSummary, {
 
 /** The GPU stats panel singleton: whether it is shown and how often its stats update.
  *
- * A change applies in the next frame. While it is open box.fps writes GpuStats and the GPU
+ * A change applies in the next frame. Only its close button takes the pointer, a click on it
+ * runs the gpu_stats command. While it is open box.fps writes GpuStats and the GPU
  * backend reads back the triangles its indirect draws drew (box_render_gpu_options_t.stats_detail).
  */
 ECS_STRUCT(GpuPanel, {
@@ -347,8 +358,8 @@ ECS_STRUCT(GpuShadowStats, {
     double draws;               /**< Draw calls of the cascades and atlas tiles */
     double tiles;               /**< Atlas tiles rendered */
     double tiles_kept;          /**< Atlas tiles kept from an earlier frame */
-    double cascades;            /**< Cascades rendered */
-    double cascades_kept;       /**< Cascades kept from an earlier frame */
+    double cascades;            /**< Cascades whose cache of static casters rendered whole */
+    double cascades_kept;       /**< Cascades that kept their cache of static casters */
 });
 
 /** Texture graph work per frame and the state of their cache */
@@ -384,6 +395,8 @@ ECS_STRUCT(GpuMemoryStats, {
     int32_t shaders;            /**< Shader modules alive */
     int64_t instance_bytes;     /**< Bytes of the instance pages */
     int64_t blend_bytes;        /**< Bytes of the texture arrays of the TextureBlend layers */
+    int64_t palette_bytes;      /**< Bytes of the texture arrays of the terrain palettes, part
+                                 *   of blend_bytes */
     int64_t graph_bytes;        /**< Bytes of the texture graph values, pool and key images */
 });
 
@@ -393,13 +406,15 @@ ECS_STRUCT(GpuTimeStats, {
     double cull_ms;             /**< Cull passes of the views */
     double texture_graph_ms;    /**< Texture graph evaluations */
     double atmosphere_ms;       /**< Atmosphere passes */
-    double grass_ms;            /**< Grass passes that place the blades of the views */
+    double grass_ms;            /**< Grass passes that make and cull the blades of the views
+                                 *   and draw their shadows */
+    double pcg_ms;              /**< Passes that place the instances of pcg.Area entities */
 });
 
 /** Grass blades of a level of detail per frame, over the views that drew grass */
 ECS_STRUCT(GpuGrassLevel, {
-    double generated;           /**< Blades the grass passes placed in the patches the views
-                                 *   saw */
+    double generated;           /**< Blades of the caches within the distance of the patches
+                                 *   the views saw */
     double drawn;               /**< Blades of those the views drew, in the frustum and not
                                  *   faded out */
 });
@@ -407,12 +422,15 @@ ECS_STRUCT(GpuGrassLevel, {
 /** Grass blades per frame: those of every level and of each, the finest first */
 ECS_STRUCT(GpuGrassStats, {
     double passes;              /**< Grass passes, one per lit view whose scene has a Grass */
-    double generated;           /**< Blades placed, every level */
+    double generated;           /**< Blades within the distance, every level */
     double drawn;               /**< Blades drawn, every level */
-    double culled_patches;      /**< Patches in the frustum that placed no blades as they were
+    double culled_patches;      /**< Patches in the frustum that drew no blades as they were
                                  *   behind the depth pyramid of a view that culls by
                                  *   occlusion */
     double culled_blades;       /**< Blades in the frustum dropped as they were behind it */
+    double built_patches;       /**< Patches the caches of the views made, as they came into
+                                 *   range or what they grow from changed */
+    double built_blades;        /**< Blades of those patches */
     GpuGrassLevel lod0;         /**< Level 0, the blades of 7 segments near the camera */
     GpuGrassLevel lod1;         /**< Level 1, the blades of 3 segments */
     GpuGrassLevel lod2;         /**< Level 2, the single triangles furthest out */

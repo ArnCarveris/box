@@ -596,11 +596,9 @@ typedef struct box_audio_effect_def_t {
     int32_t (*latency)(const box_audio_effect_t *fx); /**< Frames its output lags its input,
                               * which the dry signal is delayed by, NULL for none */
     int32_t (*floats)(float sample_rate);  /**< Floats of memory it needs, NULL for none */
-    void (*derive)(const box_audio_core_t *core, box_audio_effect_t *fx); /**< Apply its own
-                              * rules to its target and derive what follows from it, after the
-                              * host decoded it and aimed its ramps at params; it sets the target
-                              * of each of its ramps without a param, which the host then aims
-                              * at it. NULL for none */
+    void (*derive)(const box_audio_core_t *core, box_audio_effect_t *fx); /**< Derive targets
+                                 *   after decoding and set the aims of ramps without parameters,
+                                 *   NULL for none */
     bool settle;              /**< Its ramps jump to a new target while it is idle */
     void (*start)(box_audio_core_t *core, box_audio_effect_t *fx); /**< Start on clear memory
                               * at its target, its ramps at their aims */
@@ -613,19 +611,15 @@ typedef struct box_audio_effect_def_t {
     int32_t (*tail)(const box_audio_core_t *core, const box_audio_effect_t *fx); /**< Frames
                               * of silent input after which nothing of it reaches its output, NULL
                               * for none */
-    bool (*decay)(box_audio_core_t *core, box_audio_effect_t *fx); /**< Clear what it holds
-                              * when it is under silence, once its input was silent over its tail;
-                              * returns whether it decayed. A kind with it rings on after its
-                              * input stopped and gets the silence rule: a block of silent input
-                              * after it decayed is not rendered, which costs a scan of the input.
-                              * NULL for a kind that never goes idle */
+    bool (*decay)(box_audio_core_t *core, box_audio_effect_t *fx); /**< Clear a silent tail and
+                                 *   report decay so the host can skip silent input, NULL if
+                                 *   always active */
     void (*reshape)(box_audio_core_t *core, box_audio_effect_t *fx); /**< Apply the
                               * structure of its target, once its wet signal faded out or while
                               * it is idle, NULL for a kind that never reshapes */
-    void (*rest)(box_audio_core_t *core, box_audio_effect_t *fx, int32_t frames); /**< A block
-                              * of frames skipped while idle and the input is silent, its ramps
-                              * settled at their aims; only a kind with a tail is skipped, NULL
-                              * for any other or one that needs nothing more */
+    void (*rest)(box_audio_core_t *core, box_audio_effect_t *fx, int32_t frames); /**< Advance
+                                 *   idle state over skipped frames with settled ramps, NULL if
+                                 *   unnecessary */
 } box_audio_effect_def_t;
 
 #endif

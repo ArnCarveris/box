@@ -250,7 +250,7 @@ static char* box_texture_cpu_ramp(
 {
     int32_t count = node->width * node->height, i, k, c;
     int32_t keys = (int32_t)box_texture_cpu_word(node, 4);
-    int32_t first = node->param_size + 16;
+    int32_t first = (int32_t)box_texture_cpu_word(node, 0) * 16 - node->offset;
     for (i = 0; i < count; i ++) {
         double h = box_texture_cpu_input(node, 0, i, 0), *out = &node->out[i * 4];
         out[3] = 1.0;
@@ -397,6 +397,7 @@ char* box_texture_cpu_node_eval(
     box_texture_cpu_node_t node = {
         .width = width,
         .height = height,
+        .offset = graph->nodes[0].params,
         .params = graph->params + graph->nodes[0].params,
         .param_size = kind->param_size,
         .out = out,
@@ -519,6 +520,7 @@ char* box_texture_graph_cpu_eval(
         box_texture_cpu_node_t c = {
             .width = graph->width,
             .height = graph->height,
+            .offset = node->params,
             .params = graph->params + node->params,
             .param_size = steps[i].param_size,
             .out_channels = channels

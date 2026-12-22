@@ -17,13 +17,15 @@
 #define BOX_ASSET_BASE_DEPTH (16)
 
 /** Modules whose components a copy leaves out: what renders a view, takes input, runs game
- * logic, plays audio or is engine state, so the copy only draws */
+ * logic, plays audio or is engine state, so the copy only draws. Also the meshes of shapes,
+ * handles into the mesh cache of the world that the world of the copy finds from the shapes */
 static const char *box_asset_copy_skip[] = {
     "box.view.", "box.surface.", "box.camera.", "box.input.", "box.picking.",
     "box.controllers.", "box.movement.", "box.audio", "box.command.", "box.ui.",
     "box.task.", "box.app.", "box.console.", "box.fps.", "box.startup.", "box.projection.",
     "box.transition.", "box.asset.", "box.world.", "box.std.", "box.perf.", "box.spatial.",
-    "box.render.", "box.shader.", "box.jobs.", NULL
+    "box.render.", "box.shader.", "box.jobs.", "box.geometry.ShapeMesh",
+    "box.mesh.MeshGraphRecord", NULL
 };
 
 /** Check whether a component of a path is copied.
@@ -129,6 +131,53 @@ static bool box_asset_copy_shared(
     return result;
 }
 
+/** Make the copies of an entity and its children, whose components are copied later.
+ *
+ * @param copy The copy
+ * @param src The entity
+ * @param parent Parent of its copy
+ * @return The copy
+ */
+static ecs_entity_t box_asset_copy_make(
+    box_asset_copy_t *copy,
+    ecs_entity_t src,
+    ecs_entity_t parent)
+{
+    ecs_map_val_t *mapped = ecs_map_get(&copy->map, src);
+    ecs_entity_t result = 0;
+    const char *name = ecs_get_name(copy->src, src);
+    ecs_vec_t children;
+    int32_t i;
+    if (mapped) {
+        result = (ecs_entity_t)*mapped;
+        goto done;
+    }
+
+    result = ecs_new_w_pair(copy->dst, EcsChildOf, parent);
+    if (name && !ecs_lookup_child(copy->dst, parent, name)) {
+        ecs_set_name(copy->dst, result, name);
+    }
+
+    ecs_map_insert(&copy->map, src, result);
+    ecs_vec_append_t(NULL, &copy->queue, ecs_entity_t)[0] = src;
+    ecs_vec_append_t(NULL, &copy->queue, ecs_entity_t)[0] = result;
+    ecs_vec_init_t(NULL, &children, ecs_entity_t, 0);
+    ecs_iter_t it = ecs_children(copy->src, src);
+    while (ecs_children_next(&it)) {
+        for (i = 0; i < it.count; i ++) {
+            ecs_vec_append_t(NULL, &children, ecs_entity_t)[0] = it.entities[i];
+        }
+    }
+
+    for (i = 0; i < ecs_vec_count(&children); i ++) {
+        box_asset_copy_make(copy, *ecs_vec_get_t(&children, ecs_entity_t, i), result);
+    }
+
+    ecs_vec_fini_t(NULL, &children, ecs_entity_t);
+done:
+    return result;
+}
+
 /** Get the copy of an entity a member of a copied component names.
  *
  * @param copy The copy
@@ -152,7 +201,7 @@ static ecs_entity_t box_asset_copy_ref(
         result = ecs_lookup(copy->dst, path);
         ecs_os_free(path);
     } else {
-        result = box_asset_copy_tree(copy, e, copy->refs);
+        result = box_asset_copy_make(copy, e, copy->refs);
     }
 
     if (result) {
@@ -270,66 +319,30 @@ static void box_asset_copy_components(
             continue;
         }
 
-        void *ptr = ecs_ensure_id(copy->dst, dst, kind, (size_t)ti->size);
-        if (ti->hooks.copy) {
-            ti->hooks.copy(ptr, value, 1, ti);
+        void *tmp = ecs_os_malloc(ti->size);
+        if (ti->hooks.ctor) {
+            ti->hooks.ctor(tmp, 1, ti);
         } else {
-            ecs_os_memcpy(ptr, value, ti->size);
+            ecs_os_memset(tmp, 0, ti->size);
         }
 
-        box_asset_copy_remap(copy, ecs_get_typeid(copy->dst, kind), ptr, 0);
-        ecs_modified_id(copy->dst, dst, kind);
+        if (ti->hooks.copy) {
+            ti->hooks.copy(tmp, value, 1, ti);
+        } else {
+            ecs_os_memcpy(tmp, value, ti->size);
+        }
+
+        box_asset_copy_remap(copy, ecs_get_typeid(copy->dst, kind), tmp, 0);
+        ecs_set_id(copy->dst, dst, kind, (size_t)ti->size, tmp);
+        if (ti->hooks.dtor) {
+            ti->hooks.dtor(tmp, 1, ti);
+        }
+
+        ecs_os_free(tmp);
     }
 
     ecs_map_fini(&seen);
     ecs_vec_fini_t(NULL, &ids, ecs_id_t);
-}
-
-/** Make the copies of an entity and its children, whose components are copied later.
- *
- * @param copy The copy
- * @param src The entity
- * @param parent Parent of its copy
- * @return The copy
- */
-static ecs_entity_t box_asset_copy_make(
-    box_asset_copy_t *copy,
-    ecs_entity_t src,
-    ecs_entity_t parent)
-{
-    ecs_map_val_t *mapped = ecs_map_get(&copy->map, src);
-    ecs_entity_t result = 0;
-    const char *name = ecs_get_name(copy->src, src);
-    ecs_vec_t children;
-    int32_t i;
-    if (mapped) {
-        result = (ecs_entity_t)*mapped;
-        goto done;
-    }
-
-    result = ecs_new_w_pair(copy->dst, EcsChildOf, parent);
-    if (name && !ecs_lookup_child(copy->dst, parent, name)) {
-        ecs_set_name(copy->dst, result, name);
-    }
-
-    ecs_map_insert(&copy->map, src, result);
-    ecs_vec_append_t(NULL, &copy->queue, ecs_entity_t)[0] = src;
-    ecs_vec_append_t(NULL, &copy->queue, ecs_entity_t)[0] = result;
-    ecs_vec_init_t(NULL, &children, ecs_entity_t, 0);
-    ecs_iter_t it = ecs_children(copy->src, src);
-    while (ecs_children_next(&it)) {
-        for (i = 0; i < it.count; i ++) {
-            ecs_vec_append_t(NULL, &children, ecs_entity_t)[0] = it.entities[i];
-        }
-    }
-
-    for (i = 0; i < ecs_vec_count(&children); i ++) {
-        box_asset_copy_make(copy, *ecs_vec_get_t(&children, ecs_entity_t, i), result);
-    }
-
-    ecs_vec_fini_t(NULL, &children, ecs_entity_t);
-done:
-    return result;
 }
 
 ecs_entity_t box_asset_copy_tree(
@@ -337,14 +350,48 @@ ecs_entity_t box_asset_copy_tree(
     ecs_entity_t src,
     ecs_entity_t parent)
 {
-    ecs_entity_t result = box_asset_copy_make(copy, src, parent);
-    while (ecs_vec_count(&copy->queue) >= 2) {
-        int32_t count = ecs_vec_count(&copy->queue);
-        ecs_entity_t s = *ecs_vec_get_t(&copy->queue, ecs_entity_t, count - 2);
-        ecs_entity_t d = *ecs_vec_get_t(&copy->queue, ecs_entity_t, count - 1);
-        ecs_vec_set_count_t(NULL, &copy->queue, ecs_entity_t, count - 2);
+    return box_asset_copy_make(copy, src, parent);
+}
+
+bool box_asset_copy_step(
+    box_asset_copy_t *copy,
+    int32_t count)
+{
+    int32_t done = 0;
+    while (ecs_vec_count(&copy->queue) >= 2 && done < count) {
+        int32_t queued = ecs_vec_count(&copy->queue);
+        ecs_entity_t s = *ecs_vec_get_t(&copy->queue, ecs_entity_t, queued - 2);
+        ecs_entity_t d = *ecs_vec_get_t(&copy->queue, ecs_entity_t, queued - 1);
+        ecs_vec_set_count_t(NULL, &copy->queue, ecs_entity_t, queued - 2);
         box_asset_copy_components(copy, s, d);
+        done ++;
     }
+
+    return ecs_vec_count(&copy->queue) < 2;
+}
+
+int32_t box_asset_copy_count(
+    const ecs_world_t *world,
+    ecs_entity_t root,
+    int32_t max)
+{
+    ecs_vec_t stack;
+    int32_t i, result = 0;
+    ecs_vec_init_t(NULL, &stack, ecs_entity_t, 0);
+    ecs_vec_append_t(NULL, &stack, ecs_entity_t)[0] = root;
+    while (ecs_vec_count(&stack) && result <= max) {
+        ecs_entity_t e = *ecs_vec_last_t(&stack, ecs_entity_t);
+        ecs_vec_remove_last(&stack);
+        result ++;
+        ecs_iter_t it = ecs_children(world, e);
+        while (ecs_children_next(&it)) {
+            for (i = 0; i < it.count; i ++) {
+                ecs_vec_append_t(NULL, &stack, ecs_entity_t)[0] = it.entities[i];
+            }
+        }
+    }
+
+    ecs_vec_fini_t(NULL, &stack, ecs_entity_t);
 
     return result;
 }

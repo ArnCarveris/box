@@ -1,5 +1,5 @@
 // The tone map operators as functions of the color alone, with their inverses: the tone map
-// pass maps HDR color to the display range with them (tonemap.wgsl), and the 2D shapes of a
+// pass maps HDR color to the display range with them (post.wgsl), and the 2D shapes of a
 // tone mapped view take their colors back to the HDR values that map to them (shape2d.wgsl).
 #pragma once
 

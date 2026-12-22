@@ -1,11 +1,12 @@
-// The height, normal and masks of a Terrain with TerrainSampled (box.terrain) by world position,
-// for compute and vertex stages, read from the tiles the terrain draws: the heights of each tile
-// in its slot of the surface assets of the grid mesh (terrain.wgsl) and its masks in its cell of
-// the mask atlas (terrain_mask of mesh_blend.wgsl). A grid per level, centered on the first
-// focus, holds the slot of the tile that draws at each node of the level, so a sample answers
-// from the finest tile that draws at the point: the finest levels around the focus and the
-// coarser ones further out. A point outside every window, outside a bounded terrain or where no
-// tile draws yet is not found.
+// The height, normal, masks and materials of a Terrain with TerrainSampled (box.terrain) by
+// world position, for compute and vertex stages, read from the tiles the terrain draws: the
+// heights of each tile in its slot of the surface assets of the grid mesh (terrain.wgsl), its
+// masks in its cell of the mask atlas (terrain_mask of mesh_blend.wgsl) and the palette slices
+// and weights of a terrain with a biome in its cell of the control atlas (terrain_control of
+// terrain.wgsl). A grid per level, centered on the first focus, holds the slot of the tile that
+// draws at each node of the level, so a sample answers from the finest tile that draws at the
+// point: the finest levels around the focus and the coarser ones further out. A point outside
+// every window, outside a bounded terrain or where no tile draws yet is not found.
 //
 // Positions are world x and z, whole meters and the rest of a meter (terrain_sample), so they
 // stay continuous across moves of the render origin and precise far from the origin of the
@@ -23,6 +24,10 @@
 // Texels of the heights beyond each edge of a tile (BOX_TERRAIN_BORDER)
 const TERRAIN_SAMPLE_BORDER: f32 = 2.0;
 
+// Bit of a cell of a window whose tile stays resident under finer tiles without drawing
+// (BOX_RENDER_TERRAIN_SAMPLE_RESIDENT), read only by terrain_sample_level
+const TERRAIN_SAMPLE_RESIDENT: u32 = 0x80000000u;
+
 // A level of the windows (box_gpu_terrain_sample_level_t)
 struct TerrainSampleLevel {
     whole: vec2i,       // Absolute x and z of the corner of the window, whole meters
@@ -39,8 +44,9 @@ struct TerrainSampleParams {
                             // of a tile, foci; no levels before a tile draws
     strides: vec4u,         // Floats of a row of heights, floats of a slot, texels along an edge
                             // of the masks of a tile (0 without masks), cells across the atlas
-    origin_whole: vec4i,    // Absolute x and z of the frame of the terrain, whole meters, then 1
-                            // when the terrain is bounded
+    origin_whole: vec2i,
+    extent_z: f32,
+    controls: u32,
     origin: vec4f,          // The rest of x and z, the extent of a bounded terrain and the local
                             // y of the frame of the terrain
     foci: array<vec4f, 4>,  // Two foci per vec4, x and z from the corner of the window of level 0
@@ -52,6 +58,7 @@ struct TerrainSampleParams {
 @group(TERRAIN_SAMPLE_GROUP) @binding(1) var<storage, read> terrain_sample_grid: array<u32>;
 @group(TERRAIN_SAMPLE_GROUP) @binding(2) var<storage, read> terrain_sample_heights: array<vec4f>;
 @group(TERRAIN_SAMPLE_GROUP) @binding(3) var terrain_sample_masks: texture_2d<f32>;
+@group(TERRAIN_SAMPLE_GROUP) @binding(4) var terrain_sample_control: texture_2d<f32>;
 
 // The tile that answers at a point
 struct TerrainSampleTile {
@@ -84,10 +91,10 @@ fn terrain_sample_find(whole: vec2i, rest: vec2f) -> TerrainSampleTile {
         return result;
     }
 
-    if (terrain_sample_params.origin_whole.z != 0) {
+    if (terrain_sample_params.origin.z > 0.0) {
         let q = vec2f(whole - terrain_sample_params.origin_whole.xy) +
             (rest - terrain_sample_params.origin.xy);
-        if (any(abs(q) > vec2f(terrain_sample_params.origin.z))) {
+        if (any(abs(q) > vec2f(terrain_sample_params.origin.z, terrain_sample_params.extent_z))) {
             return result;
         }
     }
@@ -102,7 +109,7 @@ fn terrain_sample_find(whole: vec2i, rest: vec2f) -> TerrainSampleTile {
         }
 
         let v = terrain_sample_grid[level.first + u32(c.y * cells + c.x)];
-        if (v == 0u) {
+        if (v == 0u || (v & TERRAIN_SAMPLE_RESIDENT) != 0u) {
             continue;
         }
 
@@ -133,6 +140,45 @@ fn terrain_sample_find(whole: vec2i, rest: vec2f) -> TerrainSampleTile {
         return result;
     }
 
+    return result;
+}
+
+// Find the tile of one level at an absolute position, whether it draws or stays resident under
+// finer tiles, without a morph: what GPU placement reads for the same answer at any distance.
+fn terrain_sample_level(l: u32, whole: vec2i, rest: vec2f) -> TerrainSampleTile {
+    var result: TerrainSampleTile;
+    let counts = terrain_sample_params.counts;
+    let cells = i32(counts.y);
+    let n = f32(counts.z) - 1.0;
+    if (l >= counts.x) {
+        return result;
+    }
+
+    if (terrain_sample_params.origin.z > 0.0) {
+        let q = vec2f(whole - terrain_sample_params.origin_whole.xy) +
+            (rest - terrain_sample_params.origin.xy);
+        if (any(abs(q) > vec2f(terrain_sample_params.origin.z, terrain_sample_params.extent_z))) {
+            return result;
+        }
+    }
+
+    let level = terrain_sample_params.levels[l];
+    let d = vec2f(whole - level.whole) + (rest - level.rest);
+    let c = vec2i(floor(d / level.size));
+    if (any(c < vec2i(0)) || any(c >= vec2i(cells))) {
+        return result;
+    }
+
+    let v = terrain_sample_grid[level.first + u32(c.y * cells + c.x)] & ~TERRAIN_SAMPLE_RESIDENT;
+    if (v == 0u) {
+        return result;
+    }
+
+    result.found = true;
+    result.slot = v - 1u;
+    result.level = l;
+    result.t = (d - vec2f(c) * level.size) / level.size * n + vec2f(TERRAIN_SAMPLE_BORDER);
+    result.size = level.size;
     return result;
 }
 
@@ -237,6 +283,56 @@ fn terrain_sample_tile_mask(tile: TerrainSampleTile) -> vec4f {
     let coarse = terrain_sample_mask_bilinear(origin + vec2i(texels, 0), (texels + 1) / 2,
         tile.t * 0.5);
     return mix(fine, coarse, tile.morph);
+}
+
+// The palette slices of a tile at a point and their weights, 255 and 0 for an empty slot
+struct TerrainSampleControl {
+    ids: vec4u,
+    w: vec4f,
+};
+
+// Whether the terrain has the control of its tiles, a terrain with a biome.
+fn terrain_sample_controlled() -> bool {
+    return terrain_sample_params.controls != 0u;
+}
+
+// The control of a tile at its point, at its own level without the merge of its morph band: the
+// ids of the cell of the point and the weights of the cell bilinear between their texels. Ids 0
+// with a weight of 1 without a control atlas.
+fn terrain_sample_tile_control(tile: TerrainSampleTile) -> TerrainSampleControl {
+    var o: TerrainSampleControl;
+    o.w = vec4f(1.0, 0.0, 0.0, 0.0);
+    let packed = terrain_sample_params.controls;
+    if (packed == 0u) {
+        return o;
+    }
+
+    let cells = max(packed & 0x1FFu, 2u);
+    let cell = (packed >> 9u) & 0x7Fu;
+    let columns = max(packed >> 16u, 1u);
+    let coarse = cells / 2u;
+    let side = cell + 1u;
+    let width = side * cells + max(side * coarse, cells + coarse);
+    let height = max(side * cells, side * coarse + cells);
+    let origin = vec2u((tile.slot % columns) * width, (tile.slot / columns) * height);
+    let n = max(f32(terrain_sample_params.counts.z) - 1.0, 1.0);
+    let uv = clamp((tile.t - vec2f(TERRAIN_SAMPLE_BORDER)) / n, vec2f(0.0), vec2f(1.0));
+    let q = uv * f32(cells);
+    let c = min(vec2u(q), vec2u(cells - 1u));
+    let local = clamp(q - vec2f(c), vec2f(0.0), vec2f(1.0)) * f32(cell);
+    let i = min(vec2u(local), vec2u(max(cell, 1u) - 1u));
+    let a = local - vec2f(i);
+    let at = origin + c * side + i;
+    let t00 = textureLoad(terrain_sample_control, at, 0).rgb;
+    let t10 = textureLoad(terrain_sample_control, at + vec2u(1u, 0u), 0).rgb;
+    let t01 = textureLoad(terrain_sample_control, at + vec2u(0u, 1u), 0).rgb;
+    let t11 = textureLoad(terrain_sample_control, at + vec2u(1u, 1u), 0).rgb;
+    let t = mix(mix(t00, t10, a.x), mix(t01, t11, a.x), a.y);
+    let ids_at = origin + vec2u(side * cells, side * coarse) + c;
+    o.ids = vec4u(round(textureLoad(terrain_sample_control, ids_at, 0) * 255.0));
+    o.w = vec4f(t, max(1.0 - t.x - t.y - t.z, 0.0));
+    o.w = select(o.w, vec4f(0.0), o.ids == vec4u(255u));
+    return o;
 }
 
 // What the terrain has at an absolute position: whole meters and the rest, which may be any

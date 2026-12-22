@@ -26,7 +26,8 @@ source {
   Scene: {}
 
   shaders {
-    tree { MeshShader: {alpha_cutout: true, diffuse_transmission: true, triplanar: true, wind: true, vertex_data: true} }
+    tree { MeshShader: {alpha_cutout: true, diffuse_transmission: true, triplanar: true, wind: true,
+      vertex_data: true} }
   }
 
   if preset == 0 {
@@ -85,7 +86,9 @@ rig {
 editor_meadow_albedo {
   patches { nodes.Noise: {frequency: 5, octaves: 5, seed: 41} }
   blades { nodes.Noise: {frequency: 500, octaves: 2, seed: 42} }
-  grass { nodes.Ramp: {input: patches, keys: [{0.3, {72, 92, 40}}, {0.5, {86, 106, 46}}, {0.65, {100, 108, 54}}, {0.8, {78, 98, 42}}]} }
+  grass { nodes.Ramp: {input: patches,
+    keys: [{0.3, {72, 92, 40}}, {0.5, {86, 106, 46}}, {0.65, {100, 108, 54}},
+      {0.8, {78, 98, 42}}]} }
   speckle { nodes.Ramp: {input: blades, keys: [{0.3, {190, 190, 190}}, {0.7, {255, 255, 255}}]} }
   color { nodes.Multiply: {a: grass, b: speckle} }
   Graph: {output: color, width: 1024}
@@ -144,6 +147,7 @@ stage {
 
       foliage {
         Rgb: season_rgb(grown.leaf_material[Rgb], season, grown.needles)
+
         if !show_foliage {
           flecs.core.Disabled
         }
@@ -165,6 +169,7 @@ stage {
           bend: tree_sway(grown), height: grown.height, base: grown.ground, pivots: true,
           branch: grown.sway_branch
         }
+
         if !show_skeleton {
           flecs.core.Disabled
         }

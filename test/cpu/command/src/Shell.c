@@ -420,6 +420,116 @@ void Shell_script_call(void) {
     ecs_fini(world);
 }
 
+void Shell_script_of(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_value_t v = {0};
+    test_assert(ecs_expr_run(world,
+        "box.command.commands.script_load(\"test/assets/app/restart_plain.flecs\")", &v,
+        NULL) != NULL);
+    ecs_entity_t loaded = *(ecs_entity_t*)v.ptr;
+    ecs_ptr_free(world, v.type, v.ptr);
+    test_assert(loaded != 0);
+
+    ecs_entity_t dotted = ecs_script(world, {
+        .entity = ecs_new_from_path_w_sep(world, 0, "a.b/c.flecs", "/", "/"),
+        .code = "dotted_e {}"
+    });
+    test_assert(dotted != 0);
+
+    struct { const char *expr; ecs_entity_t expect; } cases[] = {
+        { "box.command.commands.script_of(\"test/assets/app/restart_plain.flecs\")", loaded },
+        { "box.command.commands.script_of(\"/test/assets/app/restart_plain.flecs\")", loaded },
+        { "box.command.commands.script_of(\"a.b/c.flecs\")", dotted },
+        { "box.command.commands.script_of(\"test/assets/app\")", 0 },
+        { "box.command.commands.script_of(\"test/assets/app/missing.flecs\")", 0 },
+        { "box.command.commands.script_of(\"\")", 0 }
+    };
+
+    for (int32_t i = 0; i < (int32_t)(sizeof(cases) / sizeof(cases[0])); i ++) {
+        v = (ecs_value_t){0};
+        test_assert(ecs_expr_run(world, cases[i].expr, &v, NULL) != NULL);
+        test_assert(v.type == ecs_id(ecs_entity_t));
+        test_uint(*(ecs_entity_t*)v.ptr, cases[i].expect);
+        ecs_ptr_free(world, v.type, v.ptr);
+    }
+
+    ecs_fini(world);
+}
+
+void Shell_script_of_any_spelling(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_value_t v = {0};
+    test_assert(ecs_expr_run(world,
+        "box.command.commands.script_load(\"test/assets/app/../app/restart_plain.flecs\")", &v,
+        NULL) != NULL);
+    ecs_entity_t loaded = *(ecs_entity_t*)v.ptr;
+    ecs_ptr_free(world, v.type, v.ptr);
+    test_assert(loaded != 0);
+    test_assert(loaded == ecs_lookup(world, "test.assets.app.restart_plain\\.flecs"));
+
+    char cwd[4096];
+    test_assert(getcwd(cwd, sizeof(cwd)) != NULL);
+    const char *filename = ecs_get(world, loaded, EcsScript)->filename;
+    char *abs = filename[0] == '/' ? ecs_os_strdup(filename) :
+        flecs_asprintf("%s/%s", cwd, filename);
+    const char *spellings[] = { "%s", "./test/assets/app/restart_plain.flecs",
+        "test//assets/./app/restart_plain.flecs" };
+
+    for (int32_t i = 0; i < (int32_t)(sizeof(spellings) / sizeof(spellings[0])); i ++) {
+        char *file = flecs_asprintf(spellings[i], abs);
+        char *expr = flecs_asprintf("box.command.commands.script_of(\"%s\")", file);
+        v = (ecs_value_t){0};
+        test_assert(ecs_expr_run(world, expr, &v, NULL) != NULL);
+        test_uint(*(ecs_entity_t*)v.ptr, loaded);
+        ecs_ptr_free(world, v.type, v.ptr);
+        ecs_os_free(expr);
+        ecs_os_free(file);
+    }
+
+    ecs_os_free(abs);
+    ecs_fini(world);
+}
+
+void Shell_script_of_reactive(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t text = ecs_struct(world, {
+        .entity = ecs_entity(world, { .name = "Text" }),
+        .members = {{ "value", ecs_id(ecs_string_t) }}
+    });
+
+    ecs_entity_t s = ecs_script(world, {
+        .entity = ecs_entity(world, { .name = "view" }),
+        .code =
+            "template Loaded {\n"
+            "  const s = box.command.commands.script_of(\"x/y.flecs\")\n"
+            "  out { Text: {s != 0 ? \"yes\" : \"no\"} }\n"
+            "}\n"
+            "l { Loaded: {} }\n"
+    });
+    test_assert(s != 0);
+
+    ecs_entity_t out = ecs_lookup(world, "l.out");
+    test_assert(out != 0);
+    test_str(*(char**)ecs_get_id(world, out, text), "no");
+
+    ecs_entity_t y = ecs_new_from_path_w_sep(world, 0, "x/y.flecs", "/", "/");
+    test_str(*(char**)ecs_get_id(world, out, text), "no");
+
+    ecs_script(world, { .entity = y, .code = "y_e {}" });
+    test_str(*(char**)ecs_get_id(world, out, text), "yes");
+
+    ecs_delete(world, y);
+    test_str(*(char**)ecs_get_id(world, out, text), "no");
+
+    ecs_fini(world);
+}
+
 void Shell_rest_endpoint(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
@@ -2362,5 +2472,42 @@ void Shell_audio_chords_tracks_and_bars(void) {
     test_assert(strstr(out, "\n1.1 N.C. 16 beats") != NULL);
     test_assert(strstr(out, "\nkey of the bars: none") != NULL);
     ecs_os_free(out);
+    ecs_fini(world);
+}
+
+void Shell_script_try_write(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t script = ecs_script(world, { .code = "a {}\n" });
+    test_assert(script != 0);
+    ecs_entity_t s = ecs_shell_session_init(world, NULL);
+    char *line = flecs_asprintf(
+        "script_try_write #%u \"b { box.transform.Position: {nope} }\"", (uint32_t)script);
+    bool error = true;
+    char *out = box_command_run(world, s, line, &error);
+    test_bool(error, false);
+    test_assert(strstr(out, "nope") != NULL);
+    test_assert(strstr(out, BOX_COMMAND_ERROR) == NULL);
+    ecs_os_free(out);
+    ecs_os_free(line);
+    test_assert(ecs_get(world, script, EcsScript)->error != NULL);
+
+    line = flecs_asprintf("script_try_write #%u \"b {}\"", (uint32_t)script);
+    out = box_command_run(world, s, line, &error);
+    test_bool(error, false);
+    test_str(out, "");
+    ecs_os_free(out);
+    ecs_os_free(line);
+    test_assert(ecs_lookup(world, "b") != 0);
+    test_assert(ecs_get(world, script, EcsScript)->error == NULL);
+
+    line = flecs_asprintf("script_try_write #%u \"b {}\"", (uint32_t)ecs_new(world));
+    out = box_command_run(world, s, line, &error);
+    test_bool(error, true);
+    test_str(out, BOX_COMMAND_ERROR "not a script");
+    ecs_os_free(out);
+    ecs_os_free(line);
+
     ecs_fini(world);
 }

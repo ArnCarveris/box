@@ -864,6 +864,79 @@ void TextEdit_select_all(void) {
     ecs_fini(world);
 }
 
+void TextEdit_mac_shortcuts(void) {
+    // ui/text_edit
+    ecs_world_t *world = edit_world("TextEdit: {value: \"hello world\"}");
+    ecs_entity_t s = ecs_shell_session_init(world, NULL);
+    Input *in = ecs_singleton_get_mut(world, Input);
+    in->mac = true;
+    ecs_singleton_modified(world, Input);
+    edit_focus(world, s);
+    edit_keys(world, s, "Home", 1);
+    edit_chord(world, s, "CtrlLeft", "A");
+    edit_expect(world, 0, 0);
+    edit_chord(world, s, "SuperLeft", "A");
+    edit_expect(world, 0, 11);
+    edit_keys(world, s, "Home", 1);
+    edit_chord(world, s, "AltLeft", "Right");
+    edit_expect(world, 5, 5);
+    edit_chord(world, s, "CtrlLeft", "Right");
+    edit_expect(world, 6, 6);
+    edit_chord(world, s, "SuperLeft", "Left");
+    edit_expect(world, 0, 0);
+    edit_chord(world, s, "SuperLeft", "Right");
+    edit_expect(world, 11, 11);
+    edit_chord(world, s, "SuperLeft", "A");
+    edit_chord(world, s, "CtrlLeft", "X");
+    test_str(edit_value(world), "hello world");
+    edit_chord(world, s, "SuperLeft", "X");
+    test_str(edit_value(world), "");
+    edit_chord(world, s, "SuperLeft", "Z");
+    test_str(edit_value(world), "hello world");
+    edit_chord(world, s, "SuperLeft", "A");
+    edit_chord(world, s, "SuperLeft", "V");
+    test_str(edit_value(world), "hello world");
+    edit_expect(world, 11, 11);
+    ecs_fini(world);
+}
+
+void TextEdit_ctrl_shortcuts(void) {
+    // ui/text_edit
+    ecs_world_t *world = edit_world("TextEdit: {value: \"hello world\"}");
+    ecs_entity_t s = ecs_shell_session_init(world, NULL);
+    Input *in = ecs_singleton_get_mut(world, Input);
+    in->mac = false;
+    ecs_singleton_modified(world, Input);
+    edit_focus(world, s);
+    edit_keys(world, s, "Home", 1);
+    edit_chord(world, s, "SuperLeft", "A");
+    edit_expect(world, 0, 0);
+    edit_chord(world, s, "CtrlLeft", "A");
+    edit_expect(world, 0, 11);
+    edit_keys(world, s, "Home", 1);
+    edit_chord(world, s, "CtrlLeft", "Right");
+    edit_expect(world, 5, 5);
+    edit_chord(world, s, "AltLeft", "Right");
+    edit_expect(world, 6, 6);
+    edit_chord(world, s, "SuperLeft", "Left");
+    edit_expect(world, 5, 5);
+    edit_chord(world, s, "CtrlLeft", "A");
+    edit_chord(world, s, "SuperLeft", "X");
+    test_str(edit_value(world), "hello world");
+    edit_chord(world, s, "CtrlLeft", "X");
+    test_str(edit_value(world), "");
+    edit_chord(world, s, "CtrlLeft", "Z");
+    test_str(edit_value(world), "hello world");
+    edit_chord(world, s, "CtrlLeft", "Y");
+    test_str(edit_value(world), "");
+    edit_chord(world, s, "SuperLeft", "V");
+    test_str(edit_value(world), "");
+    edit_chord(world, s, "CtrlLeft", "V");
+    test_str(edit_value(world), "hello world");
+    edit_expect(world, 11, 11);
+    ecs_fini(world);
+}
+
 void TextEdit_select_range(void) {
     // ui/text_edit
     ecs_world_t *world = edit_world("TextEdit: {value: \"name.flecs\"}");

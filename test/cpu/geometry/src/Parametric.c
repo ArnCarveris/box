@@ -664,3 +664,36 @@ void Parametric_lod_surface_assets(void) {
 
     ecs_fini(world);
 }
+
+void Parametric_prism_flat_edges(void) {
+    ecs_world_t *world = surface_world();
+    for (int count = 3; count <= 4; count ++) {
+        ecs_entity_t e = ecs_new(world);
+        BeveledPrism prism = {.depth = 2};
+        vec2 points[4] = {{-2, -1.5f}, {2, -1.5f}, {2, 1.5f}, {-2, 1.5f}};
+        ecs_vec_init_t(NULL, &prism.footprint, vec2, count);
+        ecs_vec_set_count_t(NULL, &prism.footprint, vec2, count);
+        memcpy(ecs_vec_first(&prism.footprint), points, count * sizeof(vec2));
+        ecs_set_ptr(world, e, BeveledPrism, &prism);
+        ecs_vec_fini_t(NULL, &prism.footprint, vec2);
+        const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
+        const box_mesh_t *mesh = box_mesh_cache_get(box_mesh_cache_of(world), shape->mesh);
+        test_assert(mesh->index_count <= 3 * 24 * count);
+        float area = 0;
+        for (int i = 0; i < mesh->index_count; i += 3) {
+            box_vertex_t *a = &mesh->vertices[mesh->indices[i]];
+            box_vertex_t *b = &mesh->vertices[mesh->indices[i + 1]];
+            box_vertex_t *c = &mesh->vertices[mesh->indices[i + 2]];
+            vec3 ab, ac, n;
+            glm_vec3_sub(b->position, a->position, ab);
+            glm_vec3_sub(c->position, a->position, ac);
+            glm_vec3_cross(ab, ac, n);
+            float size = glm_vec3_norm(n);
+            test_assert(size > 0.00001f);
+            area += size * 0.5f;
+        }
+        test_assert(fabsf(area - (count == 3 ? 36.0f : 52.0f)) < 0.001f);
+        test_assert(enclosed(world, e, (vec3){0.5f, 0, -0.5f}));
+    }
+    ecs_fini(world);
+}

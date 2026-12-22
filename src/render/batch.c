@@ -21,6 +21,9 @@
 #include "shadows.h"
 #include "packet_material.h"
 #include "packet_texture_graph.h"
+#include "textures.h"
+#include "captures.h"
+#include "../types/hash.h"
 #include <math.h>
 
 /** Most slots of one blended draw, so the ordered cull pass spreads a long run over jobs */
@@ -38,7 +41,7 @@ _Static_assert(sizeof(box_render_shading_t) == 80, "Shape2DShading of shape2d.wg
 _Static_assert(sizeof(box_render_mesh_shading_t) == 16, "MeshShading of instance.wgsl");
 _Static_assert(BOX_DRAWS_PAGE_BYTES / sizeof(box_render_transform_t) <= (1u << 22),
     "A visible slot keeps the bits above RANGE_SLOT_BITS of draw_range.wgsl for its dither code");
-_Static_assert(sizeof(box_render_material_t) == 304, "Material of material.wgsl");
+_Static_assert(sizeof(box_render_material_t) == 320, "Material of material.wgsl");
 _Static_assert(sizeof(box_render_material_clock_t) == 64, "motion of material.wgsl");
 _Static_assert(BOX_RENDER_MATERIALS_MAX <= BOX_RENDER_MESH_MATERIAL_MASK,
     "the material slots fit below the planet light slot of a mesh shading");
@@ -148,7 +151,6 @@ box_render_surface_t* box_draws_slot_surface(
         : NULL;
 }
 
-
 /** Add bytes uploaded into a stream to the counters.
  *
  * @param d The state
@@ -244,7 +246,7 @@ int32_t box_draws_batch_ensure(
     box_render_draws_t *d,
     const box_draw_key_t *key)
 {
-    uint64_t hash = box_hash_bytes(BOX_HASH_SEED, key, ECS_SIZEOF(box_draw_key_t));
+    uint64_t hash = box_xxh64(BOX_HASH_SEED, key, sizeof(*key));
     uint64_t *head = ecs_map_get(&d->lookup, hash);
     int32_t result = head ? (int32_t)*head - 1 : -1;
     uint32_t limit = box_draws_key_limit(d, key);
@@ -272,6 +274,7 @@ int32_t box_draws_batch_ensure(
         b = ecs_vec_append_t(NULL, &d->batches, box_draw_batch_t);
         ecs_os_memset_t(b, 0, box_draw_batch_t);
         ecs_vec_init_t(NULL, &b->entities, ecs_entity_t, 0);
+        ecs_vec_init_t(NULL, &b->placed, int32_t, 0);
         ecs_vec_init_t(NULL, &b->glyphs, int32_t, 0);
         ecs_vec_init_t(NULL, &b->frame_srcs, box_draw_frame_src_t, 0);
         ecs_vec_init_t(NULL, &b->groups, box_draw_group_t, 0);
@@ -283,7 +286,17 @@ int32_t box_draws_batch_ensure(
 
     box_draws_batch_streams(b, from, &box_draws_key_store(d, key)->layout);
     b->key = *key;
+    b->caster_hash = hash;
+    if (key->placed) {
+        box_draw_key_t caster = *key;
+        caster.placed = false;
+        b->caster_hash = box_xxh64(BOX_HASH_SEED, &caster, sizeof(caster));
+    }
+
     b->alive = true;
+    b->stamp.flags = 0;
+    b->local_valid = false;
+    b->local_mesh = false;
     b->page = -1;
     b->first = 0;
     b->capacity = 0;
@@ -326,7 +339,7 @@ static void box_draws_batch_free(
     int32_t index)
 {
     box_draw_batch_t *b = box_draws_batch(d, index);
-    uint64_t hash = box_hash_bytes(BOX_HASH_SEED, &b->key, ECS_SIZEOF(box_draw_key_t));
+    uint64_t hash = box_xxh64(BOX_HASH_SEED, &b->key, sizeof(b->key));
     uint64_t *head = ecs_map_get(&d->lookup, hash);
     int32_t s, prev = -1, cur = head ? (int32_t)*head - 1 : -1;
     while (cur != -1 && cur != index) {
@@ -348,6 +361,7 @@ static void box_draws_batch_free(
 
     box_draws_binding_release(p, d, b);
     ecs_vec_clear(&b->entities);
+    ecs_vec_clear(&b->placed);
     ecs_vec_clear(&b->glyphs);
     ecs_vec_clear(&b->frame_srcs);
     ecs_vec_clear(&b->groups);
@@ -357,6 +371,8 @@ static void box_draws_batch_free(
 
     b->live_frames = 0;
     box_draws_changed_clear(b);
+    box_render_redraw_scene(p, b->key.scene);
+    ecs_os_memset_n(b->uploaded, 0, uint64_t, BOX_DRAWS_STREAMS);
     b->alive = false;
     b->page = -1;
     b->first = 0;
@@ -479,17 +495,47 @@ bool box_draws_caster(
         b->key.blend == Opaque && !b->key.atlas;
 }
 
+bool box_draws_moving(
+    const box_draw_batch_t *b)
+{
+    return b->key.skin || b->key.dynamic_transform || b->key.mover || b->key.terrain;
+}
+
+bool box_draws_dynamic_caster(
+    const box_draw_batch_t *b)
+{
+    return box_draws_moving(b) || b->key.range[0] > 0.0f || b->key.range_limit > 0.0f ||
+        (b->key.range[1] > 0.0f && !b->key.view_height);
+}
+
+bool box_draws_shadow_records(
+    const box_render_draws_t *d,
+    const box_draw_batch_t *b)
+{
+    return d->shadow_record && box_draws_caster(b) &&
+        (d->shadow_dynamic || !box_draws_dynamic_caster(b));
+}
+
 void box_draws_shadow_region(
     const ecs_world_t *world,
     box_render_draws_t *d,
     const box_draw_batch_t *b,
     const box_render_transform_t *transform,
-    const box_render_surface_t *surface)
+    const box_render_surface_t *surface,
+    int32_t change)
 {
     box_render_shadow_region_t region;
-    if (d->shadow_record && box_draws_caster(b) &&
+    if (box_draws_shadow_records(d, b) &&
         box_draws_shadow_bounds(world, b, d->origin, transform, transform, surface, &region))
     {
+        region.change = (int8_t)change;
+        if (change && !b->key.cutout && !region.dynamic) {
+            region.caster = box_xxh64(b->caster_hash, transform, sizeof(*transform));
+            if (surface) {
+                region.caster = box_xxh64(region.caster, surface, sizeof(*surface));
+            }
+        }
+
         *ecs_vec_append_t(NULL, &d->shadow_regions, box_render_shadow_region_t) = region;
     }
 }
@@ -507,10 +553,9 @@ static void box_draws_shadow_batch(
     box_draw_batch_t *b)
 {
     int32_t i;
-    for (i = 0; d->shadow_record && box_draws_caster(b) &&
-        i < ecs_vec_count(&b->entities); i ++)
+    for (i = 0; box_draws_shadow_records(d, b) && i < ecs_vec_count(&b->entities); i ++)
     {
-        box_draws_shadow_slot(world, d, b, i);
+        box_draws_shadow_slot(world, d, b, i, 0);
     }
 }
 
@@ -535,7 +580,7 @@ static void box_draws_shadow_materials(
             uint32_t material = box_draws_slot_mesh_shading(b, j)->material &
                 BOX_RENDER_MESH_MATERIAL_MASK;
             if (box_draws_material_shadowed(d, material)) {
-                box_draws_shadow_slot(world, d, b, j);
+                box_draws_shadow_slot(world, d, b, j, 0);
             }
         }
     }
@@ -596,7 +641,7 @@ void box_draws_slot_remove(
     const box_draw_layout_t *layout = &box_draws_batch_store(d, b)->layout;
     int32_t st, last = ecs_vec_count(&b->entities) - 1;
     bool flat = box_draws_is_2d(b);
-    box_draws_shadow_slot(world, d, b, slot);
+    box_draws_shadow_slot(world, d, b, slot, -1);
     if (b->key.mover) {
         box_draws_mover_unref(d, *box_draws_slot_mover(b, slot) & BOX_RENDER_MOVER_INDEX);
     }
@@ -613,7 +658,8 @@ void box_draws_slot_remove(
         ecs_entity_t moved = *ecs_vec_get_t(&b->entities, ecs_entity_t, last);
         bool shadow = flat && !b->key.atlas &&
             box_draws_box_shadow_moved(world, moved, index, last, slot);
-        DrawSlot *s = b->key.atlas || shadow ? NULL : box_draws_slot_of(world, d, b, moved);
+        DrawSlot *s = b->key.atlas || shadow ? NULL : b->key.placed
+            ? box_draws_placed_moved(d, b, last, slot) : box_draws_slot_of(world, d, b, moved);
         if (b->key.atlas) {
             box_draws_glyph_moved(world, b, moved, last, slot);
         }
@@ -661,8 +707,11 @@ void box_draws_slot_remove(
     if (b->key.atlas) {
         ecs_vec_remove_last(&b->glyphs);
     }
-}
 
+    if (b->key.placed) {
+        ecs_vec_remove_last(&b->placed);
+    }
+}
 
 void box_draws_reset_backend(
     box_render_draws_t *d,
@@ -675,6 +724,7 @@ void box_draws_reset_backend(
     }
 
     ecs_map_clear(&d->meshes);
+    box_draws_placed_changed(d);
     for (i = 0; i < ecs_vec_count(&d->batches); i ++) {
         box_draw_batch_t *b = box_draws_batch(d, i);
         b->page = -1;
@@ -1032,6 +1082,51 @@ done:
     return;
 }
 
+/** Find what the record of an opaque mesh batch is made from besides its key: its run, its
+ * bounds, its levels of detail and wind, and the impostor atlases it samples, with what every
+ * record is made from.
+ *
+ * @param d The state
+ * @param b The batch
+ * @param count Instances of the batch
+ * @param out Receives the stamp
+ */
+static void box_draws_record_stamp(
+    box_render_draws_t *d,
+    const box_draw_batch_t *b,
+    uint32_t count,
+    box_draw_record_stamp_t *out)
+{
+    ecs_os_memset_t(out, 0, box_draw_record_stamp_t);
+    out->globals = d->record_globals;
+    out->instances = box_draws_store_handle(box_draws_batch_store(d, b), b->page,
+        BOX_RENDER_STREAM_TRANSFORM);
+    out->first = b->first;
+    out->count = count;
+    out->lod_pixels = b->lod_pixels;
+    out->lod_radius = b->lod_radius;
+    ecs_os_memcpy_n(out->lods, b->lods, uint32_t, BOX_LOD_LEVELS_MAX);
+    if (b->key.impostor && d->world) {
+        out->atlas[0] = box_render_impostor_atlas(d->world, b->key.impostor, ImpostorAlbedo);
+        out->atlas[1] = box_render_impostor_atlas(d->world, b->key.impostor, ImpostorDepth);
+        out->atlas[2] = box_render_impostor_atlas(d->world, b->key.impostor, ImpostorNormal);
+    }
+
+    if (b->bounded) {
+        ecs_os_memcpy_n(out->center, b->center, float, 3);
+        ecs_os_memcpy_n(out->extent, b->extent, float, 3);
+    }
+
+    if (b->world_valid && !b->world_dirty) {
+        ecs_os_memcpy_n(out->min, b->world_min, float, 3);
+        ecs_os_memcpy_n(out->max, b->world_max, float, 3);
+        out->radius = b->world_radius;
+    }
+
+    out->wind_reach = b->wind_reach;
+    out->flags = 1u | (b->bounded ? 2u : 0u) | (b->world_valid && !b->world_dirty ? 4u : 0u);
+}
+
 /** Upload the instances of a batch it needs this frame and add the record of an opaque or 2D
  * batch, the 2D one ordered: the runs of the draw order draw it (box_draws_send_ordered).
  *
@@ -1060,9 +1155,25 @@ static void box_draws_send_batch(
     uint32_t count = (uint32_t)ecs_vec_count(&b->entities);
     uint8_t dynamic = box_draws_dynamic_kinds(b);
     bool moved = box_draws_from_held(d, b);
+    bool changed = moved || b->from_count || b->full || count != b->sent;
     int32_t s;
     if (b->from_count && !moved) {
         b->full = box_draws_batch_kinds(b);
+    }
+
+    for (s = 0; s < store->layout.streams; s ++) {
+        uint32_t stride = store->layout.stride[s];
+        changed |= ecs_vec_count(&b->changed[s]) != 0;
+        if (stride && (dynamic & (1 << s))) {
+            uint64_t hash = box_render_redraw_hash(BOX_HASH_SEED, ecs_vec_first(&b->streams[s]),
+                (ecs_size_t)(stride * (uint32_t)ecs_vec_count(&b->streams[s])));
+            changed |= hash != b->uploaded[s];
+            b->uploaded[s] = hash;
+        }
+    }
+
+    if (changed) {
+        box_render_redraw_scene(p, b->key.scene);
     }
 
     for (s = 0; s < store->layout.streams; s ++) {
@@ -1097,9 +1208,43 @@ static void box_draws_send_batch(
         goto done;
     }
 
+    if (b->key.impostor && b->key.view_height > 0.0f) {
+        bool visible = false;
+        bool caster = b->key.shadow && d->world && box_render_get_backend(d->world)->cascade_lod;
+        for (int32_t i = 0; i < ecs_vec_count(&p->views); i ++) {
+            const box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, i);
+            const Camera *camera = box_render_view_cull_camera(v);
+            if (v->scene == b->key.scene &&
+                (!camera->ortho || camera->ortho_height >= b->key.view_height ||
+                (caster && v->shadow_settings.enabled && v->light_settings.enabled)))
+            {
+                visible = true;
+                break;
+            }
+        }
+
+        if (!visible) {
+            d->stats.impostor_batches --;
+            d->stats.impostors -= (int32_t)count;
+            goto done;
+        }
+    }
+
     box_render_batch_t *out = box_render_packet_batch(p);
     b->record_frame = p->frame;
     b->record = ecs_vec_count(&p->batches) - 1;
+    box_draw_record_stamp_t stamp = {0};
+    if (!shape2d && !b->key.terrain) {
+        box_draws_record_stamp(d, b, count, &stamp);
+    }
+
+    if (stamp.flags && !ecs_os_memcmp_t(&stamp, &b->stamp, box_draw_record_stamp_t)) {
+        *out = b->kept;
+        box_draws_binding_touch(p, d, b);
+        box_render_packet_batch_use(p, out);
+        goto done;
+    }
+
     box_draws_batch_record(d, b, out);
     out->carried = b->key.carried;
     if (shape2d) {
@@ -1113,12 +1258,19 @@ static void box_draws_send_batch(
     }
 
     out->impostor = b->key.impostor != 0;
+    out->lod_pixels = b->lod_pixels;
+    out->lod_radius = b->lod_radius;
     ecs_os_memcpy_n(out->lods, b->lods, uint32_t, BOX_LOD_LEVELS_MAX);
     box_draws_batch_binding(p, d, b, out);
     box_render_packet_batch_use(p, out);
     box_draws_batch_page(d, b, out);
     out->instance_count = count;
     box_draws_send_nearest(p, d, b, out);
+    d->stats.recorded ++;
+    if (stamp.flags) {
+        b->kept = *out;
+        b->stamp = stamp;
+    }
 done:
     return;
 }
@@ -1513,19 +1665,24 @@ static void box_draws_fill_material(
                 &material);
             alpha = box_draws_alpha(&material);
             if (b->key.cutout && (was.material != out->material || was.alpha != out->alpha)) {
-                box_draws_shadow_slot(it->world, d, b, slots[i].slot);
+                box_draws_shadow_slot(it->world, d, b, slots[i].slot, 0);
             }
         }
 
         bool mesh = !box_draws_is_2d(b);
-        bool cutout = box_draws_scene_cutout(material.cutoff,
+        const ShapeMesh *shape = mesh ? ecs_get(it->world, it->entities[i], ShapeMesh) : NULL;
+        bool test = box_draws_scene_cutout(material.cutoff,
             box_draws_at(reveals, reveal_step, i), material.shape2d,
             mesh ? BOX_RENDER_FEATURE_ALPHA_CUTOUT : b->key.features);
+        bool cutout = (shape && shape->cuts) || test;
+        bool clip_only = cutout && !test;
         uint8_t blend = box_draws_scene_blend(box_draws_at(modes, mode_step, i), alpha, cutout,
             material.shape2d, mesh ? BOX_RENDER_FEATURE_BLEND_MODES : b->key.features);
         uint8_t was_blend = mesh ? b->key.request_blend : b->key.blend;
         bool was_cutout = mesh ? b->key.request_cutout : b->key.cutout;
-        if (!b->key.transmissive && (blend != was_blend || cutout != was_cutout)) {
+        if (!b->key.transmissive && (blend != was_blend || cutout != was_cutout ||
+            clip_only != b->key.clip_only))
+        {
             box_draws_mark(it->world, d, it->entities[i], BOX_DRAW_ALL | BOX_DRAW_KEY);
         }
     }
@@ -1573,12 +1730,12 @@ static void box_draws_fill_transform(
                 t, NULL, BOX_DRAW_TRANSFORM);
         }
 
-        if (!box_draws_is_2d(b) && d->shadow_record &&
+        if (!box_draws_is_2d(b) && box_draws_shadow_records(d, b) &&
             ecs_os_memcmp_t(&was, out, box_render_transform_t))
         {
             const box_render_surface_t *surface = box_draws_slot_surface(b, slots[i].slot);
-            box_draws_shadow_region(it->world, d, b, &was, surface);
-            box_draws_shadow_region(it->world, d, b, out, surface);
+            box_draws_shadow_region(it->world, d, b, &was, surface, -1);
+            box_draws_shadow_region(it->world, d, b, out, surface, 1);
         }
     }
 }
@@ -1645,6 +1802,16 @@ void box_draws_send(
     d->stats.impostors = 0;
     d->stats.impostor_batches = 0;
     d->stats.scatters = 0;
+    d->stats.recorded = 0;
+    uint64_t globals[5] = { 0, 0, 0, box_render_texture_targets_serial(world),
+        d->textures ? d->textures->bind_serial : 0 };
+    ecs_os_memcpy_n(globals, d->origin, double, 3);
+    d->record_globals = box_hash_bytes(BOX_HASH_SEED, globals, ECS_SIZEOF(globals));
+    ecs_map_iter_t costs = ecs_map_iter(&d->lod_indices);
+    while (ecs_map_next(&costs)) {
+        ecs_map_value(&costs) = 0;
+    }
+
     for (i = 0; i < count; i ++) {
         box_draw_batch_t *b = box_draws_batch(d, i);
         if (b->alive && !ecs_vec_count(&b->entities)) {
@@ -1656,6 +1823,10 @@ void box_draws_send(
         }
 
         d->stats.batches ++;
+        if (!levels && views && ecs_vec_count(&b->entities) < BOX_LOD_BATCH_MIN) {
+            box_draws_lod_collect(d, cache, b);
+        }
+
         materials |= b->key.dynamic_material;
         if (b->key.dynamic_transform || b->key.dynamic_material || b->key.mover) {
             d->stats.dynamic += ecs_vec_count(&b->entities);
@@ -1704,6 +1875,7 @@ void box_draws_send(
     box_draws_pages(p, d);
     box_draws_shadow_movers(world, d);
     box_draws_wind(world, d, p, cache);
+    box_render_redraw_scope_t scope = box_render_redraw_push(p, BOX_RENDER_REDRAW_NONE, 0);
     for (i = 0; i < count; i ++) {
         box_draw_batch_t *b = box_draws_batch(d, i);
         if (b->ready && b->bounds_dirty) {
@@ -1731,6 +1903,8 @@ void box_draws_send(
     if (changes) {
         box_draws_send_changes(p, d, changes);
     }
+
+    box_render_redraw_pop(p, scope);
 
     box_draws_composes(p, d);
     box_draws_edges_send(p, d, cache);
@@ -1766,6 +1940,7 @@ void box_draws_batches_fini(
         box_draw_batch_t *b = box_draws_batch(d, i);
         const box_draw_layout_t *layout = &box_draws_batch_store(d, b)->layout;
         ecs_vec_fini_t(NULL, &b->entities, ecs_entity_t);
+        ecs_vec_fini_t(NULL, &b->placed, int32_t);
         ecs_vec_fini_t(NULL, &b->glyphs, int32_t);
         ecs_vec_fini_t(NULL, &b->frame_srcs, box_draw_frame_src_t);
         ecs_vec_fini_t(NULL, &b->groups, box_draw_group_t);

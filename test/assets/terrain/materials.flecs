@@ -2,9 +2,9 @@
 // stepped TexCurve), a cliff band (a steep stepped curve on a noise mask) and mountains (ridged
 // noise under a low frequency range mask).
 
-// The masks of the same graph paint rock by slope, grass on the flats, a path along the edges of
-// large cells and forest floor in noise patches: four TextureBlend layers mapped on the world
-// with a triplanar blend, moss on the flat tops. Seen from a camera that is the focus.
+// The weights of the same graph choose rock by slope, grass on the flats, a path along the edges
+// of large cells and forest floor in noise patches: four materials of a biome, the rock mapped
+// triplanar, moss on the flat tops. Seen from a camera that is the focus.
 
 using box.transform
 using box.material
@@ -39,7 +39,7 @@ terrain_materials {
     AmbientLight: {intensity: 0.8}
   }
 
-  // Albedo of the layers, tiling images of the plane
+  // Albedo of the materials, tiling images of the plane
   rock_albedo {
     n { nodes.Noise: {frequency: 8, octaves: 4, seed: 1} }
     color { nodes.Ramp: {input: n, keys: [{0.2, {120, 116, 110}}, {0.8, {190, 186, 178}}]} }
@@ -64,10 +64,25 @@ terrain_materials {
     Graph: {output: color, width: 256}
   }
 
-  grass { PbrTextures: {albedo: grass_albedo} }
-  rock { PbrTextures: {albedo: rock_albedo} }
-  path { PbrTextures: {albedo: path_albedo} }
-  forest { PbrTextures: {albedo: forest_albedo} }
+  grass {
+    PbrTextures: {albedo: grass_albedo}
+    TerrainMaterial: {size: 6}
+  }
+
+  rock {
+    PbrTextures: {albedo: rock_albedo}
+    TerrainMaterial: {size: 6, triplanar: true}
+  }
+
+  path {
+    PbrTextures: {albedo: path_albedo}
+    TerrainMaterial: {size: 6}
+  }
+
+  forest {
+    PbrTextures: {albedo: forest_albedo}
+    TerrainMaterial: {size: 6}
+  }
 
   // Patches of moss on the flat tops, where the red of a noise is high
   moss_mask {
@@ -110,7 +125,7 @@ terrain_materials {
     base      { nodes.Add: {a: hills, b: cliffs} }
     height    { nodes.Add: {a: base, b: peaks} }
 
-    // Masks: grass, rock, path, forest floor
+    // Weights: grass, rock, path, forest floor
     slope     { nodes.Slope: {height: height} }
     rock_w    {
       nodes.Smoothstep: {input: slope, edge0_value: {0.7, 0, 0, 0}, edge1_value: {1.1, 0, 0, 0}}
@@ -133,12 +148,17 @@ terrain_materials {
 
     forest_w  { nodes.Multiply: {a: woods_m, b: off_path} }
     grass_w   { nodes.Subtract: {a: off_path, b: forest_w} }
-    masks     { nodes.Combine: {r: grass_w, g: rock_w, b: path_w, a: forest_w} }
+    ground {
+      Biome: {layers: [
+        {material: grass, weight: grass_w, blend: BlendAdd},
+        {material: rock, weight: rock_w, blend: BlendAdd},
+        {material: path, weight: path_w, blend: BlendAdd},
+        {material: forest, weight: forest_w, blend: BlendAdd}
+      ]}
+    }
 
-    Terrain: {height: height, masks: masks, tile_size: 32, resolution: 65, levels: 6,
+    Terrain: {height: height, biome: ground, tile_size: 32, resolution: 65, levels: 6,
       lod_distance: 128, min_height: -10, max_height: 450, budget: 64}
-    texture.Blend: {layers: [grass, rock, path, forest], contrast: 4}
-    texture.Mapping: {mode: MappingWorld, size: 6, blend: 0.4}
     texture.Layers: {layers: [moss]}
     Rgb: {255, 255, 255}
     PbrMaterial: {roughness: 0.95}

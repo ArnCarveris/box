@@ -538,6 +538,43 @@ void Grass_mask_weighs_density(void) {
     ecs_fini(world);
 }
 
+void Grass_materials_weigh_density(void) {
+    ecs_world_t *world = gr_world("test/assets/grass/materials.flecs", true, false);
+    ecs_entity_t terrain = gr_lookup(world, "grass_hills");
+    const char *names[5] = { "grass_everywhere", "grass_on_meadow", "grass_mixed",
+        "grass_on_paving", "grass_short" };
+    double counts[5], tallest[5] = {0};
+    ecs_vec_t blades;
+    int32_t i, k;
+    ecs_vec_init_t(NULL, &blades, box_render_grass_blade_t, 0);
+    gr_terrain_wait(world, terrain);
+    for (i = 0; i < 5; i ++) {
+        gr_blades(world, gr_lookup(world, names[i]), &blades);
+        counts[i] = ecs_vec_count(&blades);
+        for (k = 0; k < ecs_vec_count(&blades); k ++) {
+            const box_render_grass_blade_t *b = ecs_vec_get_t(&blades,
+                box_render_grass_blade_t, k);
+            tallest[i] = b->height > tallest[i] ? b->height : tallest[i];
+        }
+    }
+
+    /* Meadow and rock weigh 0.5 each: the share of the density is the sum of the weights times
+     * the table, 1, 0.5, 0.75, 0 and 1 */
+    printf("everywhere %.0f, meadow %.0f, mixed %.0f, paving %.0f, short %.0f\n", counts[0],
+        counts[1], counts[2], counts[3], counts[4]);
+    printf("tallest everywhere %.3f, short %.3f\n", tallest[0], tallest[4]);
+    test_assert(counts[0] > 1000);
+    test_assert(counts[1] > counts[0] * 0.4 && counts[1] < counts[0] * 0.6);
+    test_assert(counts[2] > counts[0] * 0.65 && counts[2] < counts[0] * 0.85);
+    test_assert(counts[3] == 0);
+    test_assert(counts[4] > counts[0] * 0.85 && counts[4] < counts[0] * 1.15);
+    test_assert(tallest[4] > 0);
+    test_assert(tallest[4] < tallest[0] * 0.55);
+    gr_expect_no_errors(world);
+    ecs_vec_fini_t(NULL, &blades, box_render_grass_blade_t);
+    ecs_fini(world);
+}
+
 void Grass_stats_show_counts_and_time(void) {
     ecs_world_t *world = gr_world("test/assets/grass/plane.flecs", false, true);
     ecs_singleton_set(world, GpuPanel, { .open = true, .interval = 0 });
@@ -870,6 +907,40 @@ static box_render_gpu_stats_t gr_stats(
     return result;
 }
 
+void Grass_fields_prepare_blades(void) {
+    ecs_world_t *world = gr_world("test/assets/grass/materials.flecs", false, true);
+    ecs_remove(world, gr_lookup(world, "grass_everywhere"), Grass);
+    ecs_remove(world, gr_lookup(world, "grass_mixed"), Grass);
+    ecs_remove(world, gr_lookup(world, "grass_on_paving"), Grass);
+    ecs_remove(world, gr_lookup(world, "grass_short"), Grass);
+    ecs_entity_t meadow = gr_lookup(world, "grass_on_meadow");
+    Grass *g = ecs_get_mut(world, meadow, Grass);
+    g->field_pixels = 10;
+    g->shadow_distance = 60;
+    ecs_modified(world, meadow, Grass);
+    ecs_entity_t view = gr_lookup(world, "grass_view");
+    ecs_get_mut(world, view, View)->shadows.enabled = true;
+    ecs_modified(world, view, View);
+    ecs_entity_t camera = gr_lookup(world, "grass_walker");
+    Camera *c = ecs_get_mut(world, camera, Camera);
+    c->ortho = true;
+    c->ortho_height = 128;
+    ecs_modified(world, camera, Camera);
+    gr_terrain_wait(world, gr_lookup(world, "grass_hills"));
+    box_render_gpu_stats_t far_view = gr_stats(world);
+    test_int(far_view.count.grass_cascades, 0);
+
+    ecs_get_mut(world, camera, Camera)->ortho_height = 6;
+    ecs_modified(world, camera, Camera);
+    gr_frames(world, 2);
+    box_render_gpu_stats_t close_view = gr_stats(world);
+    test_assert(close_view.count.grass_cascades > 0);
+    test_int(far_view.count.pipelines, close_view.count.pipelines);
+    test_int(far_view.count.compiles, close_view.count.compiles);
+    gr_expect_no_errors(world);
+    ecs_fini(world);
+}
+
 void Grass_casts_into_cascades(void) {
     ecs_world_t *world = gr_world("test/assets/grass/plane.flecs", false, true);
     ecs_entity_t meadow = gr_lookup(world, "meadow");
@@ -1008,16 +1079,9 @@ void Grass_reused_cascades_keep_casters(void) {
     double every = gr_bright(px);
     stbi_image_free(px);
 
-    // Cascades rendered every 4th frame: the cascades the grass casts into keep their casters
-    // between those frames and only draw the grass again, so the slab still shadows the meadow
-    View *v = ecs_get_mut(world, view, View);
-    int32_t i, cascades = v->shadows.cascades;
-    for (i = 0; i < cascades; i ++) {
-        v->shadows.interval[i] = 4;
-    }
-
-    ecs_modified(world, view, View);
-    gr_frames(world, 4);
+    // The cascades keep their casters in their caches and only draw the grass again over them,
+    // so the slab still shadows the meadow
+    int32_t i, cascades = ecs_get(world, view, View)->shadows.cascades;
     box_render_gpu_stats_t before = gr_stats(world);
     for (i = 0; i < 4; i ++) {
         char file[64];
@@ -1025,7 +1089,7 @@ void Grass_reused_cascades_keep_casters(void) {
         px = gr_capture(world, file);
         double bright = gr_bright(px);
         stbi_image_free(px);
-        printf("brightness %.2f rendering every frame, %.2f reused\n", every, bright);
+        printf("brightness %.2f first, %.2f kept\n", every, bright);
         test_assert(fabs(bright - every) < every * 0.01);
     }
 
@@ -1034,8 +1098,8 @@ void Grass_reused_cascades_keep_casters(void) {
         (int)(after.count.shadow_cascades - before.count.shadow_cascades),
         (int)(after.count.shadow_cascades_kept - before.count.shadow_cascades_kept),
         (int)(after.count.grass_cascades - before.count.grass_cascades));
-    test_int(after.count.shadow_cascades - before.count.shadow_cascades, cascades);
-    test_int(after.count.shadow_cascades_kept - before.count.shadow_cascades_kept, 3 * cascades);
+    test_int(after.count.shadow_cascades - before.count.shadow_cascades, 0);
+    test_int(after.count.shadow_cascades_kept - before.count.shadow_cascades_kept, 4 * cascades);
     test_assert(after.count.grass_cascades - before.count.grass_cascades >= 4);
 
     gr_expect_no_errors(world);
@@ -1271,5 +1335,152 @@ void Grass_culls_behind_hills(void) {
     gr_expect_no_errors(world);
     ecs_vec_fini_t(NULL, &culled, box_render_grass_blade_t);
     ecs_vec_fini_t(NULL, &open, box_render_grass_blade_t);
+    ecs_fini(world);
+}
+
+void Grass_cache_kept_until_inputs_change(void) {
+    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs", false, false);
+    ecs_entity_t meadow = gr_lookup(world, "meadow");
+    ecs_entity_t camera = gr_lookup(world, "grass_camera");
+    ecs_singleton_set(world, GpuPanel, { .open = true, .interval = 0 });
+    gr_frames(world, 12);
+
+    // Once made, the blades of a still camera are not made again
+    box_render_gpu_stats_t stats = gr_stats(world);
+    int64_t made = stats.count.grass_built_patches;
+    test_assert(made > 0);
+    test_assert(stats.count.grass_built_blades > 0);
+    gr_frames(world, 12);
+    stats = gr_stats(world);
+    printf("made %d patches, then %d while still\n", (int)made,
+        (int)(stats.count.grass_built_patches - made));
+    test_int(stats.count.grass_built_patches, made);
+
+    // Turning the camera draws other blades but makes none
+    ecs_set(world, camera, Rotation, {-0.25f, 1.2f, 0});
+    gr_frames(world, 12);
+    stats = gr_stats(world);
+    test_int(stats.count.grass_built_patches, made);
+
+    // Moving the camera makes the patches that come into range
+    float eye[3];
+    gr_position(world, camera, eye);
+    ecs_set(world, camera, Position, {eye[0] + 20.0f, eye[1], eye[2]});
+    gr_frames(world, 12);
+    stats = gr_stats(world);
+    int64_t moved = stats.count.grass_built_patches - made;
+    printf("made %d patches after moving\n", (int)moved);
+    test_assert(moved > 0);
+    test_assert(moved < made);
+
+    // Changing the Grass makes them all again
+    made = stats.count.grass_built_patches;
+    gr_shape(world, meadow, 0.5f, 0.3f);
+    gr_frames(world, 12);
+    stats = gr_stats(world);
+    printf("made %d patches after a change of the Grass\n",
+        (int)(stats.count.grass_built_patches - made));
+    test_assert(stats.count.grass_built_patches - made >= moved);
+
+    gr_expect_no_errors(world);
+    ecs_fini(world);
+}
+
+void Grass_dense_patch_pages(void) {
+    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs", false, false);
+    ecs_entity_t meadow = gr_lookup(world, "meadow");
+    ecs_entity_t camera = gr_lookup(world, "grass_camera");
+    ecs_singleton_set(world, GpuPanel, { .open = true, .interval = 0 });
+    enum { cells = 41 };
+    ecs_set(world, meadow, Grass, {.density = cells * cells / 64.0f, .lod = {16, 20, 24},
+        .min_width = 0.1f, .max_width = 0.15f});
+    ecs_set(world, camera, Rotation, {-1.5707963f, 0, 0});
+    ecs_vec_t blades;
+    ecs_vec_init_t(NULL, &blades, box_render_grass_blade_t, 0);
+    int64_t patches = 0;
+    for (int32_t frame = 0; frame < 3; frame ++) {
+        float start = frame == 1 ? -64.0f : 0.0f;
+        ecs_set(world, camera, Position, {start + 4, 10, 4});
+        gr_frames(world, 10);
+        box_render_gpu_stats_t stats = gr_stats(world);
+        test_assert(stats.count.grass_built_patches > patches);
+        patches = stats.count.grass_built_patches;
+        test_int(stats.count.grass_built_blades, patches * cells * cells);
+
+        gr_blades(world, meadow, &blades);
+        bool seen[cells][cells] = {0};
+        int32_t count = 0;
+        for (int32_t i = 0; i < ecs_vec_count(&blades); i ++) {
+            const box_render_grass_blade_t *b = ecs_vec_get_t(&blades,
+                box_render_grass_blade_t, i);
+            float x = b->position[0] - start, z = b->position[2];
+            if (x >= 0 && x < 8 && z >= 0 && z < 8) {
+                int32_t ix = (int32_t)(x * cells / 8), iz = (int32_t)(z * cells / 8);
+                test_bool(seen[iz][ix], false);
+                seen[iz][ix] = true;
+                count ++;
+            }
+        }
+
+        test_int(count, cells * cells);
+    }
+
+    gr_expect_no_errors(world);
+    ecs_vec_fini_t(NULL, &blades, box_render_grass_blade_t);
+    ecs_fini(world);
+}
+
+void Grass_follows_terrain_edit(void) {
+    ecs_world_t *world = gr_world("test/assets/grass/terrain.flecs", true, false);
+    ecs_entity_t terrain = gr_lookup(world, "grass_hills");
+    ecs_entity_t grass = gr_lookup(world, "grass_unmasked");
+    ecs_vec_t blades;
+    double origin[3];
+    float focus[3] = {32, 0, 0};
+    float before = 0, after = 0;
+    int32_t i, frame, checked = 0, raised = 0;
+    ecs_vec_init_t(NULL, &blades, box_render_grass_blade_t, 0);
+    gr_terrain_wait(world, terrain);
+    gr_blades(world, grass, &blades);
+    test_assert(ecs_vec_count(&blades) > 0);
+    box_terrain_origin(world, terrain, origin);
+    test_bool(box_terrain_height(world, terrain, 32 - origin[0], -origin[2], &before), true);
+
+    // Raise the ground ahead of the camera, the blades there stand on the raised ground
+    ecs_entity_t mound = ecs_new_w_pair(world, EcsChildOf, terrain);
+    ecs_set(world, mound, Position, {32, 0, 0});
+    ecs_set(world, mound, Ellipse, {.radius = {12, 12}});
+    ecs_set(world, mound, TerrainModifier, {.op = ModifierAdd, .height = 3, .falloff = 4,
+        .strength = 1});
+    for (frame = 0; frame < 120; frame ++) {
+        gr_frames(world, 1);
+    }
+
+    gr_terrain_wait(world, terrain);
+    box_terrain_origin(world, terrain, origin);
+    test_bool(box_terrain_height(world, terrain, 32 - origin[0], -origin[2], &after), true);
+    test_assert(after - before > 2.5f);
+    gr_blades(world, grass, &blades);
+    for (i = 0; i < ecs_vec_count(&blades); i ++) {
+        const box_render_grass_blade_t *b = ecs_vec_get_t(&blades,
+            box_render_grass_blade_t, i);
+        float h = 0;
+        if (gr_flat_distance(b, focus) > 24.0f ||
+            !box_terrain_height(world, terrain, b->position[0] - origin[0],
+                b->position[2] - origin[2], &h))
+        {
+            continue;
+        }
+
+        test_assert(fabsf(b->position[1] - ((float)origin[1] + h)) < 0.05f);
+        raised += gr_flat_distance(b, focus) < 10.0f;
+        checked ++;
+    }
+
+    printf("checked %d of %d, %d on the mound\n", checked, ecs_vec_count(&blades), raised);
+    test_assert(checked > 100);
+    test_assert(raised > 20);
+    gr_expect_no_errors(world);
+    ecs_vec_fini_t(NULL, &blades, box_render_grass_blade_t);
     ecs_fini(world);
 }

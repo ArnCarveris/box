@@ -10,41 +10,41 @@ using trees
 using state
 using assets
 
-// The undergrowth of the infinite forest: a ChunkGrid of small UNDER_CELL cells close around the focus
-// whose template scatters the plants of the forest library (forest/undergrowth.flecs) over the
-// terrain, so the floor is dense near the player and costs a bounded number of cells.
-//
+// The undergrowth of the infinite forest: the cells of the stands close around the
+// focus whose template scatters the plants of the forest library (forest/undergrowth.flecs) over
+// the terrain, so the floor is dense near the player and costs a bounded number of cells.
+
 // Where a plant grows follows the masks of the terrain, the light of the stand and the trees:
+
 // - the clearings and alpine meadows (mask channel 1): dense grass and the flowers of the
 //   season, shrubs along their rims
+
 // - the forest floor (channel 0): grass and sedge by the light of the stand, dense under the
 //   birch groves and oaks, sparse under beech and conifers, where ferns, moss, mushrooms and
 //   twigs take over; leaf litter everywhere under the broadleaves; logs, stumps and rocks
+
 // - the trails (channel 2): bare, shrubs along their edges
 // - the rock walls (channel 3): bare, scree stones below them
-// The light and the share of broadleaves of a cell come from the stand noise of stands.flecs at
-// its middle, so the floor follows the trees above it, and every scatter keeps clear of the
-// trunks of the mature trees with Scatter avoid against their placement (the *Trunks prefabs of
-// stands.flecs).
-//
-// The small plants grow within UNDER_NEAR (level 0), the ferns, shrubs, logs, stumps and rocks
-// out to UNDER_FAR (level 1); a cell keeps them as it changes level. Each size class fades out
-// with a DrawRange before its cells drop it, the grass first and the shrubs and logs last, so
-// the edge of the undergrowth never shows as a ring.
-//
-// Plants have their origin on the ground, like the trees (trees.flecs) they stand on terrain at
-// any height: their WindSway bends them from their own foot (local_base) rather than from a
-// ground at Y 0, with the sway of the forest library, so the gusts roll through the grass and
-// shrubs on hills as in valleys, and their blades, fronds and leaves flutter on top of that.
+
+// The light and the share of broadleaves of a cell come from the stand noise of state.flecs at its
+// middle, so the floor follows the trees above it, and every scatter keeps clear of the trunks of
+// the mature trees with Scatter avoid.
+
+// The small plants grow within UNDER_NEAR (level 0), the ferns, shrubs, logs, stumps and rocks out
+// to UNDER_FAR (level 1); a cell keeps them as it changes level.
+
+// Each size class fades out with a DrawRange before its cells drop it, the grass first and the
+// shrubs and logs last, so the edge of the undergrowth never shows as a ring.
+
+// Plants have their origin on the ground, like the trees (trees.flecs) they stand on terrain at any
+// height: their WindSway bends them from their own foot (local_base) rather than from a ground at Y
+// 0, with the sway of the forest library,
+
+// so the gusts roll through the grass and shrubs on hills as in valleys, and their blades, fronds
+// and leaves flutter on top of that.
 state {
-  // Cells of UNDER_CELL meters: level 0 within UNDER_NEAR of the focus, everything, level 1
-  // within UNDER_FAR, the larger plants. UNDER_BUDGET cells load per frame, within
-  // UNDER_BUDGET_MS
-  export const UNDER_CELL: f32 = 16
   export const UNDER_NEAR: f32 = 36
   export const UNDER_FAR: f32 = 64
-  export const UNDER_BUDGET: i32 = 12
-  export const UNDER_BUDGET_MS: f32 = 3
 
   // The size classes fade out between range - fade and range + fade, within the ring of their
   // level: mushrooms, moss and twigs, grass and flowers, litter, ferns, then shrubs, logs,
@@ -70,31 +70,41 @@ assets {
   // bending from their foot, one entity an instance
   prefab WildGrass : ForestGrass {
     DrawRange: {far_: UNDER_GRASS_RANGE, fade: UNDER_GRASS_FADE}
-    WindSway: {bend: SWAY_GRASS_BEND, height: SWAY_GRASS_HEIGHT, base: 0, flutter: SWAY_GRASS_FLUTTER, flutter_frequency: SWAY_GRASS_FREQUENCY, flutter_reach: 0.25, local_base: true}
+    WindSway: {bend: SWAY_GRASS_BEND, height: SWAY_GRASS_HEIGHT, base: 0,
+      flutter: SWAY_GRASS_FLUTTER, flutter_frequency: SWAY_GRASS_FREQUENCY, flutter_reach: 0.25,
+      local_base: true}
     NoBake
   }
 
   prefab WildSedge : ForestSedge {
     DrawRange: {far_: UNDER_GRASS_RANGE, fade: UNDER_GRASS_FADE}
-    WindSway: {bend: SWAY_GRASS_BEND, height: SWAY_GRASS_HEIGHT, base: 0, flutter: SWAY_GRASS_FLUTTER, flutter_frequency: SWAY_GRASS_FREQUENCY, flutter_reach: 0.25, local_base: true}
+    WindSway: {bend: SWAY_GRASS_BEND, height: SWAY_GRASS_HEIGHT, base: 0,
+      flutter: SWAY_GRASS_FLUTTER, flutter_frequency: SWAY_GRASS_FREQUENCY, flutter_reach: 0.25,
+      local_base: true}
     NoBake
   }
 
   prefab WildFlower : ForestFlower {
     DrawRange: {far_: UNDER_GRASS_RANGE, fade: UNDER_GRASS_FADE}
-    WindSway: {bend: SWAY_FLOWER_BEND, height: SWAY_FLOWER_HEIGHT, base: 0, flutter: SWAY_FLOWER_FLUTTER, flutter_frequency: SWAY_FLOWER_FREQUENCY, flutter_reach: 0.2, local_base: true}
+    WindSway: {bend: SWAY_FLOWER_BEND, height: SWAY_FLOWER_HEIGHT, base: 0,
+      flutter: SWAY_FLOWER_FLUTTER, flutter_frequency: SWAY_FLOWER_FREQUENCY, flutter_reach: 0.2,
+      local_base: true}
     NoBake
   }
 
   prefab WildFlowerWhite : ForestFlowerWhite {
     DrawRange: {far_: UNDER_GRASS_RANGE, fade: UNDER_GRASS_FADE}
-    WindSway: {bend: SWAY_FLOWER_BEND, height: SWAY_FLOWER_HEIGHT, base: 0, flutter: SWAY_FLOWER_FLUTTER, flutter_frequency: SWAY_FLOWER_FREQUENCY, flutter_reach: 0.2, local_base: true}
+    WindSway: {bend: SWAY_FLOWER_BEND, height: SWAY_FLOWER_HEIGHT, base: 0,
+      flutter: SWAY_FLOWER_FLUTTER, flutter_frequency: SWAY_FLOWER_FREQUENCY, flutter_reach: 0.2,
+      local_base: true}
     NoBake
   }
 
   prefab WildFlowerViolet : ForestFlowerViolet {
     DrawRange: {far_: UNDER_GRASS_RANGE, fade: UNDER_GRASS_FADE}
-    WindSway: {bend: SWAY_FLOWER_BEND, height: SWAY_FLOWER_HEIGHT, base: 0, flutter: SWAY_FLOWER_FLUTTER, flutter_frequency: SWAY_FLOWER_FREQUENCY, flutter_reach: 0.2, local_base: true}
+    WindSway: {bend: SWAY_FLOWER_BEND, height: SWAY_FLOWER_HEIGHT, base: 0,
+      flutter: SWAY_FLOWER_FLUTTER, flutter_frequency: SWAY_FLOWER_FREQUENCY, flutter_reach: 0.2,
+      local_base: true}
     NoBake
   }
 
@@ -105,19 +115,24 @@ assets {
 
   prefab WildFern : ForestFern {
     DrawRange: {far_: UNDER_FERN_RANGE, fade: UNDER_FERN_FADE}
-    WindSway: {bend: SWAY_FERN_BEND, height: SWAY_FERN_HEIGHT, base: 0, flutter: SWAY_FERN_FLUTTER, flutter_frequency: SWAY_FERN_FREQUENCY, flutter_reach: 0.4, local_base: true}
+    WindSway: {bend: SWAY_FERN_BEND, height: SWAY_FERN_HEIGHT, base: 0, flutter: SWAY_FERN_FLUTTER,
+      flutter_frequency: SWAY_FERN_FREQUENCY, flutter_reach: 0.4, local_base: true}
     NoBake
   }
 
   // The parts of the larger plants, bending from the foot of their plant: a part base meters
   // above it sets base to 0 - its height (WildShrub, WildStump)
   prefab WildHazelCard : ForestShrubHazel {
-    WindSway: {bend: SWAY_SHRUB_BEND, height: SWAY_SHRUB_HEIGHT, base: 0, flutter: SWAY_SHRUB_FLUTTER, flutter_frequency: SWAY_SHRUB_FREQUENCY, flutter_reach: 0.3, local_base: true}
+    WindSway: {bend: SWAY_SHRUB_BEND, height: SWAY_SHRUB_HEIGHT, base: 0,
+      flutter: SWAY_SHRUB_FLUTTER, flutter_frequency: SWAY_SHRUB_FREQUENCY, flutter_reach: 0.3,
+      local_base: true}
     NoBake
   }
 
   prefab WildElderCard : ForestShrubElder {
-    WindSway: {bend: SWAY_SHRUB_BEND, height: SWAY_SHRUB_HEIGHT, base: 0, flutter: SWAY_SHRUB_FLUTTER, flutter_frequency: SWAY_SHRUB_FREQUENCY, flutter_reach: 0.3, local_base: true}
+    WindSway: {bend: SWAY_SHRUB_BEND, height: SWAY_SHRUB_HEIGHT, base: 0,
+      flutter: SWAY_SHRUB_FLUTTER, flutter_frequency: SWAY_SHRUB_FREQUENCY, flutter_reach: 0.3,
+      local_base: true}
     NoBake
   }
 
@@ -144,7 +159,6 @@ assets {
     const seed = 0.31
     const size = 1.5
 
-
     for c in 0..15 {
       const a = c * 2.39996 + seed * 6.2832
       const e = 0.15 + 1.25 * forest_hash(c + 1, seed * 31)
@@ -160,8 +174,11 @@ assets {
       const py = 0.08 + oy * size * 0.45
       "card_{c}" : WildHazelCard {
         Position: {ox * size * 0.28, py, oz * size * 0.28}
-        WindSway: {bend: SWAY_SHRUB_BEND, height: SWAY_SHRUB_HEIGHT, base: 0 - py, flutter: SWAY_SHRUB_FLUTTER, flutter_frequency: SWAY_SHRUB_FREQUENCY, flutter_reach: 0.3, local_base: true}
-        Rotation: {forest_card_pitch(jy / jl, b), forest_card_yaw(jx / jl, jy / jl, jz / jl, b), forest_card_roll(jy / jl, b)}
+        WindSway: {bend: SWAY_SHRUB_BEND, height: SWAY_SHRUB_HEIGHT, base: 0 - py,
+          flutter: SWAY_SHRUB_FLUTTER, flutter_frequency: SWAY_SHRUB_FREQUENCY, flutter_reach: 0.3,
+          local_base: true}
+        Rotation: {forest_card_pitch(jy / jl, b), forest_card_yaw(jx / jl, jy / jl, jz / jl, b),
+          forest_card_roll(jy / jl, b)}
         Scale: {card, card, card}
       }
     }
@@ -171,7 +188,6 @@ assets {
     DrawRange: {far_: UNDER_LARGE_RANGE, fade: UNDER_LARGE_FADE}
     const seed = 0.67
     const size = 1.2
-
 
     for c in 0..15 {
       const a = c * 2.39996 + seed * 6.2832
@@ -188,8 +204,11 @@ assets {
       const py = 0.06 + oy * size * 0.36
       "card_{c}" : WildHazelCard {
         Position: {ox * size * 0.34, py, oz * size * 0.34}
-        WindSway: {bend: SWAY_SHRUB_BEND, height: SWAY_SHRUB_HEIGHT, base: 0 - py, flutter: SWAY_SHRUB_FLUTTER, flutter_frequency: SWAY_SHRUB_FREQUENCY, flutter_reach: 0.3, local_base: true}
-        Rotation: {forest_card_pitch(jy / jl, b), forest_card_yaw(jx / jl, jy / jl, jz / jl, b), forest_card_roll(jy / jl, b)}
+        WindSway: {bend: SWAY_SHRUB_BEND, height: SWAY_SHRUB_HEIGHT, base: 0 - py,
+          flutter: SWAY_SHRUB_FLUTTER, flutter_frequency: SWAY_SHRUB_FREQUENCY, flutter_reach: 0.3,
+          local_base: true}
+        Rotation: {forest_card_pitch(jy / jl, b), forest_card_yaw(jx / jl, jy / jl, jz / jl, b),
+          forest_card_roll(jy / jl, b)}
         Scale: {card, card, card}
       }
     }
@@ -199,7 +218,6 @@ assets {
     DrawRange: {far_: UNDER_LARGE_RANGE, fade: UNDER_LARGE_FADE}
     const seed = 0.83
     const size = 1.7
-
 
     for c in 0..15 {
       const a = c * 2.39996 + seed * 6.2832
@@ -216,8 +234,11 @@ assets {
       const py = 0.08 + oy * size * 0.45
       "card_{c}" : WildElderCard {
         Position: {ox * size * 0.28, py, oz * size * 0.28}
-        WindSway: {bend: SWAY_SHRUB_BEND, height: SWAY_SHRUB_HEIGHT, base: 0 - py, flutter: SWAY_SHRUB_FLUTTER, flutter_frequency: SWAY_SHRUB_FREQUENCY, flutter_reach: 0.3, local_base: true}
-        Rotation: {forest_card_pitch(jy / jl, b), forest_card_yaw(jx / jl, jy / jl, jz / jl, b), forest_card_roll(jy / jl, b)}
+        WindSway: {bend: SWAY_SHRUB_BEND, height: SWAY_SHRUB_HEIGHT, base: 0 - py,
+          flutter: SWAY_SHRUB_FLUTTER, flutter_frequency: SWAY_SHRUB_FREQUENCY, flutter_reach: 0.3,
+          local_base: true}
+        Rotation: {forest_card_pitch(jy / jl, b), forest_card_yaw(jx / jl, jy / jl, jz / jl, b),
+          forest_card_roll(jy / jl, b)}
         Scale: {card, card, card}
       }
     }
@@ -335,7 +356,8 @@ assets {
 
     wood : WildStumpBeech {
       Position: {0, height / 2 - 0.05, 0}
-      WindSway: {bend: SWAY_BROADLEAF_BEND, height: SWAY_BROADLEAF_HEIGHT, base: 0.05 - height / 2, local_base: true}
+      WindSway: {bend: SWAY_BROADLEAF_BEND, height: SWAY_BROADLEAF_HEIGHT, base: 0.05 - height / 2,
+        local_base: true}
       Scale: {radius, height + 0.1, radius}
       Frustum: {segments: 12, smooth: true, length: 1, radius_bottom: 1.15, radius_top: 0.95}
     }
@@ -365,7 +387,8 @@ assets {
 
     wood : WildStumpOak {
       Position: {0, height / 2 - 0.05, 0}
-      WindSway: {bend: SWAY_BROADLEAF_BEND, height: SWAY_BROADLEAF_HEIGHT, base: 0.05 - height / 2, local_base: true}
+      WindSway: {bend: SWAY_BROADLEAF_BEND, height: SWAY_BROADLEAF_HEIGHT, base: 0.05 - height / 2,
+        local_base: true}
       Scale: {radius, height + 0.1, radius}
       Frustum: {segments: 12, smooth: true, length: 1, radius_bottom: 1.2, radius_top: 0.95}
     }
@@ -395,7 +418,8 @@ assets {
 
     wood : WildStumpSpruce {
       Position: {0, height / 2 - 0.05, 0}
-      WindSway: {bend: SWAY_CONIFER_BEND, height: SWAY_CONIFER_HEIGHT, base: 0.05 - height / 2, local_base: true}
+      WindSway: {bend: SWAY_CONIFER_BEND, height: SWAY_CONIFER_HEIGHT, base: 0.05 - height / 2,
+        local_base: true}
       Scale: {radius, height + 0.1, radius}
       Frustum: {segments: 12, smooth: true, length: 1, radius_bottom: 1.15, radius_top: 0.95}
     }
@@ -422,10 +446,7 @@ assets {
   prefab WildRock {
     DrawRange: {far_: UNDER_LARGE_RANGE, fade: UNDER_LARGE_FADE}
 
-    stone : ForestRock {
-      Position: {0, 0.08, 0}
-      Scale: {1, 0.58, 0.82}
-    }
+    stone : ForestRock { Position: {0, 0.08, 0}; Scale: {1, 0.58, 0.82} }
   }
 
   prefab WildRockFlat {
@@ -520,10 +541,7 @@ assets {
   prefab WildMoss {
     DrawRange: {far_: UNDER_SMALL_RANGE, fade: UNDER_SMALL_FADE}
 
-    cushion : ForestMoss {
-      Position: {0, -0.02, 0}
-      Scale: {0.45, 0.14, 0.36}
-    }
+    cushion : ForestMoss { Position: {0, -0.02, 0}; Scale: {0.45, 0.14, 0.36} }
   }
 
   // A cell of the undergrowth, its corner at cell_x cell_z cells
@@ -531,7 +549,11 @@ assets {
     prop cell_x: i32 = 0
     prop cell_z: i32 = 0
     prop level: i32 = 0
-    prop size: f32 = 16
+    prop size: f32 = 32
+    prop broad_trunks: entity = 0
+    prop slope_trunks: entity = 0
+    prop high_trunks: entity = 0
+    prop edge_trunks: entity = 0
 
     // The stand over the middle of the cell (stands.flecs): the light on its floor, from the
     // deep shade of beech and conifers to the open birch groves, and its share of broadleaves,
@@ -553,201 +575,164 @@ assets {
     if level == 0 {
       // Dense grass over the clearings and meadows, thinning toward their rims, and a little
       // sedge in it
-      meadow {
-        Scatter: {
-          items: [{WildGrass, 1}, {WildSedge, 0.15}],
-          density: UNDER_MEADOW, seed: 8101,
-          ground: infinite_forest.land, mask_channel: 1, mask_min: 0.35, mask_max: 1, mask_edge: 0.3,
-          slope_max: 32, height_min: GROUND_MIN, height_max: SNOW_LINE,
-          scale_min: 0.42, scale_max: 0.8, avoid: [WildEdgeTrunks, WildBroadTrunks],
-          avoid_radius: 0.6, spatial_ignore: true
-        }
-      }
+      meadow { Scatter: {
+        items: [{WildGrass, 1}, {WildSedge, 0.15}],
+        density: UNDER_MEADOW, seed: 8101,
+        ground: infinite_forest.land, mask_channel: 1, mask_min: 0.35, mask_max: 1,
+        mask_edge: 0.3,
+        slope_max: 32, height_min: GROUND_MIN, height_max: SNOW_LINE,
+        scale_min: 0.42, scale_max: 0.8, avoid: [edge_trunks, broad_trunks],
+        avoid_radius: 0.6, spatial_ignore: true
+      } }
 
       // Flowers of the season in the clearings, in patches
-      flowers {
-        Scatter: {
-          items: [{WildFlower, w_yellow}, {WildFlowerWhite, w_white}, {WildFlowerViolet, w_violet}],
-          density: 24, seed: 8102,
-          ground: infinite_forest.land, mask_channel: 1, mask_min: 0.5, mask_max: 1, mask_edge: 0.2,
-          slope_max: 30, height_min: GROUND_MIN, height_max: SNOW_LINE - 30,
-          scale_min: 0.32, scale_max: 0.56, avoid: [WildEdgeTrunks], avoid_radius: 0.6,
-          spatial_ignore: true
-        }
-      }
+      flowers { Scatter: {
+        items: [{WildFlower, w_yellow}, {WildFlowerWhite, w_white}, {WildFlowerViolet, w_violet}],
+        density: 24, seed: 8102,
+        ground: infinite_forest.land, mask_channel: 1, mask_min: 0.5, mask_max: 1, mask_edge: 0.2,
+        slope_max: 30, height_min: GROUND_MIN, height_max: SNOW_LINE - 30,
+        scale_min: 0.32, scale_max: 0.56, avoid: [edge_trunks], avoid_radius: 0.6,
+        spatial_ignore: true
+      } }
 
       // Grass in the sunny spots of the forest floor, with the light of the stand
-      sunny {
-        Scatter: {
-          items: [{WildGrass, 1}, {WildSedge, 0.3}],
-          density: 6 + UNDER_FLOOR_GRASS * light * light, seed: 8103,
-          ground: infinite_forest.land, mask_channel: 0, mask_min: 0.3, mask_max: 1, mask_edge: 0.2,
-          slope_max: 32, height_min: GROUND_MIN, height_max: WILD_TREE_LINE + 30,
-          scale_min: 0.34, scale_max: 0.62,
-          avoid: [WildBroadTrunks, WildSlopeTrunks, WildHighlandTrunks], avoid_radius: 0.6,
-          spatial_ignore: true
-        }
-      }
+      sunny { Scatter: {
+        items: [{WildGrass, 1}, {WildSedge, 0.3}],
+        density: 6 + UNDER_FLOOR_GRASS * light * light, seed: 8103,
+        ground: infinite_forest.land, mask_channel: 0, mask_min: 0.3, mask_max: 1, mask_edge: 0.2,
+        slope_max: 32, height_min: GROUND_MIN, height_max: WILD_TREE_LINE + 30,
+        scale_min: 0.34, scale_max: 0.62,
+        avoid: [broad_trunks, slope_trunks, high_trunks], avoid_radius: 0.6,
+        spatial_ignore: true
+      } }
 
       // Sedge in the shade under the stands
-      sedge {
-        Scatter: {
-          items: [{WildSedge, 1}],
-          density: 6 + 24 * (1 - light), seed: 8104,
-          ground: infinite_forest.land, mask_channel: 0, mask_min: 0.45, mask_max: 1, mask_edge: 0.2,
-          slope_max: 34, height_min: GROUND_MIN, height_max: WILD_TREE_LINE,
-          scale_min: 0.4, scale_max: 0.7,
-          avoid: [WildBroadTrunks, WildSlopeTrunks, WildHighlandTrunks], avoid_radius: 0.6,
-          spatial_ignore: true
-        }
-      }
+      sedge { Scatter: {
+        items: [{WildSedge, 1}],
+        density: 6 + 24 * (1 - light), seed: 8104,
+        ground: infinite_forest.land, mask_channel: 0, mask_min: 0.45, mask_max: 1,
+        mask_edge: 0.2,
+        slope_max: 34, height_min: GROUND_MIN, height_max: WILD_TREE_LINE,
+        scale_min: 0.4, scale_max: 0.7,
+        avoid: [broad_trunks, slope_trunks, high_trunks], avoid_radius: 0.6,
+        spatial_ignore: true
+      } }
 
       // Wood anemones and celandine under the broadleaves
-      anemones {
-        Scatter: {
-          items: [{WildFlowerWhite, 3}, {WildFlower, 1}],
-          density: 1 + 10 * broad, seed: 8105,
-          ground: infinite_forest.land, mask_channel: 0, mask_min: 0.5, mask_max: 1, mask_edge: 0.2,
-          slope_max: 30, height_min: GROUND_MIN, height_max: WILD_BROAD_HEIGHT + 40,
-          scale_min: 0.28, scale_max: 0.46, avoid: [WildBroadTrunks], avoid_radius: 0.5,
-          spatial_ignore: true
-        }
-      }
+      anemones { Scatter: {
+        items: [{WildFlowerWhite, 3}, {WildFlower, 1}],
+        density: 1 + 10 * broad, seed: 8105,
+        ground: infinite_forest.land, mask_channel: 0, mask_min: 0.5, mask_max: 1, mask_edge: 0.2,
+        slope_max: 30, height_min: GROUND_MIN, height_max: WILD_BROAD_HEIGHT + 40,
+        scale_min: 0.28, scale_max: 0.46, avoid: [broad_trunks], avoid_radius: 0.5,
+        spatial_ignore: true
+      } }
 
       // Leaf litter under the broadleaves, lying on the ground
-      litter {
-        Scatter: {
-          items: [{WildLitter, 1}],
-          density: 3 + 40 * broad, seed: 8106,
-          ground: infinite_forest.land, mask_channel: 0, mask_min: 0.4, mask_max: 1, mask_edge: 0.2,
-          slope_max: 36, height_min: GROUND_MIN, height_max: WILD_TREE_LINE,
-          align: 1, scale_min: 0.7, scale_max: 1.3, sink: -0.01, spatial_ignore: true
-        }
-      }
+      litter { Scatter: {
+        items: [{WildLitter, 1}],
+        density: 3 + 40 * broad, seed: 8106,
+        ground: infinite_forest.land, mask_channel: 0, mask_min: 0.4, mask_max: 1, mask_edge: 0.2,
+        slope_max: 36, height_min: GROUND_MIN, height_max: WILD_TREE_LINE,
+        align: 1, scale_min: 0.7, scale_max: 1.3, sink: -0.01, spatial_ignore: true
+      } }
 
       // Mushrooms, twigs and moss in the stands: twigs under the broadleaves, moss under the
       // conifers, fly agarics among the birches and spruces
-      small {
-        Scatter: {
-          items: [
-            {WildMushrooms, 0.6}, {WildAgarics, 0.1 + 0.3 * grove + 0.2 * (1 - broad)},
-            {WildTwig, 0.3 + 1.2 * broad}, {WildMoss, 0.3 + 1.4 * (1 - broad)}
-          ],
-          density: 2 + 4 * (1 - light), seed: 8107,
-          ground: infinite_forest.land, mask_channel: 0, mask_min: 0.6, mask_max: 1, mask_edge: 0.15,
-          slope_max: 32, height_min: GROUND_MIN, height_max: WILD_TREE_LINE,
-          align: 0.6, scale_min: 0.8, scale_max: 1.3,
-          avoid: [WildBroadTrunks, WildSlopeTrunks, WildHighlandTrunks], avoid_radius: 0.5,
-          spatial_ignore: true
-        }
-      }
+      small { Scatter: {
+        items: [
+          {WildMushrooms, 0.6}, {WildAgarics, 0.1 + 0.3 * grove + 0.2 * (1 - broad)},
+          {WildTwig, 0.3 + 1.2 * broad}, {WildMoss, 0.3 + 1.4 * (1 - broad)}
+        ],
+        density: 2 + 4 * (1 - light), seed: 8107,
+        ground: infinite_forest.land, mask_channel: 0, mask_min: 0.6, mask_max: 1,
+        mask_edge: 0.15,
+        slope_max: 32, height_min: GROUND_MIN, height_max: WILD_TREE_LINE,
+        align: 0.6, scale_min: 0.8, scale_max: 1.3,
+        avoid: [broad_trunks, slope_trunks, high_trunks], avoid_radius: 0.5,
+        spatial_ignore: true
+      } }
     }
 
     // Ferns in the shade under the stands
-    ferns {
-      Scatter: {
-        items: [{WildFern, 1}],
-        density: 3 + 16 * (1 - light), spacing: 0.8, mode: ScatterPoisson, seed: 8201,
-        ground: infinite_forest.land, mask_channel: 0, mask_min: 0.45, mask_max: 1, mask_edge: 0.2,
-        slope_max: 34, height_min: GROUND_MIN, height_max: WILD_TREE_LINE,
-        scale_min: 0.55, scale_max: 1.1,
-        avoid: [WildBroadTrunks, WildSlopeTrunks, WildHighlandTrunks], avoid_radius: 0.9,
-        spatial_ignore: true
-      }
-    }
+    ferns { Scatter: {
+      items: [{WildFern, 1}],
+      density: 3 + 16 * (1 - light), spacing: 0.8, mode: ScatterPoisson, seed: 8201,
+      ground: infinite_forest.land, mask_channel: 0, mask_min: 0.45, mask_max: 1, mask_edge: 0.2,
+      slope_max: 34, height_min: GROUND_MIN, height_max: WILD_TREE_LINE,
+      scale_min: 0.55, scale_max: 1.1,
+      avoid: [broad_trunks, slope_trunks, high_trunks], avoid_radius: 0.9,
+      spatial_ignore: true
+    } }
 
     // Hazel and elder along the rims of the clearings
-    rims {
-      Scatter: {
-        items: [{WildShrubHazel, 1}, {WildShrubHazelLow, 1}, {WildShrubElder, 0.4 + 0.8 * grove}],
-        density: 5, spacing: 2.4, mode: ScatterPoisson, seed: 8202,
-        ground: infinite_forest.land, mask_channel: 1, mask_min: 0.1, mask_max: 0.42, mask_edge: 0.08,
-        slope_max: 28, height_min: GROUND_MIN, height_max: WILD_BROAD_HEIGHT + 80,
-        scale_min: 0.75, scale_max: 1.25, avoid: [WildEdgeTrunks, WildBroadTrunks],
-        avoid_radius: 1.8, spatial_ignore: true
-      }
-    }
+    rims { Scatter: {
+      items: [{WildShrubHazel, 1}, {WildShrubHazelLow, 1}, {WildShrubElder, 0.4 + 0.8 * grove}],
+      density: 5, spacing: 2.4, mode: ScatterPoisson, seed: 8202,
+      ground: infinite_forest.land, mask_channel: 1, mask_min: 0.1, mask_max: 0.42,
+      mask_edge: 0.08,
+      slope_max: 28, height_min: GROUND_MIN, height_max: WILD_BROAD_HEIGHT + 80,
+      scale_min: 0.75, scale_max: 1.25, avoid: [edge_trunks, broad_trunks],
+      avoid_radius: 1.8, spatial_ignore: true
+    } }
 
     // Shrubs along the edges of the trails
-    verges {
-      Scatter: {
-        items: [{WildShrubHazel, 1}, {WildShrubHazelLow, 1.4}, {WildShrubElder, 0.6}],
-        density: 6, spacing: 2.2, mode: ScatterPoisson, seed: 8203,
-        ground: infinite_forest.land, mask_channel: 2, mask_min: 0.07, mask_max: 0.32, mask_edge: 0.04,
-        slope_max: 26, height_min: GROUND_MIN, height_max: WILD_TREE_LINE,
-        scale_min: 0.7, scale_max: 1.15,
-        avoid: [WildBroadTrunks, WildSlopeTrunks, WildHighlandTrunks, WildEdgeTrunks],
-        avoid_radius: 1.6, spatial_ignore: true
-      }
-    }
+    verges { Scatter: {
+      items: [{WildShrubHazel, 1}, {WildShrubHazelLow, 1.4}, {WildShrubElder, 0.6}],
+      density: 6, spacing: 2.2, mode: ScatterPoisson, seed: 8203,
+      ground: infinite_forest.land, mask_channel: 2, mask_min: 0.07, mask_max: 0.32,
+      mask_edge: 0.04,
+      slope_max: 26, height_min: GROUND_MIN, height_max: WILD_TREE_LINE,
+      scale_min: 0.7, scale_max: 1.15,
+      avoid: [broad_trunks, slope_trunks, high_trunks, edge_trunks],
+      avoid_radius: 1.6, spatial_ignore: true
+    } }
 
     // Fallen logs on the gentle floor of the stands, along the slope
-    logs {
-      Scatter: {
-        items: [{WildLog, 1}, {WildLogLong, 0.6}, {WildLogThin, 1}],
-        density: 0.4, spacing: 7, mode: ScatterPoisson, seed: 8204,
-        ground: infinite_forest.land, mask_channel: 0, mask_min: 0.65, mask_max: 1, mask_edge: 0.1,
-        slope_max: 14, height_min: GROUND_MIN, height_max: WILD_TREE_LINE,
-        align: 1, scale_min: 0.85, scale_max: 1.15, sink: 0.04,
-        avoid: [WildBroadTrunks, WildSlopeTrunks, WildHighlandTrunks], avoid_radius: 2.8,
-        spatial_ignore: true
-      }
-    }
+    logs { Scatter: {
+      items: [{WildLog, 1}, {WildLogLong, 0.6}, {WildLogThin, 1}],
+      density: 0.4, spacing: 7, mode: ScatterPoisson, seed: 8204,
+      ground: infinite_forest.land, mask_channel: 0, mask_min: 0.65, mask_max: 1, mask_edge: 0.1,
+      slope_max: 14, height_min: GROUND_MIN, height_max: WILD_TREE_LINE,
+      align: 1, scale_min: 0.85, scale_max: 1.15, sink: 0.04,
+      avoid: [broad_trunks, slope_trunks, high_trunks], avoid_radius: 2.8,
+      spatial_ignore: true
+    } }
 
     // Stumps of the species of the stand
-    stumps {
-      Scatter: {
-        items: [
-          {WildStumpBeechCut, low ? (1 - oakness) * (1 - mixed) : 0},
-          {WildStumpOakCut, low ? oakness * (1 - mixed) : 0},
-          {WildStumpSpruceCut, low ? 0.2 + mixed : 1}
-        ],
-        density: 0.5, spacing: 4, mode: ScatterPoisson, seed: 8205,
-        ground: infinite_forest.land, mask_channel: 0, mask_min: 0.6, mask_max: 1, mask_edge: 0.15,
-        slope_max: 16, height_min: GROUND_MIN, height_max: WILD_TREE_LINE,
-        align: 0.3, scale_min: 0.8, scale_max: 1.2, sink: 0.08,
-        avoid: [WildBroadTrunks, WildSlopeTrunks, WildHighlandTrunks, logs], avoid_radius: 1.4,
-        spatial_ignore: true
-      }
-    }
+    stumps { Scatter: {
+      items: [
+        {WildStumpBeechCut, low ? (1 - oakness) * (1 - mixed) : 0},
+        {WildStumpOakCut, low ? oakness * (1 - mixed) : 0},
+        {WildStumpSpruceCut, low ? 0.2 + mixed : 1}
+      ],
+      density: 0.5, spacing: 4, mode: ScatterPoisson, seed: 8205,
+      ground: infinite_forest.land, mask_channel: 0, mask_min: 0.6, mask_max: 1, mask_edge: 0.15,
+      slope_max: 16, height_min: GROUND_MIN, height_max: WILD_TREE_LINE,
+      align: 0.3, scale_min: 0.8, scale_max: 1.2, sink: 0.08,
+      avoid: [broad_trunks, slope_trunks, high_trunks, logs], avoid_radius: 1.4,
+      spatial_ignore: true
+    } }
 
     // Rocks scattered through the stands
-    rocks {
-      Scatter: {
-        items: [{WildRock, 1}, {WildRockFlat, 1}],
-        density: 1, spacing: 2, mode: ScatterPoisson, seed: 8206,
-        ground: infinite_forest.land, mask_channel: 0, mask_min: 0.35, mask_max: 1, mask_edge: 0.15,
-        slope_max: 38, height_min: GROUND_MIN, height_max: GROUND_MAX,
-        align: 0.6, scale_min: 0.25, scale_max: 0.7, sink: 0.03,
-        avoid: [WildBroadTrunks, WildSlopeTrunks, WildHighlandTrunks], avoid_radius: 1.2,
-        spatial_ignore: true
-      }
-    }
+    rocks { Scatter: {
+      items: [{WildRock, 1}, {WildRockFlat, 1}],
+      density: 1, spacing: 2, mode: ScatterPoisson, seed: 8206,
+      ground: infinite_forest.land, mask_channel: 0, mask_min: 0.35, mask_max: 1, mask_edge: 0.15,
+      slope_max: 38, height_min: GROUND_MIN, height_max: GROUND_MAX,
+      align: 0.6, scale_min: 0.25, scale_max: 0.7, sink: 0.03,
+      avoid: [broad_trunks, slope_trunks, high_trunks], avoid_radius: 1.2,
+      spatial_ignore: true
+    } }
 
     // Scree stones below the rock walls and on the talus of the mountains
-    scree {
-      Scatter: {
-        items: [{WildRock, 1}, {WildRockFlat, 1.4}],
-        density: 40, spacing: 0.5, mode: ScatterPoisson, seed: 8207,
-        ground: infinite_forest.land, mask_channel: 3, mask_min: 0.22, mask_max: 0.75, mask_edge: 0.1,
-        slope_max: 34, height_min: GROUND_MIN, height_max: GROUND_MAX,
-        align: 0.8, scale_min: 0.12, scale_max: 0.45, sink: 0.02, spatial_ignore: true
-      }
-    }
-  }
-}
-
-infinite_forest {
-  // The undergrowth around the focus
-  undergrowth {
-    ChunkGrid: {
-      template: WildUnderCell,
-      cell_size: {UNDER_CELL, 0, UNDER_CELL},
-      levels: [UNDER_NEAR, UNDER_FAR],
-      hysteresis: 6,
-      budget: UNDER_BUDGET,
-      budget_ms: UNDER_BUDGET_MS,
-      ground: infinite_forest.land
-    }
+    scree { Scatter: {
+      items: [{WildRock, 1}, {WildRockFlat, 1.4}],
+      density: 40, spacing: 0.5, mode: ScatterPoisson, seed: 8207,
+      ground: infinite_forest.land, mask_channel: 3, mask_min: 0.22, mask_max: 0.75,
+      mask_edge: 0.1,
+      slope_max: 34, height_min: GROUND_MIN, height_max: GROUND_MAX,
+      align: 0.8, scale_min: 0.12, scale_max: 0.45, sink: 0.02, spatial_ignore: true
+    } }
   }
 }

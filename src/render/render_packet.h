@@ -9,6 +9,7 @@
 #define BOX_RENDER_PACKET_H
 
 #include <box.h>
+#include "../terrain/frame_budget.h"
 
 /** Byte alignment of every block in the data of a packet */
 #define BOX_RENDER_DATA_ALIGN (16)
@@ -37,10 +38,13 @@
     X(SHADOW_CLIP, "shadow_clip", "shadow", "BOX_SHADOW_CLIP_DISTANCES") \
     /** The engine compute shader that culls the instances of a view */ \
     X(CULL, "cull", "cull", NULL) \
+    /** The engine compute shader that marks the receiver masks of the cascades of a view */ \
+    X(RECEIVERS, "receivers", "receivers", NULL) \
     /** The engine shader of the forward pass that draws the 2D shapes */ \
     X(SHAPE2D, "shape2d", "shape2d", NULL) \
-    /** The engine shader of the tone map and exposure passes and the effect output */ \
-    X(TONEMAP, "tonemap", "tonemap", NULL) \
+    /** The engine shader of the resolve passes of the effect chains, which apply their \
+     * pointwise steps and write the effect output */ \
+    X(RESOLVE, "resolve", "resolve", NULL) \
     /** The engine compute shader that measures and adapts the exposure */ \
     X(EXPOSURE, "exposure", "exposure", NULL) \
     /** The engine shader of the bloom passes */ \
@@ -49,18 +53,12 @@
     X(SMAA, "smaa", "smaa", NULL) \
     /** The engine shader of the FXAA pass */ \
     X(FXAA, "fxaa", "fxaa", NULL) \
-    /** The engine shader of the color grading pass */ \
-    X(GRADING, "grading", "grading", NULL) \
-    /** The engine shader of the vignette pass */ \
-    X(VIGNETTE, "vignette", "vignette", NULL) \
     /** The engine shader of the chromatic aberration pass */ \
     X(CHROMATIC_ABERRATION, "chromatic_aberration", "chromatic_aberration", NULL) \
     /** The engine shader of the depth of field passes */ \
     X(DEPTH_OF_FIELD, "depth_of_field", "depth_of_field", NULL) \
     /** The engine shader of the ambient occlusion (Gtao) passes */ \
     X(GTAO, "gtao", "gtao", NULL) \
-    /** The engine shader of the height fog pass */ \
-    X(FOG, "fog", "fog", NULL) \
     /** The engine compute shader that projects probe captures onto SH */ \
     X(BAKE, "bake_sh", "bake_sh", NULL) \
     /** The engine compute shader of the atmosphere lookup tables */ \
@@ -75,6 +73,8 @@
     X(PARTICLE_CULL, "particle_cull", "particle_cull", NULL) \
     /** The engine compute shader that places the grass blades of a view */ \
     X(GRASS_PLACE, "grass_place", "grass_place", NULL) \
+    /** The engine shader that places the instances of pcg.Area entities */ \
+    X(PCG_PLACE, "pcg_place", "pcg_place", NULL) \
     /** The engine shader that draws the grass blades */ \
     X(GRASS, "grass", "grass", NULL) \
     /** The engine shader that blurs the opaque snapshot of transmission */ \
@@ -97,6 +97,8 @@
     X(PLANET_ATMOSPHERE, "planet_atmosphere", "planet_atmosphere", NULL) \
     /** The engine shader that draws the stars of the StarFields of a view */ \
     X(STAR_FIELD, "star_field", "star_field", NULL) \
+    /** The engine shader that fogs the background of a view with its height fog */ \
+    X(HEIGHT_FOG, "height_fog", "height_fog", NULL) \
     /** The engine shader that draws the infinite grid of the debug pass of a view */ \
     X(DEBUG_GRID, "debug_grid", "debug_grid", NULL) \
     /** The engine shader that draws the wireframe of the debug pass of a view */ \
@@ -120,9 +122,18 @@
     /** The engine compute shader that samples the ground of a scene around the render \
      * origin into its ground map (gpu_ground.c) */ \
     X(GROUND_MAP, "ground_map", "ground_map", NULL) \
+    /** The engine shader of the passes that resolve the biome of the terrain tiles into \
+     * their control (gpu_terrain_resolve.c) */ \
+    X(TERRAIN_RESOLVE, "terrain_resolve", "terrain_resolve", NULL) \
+    /** The engine shader of the passes that compress the slices of the palette arrays \
+     * into blocks and that decode them for tests (gpu_blend_array.c) */ \
+    X(PALETTE_ENCODE, "palette_encode", "palette_encode", NULL) \
     /** The shared code of the texture graph stages, which the GPU backend puts in \
      * front of the stages it generates instead of compiling it alone */ \
-    X(TEXTURE_GRAPH, "texture_graph", "texture_graph", NULL)
+    X(TEXTURE_GRAPH, "texture_graph", "texture_graph", NULL) \
+    /** The engine shader that bakes the cookie of the clouds of a CloudLayer \
+     * (gpu_cookie.c) */ \
+    X(CLOUD_COOKIE, "cloud_cookie", "cloud_cookie", NULL)
 
 /** Declare the handle of an engine shader of BOX_RENDER_SHADERS */
 #define BOX_RENDER_SHADER_HANDLE(id, name, file, defines) BOX_RENDER_SHADER_##id,
@@ -381,7 +392,11 @@ static inline uint32_t box_render_page_kind(
 /** Phase after EcsOnStore in which modules append what a frame renders to its packet */
 extern ECS_DECLARE(RenderExtract);
 
-/** Phase after RenderExtract that hands the packet of the frame to the renderer */
+/** Phase after RenderExtract that decides which targets that redraw on change draw their views
+ * in the frame (redraw.c) */
+extern ECS_DECLARE(RenderRedraw);
+
+/** Phase after RenderRedraw that hands the packet of the frame to the renderer */
 extern ECS_DECLARE(RenderSubmit);
 
 /** Kind of backend object a resource change applies to */
@@ -415,6 +430,7 @@ typedef enum box_render_resource_kind_t {
 typedef enum box_render_resource_op_t {
     BOX_RENDER_CREATE,   /**< Create the object, or recreate it when the handle exists */
     BOX_RENDER_UPDATE,   /**< Change the object in place */
+    BOX_RENDER_PREPARE,         /**< Prepare a resource for use */
     BOX_RENDER_DESTROY   /**< Release the object and its handle */
 } box_render_resource_op_t;
 
@@ -435,11 +451,14 @@ typedef struct box_render_upload_t {
     uint32_t data;      /**< Offset of the bytes in the packet data */
 } box_render_upload_t;
 
+/** Projection of a cookie that casts the shadows of a CloudLayer: Plane, read as its clouds */
+#define BOX_RENDER_COOKIE_CLOUDS (2)
+
 /** The LightCookie of the first directional light of a view, resolved for the backend */
 typedef struct box_render_view_cookie_t {
     uint32_t texture;        /**< Backend handle of its texture, 0 for no cookie: no texture, a
                               *   texture the backend has no image of yet, no effect */
-    uint32_t projection;     /**< LightCookieProjection */
+    uint32_t projection;     /**< LightCookieProjection, or BOX_RENDER_COOKIE_CLOUDS */
     float inv_size;          /**< One over the world units the texture repeats over */
     float height;            /**< World Y of the plane of the Plane projection */
     float offset[2];         /**< Offset plus velocity times the total time in world units,
@@ -447,8 +466,11 @@ typedef struct box_render_view_cookie_t {
     float threshold;         /**< Value at which the remapped cookie is half lit */
     float softness;          /**< Half the range of values the remap ramps over */
     float strength;          /**< Mix from no cookie to the remapped value */
+    float density;           /**< Density of the CloudLayer of BOX_RENDER_COOKIE_CLOUDS */
     float axis_x[3];         /**< Local X axis of the light in world space, normalized */
     float axis_y[3];         /**< Local Y axis of the light in world space, normalized */
+    uint32_t tile[2];        /**< Tile of the texture coordinate of the floating origin among
+                              *   the BOX_RENDER_CLOUD_WEATHER_TILES of the weather of clouds */
 } box_render_view_cookie_t;
 
 /** The lights a view is shaded with: the light buffer of its scene and its ambient light */
@@ -488,18 +510,17 @@ typedef struct box_render_view_shadows_t {
     float near_;            /**< View depth the first cascade starts at */
     float splits[BOX_RENDER_SHADOW_CASCADES]; /**< View depth each cascade ends at */
     float direction[3];     /**< Direction toward the light that casts the shadows */
-    uint32_t render;        /**< Mask of the cascades that render in this frame; the others keep
-                             *   their depth and the matrix of the frame they rendered in, which
-                             *   the renderer also renders when it does not hold them */
-    bool reuse;             /**< A cascade has a ShadowSettings.interval above 1: the cascades
-                             *   live in a shadow map of the view, which no other view renders
-                             *   into, else in the one the views share */
+    int32_t refresh_budget; /**< Cascades a frame renders again whole at most while the light
+                             *   direction changes, 0 for every cascade */
     bool spots;             /**< The view samples the spot and point light tiles of the atlas
                              *   of its scene: it renders shadows and is lit; filter_size,
                              *   depth_bias and normal_offset apply, in texels of a tile */
     uint32_t atlas;         /**< Handle of that atlas and its tile buffer, 0 for none */
     uint32_t tiles;         /**< Tile records of that atlas */
 } box_render_view_shadows_t;
+
+/** Tiles of a cloud texture along each axis that the weather of the clouds repeats over */
+#define BOX_RENDER_CLOUD_WEATHER_TILES (32)
 
 /** A CloudLayer of the scene of a view, resolved for the sky pass of the view */
 typedef struct box_render_cloud_layer_t {
@@ -511,9 +532,11 @@ typedef struct box_render_cloud_layer_t {
                              *   wrapped to [0, size) */
     float origin[2];        /**< Texture coordinate of the camera: its world X and Z plus the
                              *   offset over the size, wrapped to [0, 1) in double precision */
-    float threshold;        /**< Value at which the coverage is one half */
-    float softness;         /**< Half the range of values the coverage ramps over */
-    float density;          /**< Opacity of fully covered clouds */
+    uint32_t tile[2];       /**< Tile of the texture coordinate of the camera among the
+                             *   BOX_RENDER_CLOUD_WEATHER_TILES of its weather */
+    float threshold;        /**< Value at which the thickness is one half */
+    float softness;         /**< Half the range of values the thickness ramps from 0 to 1 over */
+    float density;          /**< Scale of the optical depth of the clouds */
     float tint[3];          /**< Linear tint */
     ecs_entity_t entity;    /**< Entity with the CloudLayer */
 } box_render_cloud_layer_t;
@@ -639,6 +662,8 @@ typedef struct box_render_view_cull_t {
     float min_dimension;    /**< Projected size in pixels below which an instance is culled */
     bool bounds;            /**< Batches outside a frustum of the view, by their world bounds,
                              *   are not drawn in it; only with enabled */
+    bool receivers;         /**< The cascades leave out the dynamic casters whose shadow falls
+                             *   on no surface the view draws; only with enabled */
 } box_render_view_cull_t;
 
 /** The ambient occlusion of a view, resolved from the first enabled Gtao of its effects */
@@ -647,6 +672,12 @@ typedef struct box_render_view_gtao_t {
     ecs_entity_t effect;    /**< The Gtao entity, keys the images the passes keep */
     Gtao settings;          /**< Resolved settings */
 } box_render_view_gtao_t;
+
+/** The height fog of a view, resolved from the first enabled HeightFog of its effects */
+typedef struct box_render_view_height_fog_t {
+    bool enabled;           /**< The view lists a HeightFog */
+    HeightFog settings;     /**< Resolved settings, the base height relative to the origin */
+} box_render_view_height_fog_t;
 
 #define BOX_RENDER_FEATURE_REFLECTIONS (1u << 1)
 #define BOX_RENDER_FEATURE_PUNCTUAL_SHADOWS (1u << 2)
@@ -733,6 +764,8 @@ typedef struct box_render_view_t {
     int32_t effect_count;       /**< Effect passes of the view, 0 renders without an HDR target */
     box_render_view_gtao_t gtao; /**< Ambient occlusion of the indirect light, which runs between
                                  *   the depth prepass and the forward pass, not in the chain */
+    box_render_view_height_fog_t height_fog; /**< Height fog the forward pass applies, not in
+                                 *   the chain */
     uint32_t volume;            /**< Probe volume the view samples, 0 for the hemisphere ambient */
     uint32_t volume_buffer;     /**< Probe buffer of the volume the view samples, 0 or 1 */
     uint32_t sector_volume;     /**< Sector grid the view samples in its sector and through the
@@ -909,10 +942,8 @@ typedef struct box_render_mesh_desc_t {
 /** Neighbor of an edge on the border of a mesh, in its edge adjacency */
 #define BOX_RENDER_EDGE_NONE (0xFFFFFFFFu)
 
-/** Description of a BOX_RENDER_MESH_EDGES create: the edge adjacency of the mesh of its handle
- * for the wire draws of the views with a wireframe (debug_wire.wgsl), followed by the indices of
- * the mesh, then per index the vertex of the triangle across the edge opposite that corner, or
- * BOX_RENDER_EDGE_NONE on a border.
+/** A BOX_RENDER_MESH_EDGES upload for debug_wire.wgsl. Mesh indices follow the header, then the
+ * vertex across the edge opposite each corner or BOX_RENDER_EDGE_NONE for a border.
  *
  * Edges are matched by the positions of their vertices, welded within a tiny distance, so the
  * vertices a face or a uv seam duplicates still join. The main thread sends it once for a mesh
@@ -933,6 +964,7 @@ typedef struct box_render_texture_desc_t {
     uint32_t width;         /**< Width in pixels */
     uint32_t height;        /**< Height in pixels */
     bool single_channel;    /**< The pixels are R8, one byte each; false for an update */
+    bool base_only;             /**< Whether only the base mip is required */
     bool graph;             /**< The texels are the image of a texture graph read from its file,
                              *   which the backend stores as the evaluation of the graph does */
     uint32_t format;        /**< TextureGraphFormat of the texels of a graph image */
@@ -1170,7 +1202,30 @@ typedef struct box_render_target_t {
     uint32_t capture;       /**< Offset of the PNG path in the packet data */
     uint32_t capture_size;  /**< Bytes of the path with its terminator, 0 when not captured */
     bool exclusive;         /**< Renders only the views whose target is this handle */
+    bool on_demand;         /**< Its views draw only in the frames that change what they show
+                             *   and while their temporal passes settle (SurfaceRedrawOnChange) */
+    bool changed;           /**< The target itself changed in the frame: it was created, resized
+                             *   or reconfigured, so an on_demand target draws its views */
+    bool keep;              /**< Its views do not draw in this packet: the image keeps the last
+                             *   frame they drew, and what the backend keeps for them stays */
 } box_render_target_t;
+
+/** Check whether a target of a packet renders a view: the views whose target is its handle,
+ * else for a target with a view_root its children, else the views no view_root claims.
+ *
+ * @param frame The target of the packet
+ * @param v The view
+ * @return Whether the target renders the view
+ */
+static inline bool box_render_target_has_view(
+    const box_render_target_t *frame,
+    const box_render_view_t *v)
+{
+    bool assigned = v->target || frame->exclusive;
+    bool root = frame->view_root ? v->parent == frame->view_root : !v->claimed;
+
+    return assigned ? v->target == frame->handle : root;
+}
 
 /** Bytes of the name of a task of the startup progress, its terminator included */
 #define BOX_RENDER_PROGRESS_NAME (64)
@@ -1203,6 +1258,7 @@ typedef struct box_render_batch_t {
                                  *   module of its MeshShader, the terrain shader for a tile */
     uint32_t blend;             /**< BlendMode of the pipeline, Opaque writes depth */
     uint32_t back_face;         /**< BackFaceMode of the pipeline, BackFaceCull culls */
+    bool clip_only;             /**< Apply shape cuts without an alpha test */
     bool cutout;                /**< The pipeline alpha tests against the cutoff of the
                                  *   instances (AlphaCutoff), in the opaque pass after the
                                  *   plain opaque batches and in the shadow pass */
@@ -1251,19 +1307,31 @@ typedef struct box_render_batch_t {
     float wind_reach;           /**< Largest world distance the WindSway of an instance moves a
                                  *   vertex in the wind of the frame, which the cull pass grows
                                  *   the world box of each instance by; 0 without wind */
+    bool moving;                /**< The instances have DynamicTransform, move with a mover or
+                                 *   follow a skin, so they may change in every frame */
     float range[3];             /**< DrawRange near, far and fade of the instances, all 0 for none:
                                  *   the cull pass drops those out of range and the passes
                                  *   dither the fades */
+    float view_height;          /**< Orthographic height at the impostor transition */
+    float range_limit;          /**< Original far limit of the draw range */
     bool impostor;              /**< Impostor cards (ImpostorDraw), drawn by every pass with the
                                  *   _impostor entry points of its shader: the card from per vertex
                                  *   data, albedo, depth and normal atlases from textures 0, 2, 3 */
+    bool placed;                /**< The instances are records of GPU placement without
+                                 *   entities, which a pooled draw may draw with the placed
+                                 *   batches of other meshes */
+    uint32_t terrain_grid;      /**< Whether the mesh is a terrain grid */
     uint32_t mesh;              /**< Mesh handle */
+    float lod_pixels;           /**< Projected size threshold for detail selection */
+    float lod_radius;           /**< Common instance radius for projecting detail */
     uint32_t lods[BOX_LOD_LEVELS_MAX]; /**< Mesh handle per level of detail of an opaque 3D batch,
                                  *   else 0: lods[0] is mesh, a level that does not reduce repeats
                                  *   the one before; 0 past the levels in use (LodSettings) */
     uint32_t textures[BOX_RENDER_TEXTURE_SLOTS]; /**< Texture handles of the layers, 0 for none */
     uint32_t foam;              /**< Texture handle of the Water.foam_texture of a water batch,
                                  *   0 for none */
+    uint32_t height;            /**< Texture handle of the PbrTextures.height of a batch that
+                                 *   draws with parallax, 0 for none */
     bool texture_layers;        /**< The instances have TextureLayers and a mesh shader with
                                  *   texture_layers: the layers variants of the mesh pipelines
                                  *   apply the layers of its binding over the surface */
@@ -1334,8 +1402,16 @@ typedef struct box_render_wind_t {
     double clock;           /**< WindStatus.clock, the clock of the flutter and branches */
 } box_render_wind_t;
 
+/** Who the changes an extract appends to a packet count for: the views of which scenes draw
+ * again when their target redraws on change (box_render_target_t.on_demand) */
+typedef enum box_render_redraw_mode_t {
+    BOX_RENDER_REDRAW_ALL = 0,  /**< Every scene, what a change counts for unless told */
+    BOX_RENDER_REDRAW_SCENE,    /**< The scene of box_render_packet_t.redraw_scene */
+    BOX_RENDER_REDRAW_NONE      /**< No scene: the extract tells what changed itself */
+} box_render_redraw_mode_t;
+
 /** Vectors of a packet, box_render_packet_t.vecs */
-#define BOX_RENDER_PACKET_VECS (45)
+#define BOX_RENDER_PACKET_VECS (50)
 
 /** Everything the renderer needs of one frame, filled on the main thread.
  *
@@ -1353,19 +1429,28 @@ typedef struct box_render_packet_t {
     float delta;            /**< Seconds the frame advanced the world */
     double game_time;       /**< Game time at the end of the frame, box_game_time */
     float game_delta;       /**< Seconds the frame advanced the game, box_game_delta */
+    double effect_time;     /**< Effect time at the end of the frame, box_effect_time */
+    float effect_delta;     /**< Seconds the frame advanced the effects, box_effect_delta */
     float fps;              /**< Frame rate cap of the frame, box_app_fps, 0 uncapped */
     bool headless;          /**< App.headless: the frame waits for the pipelines it draws
                              *   with, so its output does not depend on how long they take */
+    double render_ms;           /**< Render time estimate in milliseconds */
+    box_terrain_work_t terrain_work; /**< Terrain work submitted with this packet */
     bool spread;            /**< The frame does not wait for its loads (a window, or
                              *   App.async_loads): the texture graphs to evaluate are spread
                              *   over the frames (box_gpu_texture_graphs_evaluate) */
     bool startup;           /**< The startup progress shows, a panel with the tasks of progress
                              *   over the targets that are not exclusive nor textures */
     bool vsync;             /**< A window target of the frame presents with vsync */
+    bool shadow_recorded;   /**< shadow_regions holds every shadow caster that changed since
+                             *   the last packet, false when the draw extract did not record
+                             *   them, which empties the caches of the cascades */
     float refresh;          /**< Refresh rate in Hz of the display of that window, 0 unknown */
     uint32_t anisotropy;    /**< Anisotropic samples of the texture samplers, 1 to 16 */
     float transmission_roughness; /**< Largest roughness of the transmissive materials, which
                              *   bounds the mips of the opaque snapshot that render */
+    float diffuse_thickness; /**< Largest DiffuseTransmission.thickness of the materials, how
+                             *   far behind a surface its shadow lookups read */
     int64_t texture_graph_budget; /**< Bytes the cache of the texture graph values holds at
                              *   most (TextureGraphCache.budget), 0 for the default */
     union {                 /**< The vectors, by name or as vecs */
@@ -1390,6 +1475,9 @@ typedef struct box_render_packet_t {
             ecs_vec_t particles;    /**< box_render_particle_pool_t, simulated after the scatters */
             ecs_vec_t shadow_atlases; /**< box_render_shadow_atlas_t, the atlases with tiles */
             ecs_vec_t shadow_tiles; /**< box_render_shadow_tile_t of those atlases */
+            ecs_vec_t shadow_regions; /**< box_render_shadow_region_t, the regions the shadow
+                                     *   casters that changed since the last packet covered
+                                     *   before and after, which the cascades render again */
             ecs_vec_t fog_volumes;  /**< box_render_fog_volume_t, the fog volumes of the views */
             ecs_vec_t planet_atmospheres; /**< box_render_planet_atmos_t, the planet atmosphere
                                      *   shells of the views */
@@ -1411,11 +1499,15 @@ typedef struct box_render_packet_t {
             ecs_vec_t terrain_heights; /**< box_render_terrain_height_t, the heights of the
                                      *   terrain tiles that draw, copied after the texture graphs
                                      *   evaluated */
+            ecs_vec_t terrain_stacks; /**< box_render_terrain_stack_t, the stacks of the terrain
+                                     *   tiles with a biome (box_render_terrain_height_t.stack) */
             ecs_vec_t terrain_bakes; /**< box_render_terrain_bake_t, the terrain tiles that draw
                                      *   with a bake atlas */
             ecs_vec_t terrain_indices; /**< box_render_terrain_index_t of their terrains */
             ecs_vec_t terrain_samples; /**< box_render_terrain_sample_t, the terrains with
                                      *   TerrainSampled, bound after their heights were copied */
+            ecs_vec_t pcg_batches;  /**< box_render_pcg_batch_t, the jobs of GPU placement of
+                                     *   the pcg.Area entities, run after the terrains are bound */
             ecs_vec_t grasses;      /**< box_render_grass_t, the Grass entities, whose blades the
                                      *   lit views of their scene place and draw */
             ecs_vec_t debug_boxes;  /**< box_render_debug_box_t, the boxes of the spatial index
@@ -1441,12 +1533,20 @@ typedef struct box_render_packet_t {
                                      *   made, empty in a world without Transition */
             ecs_vec_t progress;     /**< box_render_progress_t, the tasks of the startup progress
                                      *   while it shows */
+            ecs_vec_t redraw_changed; /**< ecs_entity_t, the scenes whose content the extracts
+                                     *   changed (box_render_redraw_scene), 0 for the default */
+            ecs_vec_t redraw_live;  /**< ecs_entity_t, the scenes with content that moves with
+                                     *   time in this frame (box_render_redraw_live) */
             ecs_vec_t data;         /**< Bytes the resources and uploads point into */
         };
         ecs_vec_t vecs[BOX_RENDER_PACKET_VECS]; /**< The vectors above, in their order */
     };
     int32_t generation;     /**< Backend generation the extract built it for, the ring drops a
                              *   packet of an older generation instead of rendering it */
+    box_render_redraw_mode_t redraw_mode; /**< Who the changes appended next count for */
+    ecs_entity_t redraw_scene; /**< The scene of BOX_RENDER_REDRAW_SCENE */
+    bool redraw_all;        /**< A change of the frame counts for every scene */
+    bool redraw_live_all;   /**< Content of every scene moves with time in this frame */
     int32_t data_idle;      /**< Resets in a row whose frame used little of a data block above
                              *   BOX_RENDER_DATA_KEEP, see BOX_RENDER_DATA_TRIM_RESETS */
     int32_t data_peak;      /**< Largest data of those frames, the size the block shrinks to */
@@ -1501,6 +1601,7 @@ typedef struct box_render_backend_t {
     int32_t generation;         /**< Set by the ring, bumped at fini and on a new backend, as
                                  *   init runs after or during the next extract; a change makes
                                  *   the extract send everything again */
+    bool cascade_lod;           /**< Detail selection for shadow cascades */
 } box_render_backend_t;
 
 #endif

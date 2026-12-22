@@ -336,14 +336,51 @@ void box_mesh_gen_bevel(
     const float *radii,
     int32_t segments);
 
+/** Geometry and constraints for edge collapse simplification */
+typedef struct box_mesh_reduce_params_t {
+    box_vertex_t *vertices;     /**< Mesh vertices */
+    uint32_t *indices;          /**< Triangle indices compacted in place */
+    int32_t vertex_count;       /**< Number of input vertices */
+    int32_t index_count;        /**< Number of input indices */
+    float error;                /**< Maximum permitted collapse error */
+    float longest;              /**< Maximum edge length for a collapse */
+    const void *ctx;            /**< Context passed to the overlap test */
+    float (*overlap)(const void *, int32_t, int32_t); /**< Optional score for merging two
+                                 *   vertices */
+    float min_overlap;          /**< Lowest acceptable overlap score */
+    bool simplify_boundary;     /**< Allow collapses along a boundary */
+    bool *paired;               /**< Flags for triangles with a reverse face */
+} box_mesh_reduce_params_t;
+
+/** Reduce a triangle mesh by collapsing edges.
+ *
+ * @param params Geometry and reduction constraints
+ * @return Number of output indices
+ */
+int32_t box_mesh_reduce(
+    const box_mesh_reduce_params_t *params);
+
 /** Convert an authored mesh, deriving face normals when it has none.
  *
  * @param mesh The mesh
  * @param src The authored mesh
+ * @param level Requested level of detail
  */
 void box_mesh_gen_mesh3(
     box_mesh_t *mesh,
-    const Mesh3 *src);
+    const Mesh3 *src,
+    int32_t level);
+
+/** Simplify the faces of an authored mesh at one detail level.
+ *
+ * @param mesh Mesh data
+ * @param positions Vertex positions
+ * @param level Level of detail
+ */
+void box_mesh_reduce_faces(
+    box_mesh_t *mesh,
+    const vec3 *positions,
+    int32_t level);
 
 #ifdef __cplusplus
 }

@@ -1078,7 +1078,7 @@ static bool box_particles_keeps(
 
 /** Account the particles of every enabled emitter, free the pools of the emitters that are
  * gone, keep those of disabled effect layers, run out those of deleted lingering emitters and
- * write ParticleStats.
+ * write ParticleStats. The frame is the game delta, or the world delta during a ParticlePreview.
  *
  * @param it The iterator of the system
  */
@@ -1098,8 +1098,9 @@ static void BoxRenderExtractParticles(
     p = box_render_packet(world);
     box_dvec3_copy(p->origin, frame.origin);
     frame.wind = p->wind;
-    frame.delta = p->game_delta;
-    frame.delta_us = box_particle_us(p->game_delta);
+    const ParticlePreview *preview = ecs_singleton_get(world, ParticlePreview);
+    frame.delta = preview && preview->enabled ? p->effect_delta : p->game_delta;
+    frame.delta_us = box_particle_us(frame.delta);
     frame.forces = ecs_get(world, ecs_id(ParticleForces), ParticleForces);
     const ParallaxScroll *scroll = ecs_id(ParallaxScroll) ?
         ecs_singleton_get(world, ParallaxScroll) : NULL;

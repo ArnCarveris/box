@@ -20,13 +20,6 @@ using box.std
 export const prefab_transforms: string[] =
   ["box.transform.Position", "box.transform.Rotation", "box.transform.Scale"]
 
-// Whether a component is not part of a material, which a prefab that is only a material has
-fn prefab_own_part(c: id) -> bool {
-  const name = reflect.id(c)
-  !name.starts_with("flecs.") && !name.starts_with("(") && !name.starts_with("box.material.") &&
-    name != "Prefab"
-}
-
 // Whether an entity is an object prefab: a prefab a script outside the engine declares at the
 // root of a hierarchy of prefabs, with parts or with components that are not only a material
 fn object_prefab(p: entity) -> bool {
@@ -75,10 +68,67 @@ fn instance_root(e: entity) -> entity {
   found
 }
 
+// Whether an entity is an instance a PathPlace or a pcg.Area placed: what is set on it goes into
+// the statement of the entity that placed it, in a block named after its slot
+fn path_placed(e: entity) -> bool {
+  e != 0 && (e.has(box.world.PathPlaced) || e.has(box.world.pcg.Placed))
+}
+
+// Whether a component of an entity is the place a PathPlace or a pcg.Area gives it
+fn path_placed_transform(e: entity, component: id) -> bool {
+  const name = reflect.id(component)
+  path_placed(e) && (name == "box.transform.Position" || name == "box.transform.Rotation" ||
+    name == "box.transform.Scale")
+}
+
 // Whether an entity is a part of an instance, made from a part of its prefab
 fn prefab_part(e: entity) -> bool {
   const inst = instance_root(e)
   inst != 0 && inst != e
+}
+
+fn slot_of(e: entity) -> entity {
+  const none: entity = 0
+  const base = e != 0 ? e.target(flecs.core.IsA) : none
+  const parent = base != 0 ? base.parent() : none
+  base != 0 && base.has(flecs.core.Prefab) && parent != 0 && parent.has(flecs.core.Prefab) ?
+    base : none
+}
+
+fn part_name(e: entity) -> string {
+  const own = e != 0 ? e.name() : ""
+  const slot = slot_of(e)
+  own != "" ? own : slot != 0 ? slot.name() : ""
+}
+
+fn part_child(inst: entity, name: string) -> entity {
+  mut found: entity = inst.lookup(name)
+  mut base = inst.target(flecs.core.IsA)
+
+  while found == 0 && base != 0 {
+    const d = base.lookup(name)
+
+    if d != 0 {
+      found = inst.target(d)
+    }
+
+    base = base.target(flecs.core.IsA)
+  }
+
+  found
+}
+
+fn part_at(inst: entity, path: string) -> entity {
+  mut at = inst
+  const names = path.split(".")
+
+  for i in 0..names.count() {
+    if at != 0 {
+      at = part_child(at, names[i])
+    }
+  }
+
+  at
 }
 
 // The entity of a prefab an instance or a part of an instance is made from: the prefab for the
@@ -159,6 +209,48 @@ fn prefab_users(p: entity) -> i32 {
     }).count() : 0
 }
 
+fn prefab_top(e: entity) -> entity {
+  mut top = e
+
+  while top.parent() != 0 && top.parent().has(flecs.core.Prefab) {
+    top = top.parent()
+  }
+
+  top
+}
+
+fn instance_top(e: entity) -> entity {
+  mut found = instance_root(e)
+
+  while found != 0 && instance_root(found.parent()) != 0 {
+    found = instance_root(found.parent())
+  }
+
+  found
+}
+
+fn prefab_made_from(d: entity) -> string[] {
+  mut out: string[] = []
+
+  if d != 0 && prefab_top(d) != d {
+    const top = prefab_top(d)
+    const p = d.path()
+    const rel = p.sub(top.path().len(), p.len())
+
+    for r in shell.commands.core.query("(flecs.core.IsA, {top.path()})") {
+      out.push("{r.entity.path()}{rel}")
+    }
+
+    for r in shell.commands.core.query("(flecs.core.IsA, {top.path()}), flecs.core.Prefab") {
+      if r.entity != top {
+        out.push("{r.entity.path()}{rel}")
+      }
+    }
+  }
+
+  out
+}
+
 // The object prefabs the scripts of the project declare, by name
 fn prefab_list() -> entity[] {
   mut keys: string[] = []
@@ -184,6 +276,26 @@ fn prefab_name(text: string) -> string {
   }
 
   out == "" ? "Prefab" : "0123456789".contains(out.sub(0, 1)) ? "P{out}" : out
+}
+
+// The name of an entity made from a type: the words of the name of the type in lower case with
+// an underscore between them, BasketFruit becomes basket_fruit
+fn snake_name(text: string) -> string {
+  const upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+  const lower = "abcdefghijklmnopqrstuvwxyz"
+  mut out = ""
+
+  for i in 0..text.len() {
+    const c = text.sub(i, i + 1)
+    const prev = i > 0 ? text.sub(i - 1, i) : ""
+    const next = i + 1 < text.len() ? text.sub(i + 1, i + 2) : ""
+    const after_word = prev != "" && "{lower}0123456789".contains(prev)
+    const before_word = prev != "" && upper.contains(prev) && next != "" && lower.contains(next)
+    const split = upper.contains(c) && (after_word || before_word)
+    out = split ? "{out}_{c.lower()}" : "{out}{c.lower()}"
+  }
+
+  out
 }
 
 // The prefab that is edited, 0 for none
@@ -264,15 +376,6 @@ fn prefab_places(e: entity) -> string[] {
   }
 
   list.filter((f) -> { f != "" })
-}
-
-// The name of a component in a script: without its module when the script uses the module
-fn prefab_short_name(owner: entity, name: string) -> string {
-  const at = name.rfind(".")
-  const scope = at > 0 ? name.sub(0, at) : ""
-  const used = owner != 0 && scope != "" &&
-    script_code(owner).split("\n").any((l) -> { l.trim() == "using {scope}" })
-  used ? name.sub(at + 1, name.len()) : name
 }
 
 // Whether a line of code has as many opening as closing braces and brackets

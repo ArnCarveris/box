@@ -281,9 +281,19 @@ island {
     floor_w { nodes.Subtract: {a: rest_a, b: grass_w} }
     masks { nodes.Combine: {r: floor_w, g: grass_w, b: sand_w, a: rock_w} }
 
+    ground {
+      Biome: {layers: [
+        {material: island_floor, weight: floor_w, blend: BlendAdd},
+        {material: island_grass, weight: grass_w, blend: BlendAdd},
+        {material: island_sand, weight: sand_w, blend: BlendAdd},
+        {material: island_rock, weight: rock_w, blend: BlendAdd}
+      ]}
+    }
+
     Terrain: {
       height: height,
       masks: masks,
+      biome: ground,
       tile_size: TERRAIN_TILE,
       resolution: TERRAIN_RESOLUTION,
       levels: TERRAIN_LEVELS,
@@ -297,19 +307,10 @@ island {
       query_hold: TERRAIN_QUERY_HOLD
     }
 
-    texture.Blend: {
-      layers: [island_floor, island_grass, island_sand, island_rock],
-      heights: [moss_height, island_grass_height, island_sand_height, island_basalt_height],
-      contrast: 6,
-      variation: 0.4
-    }
-
-    texture.Mapping: {mode: MappingWorld, size: GROUND_MAP_SIZE, blend: 0.15}
     texture.Layers: {layers: [island_scoria, island_peak_snow, island_wet, island_wet_sand]}
     Rgb: {212, 206, 196}
     PbrMaterial: {roughness: 0.95}
 
-    far_h { nodes.Subtract: {a: height, b_value: {FAR_DATA_DROP, 0, 0, 0}} }
     stream_data_h { nodes.Subtract: {a: held, b_value: {STREAM_DATA_DROP, 0, 0, 0}} }
     stream_data { nodes.Combine: {r: stream_d, g: stream_bed} }
   }
@@ -328,25 +329,6 @@ island {
       budget: TERRAIN_BUDGET,
       query_spacing: 1,
       query_radius: 96,
-      query_only: true,
-      query_hold: TERRAIN_QUERY_HOLD
-    }
-  }
-
-  far {
-    Terrain: {
-      height: island.land.far_h,
-      masks: island.land.masks,
-      tile_size: 1024,
-      resolution: 5,
-      levels: 1,
-      lod_distance: 3072,
-      extent: ISLAND_EXTENT,
-      min_height: GROUND_MIN - FAR_DATA_DROP,
-      max_height: GROUND_MAX - FAR_DATA_DROP,
-      budget: TERRAIN_BUDGET,
-      query_spacing: 8,
-      query_radius: 1024,
       query_only: true,
       query_hold: TERRAIN_QUERY_HOLD
     }

@@ -1,0 +1,13 @@
+using box.transform
+using box.geometry
+using box.material
+
+east {
+  Position: {10, 0, 0}
+
+  tower {
+    Position: {0, 3, 0}
+    Box: {2, 6, 2}
+    Rgb: {140, 140, 150}
+  }
+}

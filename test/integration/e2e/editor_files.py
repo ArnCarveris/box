@@ -8,11 +8,12 @@ test/assets/editor/scenes/scripted.flecs (named from the repository root), then 
 project folder of its own that it makes under test/integration/out and removes again. Cases that
 include a script open the scene scene.flecs of that folder, whose scripts are in its folder scene.
 """
+import json
 import os
 import shutil
 import tempfile
 
-from box_client import parse_value
+from box_client import Failure, parse_value
 
 APP = "apps/boxrun"
 ARGS = ["--edit", "test/assets/editor/scenes/scripted.flecs"]
@@ -247,7 +248,7 @@ def test_create_button_makes_folder(app):
     folder = project()
     try:
         browse(app, folder)
-        out = app.wait_for("query box.editor.IconButton", lambda out: any(
+        out = app.wait_for("query box.toolkit.IconButton", lambda out: any(
             inner(r)["command"] == "edit.asset_folder_popup" for r in parse_value(out)),
             what="the create button of the asset browser")
         button = [r["entity"] for r in parse_value(out)
@@ -472,6 +473,28 @@ def test_copy_path(app):
         remove(folder)
 
 
+def test_menu_of_files_with_spaces(app):
+    folder = project()
+    try:
+        write(folder + "/my scene.flecs", SCENE)
+        write(folder + "/sub dir/my brick.flecs", BRICK)
+        browse(app, folder)
+        tile_menu(app, folder + "/sub dir", "Open Folder")
+        pick(app, "Open Folder")
+        app.wait_for('eval "box.editor.state.asset_dir"',
+                     lambda out: value(out) == folder + "/sub dir", what="the folder sub dir")
+        tile_menu(app, folder + "/sub dir/my brick.flecs", "Copy Path")
+        pick(app, "Copy Path")
+        wait_status(app, "Copied %s/sub dir/my brick.flecs" % folder)
+        browse(app, folder)
+        tile_menu(app, folder + "/my scene.flecs", "Open as Scene")
+        pick(app, "Open as Scene")
+        app.wait_for('eval "box.editor.state.scene_file"',
+                     lambda out: value(out) == folder + "/my scene.flecs", what="my scene.flecs")
+    finally:
+        remove(folder)
+
+
 def test_new_script_is_edited_saved_and_included(app):
     folder = project()
     try:
@@ -569,5 +592,123 @@ def test_template_of_script_not_in_scene_writes_include(app):
         saved = text_of(folder + "/scene.flecs")
         app.check("include scene/brick" in saved and "Brick brick" in saved,
                   "the saved scene misses the include or the instance: %s" % saved)
+    finally:
+        remove(folder)
+
+
+def test_save_keeps_script_changed_on_disk_and_saves_the_others(app):
+    folder = project()
+    try:
+        open_scene(app, folder)
+        wall = folder + "/scene/wall.flecs"
+        roof = folder + "/scene/roof.flecs"
+        write(wall, "using box.geometry\n\nwall {\n  Box: {1, 1, 1}\n}\n")
+        write(roof, "using box.geometry\n\nroof {\n  Box: {1, 1, 1}\n}\n")
+        app.exec("edit.asset_include %s" % roof)
+        app.exec("edit.asset_include %s" % wall)
+        wait_entity(app, "wall", "the entity of wall.flecs")
+        wait_entity(app, "roof", "the entity of roof.flecs")
+        app.exec('edit.set wall box.geometry.Box "" "{2, 2, 2}"')
+        app.exec('edit.set roof box.geometry.Box "" "{3, 3, 3}"')
+        changed = "using box.geometry\n\nwall {\n  Box: {5, 5, 5}\n}\n"
+        write(wall, changed)
+
+        try:
+            out = app.exec("edit.save")
+        except Failure as e:
+            app.check("wall.flecs" in (e.output or "") and "changed on disk" in (e.output or ""),
+                      "the failed save does not name wall.flecs: %s" % e.output)
+        else:
+            app.fail("saving over the changed wall.flecs did not fail: %s" % out)
+        app.check("wall.flecs" in state(app, "status"), "the status is %s" % state(app, "status"))
+        app.check(text_of(wall) == changed, "the save wrote over wall.flecs: %s" % text_of(wall))
+        app.check("Box: {3, 3, 3}" in text_of(roof), "roof.flecs was not saved: %s" %
+                  text_of(roof))
+        saved = text_of(folder + "/scene.flecs")
+        app.check("include scene/roof" in saved and "include scene/wall" in saved,
+                  "the scene was not saved: %s" % saved)
+        app.check(value(app.exec('eval "box.command.commands.edit.unsaved()"')),
+                  "the changes of wall.flecs are no longer unsaved")
+    finally:
+        remove(folder)
+
+
+LAMP = """using box.transform
+using box.light
+
+lamp {
+  Position: {0, 3, 0}
+  PointLight: {intensity: 10, range: 8}
+}
+"""
+
+
+def intensity(app):
+    return value(app.exec("get lamp box.light.PointLight.intensity"))
+
+
+def test_include_of_script_naming_what_it_does_not_include_says_so(app):
+    scene = "test/assets/editor/scenes/dependent.flecs"
+    materials = "test/assets/editor/scenes/dependent/materials.flecs"
+    app.exec("edit.open_scene %s" % scene)
+    app.wait_for('eval "box.editor.state.scene_file"', json.dumps(scene), what="the scene")
+    app.wait_for('eval "box.editor.state.scene != 0"', "true", what="the scene loaded")
+    before = scene_code(app)
+    steps = value(app.exec('eval "box.editor.state.undo.count()"'))
+
+    message = ("Cannot include materials.flecs: stone on line 6 of %s is not declared by the "
+               "scene or by a script that materials.flecs includes" % materials)
+    try:
+        out = app.exec("edit.asset_include %s" % materials)
+        app.fail("materials.flecs was included without the textures it names: %s" % out)
+    except Failure as e:
+        app.check(message in (e.output or ""), "the include failed without saying '%s': %s" %
+                  (message, e.output))
+        app.check("unresolved reference" not in (e.output or ""),
+                  "the include failed with the error of the script: %s" % e.output)
+    status = value(app.exec('eval "box.editor.state.status"'))
+    app.check(status == message, "the status bar says %s" % status)
+    app.check(scene_code(app) == before, "a refused include changed the scene: %s" %
+              scene_code(app))
+    app.check(value(app.exec('eval "box.editor.state.undo.count()"')) == steps,
+              "a refused include added a step")
+    app.check("Wall" not in (parse_value(app.exec("ls")) or []),
+              "a refused include left the entities of materials.flecs")
+
+    app.check(app.exec("edit.asset_include test/assets/editor/scenes/dependent/textures.flecs")
+              == "true", "textures.flecs was not included")
+    app.check(app.exec("edit.asset_include %s" % materials) == "true",
+              "materials.flecs was not included after the textures it names")
+    app.check("include dependent/materials" in scene_code(app),
+              "the scene does not include materials: %s" % scene_code(app))
+
+
+def test_changed_include_loads_again(app):
+    folder = project()
+    try:
+        lamp = folder + "/scene/lamp.flecs"
+        write(folder + "/scene.flecs", "include scene/lamp\n\n" + SCENE)
+        write(lamp, LAMP)
+        app.exec("edit.open_scene %s/scene.flecs" % folder)
+        app.wait_for('eval "box.editor.state.scene != 0"', "true", what="the scene loaded")
+        app.wait_for("get lamp box.light.PointLight.intensity", "10", what="the included lamp")
+
+        write(lamp, LAMP.replace("intensity: 10", "intensity: 200"))
+        app.wait_for("get lamp box.light.PointLight.intensity", "200",
+                     what="the lamp of the changed file")
+
+        app.exec('set box.app.FileWatch box.app.FileWatch "{interval: -1}"')
+        write(lamp, LAMP.replace("intensity: 10", "intensity: 3000"))
+        app.wait_frames(5)
+        app.check(intensity(app) == 200, "the lamp changed while the watch was off")
+        app.check(app.exec("edit.refresh") == "1", "edit.refresh did not load the lamp again")
+        app.check(intensity(app) == 3000, "the lamp is %s after edit.refresh" % intensity(app))
+
+        write(lamp, LAMP.replace("intensity: 10", "intensity: 40000"))
+        app.exec("edit.revert")
+        app.wait_for("get lamp box.light.PointLight.intensity",
+                     lambda out: float(value(out)) == 40000,
+                     what="the lamp of the file after edit.revert")
+        app.check(value(app.exec("logs error")) == "", "errors: %s" % app.exec("logs error"))
     finally:
         remove(folder)

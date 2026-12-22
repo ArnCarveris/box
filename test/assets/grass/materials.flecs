@@ -1,0 +1,87 @@
+// Grass on a terrain of smooth hills with a biome for the Grass tests of
+// test/gpu/render/src/Grass.c. Its biome lays rock over half the weight of the meadow everywhere,
+// so each material weighs 0.5; the Grass entities that share it grow by the table of their
+// materials. A camera that is the focus looks down on it.
+
+using box.transform
+using box.material
+using box.texture
+using box.terrain
+using box.camera
+using box.view
+using box.light
+using box.world
+using box.grass
+
+grass_meadow_color { nodes.Constant: {value: {0.3, 0.5, 0.2, 1}} }
+grass_rock_color { nodes.Constant: {value: {0.5, 0.5, 0.5, 1}} }
+grass_meadow_albedo { Graph: {output: grass_meadow_color, width: 4} }
+grass_rock_albedo { Graph: {output: grass_rock_color, width: 4} }
+
+meadow {
+  PbrTextures: {albedo: grass_meadow_albedo}
+  TerrainMaterial: {size: 2}
+}
+
+rock {
+  PbrTextures: {albedo: grass_rock_albedo}
+  TerrainMaterial: {size: 2}
+}
+
+paving {
+  TerrainMaterial: {size: 2}
+}
+
+grass_biome {
+  Biome: {layers: [{material: meadow}, {material: rock, amount: 0.5}]}
+}
+
+grass_hills {
+  broad  { nodes.Noise: {frequency: 0.004, octaves: 2, seed: 3} }
+  height { nodes.Multiply: {a: broad, b_value: {40, 40, 40, 40}} }
+  Terrain: {height: height, biome: grass_biome, tile_size: 32, resolution: 65, levels: 5,
+            lod_distance: 128, min_height: -10, max_height: 60, budget: 64,
+            query_spacing: 0.5, query_radius: 96}
+  Rgb: {255, 255, 255}
+  PbrMaterial: {roughness: 1}
+}
+
+grass_walker {
+  Position: {32, 60, 32}
+  Rotation: {-0.7, 0, 0}
+  Camera: {fov: 60, near_: 0.1, far_: 2000}
+  WorldFocus
+}
+
+grass_view {
+  View: {camera: grass_walker, clear: {enabled: true, color: {20, 30, 60, 255}}}
+}
+
+grass_sun {
+  Rotation: {0.8, 0.6, 0}
+  DirectionalLight: {intensity: 3.14}
+}
+
+grass_everywhere {
+  Grass: {terrain: grass_hills, density: 16, lod: [30, 60, 120]}
+}
+
+grass_on_meadow {
+  Grass: {terrain: grass_hills, density: 16, lod: [30, 60, 120], seed: 1,
+    materials: [{meadow, 1}]}
+}
+
+grass_mixed {
+  Grass: {terrain: grass_hills, density: 16, lod: [30, 60, 120], seed: 2,
+    materials: [{meadow, 1}, {rock, 0.5, height: 0.5}]}
+}
+
+grass_on_paving {
+  Grass: {terrain: grass_hills, density: 16, lod: [30, 60, 120], seed: 3,
+    materials: [{paving, 1}]}
+}
+
+grass_short {
+  Grass: {terrain: grass_hills, density: 16, lod: [30, 60, 120], seed: 4,
+    materials: [{meadow, 1, height: 0.5}, {rock, 1, height: 0.5}]}
+}

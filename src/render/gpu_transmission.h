@@ -11,7 +11,7 @@
 
 #ifdef BOX_RENDER_WGPU
 
-/** Create the bind group layout, sampler and white fallback of the opaque snapshot of
+/** Create the bind group layouts and the white fallbacks of the opaque snapshot of
  * transmission.
  *
  * @param gpu The backend
@@ -19,20 +19,20 @@
 void box_gpu_transmission_init(
     box_gpu_t *gpu);
 
-/** Release the pipelines, layout, sampler and white fallback of the opaque snapshot.
+/** Release the pipelines and layouts of the opaque snapshot.
  *
  * @param gpu The backend
  */
 void box_gpu_transmission_fini(
     box_gpu_t *gpu);
 
-/** Get the opaque snapshot a view copies its image into, when it has a transmissive draw.
+/** Get the opaque snapshot a view copies its image into, when it has a transmissive draw that
+ * its cull view does not skip by bounds. The GPU takes it only when the occlusion query its
+ * transmissive draws are drawn into right before passes (box_gpu_transmission_record).
  *
- * It has the render size of the target and the format of the color target of the view. The
- * target keeps one per format (BOX_GPU_SNAPSHOT_FORMATS), each made again only when the render
- * size or its own format changes, so views of both formats do not recreate them every frame.
- *
- * A color target that cannot be copied gets none, logged once.
+ * It has the render size of the target and is shared by the views of the target. A color target
+ * that cannot be sampled gets none, logged once, and so does a view before the pipelines of
+ * etc/shaders/transmission.wgsl exist: its transmissive draws are not drawn.
  *
  * @param gpu The backend
  * @param t The target
@@ -50,11 +50,7 @@ box_gpu_snapshot_t* box_gpu_transmission_begin(
     WGPUTexture source,
     WGPUTextureFormat format);
 
-/** Get the view of a snapshot which group 0 of the forward pass binds.
- *
- * Every mip once the downsample pipeline of its format exists, else only mip 0: until
- * etc/shaders/transmission.wgsl compiles a rough shape samples the sharp image, not mips that
- * were never blurred.
+/** Get the view of a snapshot which group 0 of the forward pass binds, every mip.
  *
  * @param gpu The backend
  * @param s The snapshot, NULL for the white fallback
@@ -65,7 +61,7 @@ WGPUTextureView box_gpu_transmission_view(
     const box_gpu_snapshot_t *s);
 
 /** Get the depth copy of a snapshot which group 0 of the forward pass binds
- * (opaque_snapshot_depth of mesh.wgsl).
+ * (opaque_snapshot_depth of mesh.wgsl), R32Float.
  *
  * @param gpu The backend
  * @param s The snapshot, NULL for the 1x1 depth placeholder
@@ -73,6 +69,16 @@ WGPUTextureView box_gpu_transmission_view(
  */
 WGPUTextureView box_gpu_transmission_depth_view(
     box_gpu_t *gpu,
+    const box_gpu_snapshot_t *s);
+
+/** Get the occlusion queries of a snapshot, one per snapshot of a view in a frame, which the
+ * passes of a view that takes it begin and end around the transmissive draws of each snapshot
+ * (box_gpu_transmission_probe_pipeline of gpu_forward.h).
+ *
+ * @param s The snapshot
+ * @return The query set
+ */
+WGPUQuerySet box_gpu_transmission_queries(
     const box_gpu_snapshot_t *s);
 
 /** Snapshots of transmission a view takes at most in a frame (box_gpu_draw_batches), each a color
@@ -107,27 +113,24 @@ int32_t box_gpu_transmission_plan(
     const box_gpu_cull_view_t *cv,
     int32_t *plan);
 
-/** Copy the color attachment of a view into mip 0 of its snapshot and blur every mip above
- * from the one below (a Jimenez 13 tap downsample), and copy its depth attachment into the
- * depth copy of the snapshot. Called between two render passes, once per snapshot of the view.
+/** Take a snapshot of a view when a fragment of the transmissive draws of its occlusion query
+ * passed, between the render pass that ended the query and the next. The gate dispatch of
+ * etc/shaders/transmission.wgsl reads the resolved query and sizes the indirect dispatches.
  *
- * Until the downsample pipeline exists only mip 0 is written, which is all the view of the
- * snapshot shows then (box_gpu_transmission_view).
+ * They copy the color of the view into mip 0, the depth with the first snapshot of the view
+ * taken in the frame, and blur every mip the roughness of the transmissive draws samples from
+ * the one below (a Jimenez 13 tap downsample), with no workgroups when no fragment passed.
  *
  * @param gpu The backend
  * @param s The snapshot
  * @param encoder The encoder of the frame
- * @param source Texture of the color attachment, at least as large as the snapshot
- * @param depth Texture of the depth attachment (CopySrc), the size of the snapshot, NULL to
- * keep the depth copy of the previous snapshot of the frame: no blended or transmissive draw
- * writes depth
+ * @param index The snapshot of the view in the frame, the index of its query
  */
 void box_gpu_transmission_record(
     box_gpu_t *gpu,
     box_gpu_snapshot_t *s,
     WGPUCommandEncoder encoder,
-    WGPUTexture source,
-    WGPUTexture depth);
+    int32_t index);
 
 /** Copy the depth of a view into the glass depth of its snapshot, created on first use, for
  * the depth only pass of its transmissive draws that splits its fog volumes
@@ -148,7 +151,7 @@ WGPUTextureView box_gpu_transmission_glass(
     WGPUTexture depth,
     WGPUTextureView *attachment);
 
-/** Release the snapshots of a target, of every format.
+/** Release the snapshot of a target.
  *
  * @param t The target
  */

@@ -60,7 +60,10 @@
 #define BOX_GPU_DEPTH_FORMAT (WGPUTextureFormat_Depth32FloatStencil8)
 
 /** Bytes between the uniforms of two views, a multiple of the dynamic offset alignment */
-#define BOX_GPU_VIEW_STRIDE (1280)
+#define BOX_GPU_VIEW_STRIDE (1536)
+
+/** Windows of the baked cookie of clouds a view reads at most, finest first (gpu_cookie.c) */
+#define BOX_GPU_COOKIE_LEVELS (4)
 
 /** Sampled textures per shader stage of the WebGPU default limits, which the device raises to
  * what the adapter offers */
@@ -98,10 +101,6 @@ typedef struct box_gpu_portal_stencil_t box_gpu_portal_stencil_t;
 /** Opaque snapshot of a target that transmissive draws sample, with its blur pyramid */
 typedef struct box_gpu_snapshot_t box_gpu_snapshot_t;
 
-/** Opaque snapshots a target keeps, one per color format its views render in: the format of
- * the target for views without effects, BOX_GPU_HDR_FORMAT for views with effects */
-#define BOX_GPU_SNAPSHOT_FORMATS (2)
-
 /** Textures, pipelines and timing of the probe captures */
 typedef struct box_gpu_bake_t box_gpu_bake_t;
 
@@ -122,6 +121,9 @@ typedef struct box_gpu_fog_volumes_t box_gpu_fog_volumes_t;
 
 /** Pipelines and the buffer of the draws of the star fields */
 typedef struct box_gpu_star_fields_t box_gpu_star_fields_t;
+
+/** Pipelines of the background draws of the height fogs */
+typedef struct box_gpu_height_fogs_t box_gpu_height_fogs_t;
 
 /** Pipelines and the buffer of the draws of the planet atmosphere shells */
 typedef struct box_gpu_planets_t box_gpu_planets_t;
@@ -153,7 +155,7 @@ typedef struct box_gpu_layout_t box_gpu_layout_t;
 typedef struct box_gpu_layouts_t box_gpu_layouts_t;
 
 /** Most compute pipelines of a box_gpu_compute_set_t */
-#define BOX_GPU_COMPUTE_SET_MAX (8)
+#define BOX_GPU_COMPUTE_SET_MAX (11)
 
 /** The pipeline layout and entry point of a compute pipeline of a set */
 typedef struct box_gpu_compute_entry_t {
@@ -161,6 +163,9 @@ typedef struct box_gpu_compute_entry_t {
     const char *entry;              /**< Entry point in the module of the shader of the set */
     const box_gpu_layout_t *groups; /**< Layouts the pipeline layout follows from, NULL for
                                      *   layout */
+    const WGPUConstantEntry *constants; /**< Override constants of the entry point, NULL for
+                                     *   none */
+    uint32_t constant_count;        /**< Override constants of the entry point */
 } box_gpu_compute_entry_t;
 
 /** The compute pipelines of entry points of one shader, made again when the shader is
@@ -219,6 +224,11 @@ typedef struct box_gpu_pass_desc_t {
 
 /** A fullscreen triangle drawn into one color target (box_gpu_fullscreen_pass) */
 typedef struct box_gpu_fullscreen_t {
+    const struct box_gpu_fullscreen_t *next; /**< Next draw in the same pass */
+    bool dynamic;               /**< Whether to use a dynamic binding offset */
+    uint32_t offset;            /**< Dynamic binding offset in bytes */
+    WGPURenderPipeline overlay; /**< Pipeline for the optional overlay */
+    uint32_t quads;             /**< Number of quads for a tiled draw */
     WGPUTextureView view;           /**< The color target */
     WGPULoadOp load;                /**< What happens to the target first, Clear clears it to 0 */
     WGPURenderPipeline pipeline;    /**< The pipeline */
@@ -275,6 +285,8 @@ typedef struct box_gpu_view_state_t {
 /** A surface on the GPU: the image it presents and the image views render into */
 typedef struct box_gpu_target_t {
     uint32_t handle;                /**< Handle the main thread assigned */
+    bool kept;                      /**< Its last packet kept its image (box_render_target_t.keep),
+                                     *   so the state of its views and their histories stay */
     box_render_target_desc_t desc;  /**< Size and kind of the target */
     WGPUSurface surface;            /**< Surface of a window, NULL for an offscreen target */
     WGPUTextureFormat format;       /**< Color format of the presented image */
@@ -291,9 +303,8 @@ typedef struct box_gpu_target_t {
     WGPUBuffer readback;            /**< Idle buffer the next capture copies the image into */
     uint64_t readback_size;         /**< Bytes of the idle readback buffer */
     box_gpu_capture_t *capture;     /**< Copy recorded in this frame, not yet mapped */
-    box_gpu_snapshot_t *snapshots[BOX_GPU_SNAPSHOT_FORMATS]; /**< Opaque snapshots of the
-                                     *   format of the target, then of BOX_GPU_HDR_FORMAT, NULL
-                                     *   until a view draws a transmissive shape in that format */
+    box_gpu_snapshot_t *snapshot;   /**< Opaque snapshot of its views, NULL until a view draws a
+                                     *   transmissive shape */
     ecs_vec_t views;                /**< box_gpu_view_state_t* of the views it renders */
     struct box_gpu_fx_target_t *effects; /**< HDR images of the effect chains of its views,
                                      *   NULL until a view runs effects */
@@ -307,10 +318,9 @@ typedef struct box_gpu_shader_t {
 
 /** Vertex and index buffers of a mesh.
  *
- * The range of a mesh in its page of the mesh pool holds its surface assets, its vertices, its
- * per vertex data and its indices. Its draws bind the page as the vertex and index buffer and
- * the surface assets of every mesh of the page in one instance group, and find their own with
- * firstIndex, baseVertex and asset_base, which the cull pass writes next to each visible slot. */
+ * A mesh page holds surface assets, vertices, per-vertex data and indices. Draws share its
+ * buffers and instance group. The cull pass writes firstIndex, baseVertex and asset_base for
+ * each visible slot. */
 typedef struct box_gpu_mesh_t {
     WGPUBuffer surface_assets;      /**< Buffer the shaders read the surface assets from: the
                                      *   page buffer, or the buffer of the mesh (own_assets) */
@@ -319,6 +329,9 @@ typedef struct box_gpu_mesh_t {
     bool own_assets;                /**< surface_assets is a buffer of the mesh, released with
                                      *   it: the heights of a grid mesh of terrain tiles */
     bool assets;                    /**< The mesh has surface assets */
+    uint32_t header;                /**< vec4 of the page a pooled draw finds the mesh by: first
+                                     *   vertex, data (0xFFFFFFFF for none) and index vec4 and
+                                     *   index count (pool_vertex.wgsl); 0 without one */
     WGPUBuffer buffer;              /**< Mesh pool page buffer with the vertices and indices */
     int32_t page;                   /**< Page of the mesh pool */
     uint64_t range;                 /**< Offset of its range in the page buffer */
@@ -343,10 +356,8 @@ typedef struct box_gpu_mesh_t {
                                      *   draw (debug_wire.wgsl), NULL until the first one */
     WGPUBindGroup wire_data;        /**< wire with the per vertex data, of the wire draws of
                                      *   vs_wind_data, NULL until the first one or without data */
-    WGPUBuffer adjacency;           /**< Indices then edge adjacency of the wire draws, one
-                                     *   uint32_t each per index (box_render_mesh_edges_t),
-                                     *   NULL until a view with a wireframe draws the mesh or
-                                     *   when it is not wireable */
+    WGPUBuffer adjacency;       /**< Indices then adjacent vertices as uint32_t arrays, NULL
+                                 *   until a wire draw or if unsupported */
     bool wireable;                  /**< The vertices and the adjacency fit in a storage buffer
                                      *   binding, so the mesh can be wired */
     bool wire_reported;             /**< The error of a mesh that is not wireable was logged */
@@ -426,13 +437,16 @@ typedef enum box_gpu_mip_space_t {
                                      *   layers */
 } box_gpu_mip_space_t;
 
-/** The views and blit groups that render the mip levels of a texture, each from the level
- * above it, in one format */
+/** The views and groups that make the mip levels of a texture, each from the level above it, in
+ * one format: blit groups of render passes, or the groups of the mip dispatches of blit.wgsl that
+ * store the levels of an RGBA8Unorm texture with storage usage */
 typedef struct box_gpu_mip_chain_t {
     WGPUTextureFormat format;       /**< Format of the views */
     uint32_t levels;                /**< Levels of the texture */
+    bool stored;                    /**< The groups are those of the mip dispatches */
     WGPUTextureView *views;         /**< View of each level */
-    WGPUBindGroup *groups;          /**< Blit group that samples each level, but the last */
+    WGPUBindGroup *groups;          /**< Group that samples each level, but the last, and with
+                                     *   stored writes the next */
 } box_gpu_mip_chain_t;
 
 /** A page of small textures of one size, format, mip count and usage: a 2D array texture whose
@@ -457,6 +471,8 @@ typedef struct box_gpu_texture_t {
     WGPUTextureView linear;         /**< View of every mip level as stored */
     WGPUTextureView srgb;           /**< View of every mip level decoded from sRGB, as stored
                                      *   for a format without an sRGB variant */
+    WGPUTextureView layered;        /**< View of every mip level as stored, as an array of its
+                                     *   one layer, NULL until a light cookie reads it */
     WGPUTextureFormat format;       /**< Format of the texture, BOX_GPU_TEXTURE_FORMAT or
                                      *   BOX_GPU_TEXTURE_SINGLE for an uploaded image */
     uint32_t width;                 /**< Width of the first level */
@@ -478,16 +494,29 @@ typedef struct box_gpu_texture_t {
                                      *   whose levels are rendered again after every write */
 } box_gpu_texture_t;
 
-/** Textures of the key of a material group: the layers, then the foam texture of a water batch */
-#define BOX_GPU_MATERIAL_TEXTURES (BOX_RENDER_TEXTURE_SLOTS + 1)
+/** Textures of the key of a material group: the layers, then the foam texture of a water batch
+ * and the height map of a parallax batch */
+#define BOX_GPU_MATERIAL_TEXTURES (BOX_RENDER_TEXTURE_SLOTS + 2)
 
-/** Slices a texture array of the blends and layers holds at most: the heights of the kinds of
- * a TileTerrain followed by the maps of the layers of a TextureLayers */
-#define BOX_GPU_ARRAY_SLICES (BOX_RENDER_BLEND_SLICES + BOX_RENDER_LAYERS * BOX_RENDER_LAYER_MAPS)
+/** Slices a texture array of the blends and layers holds at most: the materials of a palette,
+ * or the heights of the kinds of a TileTerrain followed by the maps of the layers of a
+ * TextureLayers */
+#define BOX_GPU_ARRAY_SLICES (64)
+
+_Static_assert(BOX_RENDER_BLEND_SLICES <= BOX_GPU_ARRAY_SLICES, "a palette fits an array");
+_Static_assert(BOX_TILE_TERRAIN_KINDS + BOX_RENDER_LAYERS * BOX_RENDER_LAYER_MAPS <=
+    BOX_GPU_ARRAY_SLICES, "the kinds of a TileTerrain and the layer maps fit an array");
 
 /** Map of a texture array of the layers of a TextureLayers, the maps of each layer (and the
  * heights of a TextureBlend before them) as stored, a slice default of white or a flat normal */
 #define BOX_GPU_LAYER_MAP (BOX_RENDER_BLEND_SOURCES)
+
+/** Map of a texture array of a palette: the ORM of each material with its height in alpha */
+#define BOX_GPU_PALETTE_ORMH (BOX_RENDER_BLEND_SOURCES + 1)
+
+/** Map of a texture array of a palette: x and y of the tangent space normal of each material
+ * in two channels */
+#define BOX_GPU_PALETTE_NORMAL (BOX_RENDER_BLEND_SOURCES + 2)
 
 /** What a texture array of the blends and layers is made of, which the arrays are looked up
  * by. Zeroed before it is filled, so it compares as bytes */
@@ -496,10 +525,15 @@ typedef struct box_gpu_blend_array_key_t {
                                      *   BOX_GPU_LAYER_MAP */
     uint32_t count;                 /**< Slices */
     uint32_t quality;               /**< Largest dimension of a slice */
-    uint32_t flat;                  /**< Slices whose default is a flat normal, bit per slice,
+    uint64_t flat;                  /**< Slices whose default is a flat normal, bit per slice,
                                      *   else white */
     uint32_t sources[BOX_GPU_ARRAY_SLICES]; /**< Texture handle of each slice, 0 for the
                                      *   default of the slice */
+    uint32_t heights[BOX_GPU_ARRAY_SLICES]; /**< Texture handle of the height of each slice of
+                                     *   BOX_GPU_PALETTE_ORMH, 0 for none, else 0 */
+    uint32_t palette;               /**< 1 for an array of a palette, else 0 */
+    uint32_t codec;                 /**< box_render_texture_codec_t the slices are compressed
+                                     *   with, BC or ASTC, else uncompressed */
 } box_gpu_blend_array_key_t;
 
 /** A texture array of one map of the layers of TextureBlend batches, a slice per layer, shared
@@ -509,8 +543,11 @@ typedef struct box_gpu_blend_array_t {
     uint64_t hash;                  /**< Hash of key */
     uint32_t serials[BOX_GPU_ARRAY_SLICES]; /**< Serial of the image of each source it was
                                      *   built from, 0 for none: another serial rebuilds it */
+    uint32_t height_serials[BOX_GPU_ARRAY_SLICES]; /**< Serial of the image of each height
+                                     *   it was built from, 0 for none */
     uint32_t version;               /**< Builds of the array, which the bind groups compare */
-    WGPUTexture texture;            /**< The array, BOX_GPU_TEXTURE_FORMAT */
+    WGPUTexture texture;            /**< The array, BOX_GPU_TEXTURE_FORMAT, the format of
+                                     *   box_gpu_palette_format for a compressed palette */
     WGPUTextureView view;           /**< 2D array view of every level, decoded from sRGB for the
                                      *   albedo */
     uint64_t bytes;                 /**< Bytes of the array with its mip levels */
@@ -533,14 +570,21 @@ typedef struct box_gpu_blend_group_t {
     uint32_t versions[BOX_RENDER_BLEND_SOURCES]; /**< Versions of the arrays it binds */
     uint32_t mask_generation;       /**< Generation of the mask it binds */
     uint32_t emissive_generation;   /**< Generation of the emissive layer it binds */
-    uint32_t bake_serial;           /**< Version of the bake atlas of a terrain blend it binds */
-    box_render_grass_far_t grass;   /**< Far field of the Grass on a terrain blend its uniforms
-                                     *   hold, all zero without one */
+    uint32_t bake_serial;           /**< Version of the field atlas of a terrain blend it
+                                     *   binds */
+    struct box_gpu_terrain_cache_t *cache; /**< Material cache of a terrain blend, NULL until
+                                     *   a view draws its tiles */
+    uint32_t cache_version;         /**< Version of the cache it binds */
+    box_render_grass_far_t grass[BOX_RENDER_GRASS_FAR_MAX]; /**< Far fields of the Grasses on
+                                     *   a terrain blend its uniforms hold, zero past the last */
+    uint32_t shares[BOX_RENDER_BLEND_SLICES]; /**< Shares of the density of those Grasses on
+                                     *   each slice of the palette, unorm8 each, which the
+                                     *   material records of its uniforms hold */
     WGPUBuffer uniforms;            /**< BlendUniforms of mesh.wgsl */
     WGPUBindGroup group;            /**< The bind group, NULL until made */
     int64_t checked;                /**< Frame its arrays and images were last checked */
-    int64_t bound;                  /**< Frame its bind group was last made, which the layers
-                                     *   groups that extend it compare */
+    int64_t bound;                  /**< Serial of the last making of its bind group, which
+                                     *   the layers groups that extend it compare */
     uint32_t seen_textures;         /**< Texture generation of the backend when its arrays and
                                      *   images were last compared and found current, 0 for
                                      *   never */
@@ -594,10 +638,8 @@ typedef struct box_gpu_binding_t {
                                      *   sampled */
     box_gpu_blend_group_t blend;    /**< Blend group of a binding with texture_blend */
     box_gpu_layer_group_t layers;   /**< Layers group of a binding with texture_layers */
-    box_gpu_layer_group_t self_layers; /**< Layers group of a plain binding with texture_layers
-                                     *   for the draws into a target it samples, the layers that
-                                     *   sample the image of that target bound to their
-                                     *   defaults */
+    box_gpu_layer_group_t self_layers; /**< Layer bindings with defaults for any layer that
+                                 *   samples the current target */
 } box_gpu_binding_t;
 
 /** Streams an instance bind group binds, by its layout */
@@ -638,6 +680,9 @@ typedef struct box_gpu_buffer_t {
                                      *   place of the stream; NULL for any other buffer */
     box_gpu_group_t compose_group;  /**< Binds the streams of its mover page to the compose pass,
                                      *   kept on its transform stream */
+    uint64_t compose_key;           /**< Hash of the versions of what the last compose of its
+                                     *   mover page read, kept on its transform stream, 0 for
+                                     *   none */
 } box_gpu_buffer_t;
 
 /** State of a readback of the backend: a mappable copy of what its passes wrote */
@@ -658,6 +703,7 @@ typedef struct box_gpu_readback_t {
     uint64_t used;                  /**< Bytes copied into it, the bytes mapped */
     int32_t state;                  /**< box_gpu_readback_state_t */
     int64_t frame;                  /**< Frame of the packet it was copied in */
+    int32_t purpose;                /**< box_render_map_purpose_t, counted when it maps */
 } box_gpu_readback_t;
 
 /** The cluster buffer of a view in a target and the read back of the entries its pass allocated */
@@ -685,6 +731,28 @@ typedef struct box_gpu_written_t {
     uint64_t capacity;              /**< Bytes data holds */
     uint64_t offset;                /**< Byte offset of the range in the buffer */
 } box_gpu_written_t;
+
+/** Fragments that fog themselves with the height fog of a view, box_gpu_height_fog_t.mode */
+typedef enum box_gpu_height_fog_mode_t {
+    BOX_GPU_HEIGHT_FOG_NONE,        /**< The view has no height fog */
+    BOX_GPU_HEIGHT_FOG_ALL,         /**< Every fragment, and a draw fogs the background */
+    BOX_GPU_HEIGHT_FOG_BLENDED      /**< Those drawn after the apply draw of the fog volumes,
+                                     *   which fogs the opaque image after the volumes */
+} box_gpu_height_fog_mode_t;
+
+/** Height fog of a view, matching HeightFog in etc/shaders/include/view.wgsl */
+typedef struct box_gpu_height_fog_t {
+    float color[4];                 /**< Linear fog color, density */
+    float params[4];                /**< Falloff, base height, max opacity, 1 when lit */
+    float sun[4];                   /**< Direction toward the sun, 1 when there is one */
+    float sun_color[4];             /**< Sun radiance times its inscatter */
+    float ambient[4];               /**< Ambient light times its inscatter */
+    float atmos[4];                 /**< 1 for the color of the atmosphere, phase g, sun and
+                                     *   ambient inscatter */
+    uint32_t mode[4];               /**< box_gpu_height_fog_mode_t, three unused */
+    uint32_t sky[4];                /**< The fog color of the atmosphere as the view copies it
+                                     *   from its image: the ambient and the glow, RGBA16F */
+} box_gpu_height_fog_t;
 
 /** Uniforms of a view, written per target because the projection follows its size.
  *
@@ -727,12 +795,18 @@ typedef struct box_gpu_view_uniforms_t {
     vec4 spot_bias;                 /**< Depth bias and normal offset at grazing light in texels
                                      *   of a tile, two unused */
     vec4 cookie;                    /**< LightCookie of the first directional light: one over
-                                     *   its size, height of its plane, threshold, softness */
-    vec4 cookie_offset;             /**< Its wrapped offset in world units, strength, unused */
+                                     *   the world units its texture repeats over, height of its
+                                     *   plane, threshold, softness */
+    vec4 cookie_offset;             /**< Its offset in world units wrapped to the units its
+                                     *   texture repeats over, strength, density of its clouds */
     vec4 cookie_x;                  /**< Local X axis of the light, w unused */
     vec4 cookie_y;                  /**< Local Y axis of the light, w unused */
-    uint32_t cookie_config[4];      /**< 1 when the view applies the cookie and 0 when not,
-                                     *   its LightCookieProjection, two unused */
+    uint32_t cookie_config[4];      /**< Applied, LightCookieProjection or
+                                     *   BOX_RENDER_COOKIE_CLOUDS, a byte per window of the
+                                     *   clouds (view.wgsl), windows of the clouds */
+    vec4 cookie_levels[BOX_GPU_COOKIE_LEVELS]; /**< Per window of the clouds, with c the
+                                     *   coordinate of the finest scaled to it: what c adds to
+                                     *   give its coordinate, and its place in the window */
     mat4 inv_view_proj;             /**< Inverse of view_proj, clip space of the target to
                                      *   world, which the blur of a DiffuseTransmission reads
                                      *   the depth of the opaque snapshot with */
@@ -778,6 +852,7 @@ typedef struct box_gpu_view_uniforms_t {
                                      *   of its first texel, meters between texels, texels
                                      *   along an edge, 0 without one */
     vec4 ground_plane;              /**< Local height of world height 0, three unused */
+    box_gpu_height_fog_t height_fog; /**< Height fog (gpu_height_fog.c) */
 } box_gpu_view_uniforms_t;
 
 /** Camera a view culls with in a target, as box_gpu_lens_write makes it */
@@ -880,6 +955,9 @@ typedef struct box_gpu_t {
     WGPUPipelineLayout blit_pipeline_layout; /**< Pipeline layout of the blit */
     WGPUSampler sampler;            /**< Linear sampler of the blit */
     box_gpu_pipeline_set_t blits;   /**< Blit pipeline per color format */
+    WGPUBindGroupLayout mip_layout; /**< Bind group layout of the mip dispatches of blit.wgsl */
+    WGPUPipelineLayout mip_pipeline_layout; /**< Pipeline layout of the mip dispatches */
+    box_gpu_compute_set_t mips_stored; /**< Pipeline of the mip dispatches */
     struct box_gpu_progress_t *progress; /**< The startup progress pass, ready before any
                                      *   other shader (gpu_progress.c) */
     WGPUBindGroupLayout view_layout; /**< Bind group layout of the view uniforms */
@@ -925,20 +1003,17 @@ typedef struct box_gpu_t {
     struct box_gpu_probe_volumes_t *probe_volumes; /**< Irradiance probe volumes (gpu_bake.h) */
     struct box_gpu_reflections_t *reflections; /**< Reflection probe cubemaps and their passes
                                      *   (gpu_bake.h) */
-    ecs_map_t forward;              /**< Held box_gpu_pipeline_t, the forward and depth prepass
-                                     *   pipelines by shader, format, blend, back face, alpha
-                                     *   test, texture blend and depth mode
-                                     *   (box_gpu_forward_key), kept from their first request so
-                                     *   a key that is created or failed is not described again */
+    ecs_map_t forward;          /**< Cached forward and depth pipelines by box_gpu_forward_key,
+                                 *   including failed requests */
     ecs_map_t forward_prewarmed;    /**< Format, scene features and prepass flag of the views
                                      *   whose pipelines box_gpu_draw_prewarm requested since
                                      *   the last box_gpu_forward_reset */
-    ecs_map_t forward_previous;     /**< Held box_gpu_pipeline_t, the forward pipelines of the
-                                     *   modules a recompile replaced, by the same key, drawn
-                                     *   with until the pipeline of the new module of their key
-                                     *   exists */
+    ecs_map_t forward_previous; /**< Previous forward pipelines retained by key until
+                                 *   replacements are ready */
     struct box_gpu_lights_t *lights; /**< Cluster pass and the light bindings of the views
                                      *   without lights (gpu_light.h) */
+    struct box_gpu_cookies_t *cookies; /**< Baked cookie of the clouds of a CloudLayer
+                                     *   (gpu_cookie.c) */
     WGPUBuffer view_buffer;         /**< Uniforms of the views of a target */
     int32_t view_capacity;          /**< Views the view buffer holds */
     ecs_vec_t view_data;            /**< Bytes of the view uniforms of a target */
@@ -969,6 +1044,7 @@ typedef struct box_gpu_t {
     WGPUBuffer no_water_waves;      /**< A zero wave table, bound by the view groups before
                                      *   the main thread sent one: no waves */
     struct box_gpu_cull_t *cull;    /**< Cull pass state (gpu_cull.h) */
+    struct box_gpu_bundles_t *bundles; /**< Render bundles of draw captures (gpu_bundle.h) */
     struct box_gpu_scatter_t *scatter; /**< Scatter pass (gpu_scatter.c) */
     struct box_gpu_compose_t *compose; /**< Compose pass (gpu_compose.c) */
     ecs_map_t meshes;               /**< Handle to box_gpu_mesh_t */
@@ -1027,6 +1103,8 @@ typedef struct box_gpu_t {
     bool first_instance;            /**< The device has indirect-first-instance: indirect draw
                                      *   arguments hold the first visible entry of their run, so a
                                      *   pass binds a page's visible slots once, not per draw */
+    bool texture_bc;                /**< The device has texture-compression-bc */
+    bool texture_astc;              /**< The device has texture-compression-astc */
     box_gpu_bake_t *bake;           /**< Probe captures, created on the first capture */
     box_gpu_atmos_t *atmosphere;    /**< Atmosphere passes */
     ecs_map_t environments;         /**< Handle to box_gpu_environment_t* */
@@ -1034,11 +1112,14 @@ typedef struct box_gpu_t {
                                                     *   created by the first image */
     box_gpu_particles_t *particles; /**< Particle passes */
     struct box_gpu_grass_t *grass;  /**< Grass passes and the blades of the Grass entities */
+    struct box_gpu_pcg_t *pcg;      /**< GPU placement of pcg.Area entities, created by the
+                                     *   first batch */
     box_gpu_ripples_t *ripples;     /**< Fields of WaterRipples */
     box_gpu_spectra_t *spectra;     /**< Spectra of WaterSpectrum */
     struct box_gpu_impostor_t *impostor; /**< Impostor frame copies, created by the first */
     box_gpu_fog_volumes_t *fog_volumes; /**< Fog volume draws */
     box_gpu_star_fields_t *star_fields; /**< Star field draws */
+    box_gpu_height_fogs_t *height_fog; /**< Background draws of the height fogs */
     box_gpu_planets_t *planets;     /**< Planet atmosphere shell draws */
     box_gpu_debug_t *debug;         /**< Debug passes of the views */
     box_gpu_outline_t *outline;     /**< Outlines of the views */

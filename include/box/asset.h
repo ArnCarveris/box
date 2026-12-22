@@ -25,7 +25,7 @@ extern "C" {
 #define BOX_ASSET_PREVIEW_DIR "preview_cache"
 
 /** Width and height in pixels of the image of a preview */
-#define BOX_ASSET_PREVIEW_SIZE (192)
+#define BOX_ASSET_PREVIEW_SIZE (256)
 
 /** Path of the parent of the preview entities box.asset.preview creates */
 #define BOX_ASSET_PREVIEWS "box.asset.previews"
@@ -62,11 +62,18 @@ ECS_STRUCT(AssetPreview, {
 });
 
 /** The progress of a Preview, a LoadStatus written by the engine: ready once its image is
- * loaded, failed when the file does not declare anything that can be seen */
+ * loaded, failed with why when the file does not declare it, it does not evaluate, it draws
+ * nothing or it has more entities than a preview renders */
 typedef LoadStatus AssetPreviewStatus;
 
 /** The component AssetPreviewStatus, script name box.asset.PreviewStatus */
 extern ECS_COMPONENT_DECLARE(AssetPreviewStatus);
+
+/** Relationship from an entity that shows a preview to the preview entity, (AssetShows,
+ * preview), script name box.asset.Shows. The previews an entity shows render first, and the
+ * work of a preview an entity showed and none shows any longer waits until one shows it again.
+ */
+extern ECS_TAG_DECLARE(AssetShows);
 
 /** List the templates and prefabs a script file, or the script files under a folder, declare.
  *

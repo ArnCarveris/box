@@ -325,6 +325,9 @@ void TerrainQuery_bounded(void) {
 void TerrainQuery_request_beyond_radius(void) {
     ecs_entity_t terrain;
     ecs_world_t *world = tq_world(&terrain, false, 0);
+    Terrain value = *ecs_get(world, terrain, Terrain);
+    value.query_hold = 0.5f;
+    ecs_set_ptr(world, terrain, Terrain, &value);
     ecs_progress(world, 0);
     test_bool(box_terrain_resident(world, terrain, 300, 300, 310, 310), false);
     box_terrain_request(world, terrain, 300, 300, 310, 310);
@@ -347,7 +350,8 @@ void TerrainQuery_request_beyond_radius(void) {
     test_bool(box_terrain_height(world, terrain, 305, 301, &h), true);
     test_assert(fabsf(h - tq_plane(305, 301)) < TQ_EPS);
 
-    /* Without new requests the tile goes */
+    /* Without new requests the tile goes once the hold is over */
+    ecs_sleepf(0.6);
     for (i = 0; i < 12; i ++) {
         ecs_progress(world, 0);
     }
@@ -566,6 +570,9 @@ void TerrainQuery_request_expires_idle(void) {
     ecs_entity_t terrain;
     ecs_world_t *world = tq_world(&terrain, false, 0);
     int32_t i, updates, statuses, u, s;
+    Terrain value = *ecs_get(world, terrain, Terrain);
+    value.query_hold = 0.5f;
+    ecs_set_ptr(world, terrain, Terrain, &value);
     for (i = 0; i < 4; i ++) {
         ecs_progress(world, 0);
     }
@@ -590,6 +597,7 @@ void TerrainQuery_request_expires_idle(void) {
     }
 
     test_int(ecs_get(world, terrain, TerrainQueryStatus)->requested, 1);
+    ecs_sleepf(0.6);
     for (i = 0; i < 8; i ++) {
         ecs_progress(world, 0);
     }
@@ -597,6 +605,45 @@ void TerrainQuery_request_expires_idle(void) {
     box_terrain_query_counters(world, terrain, &u, &s);
     test_assert(u > updates);
     test_int(ecs_get(world, terrain, TerrainQueryStatus)->requested, 0);
+    ecs_fini(world);
+}
+
+void TerrainQuery_request_holds_slow_frames(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = tq_world(&terrain, false, 0);
+    Terrain value = *ecs_get(world, terrain, Terrain);
+    value.query_hold = 0.05f;
+    ecs_set_ptr(world, terrain, Terrain, &value);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    int32_t frame, count, i;
+    const box_terrain_query_tile_t *found = NULL;
+    for (frame = 0; frame < 3; frame ++) {
+        box_terrain_request(world, terrain, 300, 300, 310, 310);
+        ecs_sleepf(0.1);
+        ecs_progress(world, 0);
+        test_int(ecs_get(world, terrain, TerrainQueryStatus)->requested, 1);
+        found = NULL;
+        box_terrain_query_tile_t *const *tiles = box_terrain_query_tiles(world, terrain, &count);
+        for (i = 0; i < count; i ++) {
+            if (tiles[i]->level == 0 && tiles[i]->ix == 9 && tiles[i]->iz == 9) {
+                found = tiles[i];
+            }
+        }
+
+        test_assert(found != NULL);
+    }
+
+    tq_store(world, found, false, tq_plane);
+    test_bool(box_terrain_resident(world, terrain, 300, 300, 310, 310), true);
+
+    ecs_sleepf(0.1);
+    for (frame = 0; frame < 16; frame ++) {
+        ecs_progress(world, 0);
+    }
+
+    test_int(ecs_get(world, terrain, TerrainQueryStatus)->requested, 0);
+    test_bool(box_terrain_resident(world, terrain, 300, 300, 310, 310), false);
     ecs_fini(world);
 }
 
@@ -638,5 +685,220 @@ void TerrainQuery_revision(void) {
     revision = box_terrain_revision(world);
     ecs_delete(world, terrain);
     test_assert(box_terrain_revision(world) != revision);
+    ecs_fini(world);
+}
+
+/** Count the calls of a box_terrain_await callback.
+ *
+ * @param world The world
+ * @param resident Whether the rectangle is resident
+ * @param ctx An int32_t[2]: calls, and calls that were resident
+ */
+static void tq_ready(
+    ecs_world_t *world,
+    bool resident,
+    void *ctx)
+{
+    int32_t *calls = ctx;
+    (void)world;
+    calls[0] ++;
+    calls[1] += resident;
+}
+
+void TerrainQuery_reactive_height_after_residency(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = tq_world(&terrain, false, 0);
+    ecs_set_name(world, terrain, "hills");
+    Terrain value = *ecs_get(world, terrain, Terrain);
+    value.query_hold = 0.5f;
+    ecs_set_ptr(world, terrain, Terrain, &value);
+    ecs_progress(world, 0);
+    tq_fill(world, terrain, -1, tq_plane);
+    ecs_entity_t s = ecs_script(world, {
+        .code =
+            "using box.transform\n"
+            "near {\n"
+            "  Position: {0, box.terrain.height(hills, 4, -2), 0}\n"
+            "}\n"
+            "far {\n"
+            "  Position: {0, box.terrain.height(hills, 305, 301), 0}\n"
+            "}\n"
+    });
+    test_assert(s != 0);
+    ecs_entity_t near = ecs_lookup(world, "near"), far = ecs_lookup(world, "far");
+    test_assert(fabs(ecs_get(world, near, Position)->y - tq_plane(4, -2)) < TQ_EPS);
+    test_flt(ecs_get(world, far, Position)->y, 0);
+
+    /* The call keeps asking for the tile beyond the radius while its copy is not back */
+    int32_t i;
+    for (i = 0; i < 20; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    const box_terrain_query_tile_t *t = NULL;
+    int32_t count, k;
+    box_terrain_query_tile_t *const *found = box_terrain_query_tiles(world, terrain, &count);
+    for (k = 0; k < count; k ++) {
+        if (found[k]->level == 0 && found[k]->ix == 9 && found[k]->iz == 9) {
+            t = found[k];
+        }
+    }
+    test_assert(t != NULL);
+    test_flt(ecs_get(world, far, Position)->y, 0);
+    tq_store(world, t, false, tq_plane);
+    for (i = 0; i < 3; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    test_assert(fabs(ecs_get(world, far, Position)->y - tq_plane(305, 301)) < TQ_EPS);
+
+    /* Once resident the call no longer holds the tile, after the hold */
+    ecs_sleepf(0.6);
+    for (i = 0; i < 20; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    found = box_terrain_query_tiles(world, terrain, &count);
+    for (k = 0; k < count; k ++) {
+        test_assert(found[k]->level != 0 || found[k]->ix != 9 || found[k]->iz != 9);
+    }
+
+    test_assert(fabs(ecs_get(world, far, Position)->y - tq_plane(305, 301)) < TQ_EPS);
+    ecs_fini(world);
+}
+
+void TerrainQuery_await_callback(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = tq_world(&terrain, false, 0);
+    int32_t calls[2] = {0}, now[2] = {0}, i;
+    ecs_progress(world, 0);
+    tq_fill(world, terrain, -1, tq_plane);
+    box_terrain_await(world, terrain, -5, -5, 5, 5, tq_ready, now);
+    test_int(now[0], 1);
+    test_int(now[1], 1);
+
+    box_terrain_await(world, terrain, 300, 300, 310, 310, tq_ready, calls);
+    for (i = 0; i < 20; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    test_int(calls[0], 0);
+    const box_terrain_query_tile_t *t = NULL;
+    int32_t count, k;
+    box_terrain_query_tile_t *const *found = box_terrain_query_tiles(world, terrain, &count);
+    for (k = 0; k < count; k ++) {
+        if (found[k]->level == 0 && found[k]->ix == 9 && found[k]->iz == 9) {
+            t = found[k];
+        }
+    }
+    test_assert(t != NULL);
+    tq_store(world, t, false, tq_plane);
+    test_int(calls[0], 0);
+    ecs_progress(world, 0);
+    test_int(calls[0], 1);
+    test_int(calls[1], 1);
+    float h = 0;
+    test_bool(box_terrain_height(world, terrain, 305, 301, &h), true);
+    test_assert(fabsf(h - tq_plane(305, 301)) < TQ_EPS);
+    ecs_progress(world, 0);
+    test_int(calls[0], 1);
+    ecs_fini(world);
+}
+
+void TerrainQuery_await_terrain_removed(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = tq_world(&terrain, false, 0);
+    int32_t calls[2] = {0}, none[2] = {0};
+    ecs_progress(world, 0);
+    box_terrain_await(world, terrain, 300, 300, 310, 310, tq_ready, calls);
+    box_terrain_await(world, 0, 0, 0, 1, 1, tq_ready, none);
+    test_int(none[0], 1);
+    test_int(none[1], 0);
+    ecs_progress(world, 0);
+    test_int(calls[0], 0);
+    ecs_delete(world, terrain);
+    test_int(calls[0], 1);
+    test_int(calls[1], 0);
+    ecs_fini(world);
+}
+
+void TerrainQuery_scene_await(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = tq_world(&terrain, false, 0);
+    int32_t calls[2] = {0}, empty[2] = {0};
+    ecs_set(world, terrain, Position, {100, 2, -50});
+    ecs_progress(world, 0);
+    box_terrain_scene_await(world, 0, 405, 251, 406, 252, tq_ready, calls);
+    ecs_entity_t scene = ecs_new(world);
+    ecs_add(world, scene, Scene);
+    box_terrain_scene_await(world, scene, 405, 251, 406, 252, tq_ready, empty);
+    test_int(empty[0], 1);
+    test_int(empty[1], 1);
+    ecs_progress(world, 0);
+    test_int(calls[0], 0);
+    const box_terrain_query_tile_t *t = NULL;
+    int32_t count, k;
+    box_terrain_query_tile_t *const *found = box_terrain_query_tiles(world, terrain, &count);
+    for (k = 0; k < count; k ++) {
+        if (found[k]->level == 0 && found[k]->ix == 9 && found[k]->iz == 9) {
+            t = found[k];
+        }
+    }
+    test_assert(t != NULL);
+    tq_store(world, t, false, tq_plane);
+    ecs_progress(world, 0);
+    test_int(calls[0], 1);
+    test_int(calls[1], 1);
+    ecs_fini(world);
+}
+
+void TerrainQuery_script_ready(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = tq_world(&terrain, false, 0);
+    ecs_set_name(world, terrain, "hills");
+    ecs_progress(world, 0);
+    ecs_entity_t s = ecs_script(world, {
+        .code =
+            "probe {\n"
+            "  export mut ready: bool = false\n"
+            "  export mut height: f64 = -1\n"
+            "}\n"
+            "async {\n"
+            "  const ready = await box.terrain.ready(hills, 300, 300, 310, 310)\n"
+            "  probe.ready = ready\n"
+            "  probe.height = box.terrain.height(hills, 305, 301)\n"
+            "}\n"
+    });
+    test_assert(s != 0);
+    int32_t i;
+    for (i = 0; i < 20; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    const EcsScriptMutVar *ready = ecs_get(world, ecs_lookup(world, "probe.ready"),
+        EcsScriptMutVar);
+    const EcsScriptMutVar *height = ecs_get(world, ecs_lookup(world, "probe.height"),
+        EcsScriptMutVar);
+    test_assert(ready != NULL);
+    test_assert(height != NULL);
+    test_bool(*(bool*)ready->value.ptr, false);
+    const box_terrain_query_tile_t *t = NULL;
+    int32_t count, k;
+    box_terrain_query_tile_t *const *found = box_terrain_query_tiles(world, terrain, &count);
+    for (k = 0; k < count; k ++) {
+        if (found[k]->level == 0 && found[k]->ix == 9 && found[k]->iz == 9) {
+            t = found[k];
+        }
+    }
+    test_assert(t != NULL);
+    tq_store(world, t, false, tq_plane);
+    for (i = 0; i < 3; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    ready = ecs_get(world, ecs_lookup(world, "probe.ready"), EcsScriptMutVar);
+    height = ecs_get(world, ecs_lookup(world, "probe.height"), EcsScriptMutVar);
+    test_bool(*(bool*)ready->value.ptr, true);
+    test_assert(fabs(*(double*)height->value.ptr - tq_plane(305, 301)) < TQ_EPS);
     ecs_fini(world);
 }

@@ -118,7 +118,12 @@
                     "game_clock_paused",
                     "game_clock_scale",
                     "unscaled_time",
-                    "walk_through_gate"
+                    "walk_through_gate",
+                    "capture_click",
+                    "capture_look",
+                    "capture_release",
+                    "capture_off_ignores_click",
+                    "capture_removed_releases"
                 ]
             },
             {
@@ -161,6 +166,7 @@
                     "camera_infinite_velocity",
                     "steep_crease_holds",
                     "steep_slope_wall_crease_holds",
+                    "steep_slope_tilted_wall_crease_holds",
                     "steep_crease_walk_along",
                     "ball_through_axis",
                     "walk_into_balls",
@@ -190,7 +196,8 @@
                     "torus_walk_through",
                     "rotated_scaled_arch",
                     "sheared_box_flush",
-                    "scaled_sphere_ellipsoid"
+                    "scaled_sphere_ellipsoid",
+                    "walk_on_tile_terrain"
                 ]
             },
             {

@@ -7,47 +7,60 @@ using box.render
 using state
 using assets
 
-// The ground of the infinite forest: an endless Terrain whose heights and masks are texture graphs over
-// the world (DomainWorld), so it never repeats.
-//
+// The ground of the infinite forest: an endless Terrain whose heights and masks are texture graphs
+// over the world (DomainWorld), so it never repeats.
+
 // Heights in meters, from the largest features to the smallest:
+
 // - the regional relief: low frequency noise, the uplands and lowlands kilometers apart
+
 // - mountain ranges: chains along a stretched and warped very low frequency noise, ridged noise
 //   with sharpened crests on them and gullies worn down their sides (TexErosion), rising several
 //   hundred meters over foothills the chains lift
+
 // - valleys: the brooks run along the edges between the cells of a TexCells of BROOK_SIZE, and
 //   the ground rises from every brook to the hills between them, higher where a noise says, so
 //   a brook always runs on the floor of its valley and down the regional relief
-// - cliffs: the ground before the bumps is cut into strata of STRATA_PERIOD meters, each a
-//   bench, a talus and a cliff band over it with a thin ledge above, so cliffs follow the
-//   contours of the valley sides as escarpments do. A folding noise tilts the strata and another
-//   one wiggles the cliff line, and crags break up their faces. They stand where a noise lets
-//   them and the slope beneath is steep enough, and give way on the valley floors and where the
-//   trails cross them
+
+// - cliffs: the ground before the bumps is cut into strata of STRATA_PERIOD meters, each a bench, a
+//   talus and a cliff band over it with a thin ledge above, so cliffs follow the contours of the
+//   valley sides as escarpments do.
+
+//   A folding noise tilts the strata and another one wiggles the cliff line, and crags break up
+//   their faces. They stand where a noise lets them and the slope beneath is steep enough, and give
+//   way on the valley floors and where the trails cross them
+
 // - the forest floor: bumps outside the clearings and the valley floors
 // - clearings: the cells of a TexCells nearest their point, for about half of the cells,
 //   flattened (no bumps)
+
 // - trails: the edges between the cells of another TexCells (CellsEdge), sunk a little into the
 //   ground
+
 // - landmark sites: near the points of a third TexCells, on flat ground, the hollow of a pond or
 //   a knoll in a small glade, for the landmarks of landmarks.flecs
+
 // - brooks: a bed sunk BROOK_SINK under the regional relief, leveled across the brook
 //   and stepped in terraces of BROOK_STEP along it, with banks that rise to the valley floor.
 //   They spring below the uplands and end toward the mountain ranges
+
 // The TexCells of the clearings, the trails and the brooks read warped coordinates, so the
 // clearings are not round and the trails and the brooks wind.
-//
-// Masks, four weights that add up to 1 and paint the TextureBlend of materials.flecs:
-// red the forest floor, green the grass of the clearings, the glades and the alpine meadows
-// (where later scatter keeps the trees out), blue the dirt of the trails, the scree under the
-// cliffs, on the mountain slopes and above BARREN_LINE, the beds of the ponds and the banks of
-// the brooks, alpha the bedded rock of the cliffs and the steep slopes and the stones of the
-// beds of the brooks.
-//
-// The brooks of brooks.flecs read infinite_forest.brooks, a second Terrain of the same graph that only
-// serves queries and draws no tiles: its height is that of the land BROOK_DATA_DROP meters
-// lower, and its masks are the brook values the land has no channel left for: red the meters to
-// the middle of the nearest brook, green the height of the bed there.
+
+// Masks, four weights that add up to 1 and weigh the materials of the biome of materials.flecs,
+// which the trees and the undergrowth follow: red the forest floor, green the grass of the
+// clearings, the glades and the alpine meadows (where later scatter keeps the trees out),
+
+// blue the dirt of the trails, the scree under the cliffs, on the mountain slopes and above
+// BARREN_LINE, the beds of the ponds and the banks of the brooks, alpha the bedded rock of the
+// cliffs and the steep slopes and the stones of the beds of the brooks.
+
+// The brooks of brooks.flecs read infinite_forest.brooks, a second Terrain of the same graph that
+// only serves queries and draws no tiles: its height is that of the land BROOK_DATA_DROP meters
+// lower,
+
+// and its masks are the brook values the land has no channel left for: red the meters to the middle
+// of the nearest brook, green the height of the bed there.
 infinite_forest {
   land {
     coords { nodes.Coords: {} }
@@ -121,11 +134,13 @@ infinite_forest {
 
     clearing { nodes.Multiply: {a: clear_in, b: clear_kept} }
 
-    // Brooks along the edges between the cells of a TexCells of BROOK_SIZE meters, warped twice
-    // so they bend and meander: brook_x is F2 - F1 in meters, 0 on an edge, and over the length
-    // of its gradient it is about the meters to the edge, brook_d0. The blur and the floor of the
-    // length keep that from growing where the texels straddle the edge. Toward the mountain
-    // ranges and in the uplands brook_d grows, so a brook narrows and ends before them
+    // Brooks along the edges between the cells of a TexCells of BROOK_SIZE meters, warped twice so
+    // they bend and meander: brook_x is F2 - F1 in meters, 0 on an edge, and over the length of its
+    // gradient it is about the meters to the edge, brook_d0.
+
+    // The blur and the floor of the length keep that from growing where the texels straddle the
+    // edge. Toward the mountain ranges and in the uplands brook_d grows, so a brook narrows and
+    // ends before them
     brook_bend { nodes.Noise: {channels: 3, frequency: 0.0025, octaves: 2, seed: 81} }
     brook_bent { nodes.Warp: {coords: coords, offset: brook_bend, amount_value: 60} }
     brook_wind { nodes.Noise: {channels: 3, frequency: 0.011, octaves: 2, seed: 82} }
@@ -151,10 +166,11 @@ infinite_forest {
     brook_gc { nodes.Max: {a: brook_gb, b_value: {0.7, 0.7, 0.7, 0.7}} }
     brook_d0 { nodes.Divide: {a: brook_x, b: brook_gc} }
 
-    // The valleys: the ground rises from every brook to the hills between them, as high as a
-    // noise says, wider or narrower along the brook. Away from the brook the length of the
-    // gradient jumps where the second nearest cell changes, so the valleys read F2 - F1 itself,
-    // vale_x, about the meters to the brook and without jumps
+    // The valleys: the ground rises from every brook to the hills between them, as high as a noise
+    // says, wider or narrower along the brook.
+
+    // Away from the brook the length of the gradient jumps where the second nearest cell changes,
+    // so the valleys read F2 - F1 itself, vale_x, about the meters to the brook and without jumps
     hill_n { nodes.Noise: {frequency: 0.0011, octaves: 2, seed: 26} }
     hill_amp {
       nodes.Remap: {
@@ -250,9 +266,10 @@ infinite_forest {
 
     strata_f { nodes.Fract: {input: strata_q} }
 
-    // Where the cliffs stand: where the noise lets them, the ground beneath is steep enough but
-    // not as steep as a mountainside, away from the valley floors and the trails. On steeper
-    // ground the strata step more gently (strata_soft), so the faces stay wider than the
+    // Where the cliffs stand: where the noise lets them, the ground beneath is steep enough but not
+    // as steep as a mountainside, away from the valley floors and the trails.
+
+    // On steeper ground the strata step more gently (strata_soft), so the faces stay wider than the
     // spacing of the heights of the far tiles
     hard_n { nodes.Noise: {frequency: 0.0009, octaves: 2, seed: 46} }
     hard_r {
@@ -339,11 +356,12 @@ infinite_forest {
     h1 { nodes.Add: {a: pre, b: cliffs_c} }
     h5 { nodes.Add: {a: h1, b: peaks_h} }
 
-    // Landmark sites: near the point of some cells of a third TexCells, on gentle ground away
-    // from the cliffs, a pond in a hollow or a knoll, each in a small glade. The points keep to
-    // the middle of their cells (jitter), so a site never reaches the edge of its cell. The
-    // slope is that of the ground before the cliffs and the bumps, which changes little across a
-    // site and keeps it whole.
+    // Landmark sites: near the point of some cells of a third TexCells, on gentle ground away from
+    // the cliffs, a pond in a hollow or a knoll, each in a small glade. The points keep to the
+    // middle of their cells (jitter), so a site never reaches the edge of its cell.
+
+    // The slope is that of the ground before the cliffs and the bumps, which changes little across
+    // a site and keeps it whole.
     site_cells { nodes.Cells: {distance: CellsNearest, size: 230, jitter: 0.5, seed: 71} }
     site_d { nodes.Split: {input: site_cells, channel: ChannelR} }
     site_r { nodes.Split: {input: site_cells, channel: ChannelB} }
@@ -439,12 +457,13 @@ infinite_forest {
     h7 { nodes.Add: {a: h6, b: site_h} }
     h8 { nodes.Add: {a: h7, b: trail_h} }
 
-    // The bed of a brook: the regional relief sunk BROOK_SINK, leveled across the
-    // brook by taking the height at the middle (the height less the distance times its slope
-    // away from the middle), so the water stands level from bank to bank. It steps down in
-    // terraces of BROOK_STEP, and the banks rise from the bed along brook_rise: the water
-    // BROOK_DEPTH over a terrace reaches 1.2 to 1.6 meters to either side of the middle. The
-    // brook cuts the ground only where it is lower, so the ground keeps its shape further out
+    // The bed of a brook: the regional relief sunk BROOK_SINK, leveled across the brook by taking
+    // the height at the middle (the height less the distance times its slope away from the middle),
+    // so the water stands level from bank to bank.
+
+    // It steps down in terraces of BROOK_STEP, and the banks rise from the bed along brook_rise:
+    // the water BROOK_DEPTH over a terrace reaches 1.2 to 1.6 meters to either side of the middle.
+    // The brook cuts the ground only where it is lower, so the ground keeps its shape further out
     brook_ground_a { nodes.Add: {a: base_h, b: foothills_h} }
     brook_ground { nodes.Add: {a: brook_ground_a, b: peaks_h} }
     brook_sunk {
@@ -567,9 +586,19 @@ infinite_forest {
     rock_w { nodes.Add: {a: rock_a, b: brook_stone_w} }
     masks { nodes.Combine: {r: floor_w, g: grass_w, b: dirt_w, a: rock_w} }
 
+    ground {
+      Biome: {layers: [
+        {material: infinite_forest_floor, weight: floor_w, blend: BlendAdd},
+        {material: infinite_forest_grass, weight: grass_w, blend: BlendAdd},
+        {material: infinite_forest_dirt, weight: dirt_w, blend: BlendAdd},
+        {material: infinite_forest_cliff, weight: rock_w, blend: BlendAdd}
+      ]}
+    }
+
     Terrain: {
       height: height,
       masks: masks,
+      biome: ground,
       tile_size: TERRAIN_TILE,
       resolution: TERRAIN_RESOLUTION,
       levels: TERRAIN_LEVELS,
@@ -582,17 +611,6 @@ infinite_forest {
       query_hold: TERRAIN_QUERY_HOLD
     }
 
-    texture.Blend: {
-      layers: [infinite_forest_floor, infinite_forest_grass, infinite_forest_dirt, terrain_cliff],
-      heights: [litter_height, infinite_forest_grass_height, path_height, terrain_cliff_height],
-      contrast: 6,
-      variation: 0.4,
-      strata: 4,
-      strata_fold: 7,
-      strata_tint: 0.45
-    }
-
-    texture.Mapping: {mode: MappingWorld, size: GROUND_MAP_SIZE, blend: 0.15}
     texture.Layers: {layers: [infinite_forest_peak_snow, layer_wet, layer_snow]}
     Rgb: {212, 206, 196}
     PbrMaterial: {roughness: 0.95}

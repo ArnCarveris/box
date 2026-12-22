@@ -1,22 +1,22 @@
 # Terrain
 
-Flat tile terrain: a grid of tiles of up to 16 kinds in the XZ plane, drawn with hand painted
-transition atlases where kinds meet. Module `box.terrain` (`BoxTerrainImport`), header
-`include/box/terrain.h`, source `src/terrain/terrain.c`.
+Flat tile terrain: a grid of tiles of up to 48 kinds in the XZ plane, drawn with hand painted
+transition atlases where kinds meet. Module `box.tiles` (`BoxTilesImport`), header
+`include/box/tile_terrain.h`, source `src/tile_terrain/tile_terrain.c`.
 
 ## Components
 
 | Component | Fields | What it does |
 |---|---|---|
-| `TileTerrain` | `size` (tile edge, not positive/finite = 1), `kinds` (vec of `TileKind`, max `BOX_TERRAIN_KINDS` = 16), `tiles` (grid string) | Registered shape: a unit plane scaled to `columns * size` by `rows * size`, centered on the entity |
+| `TileTerrain` | `size` (tile edge, not positive/finite = 1), `kinds` (vec of `TileKind`, max `BOX_TILE_TERRAIN_KINDS` = 48), `tiles` (grid string) | Registered shape: a unit plane scaled to `columns * size` by `rows * size`, centered on the entity |
 | `TileKind` | `symbol` (char), `textures` (entity with `PbrTextures` atlases, 0 = white) | One kind; script form `{'#', cobble}` |
-| `TileTerrainGrid` (internal, `src/terrain/terrain.h`) | `texture`, `columns`, `rows` | Written by the engine: child texture entity holding an R8 `TexturePixels` image, one pixel per tile = kind index |
+| `TileTerrainGrid` (internal, `src/tile_terrain/tile_terrain.h`) | `texture`, `columns`, `rows` | Written by the engine: child texture entity holding an R8 `TexturePixels` image, one pixel per tile = kind index |
 
 ## Script
 
 ```flecs
 using box.material
-using box.terrain
+using box.tiles
 using box.texture
 
 grass_a { Path: {path: "etc/scenes/mossvale/textures/tiles/grass.png"} }
@@ -46,7 +46,7 @@ Full example: `etc/scenes/mossvale/tiles.flecs` (10 kinds, 128 columns).
 - Whitespace (space, tab, CR, VT, FF) is ignored, so indent freely. Empty lines are not rows.
 - Rows shorter than the longest are padded with kind 0 (the first kind).
 - An unknown symbol becomes kind 0 and logs `TileTerrain '<path>': unknown tile symbol 'x'`.
-- More than 16 kinds logs an error; only the first 16 draw.
+- More than 48 kinds logs an error; only the first 48 draw.
 - Changing `TileTerrain` rewrites the grid image; removing it deletes the grid texture.
 
 ## Drawing and atlases

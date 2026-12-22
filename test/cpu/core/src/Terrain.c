@@ -621,63 +621,6 @@ void Terrain_masks_wait_ready(void) {
     ecs_fini(world);
 }
 
-void Terrain_masks_blend_surface(void) {
-    ecs_entity_t terrain, focus;
-    ecs_world_t *world = tt_world(&terrain, &focus, 4);
-    tt_masks(world, terrain);
-    ecs_progress(world, 0);
-    int32_t count, i;
-    box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
-    test_int(count, 4);
-
-    // Masks without a TextureBlend keep the plain material of the terrain
-    box_draw_material_t material;
-    box_surface_data_t surface;
-    vec3 min, max;
-    for (i = 0; i < count; i ++) {
-        box_terrain_tile_surface(&tiles[i]->shape, &surface, min, max);
-        test_flt(surface.p[3][0], 0.0f);
-        test_bool(tiles[i]->shape.masked, false);
-    }
-
-    box_draws_material_of(world, terrain, 0, &material);
-    test_assert(material.mapping == NULL);
-
-    // With a TextureBlend the tiles blend by their masks, mapped on the world by default
-    ecs_entity_t rock = ecs_new(world);
-    ecs_set(world, terrain, TextureBlend, {.layers = {rock}});
-    ecs_progress(world, 0);
-    tiles = box_terrain_tiles(world, terrain, &count);
-    for (i = 0; i < count; i ++) {
-        box_terrain_tile_surface(&tiles[i]->shape, &surface, min, max);
-        test_flt(surface.p[3][0], 1.0f);
-        test_bool(tiles[i]->shape.masked, true);
-    }
-
-    box_draws_material_of(world, terrain, 0, &material);
-    test_assert(material.mapping != NULL);
-    test_int(material.mapping->mode, MappingWorld);
-    test_flt(material.mapping->size, 1.0f);
-
-    // The TextureMapping of the terrain wins
-    ecs_set(world, terrain, TextureMapping, {.mode = MappingWorld, .size = 4, .blend = 0.5f});
-    ecs_progress(world, 0);
-    box_draws_material_of(world, terrain, 0, &material);
-    test_flt(material.mapping->size, 4.0f);
-    test_flt(material.mapping->blend, 0.5f);
-
-    ecs_remove(world, terrain, TextureBlend);
-    ecs_progress(world, 0);
-    tiles = box_terrain_tiles(world, terrain, &count);
-    for (i = 0; i < count; i ++) {
-        box_terrain_tile_surface(&tiles[i]->shape, &surface, min, max);
-        test_flt(surface.p[3][0], 0.0f);
-        test_bool(tiles[i]->shape.masked, false);
-    }
-
-    ecs_fini(world);
-}
-
 void Terrain_masks_change_remakes_tiles(void) {
     ecs_entity_t terrain, focus;
     ecs_world_t *world = tt_world(&terrain, &focus, 4);
@@ -874,24 +817,6 @@ void Terrain_material_change_updates(void) {
     box_terrain_tiles(world, terrain, &count);
     test_assert(count > 0);
 
-    // A TextureBlend decides whether the tiles draw with masks, so the tiles update
-    ecs_entity_t rock = ecs_new(world);
-    ecs_set(world, terrain, TextureBlend, {.layers = {rock}});
-    ecs_progress(world, 0);
-    box_terrain_counters(world, terrain, &u, &s);
-    test_assert(u > updates);
-    test_int(s, selects);
-
-    ecs_remove(world, terrain, TextureBlend);
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    box_terrain_counters(world, terrain, &updates, &selects);
-    for (i = 0; i < 4; i ++) {
-        ecs_progress(world, 0);
-    }
-
-    box_terrain_counters(world, terrain, &u, &s);
-    test_int(u, updates);
     ecs_fini(world);
 }
 

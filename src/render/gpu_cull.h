@@ -15,6 +15,8 @@
 
 #ifdef BOX_RENDER_WGPU
 
+struct box_gpu_batch_t;
+
 /** Levels of a depth pyramid at most, enough for a 16384 pixel axis */
 #define BOX_GPU_HIZ_LEVELS (15)
 
@@ -34,6 +36,7 @@ typedef struct box_gpu_hiz_t {
     int64_t freeze;                 /**< Frame that captured the camera of the frozen view whose
                                      *   pyramid it is, which is built once, 0 for the others */
     bool built;                     /**< The pyramid was built */
+    int64_t serial;                 /**< box_gpu_cull_t.history_serial when it was created */
     WGPUTexture texture;            /**< R32Float texture with every level */
     WGPUTextureView view;           /**< View of every level, read by the cull pass */
     WGPUTextureView mips[BOX_GPU_HIZ_LEVELS]; /**< View of each level */
@@ -62,6 +65,11 @@ typedef struct box_gpu_cull_history_t {
     ecs_vec_t pages;                /**< box_gpu_hiz_page_t, each bound whole as storage */
     ecs_map_t ranges;               /**< Instance page handle to page, offset and words */
     int64_t stamp;                  /**< Cull pass the view was last culled in */
+    int64_t serial;                 /**< box_gpu_cull_t.history_serial as its pages or ranges
+                                     *   last changed */
+    ecs_vec_t outside;              /**< bool per batch: a job of the view found the batch outside
+                                     *   its frustum and cleared its words since */
+    uint64_t outside_serial;        /**< box_gpu_cull_t.packet_serial of the batches of outside */
 } box_gpu_cull_history_t;
 
 /** Frustums of a cull group at most, one bit each of the u32 mask of a job */
@@ -89,6 +97,23 @@ typedef struct box_gpu_cull_history_t {
 /** Flag of a frustum that skips the batches whose world bounds (box_render_batch_t.bounds) are
  * outside it or too small in it, CullSettings.bounds */
 #define BOX_GPU_CULL_BOUNDS (1u << 6)
+
+/** Flag of a frustum whose draws keep few instances, the static casters of a rectangle a cascade
+ * renders again: whatever pooled draws can draw pools */
+#define BOX_GPU_CULL_SPARSE (1u << 7)
+
+/** Flag of a caster frustum of a cascade with a receiver mask, culled in the late phase of its
+ * view, after the masks: the late jobs of the view test it with the frustum of the view, so each
+ * instance is read once */
+#define BOX_GPU_CULL_DEFERRED (1u << 8)
+
+/** Flag of a caster frustum of the static casters of a cascade, which its cache keeps: those
+ * whose shadow changes only when they change (box_gpu_shadow_dynamic) */
+#define BOX_GPU_CULL_STATIC (1u << 9)
+
+/** Flag of a caster frustum of the dynamic casters of a cascade, which it draws in every frame
+ * over its cache */
+#define BOX_GPU_CULL_DYNAMIC (1u << 10)
 
 /** Bytes between the uniforms of two dispatches, the dynamic offset alignment of webgpu */
 #define BOX_GPU_CULL_STRIDE (256)
@@ -141,7 +166,12 @@ typedef struct box_gpu_cull_view_t {
     int32_t cascade;                /**< Cascade of its shadow map, -1 for the view itself */
     int32_t first_draw;             /**< First of its draws */
     int32_t draw_count;             /**< Batches it draws */
-    uint32_t flags;                 /**< BOX_GPU_CULL_CASTERS, _SIZE, _HISTORY, _BAKE, _EMPTY */
+    uint32_t flags;                 /**< BOX_GPU_CULL_CASTERS, _SIZE, _HISTORY, _BAKE, _EMPTY,
+                                     *   _SPARSE, _DEFERRED, _STATIC, _DYNAMIC */
+    float lod;                      /**< Distance its casters pick their levels of detail at, 0
+                                     *   for their distance to the camera */
+    float ortho_height;         /**< Vertical span of an orthographic view */
+    bool unready;                   /**< A batch it draws was not ready, so it drew without it */
     uint32_t counter;               /**< Index of its counters */
     box_gpu_hiz_t *hiz;             /**< Pyramid of a view that culls by occlusion, else NULL */
     bool report;                    /**< Its counts become the CullStatus, false for captures */
@@ -177,15 +207,60 @@ typedef struct box_gpu_cull_draw_t {
     uint32_t lod_stride;            /**< Entries of a run of the early or only phase, count, or
                                      *   twice count with a late phase, which appends to it */
     int32_t levels;                 /**< Levels it draws, 0 for none */
-    int32_t first_level;            /**< First level a pass draws: 1 for a shadow caster
-                                     *   frustum, whose level job never picks the first */
+    int32_t first_level;        /**< First eligible detail level */
+    bool distance_range;        /**< Whether the view height selects the far range */
     bool merged;                    /**< The late phase ran, so the merged arguments draw what
                                      *   both phases kept */
+    uint32_t pool[BOX_LOD_LEVELS_MAX]; /**< Pool plus one each level, or the mesh without levels,
+                                     *   draws in, 0 for none (box_gpu_cull_pool_t) */
+    bool dormant;                   /**< Its batch is dormant (box_gpu_cull_batch_dormant): it
+                                     *   draws what both phases kept in a pool after the late
+                                     *   phase only */
 } box_gpu_cull_draw_t;
+
+/** Cull passes a batch whose draws were dormant for no longer than this keeps them after they
+ * woke until no read back saw it drawn for as many passes, so that a batch at the edge of a view
+ * does not change paths every few frames (box_gpu_cull_draw_t.dormant) */
+#define BOX_GPU_CULL_HOLD (60)
+
+/** Runs of a pool, one per phase a draw reads: the early or only phase, the late phase, and both
+ * once the late phase ran */
+#define BOX_GPU_CULL_POOL_MODES (3)
+
+/** Vertices of the largest pooled draw of placed batches: a mesh with more indices draws on its
+ * own, but in a cull view with few instances per draw (BOX_GPU_CULL_SPARSE) */
+#define BOX_GPU_CULL_POOL_VERTICES (3072)
+
+/** Vertices of the smallest pooled draw: pools draw 96 vertices doubled up to the index count */
+#define BOX_GPU_CULL_POOL_SMALLEST (96)
+
+/** One draw of the instances that the pooled batches of a cull view keep, of meshes of a page of
+ * the mesh pool with indices of one class (box_gpu_cull_pools_add).
+ *
+ * The vertex stage pulls the vertices of each instance (pool_vertex.wgsl), so the batches share
+ * a non indexed draw of the largest index count of the class instead of a draw each. */
+typedef struct box_gpu_cull_pool_t {
+    int32_t view;                   /**< Index of its cull view */
+    uint32_t page;                  /**< Page of the visible slots of its draws */
+    const box_gpu_mesh_t *mesh;     /**< A mesh of its draws, whose page it binds */
+    uint32_t vertices;              /**< Vertices it draws per instance, its class */
+    int32_t members;                /**< Draws and levels that draw in it */
+    uint32_t args[BOX_GPU_CULL_POOL_MODES]; /**< Draw arguments of each run, UINT32_MAX for
+                                     *   none */
+    uint32_t base[BOX_GPU_CULL_POOL_MODES]; /**< First visible entry of each run */
+    uint32_t capacity[BOX_GPU_CULL_POOL_MODES]; /**< Visible entries of each run */
+    bool merged;                    /**< The late phase ran, so the draws after it read the run
+                                     *   of both phases */
+    bool dormant;                   /**< Its draws are dormant: it has only the run of both
+                                     *   phases, which the passes after the late phase draw */
+    uint32_t serial;                /**< Last run to draw or idle it (box_gpu_draw_state_t) */
+} box_gpu_cull_pool_t;
 
 /** A dispatch of the cull pass: the parallel job of a batch of a group and phase, with the
  * frustums that draw it, or an ordered dispatch over the jobs of one instance page */
 typedef struct box_gpu_cull_dispatch_t {
+    uint32_t entry;             /**< Index in the dispatch table */
+    int32_t next;               /**< Next dispatch in this run */
     uint32_t buffer;                /**< Handle of the instance page */
     uint32_t groups;                /**< Workgroups to dispatch */
     bool ordered;                   /**< One invocation per job keeps the order of its slots */
@@ -210,12 +285,13 @@ typedef struct box_gpu_cull_table_t {
     uint32_t uniform;               /**< Byte offset of its uniforms in the uniform buffer */
     uint32_t buffer;                /**< An instance page of its jobs, for group 1 */
     uint32_t entries;               /**< (job, frustum) entries, the workgroups of cull_scan */
-    uint32_t groups;                /**< Workgroups of its jobs, those of cull_write */
+    uint32_t groups;                /**< Workgroups of its jobs of more than one workgroup, those
+                                     *   of cull_write */
 } box_gpu_cull_table_t;
 
-/** One cull_instances dispatch over consecutive parallel jobs of a table that share an
- * instance page and a history */
+/** Linked dispatches that share a buffer */
 typedef struct box_gpu_cull_run_t {
+    int32_t first_dispatch, last_dispatch; /**< First and last dispatch indices */
     int32_t group;                  /**< Index of the cull group */
     bool late;                      /**< Phase of its jobs */
     uint32_t page;                  /**< Page of its jobs */
@@ -250,6 +326,13 @@ typedef struct box_gpu_cull_job_t {
                                      *   code of the batch (box_render_batch_t.sector), in a level
                                      *   job the levels it adds to the camera's level, without
                                      *   crossfade */
+    uint32_t surfaces;              /**< 1 for a batch whose bounds hold those of the parametric
+                                     *   surfaces of its instances: an instance with a surface is
+                                     *   tested with its own local bounds, 0 for the others */
+    float lod;                      /**< Distance a level job picks the level of every instance
+                                     *   at, 0 for the distance of the instance to the camera */
+    float view_height;          /**< Orthographic height at the impostor transition */
+    float range_limit;          /**< Far limit before switching to the impostor */
 } box_gpu_cull_job_t;
 
 /** Workgroups along x of a cull_lod dispatch at most; each one strides over the instances */
@@ -275,6 +358,9 @@ typedef struct box_gpu_cull_lod_job_t {
     bool late;                      /**< Runs after the late cull phase */
     uint32_t page;                  /**< Page that holds the visible slots of the draw */
     uint32_t buffer;                /**< Handle of the instance page of the draw */
+    bool sparse;                    /**< A pool job whose runs keep few instances, of a cull view
+                                     *   of BOX_GPU_CULL_SPARSE or a dormant pool: one workgroup
+                                     *   appends each */
 } box_gpu_cull_lod_job_t;
 
 /** One cull_lod dispatch over consecutive level jobs of a cull group and phase that share a
@@ -284,7 +370,8 @@ typedef struct box_gpu_cull_lod_t {
     bool late;                      /**< Phase of its jobs */
     uint32_t page;                  /**< Page of its jobs */
     uint32_t buffer;                /**< Instance page of its jobs, bound as group 1 */
-    uint32_t first;                 /**< Its first job in lod_jobs */
+    uint32_t first;                 /**< Its first job in its job list, then in the job data once
+                                     *   its group placed them (box_gpu_cull_lod_place) */
     uint32_t count;                 /**< Its jobs, the workgroups along y */
     uint32_t parts;                 /**< Workgroups along x */
     uint32_t uniform;               /**< Byte offset of its uniforms */
@@ -295,11 +382,15 @@ typedef struct box_gpu_cull_frustum_t {
     vec4 planes[6];                 /**< World space planes, inside where non negative */
     vec4 clip_w;                    /**< Row of the view projection that gives clip w */
     vec4 size;                      /**< Pixels per unit at w 1, smallest size, w guard, unused */
-    uint32_t flags[4];              /**< Index of its counters, its flags, the first vec4 of
-                                     *   its portal visibility block in the portals of the
-                                     *   group (0 for none), one unused */
+    uint32_t flags[4];              /**< First word of its counters in the argument buffer,
+                                     *   set by the upload, its flags, the first word of its
+                                     *   receiver mask plus one (0 for none), the first vec4 of
+                                     *   its portal visibility block in the portals of the group
+                                     *   (0 for none) */
     vec4 light;                     /**< World position of the light of a shadow tile, w 1, w 0
                                      *   for a frustum without a light */
+    vec4 axes[2];                   /**< Rows of the light space x and y of a cascade with a
+                                     *   receiver mask */
 } box_gpu_cull_frustum_t;
 
 /** A frustum a cull group is built with */
@@ -309,7 +400,13 @@ typedef struct box_gpu_cull_desc_t {
     int32_t cascade;                /**< Cascade of its shadow map, -1 for the view itself */
     int32_t index;                  /**< Index of the view in the packet, whose own batches it
                                      *   draws, -1 for none */
-    uint32_t flags;                 /**< BOX_GPU_CULL_CASTERS, _SIZE, _HISTORY, _BAKE, _EMPTY */
+    uint32_t flags;                 /**< BOX_GPU_CULL_CASTERS, _SIZE, _HISTORY, _BAKE, _EMPTY,
+                                     *   _SPARSE, _DEFERRED, _STATIC, _DYNAMIC */
+    float lod;                      /**< Distance its casters pick their levels of detail at, 0
+                                     *   for their distance to the camera */
+    float ortho_height;         /**< Vertical span of an orthographic view */
+    float calm;                     /**< Calm reach of the cascade of a frustum of its static or
+                                     *   dynamic casters (box_gpu_shadow_dynamic) */
     bool report;                    /**< Its counts become the CullStatus of the view */
     box_gpu_cull_frustum_t frustum; /**< Its planes and smallest size */
     const vec4 *portals;            /**< Portal visibility block of a view that culls by
@@ -337,12 +434,15 @@ typedef struct box_gpu_cull_uniforms_t {
                                      *   starts for levels 1 to 3, LodSettings.distances */
     int32_t origin[4];              /**< The render origin, which the world positions are
                                      *   relative to, as box_gpu_origin_split packs it */
+    float projection[4];        /**< Orthographic height and perspective projection scale */
 } box_gpu_cull_uniforms_t;
 
 /** The frustums one pass of the cull shader tests together: a view of a target and the
  * cascades of its shadows, frustum 0 being the view, or the frustum of probe captures */
 typedef struct box_gpu_cull_group_t {
     int32_t slot;                   /**< Slot of its view in the view buffer */
+    bool casters;                   /**< It holds cascades culled in the late phase against
+                                     *   receiver masks (BOX_GPU_CULL_DEFERRED) */
     int32_t first_view;             /**< First of its cull views */
     int32_t view_count;             /**< Its cull views, at most BOX_GPU_CULL_GROUP_VIEWS */
     int32_t first_dispatch;         /**< First of its dispatches */
@@ -366,15 +466,13 @@ typedef struct box_gpu_cull_record_t {
     uint32_t counter;               /**< Index of its counters */
 } box_gpu_cull_record_t;
 
-/** The transmissive instances of a view in a frame and how many of them its cull pass kept */
-typedef struct box_gpu_cull_glass_t {
-    ecs_entity_t view;              /**< Entity of the view */
-    int64_t frame;                  /**< Frame of the packet */
-    int32_t tested;                 /**< Transmissive instances the view tested */
-    int32_t visible;                /**< Those its cull pass drew */
-    int32_t first;                  /**< First of its draw arguments in glass_args of a copy */
-    int32_t count;                  /**< Its draw arguments there */
-} box_gpu_cull_glass_t;
+/** A draw of a frustum with a history whose seen bits a read back reads: the cull sets the bit of
+ * the draw arguments of each draw of its group that kept an instance */
+typedef struct box_gpu_cull_seen_t {
+    uint32_t args;                  /**< Draw arguments of its early or only phase */
+    uint32_t late;                  /**< Draw arguments of its late phase, UINT32_MAX for none */
+    int32_t batch;                  /**< Its batch */
+} box_gpu_cull_seen_t;
 
 /** A copy of the cull counters of a target on its way back to the main thread */
 typedef struct box_gpu_cull_readback_t {
@@ -382,30 +480,60 @@ typedef struct box_gpu_cull_readback_t {
     ecs_vec_t records;              /**< box_gpu_cull_record_t of the views */
     ecs_vec_t view_args;            /**< uint32_t, draw arguments the views drew with */
     ecs_vec_t shadow_args;          /**< uint32_t, draw arguments the cascades drew with */
-    ecs_vec_t glass;                /**< box_gpu_cull_glass_t of the views with transmissive
-                                     *   draws, visible not yet counted */
-    ecs_vec_t glass_args;           /**< uint32_t, draw arguments of those draws, by view */
     uint64_t args_offset;           /**< Byte offset of the draw arguments after the counters */
     uint32_t args_words;            /**< Words of draw arguments copied, 0 for none */
+    ecs_vec_t seen;                 /**< box_gpu_cull_seen_t, the draws whose bits it reads */
+    uint64_t seen_offset;           /**< Byte offset of the seen bits, after the counters */
 } box_gpu_cull_readback_t;
+
+/** Plans of the cull kept on the gpu at once. A target uploads its plan over the plan with the
+ * same jobs, else over the last plan of the same cull views, so a view whose plan alternates
+ * between a few (cascades rendered on alternate frames) uploads only what changed in each. */
+#define BOX_GPU_CULL_PLANS (4)
+
+/** Buffers of the plan of a page that the cull shader reads */
+typedef struct box_gpu_cull_page_plan_t {
+    WGPUBuffer lists;               /**< Slots of its listed jobs in draw order */
+    WGPUBuffer scan;                /**< Masks, counts and offsets of the workgroups culling it */
+    uint64_t lists_size;            /**< Bytes of the list buffer */
+    uint64_t scan_size;             /**< Bytes of the scan buffer */
+    box_gpu_written_t table_written; /**< Tables last written to the scan buffer */
+    box_gpu_written_t list_written; /**< Slot lists last written to the list buffer */
+    box_gpu_group_t group;          /**< Binds the shared buffers, those of the plan and its own */
+} box_gpu_cull_page_plan_t;
 
 /** Visible slots and slot lists of a group of draws, each bound whole as storage */
 typedef struct box_gpu_cull_page_t {
     WGPUBuffer visible;             /**< Slots of the visible instances of its draws */
-    WGPUBuffer lists;               /**< Slots of its listed jobs in draw order */
-    WGPUBuffer scan;                /**< Masks, counts and offsets of the workgroups culling it */
     uint64_t visible_size;          /**< Bytes of the visible buffer */
-    uint64_t lists_size;            /**< Bytes of the list buffer */
-    uint64_t scan_size;             /**< Bytes of the scan buffer */
     uint32_t scan_used;             /**< Scan words its parallel dispatches and tables use */
     uint32_t table_base;            /**< First scan word of its tables */
+    uint32_t table_room;            /**< Scan words kept for its tables before those of its
+                                     *   dispatches, so the tables of a cull group stay where they
+                                     *   are when the dispatches of another one change */
     ecs_vec_t table_data;           /**< uint32_t, its tables and workgroup lists */
     ecs_vec_t list_data;            /**< uint32_t, the slot lists of the target */
-    box_gpu_written_t table_written; /**< Tables last written to the scan buffer */
-    box_gpu_written_t list_written; /**< Slot lists last written to the list buffer */
     uint32_t used;                  /**< Visible slots its draws use in the target */
-    box_gpu_group_t group;          /**< Binds the shared buffers and its own */
+    box_gpu_cull_page_plan_t plans[BOX_GPU_CULL_PLANS]; /**< Its buffers in each plan */
 } box_gpu_cull_page_t;
+
+/** Buffers of a plan of the cull that the cull shader reads, of all pages */
+typedef struct box_gpu_cull_plan_t {
+    WGPUBuffer uniforms;            /**< box_gpu_cull_uniforms_t per dispatch */
+    WGPUBuffer jobs;                /**< box_gpu_cull_job_t */
+    WGPUBuffer args;                /**< The draw arguments before the cull, copied over the
+                                     *   argument buffer before the first dispatch */
+    uint64_t uniforms_size;         /**< Bytes of the uniform buffer */
+    uint64_t jobs_size;             /**< Bytes of the job buffer */
+    uint64_t args_size;             /**< Bytes of the argument copy */
+    box_gpu_written_t uniforms_written; /**< Uniforms last written to the uniform buffer */
+    box_gpu_written_t jobs_written; /**< Jobs last written to the job buffer */
+    box_gpu_written_t args_written; /**< Arguments last written to the argument copy */
+    uint64_t key;                   /**< Hash of the cull views of the target that last used it */
+    int64_t used;                   /**< Upload that last used it, 0 for none */
+    uint64_t jobs_serial;           /**< box_gpu_cull_t.jobs_serial of the jobs it holds, 0 for
+                                     *   none */
+} box_gpu_cull_plan_t;
 
 /** Slots of one page of visible slots or history words: the 128 MiB storage binding every
  * WebGPU device supports, in 4 byte words */
@@ -423,6 +551,10 @@ typedef struct box_gpu_cull_sort_t {
                                      *   for a batch drawn whole */
     uint64_t state;                 /**< Pipeline state of an opaque mesh batch, else 0 */
     uint64_t material;              /**< Binding of its material group, else 0 */
+    uint64_t bind;                  /**< Instance page and mesh pool page of an opaque mesh
+                                     *   batch, which its instance group binds, else 0 */
+    bool dormant;                   /**< Its draws in a view with a history are dormant, so they
+                                     *   draw in pools after its other draws of the state */
 } box_gpu_cull_sort_t;
 
 /** The compute pipelines of the cull shader, in the set of box_gpu_cull_t */
@@ -432,13 +564,212 @@ typedef enum box_gpu_cull_pipeline_t {
     BOX_GPU_CULL_SCAN,              /**< Turns the workgroup counts of a dispatch into offsets */
     BOX_GPU_CULL_WRITE,             /**< Writes the drawn slots of a dispatch at their offsets */
     BOX_GPU_CULL_LOD,               /**< Sorts the drawn slots of a draw into its levels */
+    BOX_GPU_CULL_POOL,              /**< Appends the drawn slots of a draw to its pool */
     BOX_GPU_HIZ_FIRST,              /**< Reduces the depth into the first level of a pyramid */
     BOX_GPU_HIZ_REDUCE,             /**< Reduces a level of a pyramid into the next */
     BOX_GPU_CULL_PIPELINES          /**< Pipelines of the set */
 } box_gpu_cull_pipeline_t;
 
+/** The compute pipelines of the receivers shader, in the set of box_gpu_receivers_t */
+typedef enum box_gpu_receivers_pipeline_t {
+    BOX_GPU_RECEIVERS_REDUCE,       /**< Finds the nearest and farthest depth of each block of
+                                     *   pixels of a view */
+    BOX_GPU_RECEIVERS_BLOCKS,       /**< Marks the texels of the receiver masks of a view the
+                                     *   blocks of its surfaces hold */
+    BOX_GPU_RECEIVERS_WIDE,         /**< Marks the texels of the surfaces of the blocks whose
+                                     *   bounds cover many */
+    BOX_GPU_RECEIVERS_STORE,        /**< Copies the receiver masks of a view into the texture */
+    BOX_GPU_RECEIVERS_FILL,         /**< Fills the receiver masks of a view that drew no depth */
+    BOX_GPU_RECEIVERS_GRASS,        /**< Marks the texels the grass blades of a view cover */
+    BOX_GPU_RECEIVERS_PIPELINES     /**< Pipelines of the set */
+} box_gpu_receivers_pipeline_t;
+
+/** Texels of the receiver mask of a cascade along each axis, as RECEIVER_TEXELS of
+ * include/receivers.wgsl */
+#define BOX_GPU_RECEIVER_TEXELS (256)
+
+/** Words of the receiver mask of a cascade, as RECEIVER_WORDS of include/receivers.wgsl */
+#define BOX_GPU_RECEIVER_WORDS (BOX_GPU_RECEIVER_TEXELS * BOX_GPU_RECEIVER_TEXELS / 32)
+
+/** Words of a row of the receivers texture, as RECEIVER_STRIDE of include/receivers.wgsl */
+#define BOX_GPU_RECEIVER_STRIDE (64)
+
+/** Words of the receiver masks of a view, one per cascade */
+#define BOX_GPU_RECEIVER_VIEW_WORDS (BOX_GPU_RECEIVER_WORDS * BOX_RENDER_SHADOW_CASCADES)
+
+/** Uniforms of the receiver masks of a view, as Receivers of include/receivers.wgsl */
+typedef struct box_gpu_receivers_uniforms_t {
+    mat4 cascades[BOX_RENDER_SHADOW_CASCADES]; /**< World space to the light space of each
+                                     *   cascade */
+    mat4 clip[BOX_RENDER_SHADOW_CASCADES]; /**< Clip space of the view to the light space of
+                                     *   each cascade */
+    float plane[4];                 /**< Plane of the view depth of the shadow distance */
+    float plane_clip[4];            /**< That plane in clip space of the view */
+    float world_w[4];               /**< Row of the w of a world position from a clip space
+                                     *   position of the view */
+    uint32_t info[4];               /**< Cascades, first word of its masks, first row of its
+                                     *   masks in the texture, the shadow distance as bits */
+    uint32_t grow[4];               /**< Texels each mask grows by around a surface */
+    float depth[4];                 /**< Clip depth of each cascade per half extent */
+    float edge[4];                  /**< Margin of the boxes of the cascades and the band their
+                                     *   lookups blend into the next one over */
+    float slack[4];                 /**< Half extents of each cascade a position can be off from
+                                     *   the edge of its box and still have a lookup pick it */
+    float scale[4];                 /**< Half extents of each cascade per world unit */
+} box_gpu_receivers_uniforms_t;
+
+/** Bytes between the uniforms of the receiver masks of two views, the dynamic offset alignment */
+#define BOX_GPU_RECEIVERS_STRIDE (768u)
+
+/** The receiver masks of a view in the target being rendered */
+typedef struct box_gpu_receivers_view_t {
+    int32_t slot;                   /**< Slot of the view in the view buffer */
+    int32_t cascades;               /**< Its cascades, a mask each */
+} box_gpu_receivers_view_t;
+
+/** The receiver masks of the views of the target being rendered: what their cascades draw is
+ * culled to the casters whose shadow falls on a surface the view drew in its depth prepass, or
+ * on a blended surface it draws in front of that depth */
+typedef struct box_gpu_receivers_t {
+    WGPUBindGroupLayout layout;     /**< Binds the uniforms, depths, masks and texture */
+    WGPUPipelineLayout pipeline_layout; /**< Pipeline layout of the mask passes */
+    WGPUBindGroupLayout grass_layout; /**< Binds the uniforms, masks and the blades and counters
+                                     *   of a Grass */
+    WGPUPipelineLayout grass_pipeline_layout; /**< Pipeline layout of the grass marks */
+    box_gpu_compute_set_t pipelines; /**< Pipeline of each box_gpu_receivers_pipeline_t */
+    ecs_vec_t placed;               /**< box_gpu_grass_placed_t of the view being marked */
+    WGPUBuffer masks;               /**< uint32_t, the masks of the views,
+                                     *   BOX_GPU_RECEIVER_VIEW_WORDS each */
+    uint64_t masks_size;            /**< Bytes of the mask buffer */
+    WGPUBuffer blocks;              /**< Nearest and farthest depth of each block of 8 by 8
+                                     *   pixels of the view being marked */
+    uint64_t blocks_size;           /**< Bytes of the block buffer */
+    WGPUBuffer wide;                /**< Count, then the blocks whose bounds cover many texels */
+    uint64_t wide_size;             /**< Bytes of the wide block buffer */
+    WGPUBuffer wide_args;           /**< Indirect dispatch arguments of the wide blocks */
+    WGPUBuffer no_args;             /**< Bound in place of wide_args by the passes that do not
+                                     *   write it */
+    WGPUBuffer uniforms;            /**< box_gpu_receivers_uniforms_t per view */
+    uint64_t uniforms_size;         /**< Bytes of the uniform buffer */
+    WGPUTexture texture;            /**< R32Uint, the masks the cull pass reads,
+                                     *   BOX_GPU_RECEIVER_STRIDE words wide */
+    WGPUTextureView view;           /**< View of the texture */
+    uint32_t rows;                  /**< Rows of the texture */
+    WGPUTexture depth;              /**< Depth the blended surfaces of a view draw into
+                                     *   (box_gpu_receivers_depth) */
+    WGPUTextureView depth_view;     /**< View of its depth aspect, which the masks sample */
+    WGPUTextureView depth_attachment; /**< View of its depth and stencil the draws render into */
+    uint32_t depth_width;           /**< Width of that depth */
+    uint32_t depth_height;          /**< Height of that depth */
+    WGPUTexture no_depth;           /**< Depth the fill pass binds */
+    WGPUTextureView no_depth_view;  /**< View of that depth */
+    ecs_vec_t views;                /**< box_gpu_receivers_view_t of the target */
+    ecs_vec_t uniform_data;         /**< Bytes of the uniforms */
+    ecs_vec_t groups;               /**< box_gpu_cached_group_t of the mask passes */
+    ecs_vec_t grass_groups;         /**< box_gpu_cached_group_t of the grass marks */
+} box_gpu_receivers_t;
+
+/** Builds of the cull kept at most: one per source of cull views (box_gpu_cull_reset) and
+ * first group, so a source whose frustums alternate between frames keeps a build of each */
+#define BOX_GPU_CULL_BUILDS (6)
+
+/** Where a build of the cull is at: the count of each of its vectors and the state of its last
+ * page, as a cull group starts or ends */
+typedef struct box_gpu_cull_mark_t {
+    int32_t groups;                 /**< Cull groups */
+    int32_t views;                  /**< Cull views */
+    int32_t draws;                  /**< Draws */
+    int32_t dispatches;             /**< Dispatches */
+    int32_t entries;                /**< Draws of the frustums of the parallel jobs */
+    int32_t uniforms;               /**< Bytes of the uniforms */
+    int32_t jobs;                   /**< Jobs */
+    int32_t args;                   /**< Words of the draw arguments */
+    int32_t lod_jobs;               /**< Level jobs */
+    int32_t lods;                   /**< Level dispatches */
+    int32_t pools;                  /**< Pools */
+    int32_t pool_jobs;              /**< Pool jobs */
+    int32_t pool_runs;              /**< Pool dispatches */
+    int32_t seen;                   /**< Draws whose seen bits are read back */
+    int32_t reach;                  /**< Jobs of batches with wind */
+    int32_t pages;                  /**< Pages */
+    uint32_t used;                  /**< Visible slots the last page uses */
+    uint32_t scan_used;             /**< Scan words the last page uses */
+    int32_t lists;                  /**< Words of the slot lists of the last page */
+} box_gpu_cull_mark_t;
+
+/** The state of a page of visible slots as a cull group ends */
+typedef struct box_gpu_cull_page_mark_t {
+    int32_t page;                   /**< The page */
+    uint32_t used;                  /**< Visible slots it uses */
+    uint32_t scan_used;             /**< Scan words it uses */
+    int32_t lists;                  /**< Words of its slot lists */
+} box_gpu_cull_page_mark_t;
+
+/** A cull group of a build of the cull, which the next build of its source replays when it adds
+ * the group from the same input at the same point: it keeps what the group added and rewrites
+ * only its uniforms and the wind of its jobs */
+typedef struct box_gpu_cull_replay_t {
+    uint64_t key;                   /**< Hash of the input of the group but its uniforms, masks
+                                     *   and skips */
+    box_gpu_cull_mark_t start;      /**< Where the build was as the group started */
+    box_gpu_cull_mark_t end;        /**< Where it was as the group ended */
+    int32_t first_page;             /**< First of its box_gpu_cull_page_mark_t */
+    int32_t page_count;             /**< Pages it ended the state of */
+    int32_t first_mask;             /**< First word of its masks, then its skips */
+    int32_t batches;                /**< Batches it has a mask and a skip of */
+} box_gpu_cull_replay_t;
+
+/** A job of a batch with wind, whose reach a replay writes again */
+typedef struct box_gpu_cull_reach_t {
+    uint32_t job;                   /**< The job */
+    int32_t batch;                  /**< Index of the batch in the packet */
+} box_gpu_cull_reach_t;
+
+/** The tables of a build of the cull as its last upload added them, which the next upload
+ * keeps when that build replayed every group it added */
+typedef struct box_gpu_cull_tabled_t {
+    bool valid;                     /**< The tables are those of the groups of the build */
+    int32_t first_uniform;          /**< Byte offset of their first uniforms */
+    int32_t end_uniform;            /**< Byte offset past their last uniforms */
+    uint32_t counter_base;          /**< box_gpu_cull_t.counter_base they were added for */
+    uint32_t seen_base;             /**< box_gpu_cull_t.seen_base they were added for */
+} box_gpu_cull_tabled_t;
+
+/** A build of the cull kept for its source while another source is added, see the members of
+ * the same name of box_gpu_cull_t */
+typedef struct box_gpu_cull_build_t {
+    uint64_t source;                /**< Its source, 0 for none */
+    uint64_t key;                   /**< Hash of the input of its first group */
+    int64_t used;                   /**< box_gpu_cull_t.builds_used as it was last picked */
+    ecs_vec_t views;                /**< box_gpu_cull_view_t */
+    ecs_vec_t draws;                /**< box_gpu_cull_draw_t */
+    ecs_vec_t dispatches;           /**< box_gpu_cull_dispatch_t */
+    ecs_vec_t uniform_data;         /**< Bytes of the uniforms */
+    ecs_vec_t job_data;             /**< box_gpu_cull_job_t */
+    ecs_vec_t arg_data;             /**< uint32_t */
+    ecs_vec_t groups;               /**< box_gpu_cull_group_t */
+    ecs_vec_t entries;              /**< int32_t */
+    ecs_vec_t pages;                /**< box_gpu_cull_page_t */
+    int32_t page_count;             /**< Pages its draws use */
+    ecs_vec_t lod_jobs;             /**< box_gpu_cull_lod_job_t */
+    ecs_vec_t lods;                 /**< box_gpu_cull_lod_t */
+    ecs_vec_t pools;                /**< box_gpu_cull_pool_t */
+    ecs_vec_t pool_jobs;            /**< box_gpu_cull_lod_job_t */
+    ecs_vec_t pool_runs;            /**< box_gpu_cull_lod_t */
+    ecs_vec_t seen;                 /**< box_gpu_cull_seen_t */
+    ecs_vec_t reach;                /**< box_gpu_cull_reach_t */
+    uint64_t jobs_serial;           /**< box_gpu_cull_t.jobs_serial of its jobs */
+    ecs_vec_t tables;               /**< box_gpu_cull_table_t */
+    ecs_vec_t runs;                 /**< box_gpu_cull_run_t */
+    box_gpu_cull_tabled_t tabled;   /**< What its tables were added for */
+    ecs_vec_t replays;              /**< box_gpu_cull_replay_t of its groups */
+    ecs_vec_t replay_pages;         /**< box_gpu_cull_page_mark_t of its groups */
+    ecs_vec_t replay_masks;         /**< uint32_t, the masks and skips of its groups */
+} box_gpu_cull_build_t;
+
 /** Cull pass state: the frustums, draws and buffers of the target being rendered */
 typedef struct box_gpu_cull_t {
+    ecs_map_t run_index;        /**< Map of dispatch buffers to runs */
     WGPUBindGroupLayout layout;     /**< Bind group layout of the cull pass */
     WGPUBindGroupLayout history_layout; /**< Binds the history and pyramid of a cull view */
     WGPUPipelineLayout pipeline_layout; /**< Pipeline layout of the cull pass */
@@ -448,16 +779,21 @@ typedef struct box_gpu_cull_t {
     WGPUBindGroupLayout hiz_reduce_layout; /**< Binds a level and the level above it */
     WGPUPipelineLayout hiz_first_pipeline_layout; /**< Pipeline layout of the first level */
     WGPUPipelineLayout hiz_reduce_pipeline_layout; /**< Pipeline layout of the other levels */
-    WGPUBuffer uniforms;            /**< box_gpu_cull_uniforms_t per dispatch */
-    WGPUBuffer jobs;                /**< box_gpu_cull_job_t */
-    WGPUBuffer args;                /**< Indexed indirect draw arguments, per draw */
-    WGPUBuffer counters;            /**< Drawn and frustum culled instances per cull view */
-    uint64_t uniforms_size;         /**< Bytes of the uniform buffer */
-    uint64_t jobs_size;             /**< Bytes of the job buffer */
+    WGPUBuffer args;                /**< Indexed indirect draw arguments, per draw, then the
+                                     *   counters of the cull views from counter_base */
     uint64_t args_size;             /**< Bytes of the argument buffer */
-    uint64_t counters_size;         /**< Bytes of the counter buffer */
-    box_gpu_written_t uniforms_written; /**< Uniforms last written to the uniform buffer */
-    box_gpu_written_t jobs_written; /**< Jobs last written to the job buffer */
+    box_gpu_cull_plan_t plans[BOX_GPU_CULL_PLANS]; /**< Plans kept on the gpu */
+    int32_t plan;                   /**< Plan of the target uploaded last */
+    uint64_t plan_key;              /**< Hash of the cull views of the target being added */
+    int64_t uploads;                /**< Uploads of a plan so far */
+    uint64_t args_reset;            /**< Bytes to copy from the arguments of the plan before the
+                                     *   next dispatch, 0 for none */
+    uint32_t counter_base;          /**< Word of the argument buffer of the counters of the views,
+                                     *   before the draw arguments when they fit counter_room:
+                                     *   drawn, frustum and range culled instances per view */
+    uint32_t counter_room;          /**< Words kept for the counters before the draw arguments,
+                                     *   so the draw arguments stay where they are when the cull
+                                     *   views change */
     ecs_vec_t pages;                /**< box_gpu_cull_page_t, kept between targets */
     int32_t page_count;             /**< Pages the draws of the target use */
     bool bound;                     /**< A pass uploaded its buffers and bound its pages */
@@ -473,8 +809,6 @@ typedef struct box_gpu_cull_t {
     box_gpu_cull_readback_t readbacks[BOX_GPU_CULL_READBACKS]; /**< Counter copies */
     int64_t triangle_frame;         /**< Frame of the last read back whose triangles counted */
     ecs_vec_t status;               /**< box_render_cull_status_t, under the lock of the gpu */
-    ecs_vec_t glass;                /**< box_gpu_cull_glass_t, the last counts read back of each
-                                     *   view with transmissive draws (box_gpu_cull_glass_hidden) */
     int64_t frame;                  /**< Frame of the packet of the target being rendered */
     ecs_vec_t views;                /**< box_gpu_cull_view_t of the target */
     ecs_map_t view_index;           /**< Index plus one in views of the first view of each
@@ -496,6 +830,7 @@ typedef struct box_gpu_cull_t {
     ecs_vec_t batch_order;          /**< box_gpu_cull_sort_t, every batch drawn whole and every
                                      *   run of the packet in the order of their draws, sorted
                                      *   once per packet (box_gpu_cull_order) */
+    ecs_vec_t batch_keys;       /**< Sort keys of the batches to cull */
     int64_t batch_order_mark;       /**< Resolve of the batches batch_order is sorted for
                                      *   (box_gpu_batches_t.mark), -1 for none */
     ecs_vec_t frustums;             /**< Frustums of the view being added */
@@ -503,10 +838,61 @@ typedef struct box_gpu_cull_t {
     ecs_vec_t lod_late;             /**< box_gpu_cull_lod_job_t of the late phase of the group
                                      *   being added, appended after its other jobs */
     ecs_vec_t lods;                 /**< box_gpu_cull_lod_t of the target */
+    ecs_vec_t pools;                /**< box_gpu_cull_pool_t of the target */
+    ecs_vec_t pool_jobs;            /**< box_gpu_cull_lod_job_t, the cull_pool jobs of the target */
+    ecs_vec_t pool_runs;            /**< box_gpu_cull_lod_t, the cull_pool dispatches */
+    ecs_map_t pool_index;           /**< Key to pool plus one, of the view being pooled */
+    ecs_vec_t seen;                 /**< box_gpu_cull_seen_t, the draws of the frustums with a
+                                     *   history */
+    uint32_t seen_base;             /**< Word of the argument buffer where the seen bits start,
+                                     *   one per draw arguments, after the counters */
+    bool pooling;                   /**< The groups being added pool their draws */
+    bool casters;                   /**< The groups being added hold cascades culled against
+                                     *   receiver masks */
+    box_gpu_receivers_t receivers;  /**< The receiver masks of the target */
+    uint32_t draw_serial;           /**< Draw runs begun, the serial of the last one */
     int32_t lod_levels;             /**< Levels of detail of the group being added, 0 for none */
     uint32_t exclude_page;          /**< Instance page of the instance the jobs of the group
                                      *   being added leave out, 0 for none */
     uint32_t exclude_slot;          /**< Its slot in the page */
+    ecs_vec_t reach;                /**< box_gpu_cull_reach_t, the jobs of batches with wind */
+    uint64_t jobs_serial;           /**< Serial of the jobs of the target: the same while every
+                                     *   group replayed, so that only the wind reach of the jobs
+                                     *   can differ from the jobs last uploaded with it */
+    uint64_t jobs_serials;          /**< Serials handed out to jobs */
+    box_gpu_cull_tabled_t tabled;   /**< What the tables of the target were added for */
+    bool rebuilt;                   /**< A group of the target was added, not replayed */
+    box_gpu_cull_build_t builds[BOX_GPU_CULL_BUILDS]; /**< Builds kept for other sources */
+    int32_t build;                  /**< Build of builds the vectors of the source being added
+                                     *   came from and go back to, -1 until its first group */
+    uint64_t source;                /**< The source being added */
+    int64_t builds_used;            /**< Builds picked so far */
+    ecs_vec_t replays;              /**< box_gpu_cull_replay_t of the build before of the source
+                                     *   being added, by group */
+    ecs_vec_t replay_pages;         /**< box_gpu_cull_page_mark_t of those */
+    ecs_vec_t replay_masks;         /**< uint32_t, the masks and skips of those */
+    ecs_vec_t replays_next;         /**< box_gpu_cull_replay_t of the groups added so far */
+    ecs_vec_t replay_pages_next;    /**< box_gpu_cull_page_mark_t of those */
+    ecs_vec_t replay_masks_next;    /**< uint32_t, the masks and skips of those */
+    int64_t packet_mark;            /**< Resolve of the batches last compared with the packet
+                                     *   before (box_gpu_batches_t.mark), -1 for none */
+    uint64_t packet_serial;         /**< Packets whose batches, runs, slot lists or meshes the
+                                     *   cull draws from differed from the packet before */
+    uint64_t dormant_serial;        /**< Packets whose dormant batches differed from those of the
+                                     *   packet before */
+    uint32_t packet_meshes;         /**< box_gpu_t.mesh_serial of the packet compared last */
+    ecs_vec_t packet_batches;       /**< box_render_batch_t of that packet */
+    ecs_vec_t packet_slots;         /**< uint32_t, the slot lists of its listed batches */
+    ecs_vec_t packet_runs;          /**< box_render_run_t of that packet */
+    ecs_vec_t packet_records;       /**< Bytes, the meshes, page, levels and readiness of each
+                                     *   resolved batch of that packet (box_gpu_batch_t) */
+    ecs_vec_t poolable;             /**< bool, whether each batch of that packet is poolable
+                                     *   (box_gpu_poolable) */
+    ecs_vec_t dormant;              /**< bool, whether each batch of the packet being rendered
+                                     *   is dormant (box_gpu_cull_batch_dormant) */
+    int64_t history_serial;         /**< Changes of the histories, the serial of the last */
+    uint64_t batch_order_serial;    /**< packet_serial and dormant_serial batch_order was sorted
+                                     *   for, hashed */
     WGPURenderPassEncoder mesh_pass; /**< Pass the mesh buffers below were bound in */
     WGPUBuffer mesh_vertices;       /**< Vertex buffer bound at slot 0 of mesh_pass */
     uint64_t mesh_vertex_offset;    /**< Its offset */
@@ -617,24 +1003,79 @@ void box_gpu_cull_planes(
     mat4 m,
     vec4 *out);
 
-/** Forget the cull views of the previous target, before the views of a target are written.
+/** Forget the cull views of the previous target, before the views of a target are written,
+ * which are added to the build kept for the target.
  *
  * Also maps the counter copies of earlier targets, which have been submitted by now, publishes
  * the ones that arrived and releases the histories and pyramids nothing used for a while.
  *
  * @param gpu The backend
+ * @param t The target
  * @param packet The packet the target belongs to
  */
 void box_gpu_cull_begin(
     box_gpu_t *gpu,
+    const box_gpu_target_t *t,
     const box_render_packet_t *packet);
 
-/** Add the frustums of a view: the view itself and every cascade of its shadows that renders in
- * the packet (box_gpu_shadow_renders), a kept cascade culls nothing.
+/** Check whether a frustum of a cull group draws a batch, before checking the backend has it.
+ *
+ * @param gpu The backend
+ * @param b The batch
+ * @param scene Scene of the group
+ * @param f The frustum
+ * @return Whether the batch is of the scene and the frustum draws it: the batches of every view
+ * and those of its own view, only opaque casters for a frustum of casters, of them only the
+ * static or dynamic ones for the frustums of a cascade, the baked batches for probe captures
+ */
+bool box_gpu_cull_wants(
+    box_gpu_t *gpu,
+    const box_render_batch_t *b,
+    ecs_entity_t scene,
+    const box_gpu_cull_desc_t *f);
+
+/** Check whether a view of a packet in a scene culls batches by their bounds, for the frustums
+ * of the scene that belong to no view: the tiles of its shadow atlas and its captures.
+ *
+ * @param packet The packet
+ * @param scene The scene
+ * @return Whether one does
+ */
+bool box_gpu_cull_scene_bounds(
+    const box_render_packet_t *packet,
+    ecs_entity_t scene);
+
+/** Add the frustums of a scene as cull groups of at most BOX_GPU_CULL_GROUP_VIEWS frustums,
+ * each tested in a pass of its own. No frustum is dropped.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ * @param scene Scene the frustums draw
+ * @param frustums The frustums
+ * @param count Frustums
+ * @param base Uniforms of the view, its view projection and pyramid for the occlusion test
+ * @param history History of the frustum with BOX_GPU_CULL_HISTORY, NULL for none
+ * @param hiz Pyramid of that frustum, NULL for none
+ */
+void box_gpu_cull_groups_add(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet,
+    ecs_entity_t scene,
+    const box_gpu_cull_desc_t *frustums,
+    int32_t count,
+    const box_gpu_cull_uniforms_t *base,
+    box_gpu_cull_history_t *history,
+    box_gpu_hiz_t *hiz);
+
+/** Add the frustums of a view: the view itself, the dynamic casters of every cascade its shadows
+ * draw over their cache and the static casters of every rectangle a cascade renders into its
+ * cache (box_gpu_shadow_plan).
  *
  * With levels of detail (LodSettings) each frustum sorts what it keeps of a batch with levels
- * into the draws of its levels, picked by the distance from the camera of the view, so the
- * cascades draw the levels of the view.
+ * into the draws of its levels, picked by the distance from the camera of the view.
+ *
+ * The static casters of a cascade pick them at the distance its slice starts at, so its cache
+ * holds the same levels wherever the camera moves.
  *
  * @param gpu The backend
  * @param t The target
@@ -688,6 +1129,10 @@ void box_gpu_cull_reflect_add(
  * the 6 planes of its part of the box around the sphere of its range
  * (box_render_shadow_octant_planes), as the multi view cull only tests planes.
  *
+ * With a smallest size, a caster whose sphere covers fewer texels of a tile is left out of it,
+ * measured by the projection of a spot light tile or by the texels per radian of the octahedral
+ * map of a point light tile.
+ *
  * @param gpu The backend
  * @param packet The packet
  * @param scene Scene of the casters
@@ -696,6 +1141,7 @@ void box_gpu_cull_reflect_add(
  * @param renders Whether each tile renders, NULL for every tile; a tile that does not is left
  * out of the cull, so it has no cull view
  * @param count Tiles
+ * @param min_texels Smallest projected size in texels of a caster, 0 for none
  */
 void box_gpu_cull_casters_add(
     box_gpu_t *gpu,
@@ -704,7 +1150,8 @@ void box_gpu_cull_casters_add(
     int32_t slot,
     const box_render_shadow_tile_t *tiles,
     const bool *renders,
-    int32_t count);
+    int32_t count,
+    float min_texels);
 
 /** Count the bits of a mask.
  *
@@ -713,6 +1160,32 @@ void box_gpu_cull_casters_add(
  */
 uint32_t box_gpu_cull_bits(
     uint32_t mask);
+
+/** Pool placed, dormant and eligible sparse draws (BOX_GPU_CULL_SPARSE) of a view group when
+ * pooling is enabled. Draws must share bindings, mesh page and index count class
+ * (box_gpu_cull_pool_t).
+ *
+ * Their runs append to the runs of the pool in cull_pool jobs; a pool of fewer than two draws or
+ * that does not fit the page of their visible slots is left out.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ * @param group Index of the cull group
+ */
+void box_gpu_cull_pools_add(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet,
+    int32_t group);
+
+/** Mark the pools of a cull view as read after its late phase ran.
+ *
+ * @param gpu The backend
+ * @param view Index of the cull view
+ */
+void box_gpu_cull_pools_merged(
+    box_gpu_t *gpu,
+    int32_t view);
+
 
 /** Append a block of cull uniforms, padded to the dynamic offset alignment.
  *
@@ -733,7 +1206,22 @@ uint32_t box_gpu_cull_uniform(
 void box_gpu_cull_upload(
     box_gpu_t *gpu);
 
-/** Forget the cull views, before the cull views of a batch of probe captures are added.
+/** Source of the cull views of a packet that belong to no target: its shadow atlases and probe
+ * captures */
+#define BOX_GPU_CULL_SOURCE_PACKET (1u)
+
+/** Forget the cull views and start adding those of a source, whose first group picks the
+ * build they are added to (box_gpu_cull_build_keep).
+ *
+ * @param gpu The backend
+ * @param source The source, not 0: a target, or BOX_GPU_CULL_SOURCE_PACKET
+ */
+void box_gpu_cull_reset_source(
+    box_gpu_t *gpu,
+    uint64_t source);
+
+/** Forget the cull views, before the cull views of the shadow atlases or a batch of probe
+ * captures are added, which share BOX_GPU_CULL_SOURCE_PACKET.
  *
  * @param gpu The backend
  */
@@ -839,6 +1327,121 @@ void box_gpu_cull_record(
     WGPUCommandEncoder encoder,
     int32_t slot);
 
+/** Check whether the cascades of a view cull their casters by receiver masks in its late phase,
+ * which box_gpu_cull_record_casters records before.
+ *
+ * @param gpu The backend
+ * @param slot Slot of the view in the view buffer
+ * @return Whether the view has receiver masks
+ */
+bool box_gpu_cull_masked(
+    box_gpu_t *gpu,
+    int32_t slot);
+
+/** Record the receiver masks of a view from the depth its early prepass drew, which the late
+ * phase culls its cascades against. Call after box_gpu_cull_record_hiz, before
+ * box_gpu_cull_record_late.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder of the frame
+ * @param depth The depth of the view
+ * @param blended Its depth with its blended surfaces, NULL for none
+ * @param width Width of the depth
+ * @param height Height of the depth
+ * @param slot Slot of the view in the view buffer
+ */
+void box_gpu_cull_record_casters(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    WGPUTextureView depth,
+    WGPUTextureView blended,
+    uint32_t width,
+    uint32_t height,
+    int32_t slot);
+
+/** Create the layouts and texture of the receiver masks.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_receivers_init(
+    box_gpu_t *gpu);
+
+/** Release the buffers, texture and layouts of the receiver masks.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_receivers_fini(
+    box_gpu_t *gpu);
+
+/** Forget the receiver masks of the previous target.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_receivers_begin(
+    box_gpu_t *gpu);
+
+/** Add the receiver masks of a view.
+ *
+ * @param gpu The backend
+ * @param v The view
+ * @param slot Slot of the view in the view buffer
+ * @param inv_view_proj Clip space of the view to world space
+ * @param u Uniforms of the view, with its cascades
+ * @param reach World units a shadow lookup of a surface reads behind it, for a diffuse
+ * transmission
+ * @return Index of its masks, the first word of the mask of cascade c is index *
+ * BOX_GPU_RECEIVER_VIEW_WORDS + c * BOX_GPU_RECEIVER_WORDS
+ */
+int32_t box_gpu_receivers_add(
+    box_gpu_t *gpu,
+    const box_render_view_t *v,
+    int32_t slot,
+    mat4 inv_view_proj,
+    const box_gpu_view_uniforms_t *u,
+    float reach);
+
+/** Upload the receiver masks and uniforms of the target, growing the texture to hold them.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_receivers_upload(
+    box_gpu_t *gpu);
+
+/** Get the depth the blended surfaces of a view draw into for its receiver masks, the size of
+ * the depth of the view. The nearest of them that is in front of the depth of the view, where
+ * one is, starts the stretch of the view ray that holds every surface the pixel blends.
+ *
+ * @param gpu The backend
+ * @param width Width of the depth of the view
+ * @param height Height of the depth of the view
+ * @param attachment Receives the view to draw the blended surfaces into
+ * @return The view of that depth the masks sample
+ */
+WGPUTextureView box_gpu_receivers_depth(
+    box_gpu_t *gpu,
+    uint32_t width,
+    uint32_t height,
+    WGPUTextureView *attachment);
+
+/** Record the passes that fill the masks of a view in the receivers texture.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder of the frame
+ * @param depth Depth of the view, NULL to fill its masks
+ * @param blended Depth with its blended surfaces (box_gpu_receivers_depth), NULL for none
+ * @param width Width of the depths
+ * @param height Height of the depths
+ * @param slot Slot of the view in the view buffer
+ */
+void box_gpu_receivers_record(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    WGPUTextureView depth,
+    WGPUTextureView blended,
+    uint32_t width,
+    uint32_t height,
+    int32_t slot);
+
 /** Check whether a view culls by occlusion and draws in two phases.
  *
  * @param gpu The backend
@@ -849,74 +1452,41 @@ bool box_gpu_cull_occludes(
     box_gpu_t *gpu,
     int32_t slot);
 
-/** Record the late phase of a view: its pyramid built from the depth of the early draw, then
- * the dispatches that test what the early draw left out against it, which a mesh draw with a
- * history gets in its late arguments and appended to its early ones.
+/** Record the pyramid of a view from the depth of its early draw, which its late phase tests
+ * against. Call before box_gpu_cull_record_late.
  *
  * @param gpu The backend
  * @param encoder The encoder of the frame
  * @param depth The depth the early draw wrote
  * @param slot Slot of the view in the view buffer
  */
-void box_gpu_cull_record_late(
+void box_gpu_cull_record_hiz(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder,
     WGPUTextureView depth,
+    int32_t slot);
+
+/** Record the late phase of a view: the dispatches that test what the early draw left out
+ * against its pyramid, which a mesh draw with a history gets in its late arguments and appended
+ * to its early ones, and those of its cascades culled against receiver masks.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder of the frame
+ * @param slot Slot of the view in the view buffer
+ */
+void box_gpu_cull_record_late(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
     int32_t slot);
 
 /** Copy the counters of the views of a target for the status of their culling.
  *
  * @param gpu The backend
  * @param encoder The encoder of the target, after its views
- * @param packet The packet
  */
 void box_gpu_cull_finish(
     box_gpu_t *gpu,
-    WGPUCommandEncoder encoder,
-    const box_render_packet_t *packet);
-
-/** List the draw arguments of the transmissive draws of the views that report their counts,
- * which a copy of the counters then also reads back.
- *
- * @param c The cull state
- * @param packet The packet
- * @param r The copy whose lists it fills, NULL to only count
- * @return The transmissive draws listed
- */
-int32_t box_gpu_cull_glass_list(
-    const box_gpu_cull_t *c,
-    const box_render_packet_t *packet,
-    box_gpu_cull_readback_t *r);
-
-/** Count the transmissive instances the cull pass of each view of a mapped copy kept and keep
- * them as the last counts of the view, unless it has counts of a newer frame.
- *
- * @param c The cull state
- * @param r The copy, mapped
- * @param args The draw arguments read back
- */
-void box_gpu_cull_glass_publish(
-    box_gpu_cull_t *c,
-    const box_gpu_cull_readback_t *r,
-    const uint32_t *args);
-
-/** Check whether the cull pass of a view kept none of its transmissive instances: the last
- * counts read back are of a frame at most BOX_GPU_CULL_GLASS_FRAMES ago, of as many transmissive
- * instances as the view tests now, and none of them was visible.
- *
- * A view whose counts are not known draws them: its first frames, after it got or lost some, or
- * when the GPU is far behind. So a transmissive surface coming into view shows as late as the
- * counts take to arrive, and a view that never shows one takes no snapshot.
- *
- * @param gpu The backend
- * @param packet The packet
- * @param slot Slot of the view in the view buffer
- * @return Whether the view has transmissive draws and none of their instances is visible
- */
-bool box_gpu_cull_glass_hidden(
-    box_gpu_t *gpu,
-    const box_render_packet_t *packet,
-    int32_t slot);
+    WGPUCommandEncoder encoder);
 
 /** Create the layouts, pipelines layouts and empty bindings of the depth pyramid.
  *
@@ -1003,7 +1573,8 @@ void box_gpu_hiz_words_of(
     uint32_t *offset,
     uint32_t *page);
 
-/** Get the bind group of a history page and a pyramid, created again when either changed.
+/** Get the bind group of a history page and a pyramid, created again when either changed,
+ * which gives the history another serial.
  *
  * @param gpu The backend
  * @param h The history
@@ -1095,6 +1666,8 @@ typedef struct box_gpu_draw_state_t {
     WGPUBindGroup material;         /**< Material group bound last, NULL for none */
     uint32_t kind;                  /**< Dynamic offset the material group was bound with */
     WGPUBindGroup instances;        /**< Instance group bound last, NULL for none */
+    uint32_t serial;                /**< Serial of the run, which draws each pool once, 0 for a
+                                     *   run without pooled draws (box_gpu_draw_serial) */
 } box_gpu_draw_state_t;
 
 /** The pipeline and material group a draw binds */
@@ -1102,6 +1675,10 @@ typedef struct box_gpu_draw_bind_t {
     WGPURenderPipeline pipeline;    /**< The pipeline, NULL to leave the draw out */
     WGPUBindGroup material;         /**< The material group */
     uint32_t kind;                  /**< Dynamic offset of the material group */
+    WGPURenderPipeline pooled;      /**< The pooled variant of the pipeline, NULL for none: the
+                                     *   pools of the draw draw with it */
+    bool pools;                     /**< Set before the resolve: the draw has pools, so it asks
+                                     *   for the pooled pipeline */
 } box_gpu_draw_bind_t;
 
 /** Get what a draw of a box_gpu_draw_run binds.
@@ -1119,6 +1696,256 @@ typedef bool (*box_gpu_draw_resolve_t)(
     const box_render_batch_t *b,
     void *ctx,
     box_gpu_draw_bind_t *out);
+
+/** Merge changed batch keys into the existing culling order.
+ *
+ * @param sorted Existing batch order
+ * @param keys Sort keys of the updated batches
+ * @param batches Number of batches
+ * @param count Number of runs following the batch keys
+ */
+void box_gpu_cull_sort_merge(
+    ecs_vec_t *sorted,
+    box_gpu_cull_sort_t *keys,
+    int32_t batches,
+    int32_t count);
+
+/** Check whether the draws of a batch in a frustum with a history are dormant: it is poolable,
+ * and the newest read back did not see it drawn, or for one that slept briefly before it woke
+ * none did for BOX_GPU_CULL_HOLD passes. Found once per packet (box_gpu_cull_packet).
+ *
+ * @param gpu The backend
+ * @param batch Index of the batch in the packet
+ * @return Whether its draws are dormant
+ */
+bool box_gpu_cull_batch_dormant(
+    const box_gpu_t *gpu,
+    int32_t batch);
+
+/** Check whether a batch is poolable (box_gpu_poolable), found once per packet the cull draws
+ * otherwise than the packet before (box_gpu_cull_packet).
+ *
+ * @param gpu The backend
+ * @param batch Index of the batch in the packet
+ * @return Whether it is poolable
+ */
+bool box_gpu_cull_batch_poolable(
+    const box_gpu_t *gpu,
+    int32_t batch);
+
+/** Compare the packet with the packet before once per packet: count a packet the cull draws
+ * otherwise (box_gpu_cull_t.packet_serial), find its poolable batches, and find its dormant
+ * batches and count a change of them (dormant_serial).
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ */
+void box_gpu_cull_packet(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet);
+
+/** Give the vectors of the source added last back to its build. The first group of the next
+ * source picks the build it is added to: the one of that source whose first group had the same
+ * input, else the build used least recently, without its replays.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_cull_build_keep(
+    box_gpu_t *gpu);
+
+/** Clear the draws, jobs, dispatches, arguments and pages of the build being added, keeping
+ * their storage.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_cull_clear(
+    box_gpu_t *gpu);
+
+/** Prepare a kept build of the cull, empty.
+ *
+ * @param b The build
+ */
+void box_gpu_cull_build_init(
+    box_gpu_cull_build_t *b);
+
+/** Release a kept build of the cull and its pages.
+ *
+ * @param b The build
+ */
+void box_gpu_cull_build_fini(
+    box_gpu_cull_build_t *b);
+
+/** Release pages of visible slots, their buffers and their vector.
+ *
+ * @param pages The pages, box_gpu_cull_page_t
+ */
+void box_gpu_cull_pages_fini(
+    ecs_vec_t *pages);
+
+/** Write the portal visibility blocks of the frustums of a cull group to the uniform data, one
+ * after the other behind an unused vec4, and where each starts into its frustum.
+ *
+ * A block that does not fit is left out: its view then culls by its frustum only.
+ *
+ * @param c The cull state
+ * @param frustums The frustums
+ * @param count Frustums
+ * @param offset Byte offset of the blocks in the uniform data, unused without blocks
+ * @param block Frustums as the shader reads them, whose flags are written
+ */
+void box_gpu_cull_portals(
+    box_gpu_cull_t *c,
+    const box_gpu_cull_desc_t *frustums,
+    int32_t count,
+    uint32_t offset,
+    box_gpu_cull_frustum_t *block);
+
+/** Get the uniform frustums of a cull group, and count its views in the plan key and the view
+ * index of the target.
+ *
+ * @param gpu The backend
+ * @param frustums The frustums of the group
+ * @param count Frustums
+ * @param first_view First cull view of the group
+ * @param hist The frustum with a history, -1 for none
+ * @param block Receives BOX_GPU_CULL_GROUP_VIEWS frustums, those past count zero
+ */
+void box_gpu_cull_group_frustums(
+    box_gpu_t *gpu,
+    const box_gpu_cull_desc_t *frustums,
+    int32_t count,
+    int32_t first_view,
+    int32_t hist,
+    box_gpu_cull_frustum_t *block);
+
+/** Replay the cull group being added when the build before of the source added the group of
+ * its place from the same input at the same point (box_gpu_cull_replay_t): keep what it added,
+ * write again what it takes from the frame and record it as a group of this build.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ * @param frustums The frustums of the group
+ * @param count Frustums
+ * @param base Uniforms of its view
+ * @param history History of its view, NULL for none
+ * @param hiz Pyramid of its view, NULL for none
+ * @param start Receives where the build is at
+ * @param key Receives the hash of the input of the group
+ * @return Whether the group was replayed; if not, it is added and then recorded with
+ * box_gpu_cull_replay_record
+ */
+bool box_gpu_cull_replay(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet,
+    const box_gpu_cull_desc_t *frustums,
+    int32_t count,
+    const box_gpu_cull_uniforms_t *base,
+    box_gpu_cull_history_t *history,
+    box_gpu_hiz_t *hiz,
+    box_gpu_cull_mark_t *start,
+    uint64_t *key);
+
+/** Write the wind reach of the jobs that differs from the jobs the plan holds, which hold the
+ * jobs of the same serial otherwise.
+ *
+ * @param gpu The backend
+ * @param plan The plan
+ */
+void box_gpu_cull_reach_upload(
+    box_gpu_t *gpu,
+    box_gpu_cull_plan_t *plan);
+
+/** Keep the tables the last upload of the build added, when the target replayed every group of
+ * the build and their counters and seen bits stay where they were: their uniforms take the
+ * uniforms of their views of this frame.
+ *
+ * @param gpu The backend
+ * @return Whether the tables were kept
+ */
+bool box_gpu_cull_tables_kept(
+    box_gpu_t *gpu);
+
+/** Record the cull group just added as a group of the build of its source, for the next build
+ * of the source to replay.
+ *
+ * @param gpu The backend
+ * @param start Where the build was at as the group started
+ * @param key Hash of the input of the group
+ */
+void box_gpu_cull_replay_record(
+    box_gpu_t *gpu,
+    const box_gpu_cull_mark_t *start,
+    uint64_t key);
+
+/** Check whether a draw resolve found the pipeline of a batch since the packet last changed.
+ *
+ * @param r The batch, NULL for none
+ * @param resolve The resolve (box_gpu_draw_resolve_t)
+ * @return Whether it did
+ */
+bool box_gpu_draw_resolved(
+    const struct box_gpu_batch_t *r,
+    const void *resolve);
+
+/** Remember that a draw resolve found the pipeline of a batch.
+ *
+ * @param r The batch, NULL for none
+ * @param resolve The resolve (box_gpu_draw_resolve_t)
+ */
+void box_gpu_draw_resolved_add(
+    struct box_gpu_batch_t *r,
+    const void *resolve);
+
+/** Check whether the pools of every level a draw draws were recorded, or left idle, by a draw
+ * before it in the draw run, so that the draw adds nothing to the pass, and count its runs.
+ *
+ * @param gpu The backend
+ * @param state The state of the draw run
+ * @param d The draw
+ * @return The runs the pools draw for it, -1 when a pool of the draw was not handled
+ */
+int32_t box_gpu_cull_pool_held(
+    box_gpu_t *gpu,
+    const box_gpu_draw_state_t *state,
+    const box_gpu_cull_draw_t *d);
+
+/** Check whether a draw or a level of it draws in a pool.
+ *
+ * @param d The draw
+ * @return Whether it has a pool
+ */
+bool box_gpu_cull_pooled(
+    const box_gpu_cull_draw_t *d);
+
+/** Record the pooled draws of the levels of a draw whose pools the run has not drawn yet, with
+ * the pooled pipeline of its bind (bind->pooled). A dormant pool draws after the late phase
+ * only, the run of both phases; before it, it draws nothing and its draws are left out too.
+ *
+ * @param gpu The backend
+ * @param pass The render pass
+ * @param packet The packet
+ * @param state The state of the run, with its serial
+ * @param draw The draw
+ * @param bind What the draw binds
+ * @param drawn Receives the pooled draws recorded
+ * @return The levels (bit 0 for a draw without levels) its pools draw, which it leaves out
+ */
+uint32_t box_gpu_cull_pool_draw(
+    box_gpu_t *gpu,
+    WGPURenderPassEncoder pass,
+    const box_render_packet_t *packet,
+    box_gpu_draw_state_t *state,
+    const box_gpu_cull_draw_t *draw,
+    const box_gpu_draw_bind_t *bind,
+    int32_t *drawn);
+
+/** Begin a draw run that draws each pool once.
+ *
+ * @param gpu The backend
+ * @return The serial of the run (box_gpu_draw_state_t.serial)
+ */
+uint32_t box_gpu_draw_serial(
+    box_gpu_t *gpu);
 
 /** Forget what a pass bound, after something else was drawn in it.
  *
@@ -1166,10 +1993,9 @@ int32_t box_gpu_draw_run(
     box_gpu_draw_resolve_t resolve,
     void *ctx);
 
-/** Make the arguments of the wire draws of a cull view: per draw of the view the arguments of
- * its early or only phase with firstIndex and baseVertex 0, its instance count copied from the
- * arguments the cull pass wrote in the encoder. The copies are recorded before the pass that
- * draws the wires.
+/** Prepare the wire arguments of each early or single-phase draw before the wire pass. Set
+ * firstIndex and baseVertex to zero and copy the instance count from the arguments written by the
+ * cull pass.
  *
  * @param gpu The backend
  * @param encoder The encoder of the target, after its cull pass
@@ -1182,10 +2008,8 @@ WGPUBuffer box_gpu_cull_wire_args(
     WGPUCommandEncoder encoder,
     const box_gpu_cull_view_t *cv);
 
-/** Record the wire draw of a batch of a cull view (debug_wire.wgsl): the indirect draw of
- * box_gpu_cull_draw with its wire arguments (box_gpu_cull_wire_args), the shared sequence 0, 1,
- * 2, ... as the index buffer and the visible entries at vertex slot 0; the shader loads index and
- * vertex itself.
+/** Record the indirect wire draw with box_gpu_cull_wire_args, sequential indices and visible
+ * entries at vertex slot 0. The shader (debug_wire.wgsl) loads the actual indices and vertices.
  *
  * firstIndex and baseVertex of the wire arguments are 0, so vertex_index runs 0 to index_count -
  * 1. Binds the depth only instance group at group, the caller the mesh group. Every kept instance

@@ -103,7 +103,7 @@ void Grass_script(void) {
     ECS_IMPORT(world, Box);
     test_int(ecs_script_run(world, "grass",
         "using box.grass\n"
-        "meadow { Grass: {density: 20, mask: 2, lod: [10, 30, 90], seed: 7, clump_size: 2.5,\n"
+        "meadow { Grass: {density: 20, field: 2, lod: [10, 30, 90], seed: 7, clump_size: 2.5,\n"
         "  clump_follow: 0.9, variation: 0.25, fold_height: 0.3, shadow_distance: 45,\n"
         "  shadow_lights: true} }\n", NULL), 0);
     ecs_entity_t meadow = ecs_lookup(world, "meadow");
@@ -111,7 +111,7 @@ void Grass_script(void) {
     const Grass *g = ecs_get(world, meadow, Grass);
     test_assert(g != NULL);
     test_flt(g->density, 20);
-    test_int(g->mask, 2);
+    test_int(g->field, 2);
     test_flt(g->lod[0], 10);
     test_flt(g->lod[1], 30);
     test_flt(g->lod[2], 90);
@@ -129,7 +129,7 @@ void Grass_script(void) {
 
 void Grass_resolve(void) {
     Grass in = {
-        .mask = 5,
+        .field = 5,
         .density = -1,
         .min_height = 0,
         .max_height = 0.1f,
@@ -139,7 +139,7 @@ void Grass_resolve(void) {
     };
     Grass out;
     box_grass_resolve(&in, &out);
-    test_int(out.mask, -1);
+    test_int(out.field, -1);
     test_flt(out.density, BOX_GRASS_DENSITY);
     test_flt(out.min_height, 0.25f);
     test_flt(out.max_height, 0.25f);
@@ -149,9 +149,9 @@ void Grass_resolve(void) {
     test_flt(out.lod[1], 50);
     test_flt(out.lod[2], BOX_GRASS_DISTANCE_MAX);
 
-    in = (Grass){ .mask = 3, .density = 1000, .lod = { 0, 0, 0 } };
+    in = (Grass){ .field = 3, .density = 1000, .lod = { 0, 0, 0 } };
     box_grass_resolve(&in, &out);
-    test_int(out.mask, 3);
+    test_int(out.field, 3);
     test_flt(out.density, BOX_GRASS_DENSITY_MAX);
     test_flt(out.lod[0], 20);
     test_flt(out.lod[1], 60);
@@ -183,6 +183,32 @@ void Grass_resolve_clumps(void) {
     test_flt(out.clump_size, 3.5f);
     test_flt(out.clump_follow, 0.4f);
     test_flt(out.variation, 1);
+}
+
+void Grass_roughness(void) {
+    ecs_world_t *world = grass_world();
+    test_int(ecs_script_run(world, "grass",
+        "using box.grass\n"
+        "meadow { Grass: {roughness: 0.85} }\n"
+        "field { Grass: {} }\n", NULL), 0);
+    grass_frame(world);
+    grass_frame(world);
+
+    const box_render_grass_t *meadow = grass_find(ecs_lookup(world, "meadow"));
+    const box_render_grass_t *field = grass_find(ecs_lookup(world, "field"));
+    test_assert(meadow != NULL);
+    test_assert(field != NULL);
+    test_flt(meadow->roughness, 0.85f);
+    test_flt(field->roughness, 0);
+
+    Grass out;
+    box_grass_resolve(&(Grass){.roughness = 2}, &out);
+    test_flt(out.roughness, 1);
+    box_grass_resolve(&(Grass){.roughness = NAN}, &out);
+    test_flt(out.roughness, 0);
+
+    ecs_fini(world);
+    ecs_vec_fini_t(NULL, &grass_packet, box_render_grass_t);
 }
 
 void Grass_resolve_fold(void) {
@@ -247,15 +273,15 @@ void Grass_terrain_sampled(void) {
     test_bool(ecs_has_id(world, terrain, TerrainSampled), false);
 
     ecs_entity_t a = ecs_new(world);
-    ecs_set(world, a, Grass, {.terrain = terrain, .mask = -1});
+    ecs_set(world, a, Grass, {.terrain = terrain, .field = -1});
     test_bool(ecs_has_id(world, terrain, TerrainSampled), true);
 
     // A second Grass shares the terrain, a Grass on a plane samples nothing
     ecs_entity_t b = ecs_new(world);
-    ecs_set(world, b, Grass, {.terrain = terrain, .mask = 1});
+    ecs_set(world, b, Grass, {.terrain = terrain, .field = 1});
     test_bool(ecs_has_id(world, terrain, TerrainSampled), true);
     ecs_entity_t plane = ecs_new(world);
-    ecs_set(world, plane, Grass, {.mask = -1});
+    ecs_set(world, plane, Grass, {.field = -1});
     test_bool(ecs_has_id(world, plane, TerrainSampled), false);
     ecs_fini(world);
 }
@@ -264,7 +290,7 @@ void Grass_extract_plane(void) {
     ecs_world_t *world = grass_world();
     ecs_entity_t e = ecs_new(world);
     ecs_set(world, e, Position, {3, 2, -4});
-    ecs_set(world, e, Grass, {.mask = 1, .density = 30, .min_height = 0.2f,
+    ecs_set(world, e, Grass, {.field = 1, .density = 30, .min_height = 0.2f,
         .max_height = 0.5f, .fold_height = 0.3f, .min_width = 0.02f, .max_width = 0.04f,
         .base_color = {40, 70, 20}, .tip_color = {140, 170, 70}, .clump_size = 2,
         .clump_follow = 0.6f, .variation = 0.8f, .lod = {15, 45, 150}, .seed = 9});
@@ -278,7 +304,7 @@ void Grass_extract_plane(void) {
     test_flt(g->plane, 2);
     test_flt(g->ground[0], 2);
     test_flt(g->ground[1], 2);
-    test_int(g->mask, 1);
+    test_int(g->field, 1);
     test_flt(g->density, 30);
     test_flt(g->height[0], 0.2f);
     test_flt(g->height[1], 0.5f);
@@ -314,11 +340,11 @@ void Grass_extract_terrain(void) {
     ecs_set(world, terrain, Terrain, {.height = node, .tile_size = 16, .resolution = 17,
         .levels = 2, .min_height = -10, .max_height = 60});
     ecs_entity_t a = ecs_new(world);
-    ecs_set(world, a, Grass, {.terrain = terrain, .mask = 0});
+    ecs_set(world, a, Grass, {.terrain = terrain, .field = 0});
     ecs_entity_t b = ecs_new(world);
-    ecs_set(world, b, Grass, {.terrain = terrain, .mask = 3});
+    ecs_set(world, b, Grass, {.terrain = terrain, .field = 3});
     ecs_entity_t lost = ecs_new(world);
-    ecs_set(world, lost, Grass, {.terrain = ecs_new(world), .mask = -1});
+    ecs_set(world, lost, Grass, {.terrain = ecs_new(world), .field = -1});
     grass_frame(world);
     grass_frame(world);
 
@@ -328,8 +354,8 @@ void Grass_extract_terrain(void) {
     test_assert(gb != NULL);
     test_uint(ga->terrain, terrain);
     test_uint(gb->terrain, terrain);
-    test_int(ga->mask, 0);
-    test_int(gb->mask, 3);
+    test_int(ga->field, 0);
+    test_int(gb->field, 3);
     test_flt(ga->ground[0], -5);
     test_flt(ga->ground[1], 65);
 
@@ -377,7 +403,7 @@ void Grass_extract_scene(void) {
     ecs_entity_t scene = ecs_new(world);
     ecs_add(world, scene, Scene);
     ecs_entity_t e = ecs_new_w_pair(world, EcsChildOf, scene);
-    ecs_set(world, e, Grass, {.mask = -1});
+    ecs_set(world, e, Grass, {.field = -1});
     grass_frame(world);
     grass_frame(world);
 
@@ -393,7 +419,7 @@ void Grass_extract_scene(void) {
 void Grass_extract_wind(void) {
     ecs_world_t *world = grass_world();
     ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Grass, {.mask = -1});
+    ecs_set(world, e, Grass, {.field = -1});
     grass_frame(world);
     grass_frame(world);
 
@@ -449,7 +475,7 @@ void Grass_extract_wind(void) {
 static box_render_grass_t grass_record(void)
 {
     box_render_grass_t g = {0};
-    g.mask = -1;
+    g.field = -1;
     g.density = 48;
     g.height[0] = 0.25f;
     g.height[1] = 0.6f;
@@ -528,7 +554,7 @@ void Grass_far_cover(void) {
 
 void Grass_far_values(void) {
     box_render_grass_t g = grass_record();
-    g.mask = 2;
+    g.field = 2;
     g.variation = 0.8f;
     box_render_wind_t wind = {.direction = {0, 1}, .offset = {3, -4}, .speed = 6, .gust = 0.4f,
         .frequency = 0.1f, .sway = 0.25f, .clock = 1.5};
@@ -563,7 +589,7 @@ void Grass_far_values(void) {
     test_uint(far.config[3], 0);
 
     // Without a mask channel the grass grows everywhere
-    g.mask = -1;
+    g.field = -1;
     box_render_grass_far(&g, &wind, &far);
     test_uint(far.config[0], 0);
     test_uint(far.config[1], 1);
@@ -587,33 +613,34 @@ void Grass_far_of_terrain(void) {
     box_render_grass_t g = grass_record();
     g.grass = 10;
     g.terrain = 0;
-    g.mask = 0;
+    g.field = 0;
     *ecs_vec_append_t(NULL, &p.grasses, box_render_grass_t) = g;
     g.grass = 11;
     g.terrain = 1000;
-    g.mask = 1;
+    g.field = 1;
     *ecs_vec_append_t(NULL, &p.grasses, box_render_grass_t) = g;
     g.grass = 12;
     g.terrain = 1000;
-    g.mask = 2;
+    g.field = 2;
     *ecs_vec_append_t(NULL, &p.grasses, box_render_grass_t) = g;
     box_render_grass_far_t far;
+    float shares[BOX_RENDER_GRASS_SLICES];
 
     // The tiles of a terrain draw the far field of the first Grass on it
-    test_bool(box_render_grass_far_of(&p, 7, &far), true);
+    test_bool(box_render_grass_far_of(&p, 7, &far, shares), true);
     test_uint(far.config[0], 2);
     test_uint(far.config[1], 1);
 
     // A terrain without a Grass draws as before
     far.config[1] = 5;
-    test_bool(box_render_grass_far_of(&p, 9, &far), false);
+    test_bool(box_render_grass_far_of(&p, 9, &far, shares), false);
     test_uint(far.config[1], 0);
     test_flt(far.range[1], 0);
 
     // As do the blends of meshes that are no terrain
-    test_bool(box_render_grass_far_of(&p, 0, &far), false);
+    test_bool(box_render_grass_far_of(&p, 0, &far, shares), false);
     test_uint(far.config[1], 0);
-    test_bool(box_render_grass_far_of(&p, 8, &far), false);
+    test_bool(box_render_grass_far_of(&p, 8, &far, shares), false);
     test_uint(far.config[1], 0);
 
     ecs_vec_fini_t(NULL, &p.terrain_samples, box_render_terrain_sample_t);
@@ -724,4 +751,58 @@ void Grass_shadow_reach(void) {
     // None without shadows
     g.shadow = 0;
     test_flt(box_render_grass_shadow_reach(&g, high), 0);
+}
+
+void Grass_fars_of_terrain(void) {
+    ecs_os_set_api_defaults();
+    box_render_packet_t p;
+    ecs_os_memset_t(&p, 0, box_render_packet_t);
+    ecs_vec_init_t(NULL, &p.terrain_samples, box_render_terrain_sample_t, 0);
+    ecs_vec_init_t(NULL, &p.grasses, box_render_grass_t, 0);
+    box_render_terrain_sample_t *s = ecs_vec_append_t(NULL, &p.terrain_samples,
+        box_render_terrain_sample_t);
+    ecs_os_memset_t(s, 0, box_render_terrain_sample_t);
+    s->terrain = 1000;
+    s->mesh = 7;
+    box_render_grass_t g = grass_record();
+    g.terrain = 1000;
+    g.materials = true;
+    g.grass = 10;
+    g.table[0][0] = 1.0f;
+    g.table[1][0] = 0.5f;
+    *ecs_vec_append_t(NULL, &p.grasses, box_render_grass_t) = g;
+    g.grass = 11;
+    g.terrain = 2000;
+    *ecs_vec_append_t(NULL, &p.grasses, box_render_grass_t) = g;
+    g.grass = 12;
+    g.terrain = 1000;
+    g.table[0][0] = 0.0f;
+    g.table[1][0] = 1.0f;
+    g.tip[0] = 0.9f;
+    *ecs_vec_append_t(NULL, &p.grasses, box_render_grass_t) = g;
+    g.grass = 13;
+    g.materials = false;
+    *ecs_vec_append_t(NULL, &p.grasses, box_render_grass_t) = g;
+    box_render_grass_far_t far[BOX_RENDER_GRASS_FAR_MAX];
+    uint32_t shares[BOX_RENDER_GRASS_SLICES];
+
+    test_bool(box_render_grass_fars_of(&p, 7, far, shares), true);
+    test_uint(far[0].config[1], 1);
+    test_uint(far[0].config[2], 1);
+    test_uint(far[1].config[1], 1);
+    test_flt(far[1].tip[0], 0.9f);
+    test_uint(far[2].config[1], 1);
+    test_uint(far[2].config[2], 0);
+    test_uint(far[3].config[1], 0);
+
+    test_uint(shares[0], 255u);
+    test_uint(shares[1], 128u | (255u << 8));
+    test_uint(shares[2], 0u);
+
+    test_bool(box_render_grass_fars_of(&p, 9, far, shares), false);
+    test_uint(far[0].config[1], 0);
+    test_uint(shares[1], 0u);
+
+    ecs_vec_fini_t(NULL, &p.terrain_samples, box_render_terrain_sample_t);
+    ecs_vec_fini_t(NULL, &p.grasses, box_render_grass_t);
 }

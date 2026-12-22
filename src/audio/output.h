@@ -12,6 +12,8 @@
 #include <flecs.h>
 #include "transport.h"
 
+typedef struct box_audio_module_t box_audio_module_t;
+
 /** How to open the output of a world */
 typedef struct box_audio_output_desc_t {
     bool headless;                /**< Open no device: the null transport renders the deltas */

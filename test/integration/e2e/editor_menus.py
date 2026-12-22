@@ -204,3 +204,18 @@ def test_edit_menu_names_undo_and_redo(app):
     click(app, "Redo Rename b")
     app.wait_for('eval "box.editor.state.undo.count()"', "1", what="the redone rename")
     app.check(app.exec('eval "world.c != 0"') == "true", "the redo did not rename b to c")
+
+
+def test_show_console_shows_open_console(app):
+    def console_open():
+        return parse_value(app.exec("edit.panel_named console"))["open"]
+
+    app.check(console_open(), "the console is not open")
+    app.check(values(app.exec('eval "box.editor.state.tab_bottom"')) == "assets",
+              "the bottom dock does not start on the assets")
+    for _ in range(2):
+        app.exec("edit.menu Help")
+        click(app, "Show Console")
+        app.check(console_open(), "Show Console closed the console")
+        app.check(values(app.exec('eval "box.editor.state.tab_bottom"')) == "console",
+                  "Show Console does not show the tab of the console")

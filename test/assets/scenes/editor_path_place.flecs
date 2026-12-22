@@ -1,0 +1,67 @@
+// Scene of the path placement e2e tests of the editor: a fence of posts along a Path3D of three
+// points, a hedge of posts along a Path2D in XZ and an instance of a template with a footprint
+// of four points, seen from above by a camera.
+
+using box.transform
+using box.geometry
+using box.material
+using box.camera
+using box.view
+using box.surface
+using box.light
+using box.world
+
+window {
+  Surface: {width: 1280, height: 720, vsync: true}
+}
+
+camera {
+  Position: {4, 12, 10}
+  Rotation: {-0.9, 0, 0}
+  Camera: {fov: 60, aspect_ratio: 1.7777778}
+}
+
+view {
+  View: {
+    camera: camera,
+    clear: {enabled: true, color: {20, 20, 30, 255}}
+  }
+}
+
+sun {
+  Rotation: {-0.9, 0.6, 0}
+  DirectionalLight: {intensity: 2}
+}
+
+prefab Post {
+  Box: {0.2, 1, 0.2}
+  Rgb: {160, 120, 80}
+}
+
+fence {
+  Position: {0, 0, 0}
+  Path3D: {start: {0, 0, 2}, segments: [{kind: Line, end: {4, 0, 2}}, {kind: Line, end: {8, 0, 2}}]}
+  PathPlace: {items: [{Post}], spacing: 2}
+}
+
+hedge {
+  Position: {0, 0, 0}
+  Path2D: {start: {0, -1}, segments: [{kind: Line, end: {6, -1}}]}
+  PathPlace: {items: [{Post}], spacing: 2}
+}
+
+template Plot {
+  prop footprint: PlanPoint[] = [{-1, 1}, {1, 1}, {1, -1}]
+
+  for i in 0..footprint.count() {
+    "corner_{i}" {
+      Position: {footprint[i].x, 0, footprint[i].z}
+      Box: {0.2, 0.5, 0.2}
+      Rgb: {200, 80, 80}
+    }
+  }
+}
+
+Plot house(footprint: [{-1, 1}, {1, 1}, {1, -1}, {-1, -1}]) {
+  Position: {4, 0, -4}
+}

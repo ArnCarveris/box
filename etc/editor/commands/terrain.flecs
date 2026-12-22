@@ -1,0 +1,862 @@
+module box.command.commands.edit
+
+using flecs.script
+using flecs.script.math
+using flecs.script.shell.commands.core
+using flecs.script.shell.commands.script
+using box.command.commands
+using box.std
+using box.editor
+
+fn tile_terrain(e: entity) -> bool {
+  reflect.alive(e) && e.has(box.tiles.TileTerrain)
+}
+
+fn expect_tile_terrain(e: entity) -> bool {
+  expect_alive(e)
+
+  if !e.has(box.tiles.TileTerrain) {
+    fail("{e.path()} has no TileTerrain")
+  }
+
+  true
+}
+
+fn tile_kind_count(e: entity) -> i32 {
+  tile_terrain(e) ? reflect.count(e, box.tiles.TileTerrain, "kinds") : 0
+}
+
+fn tile_symbol(e: entity, i: i32) -> string {
+  const text = reflect.get(e, box.tiles.TileTerrain, "kinds[{i}].symbol")
+  text.starts_with("\"") && text.len() >= 3 ? text.sub(1, text.len() - 1) : text
+}
+
+fn tile_kind_texture(e: entity, i: i32) -> entity {
+  const root: entity = 0
+  const name = reflect.get(e, box.tiles.TileTerrain, "kinds[{i}].textures")
+  name != "" && name != "0" ? root.lookup(name) : root
+}
+
+fn tile_symbols(e: entity) -> string[] {
+  mut out: string[] = []
+
+  for i in 0..tile_kind_count(e) {
+    out.push(tile_symbol(e, i))
+  }
+
+  out
+}
+
+fn tile_texture_paths(e: entity) -> string[] {
+  mut out: string[] = []
+
+  for i in 0..tile_kind_count(e) {
+    const t = tile_kind_texture(e, i)
+    out.push(t != 0 ? t.path() : "0")
+  }
+
+  out
+}
+
+fn tile_kinds_text(symbols: string[], textures: string[]) -> string {
+  mut parts: string[] = []
+
+  for i in 0..symbols.count() {
+    const symbol = str.quote(symbols[i])
+    parts.push("\{symbol: {symbol}, textures: {textures[i]}}")
+  }
+
+  const list = str.join(parts, ", ")
+  "[{list}]"
+}
+
+fn tile_symbol_valid(symbol: string) -> bool {
+  symbol.len() == 1 && symbol.trim() != "" && !"'\"`\\".contains(symbol)
+}
+
+fn tile_free_symbol(e: entity, wanted: string) -> string {
+  const used = tile_symbols(e)
+  mut found = wanted != "" && !used.contains(wanted) ? wanted : ""
+
+  for i in 0..tile_symbol_set.len() {
+    const s = tile_symbol_set.sub(i, i + 1)
+
+    if found == "" && !used.contains(s) {
+      found = s
+    }
+  }
+
+  found
+}
+
+fn tile_kind_name(e: entity, i: i32) -> string {
+  const t = tile_kind_texture(e, i)
+  t != 0 ? t.name() : "Kind {i + 1}"
+}
+
+fn tile_kind_import(owner: entity, at: entity, file: string) -> entity {
+  if !fs.exists(file) {
+    abort("No such file: {file}")
+  }
+
+  const root: entity = 0
+  const code = fs.read(file).trim()
+  const name = block_name(code)
+  const existing = name != "" ? root.lookup(name) : root
+  mut kind: entity = 0
+
+  if existing != 0 && existing.parent() == 0 && existing.has(box.material.PbrTextures) {
+    kind = at != 0 ? texture_place(owner, at, existing) : existing
+  } else {
+    const fresh = existing != 0 ? paste_rename(code, 0) : code
+    script_prepend(owner, fresh)
+    kind = root.lookup(block_name(fresh))
+  }
+
+  if kind == 0 {
+    abort("Cannot declare the kind of {fs.base(file)}")
+  } else if !kind.has(box.material.PbrTextures) {
+    abort("{fs.base(file)} declares no kind, a kind has PbrTextures")
+  }
+
+  kind
+}
+
+fn tile_shaders() -> entity[] {
+  mut list: entity[] = []
+
+  for row in shell.commands.core.query("box.material.MeshShader") {
+    mut p = row.entity.parent()
+    mut scoped = false
+
+    while p != 0 {
+      scoped = scoped || p.has(box.view.Scene)
+      p = p.parent()
+    }
+
+    if !scoped {
+      list.push(row.entity)
+    }
+  }
+
+  list
+}
+
+fn tile_shader_require() -> bool {
+  const shaders = tile_shaders()
+  const blend = shaders.filter((s) -> { s[box.material.MeshShader].texture_blend })
+
+  if blend.count() == 0 {
+    const name = reflect.unique_name(0, "shaders")
+    const ground = "  ground \{ box.material.MeshShader: \{texture_blend: true} }"
+    const opaque = "  opaque \{ box.material.MeshShader: \{surfaces: true} }"
+    const code = shaders.count() == 0 ? "{name} \{\n{opaque}\n{ground}\n}" :
+      "{name} \{\n{ground}\n}"
+    insert(0, code)
+  }
+
+  true
+}
+
+fn tile_terrain_body(parent: entity) -> string {
+  const owner = scope_script(parent)
+  mut kinds: string[] = []
+  mut row = ""
+
+  tile_shader_require()
+
+  for k in tile_kind_assets {
+    const kind = tile_kind_import(owner, 0, k.file)
+    kinds.push("\{{str.quote(k.symbol)}, {kind.path()}}")
+  }
+
+  for i in 0..tile_grid {
+    row = "{row}."
+  }
+
+  const list = str.join(kinds, ", ")
+  mut lines: string[] = [
+    "box.material.Rgb: \{255, 255, 255}",
+    "box.material.PbrMaterial: \{roughness: 0.95}",
+    "box.tiles.TileTerrain: \{",
+    "  size: 1,",
+    "  kinds: [{list}],",
+    "  tiles: `"
+  ]
+
+  for i in 0..tile_grid {
+    lines.push("    {row}")
+  }
+
+  lines.push("  `")
+  lines.push("}")
+  str.join(lines, "\n")
+}
+
+fn terrain_resize(e: entity, columns: i32, rows: i32) -> bool {
+  expect_tile_terrain(e)
+
+  if columns < 1 || rows < 1 || columns > 1024 || rows > 1024 {
+    fail("A TileTerrain has 1 to 1024 columns and rows")
+  }
+
+  const text = box.tiles.resize(e, columns, rows)
+  const changed = text != e[box.tiles.TileTerrain].tiles
+
+  if changed {
+    begin("Resize {e.name()}", "")
+    assign(e, box.tiles.TileTerrain, "tiles", text, "")
+    commit()
+  }
+
+  changed
+}
+
+fn paint_cell(view: i32, x: f32, y: f32) -> box.tiles.TileCell {
+  const ray = box.picking.pick(scene_view_of(view), x, y)
+  const e = painting()
+  const none: box.tiles.TileCell = {}
+  ray.valid && e != 0 ? box.tiles.ray(e, ray.origin, ray.dir) : none
+}
+
+fn tile_paint_drag(view: i32, x: f32, y: f32) -> bool {
+  const e = painting()
+  const cell = paint_cell(view, x, y)
+  mut done = false
+
+  if e != 0 && state.paint_stroke && cell.valid {
+    const x0 = state.paint_at ? state.paint_x : cell.x
+    const z0 = state.paint_at ? state.paint_z : cell.z
+    const text = box.tiles.paint(e, x0, z0, cell.x, cell.z, state.paint_size,
+      state.paint_kind)
+
+    if text != e[box.tiles.TileTerrain].tiles {
+      done = preview(e, box.tiles.TileTerrain, "tiles", text)
+
+      if !done {
+        say("The tiles of {e.name()} are computed by its script")
+      }
+    }
+
+    state.paint_at = true
+    state.paint_x = cell.x
+    state.paint_z = cell.z
+  }
+
+  done
+}
+
+fn tile_paint_begin(view: i32, x: f32, y: f32) -> bool {
+  const e = painting()
+
+  if e != 0 {
+    expect_editing()
+    state.paint_from = e[box.tiles.TileTerrain].tiles
+    state.paint_stroke = true
+    state.paint_at = false
+    tile_paint_drag(view, x, y)
+  }
+
+  e != 0
+}
+
+fn tile_paint_end() -> bool {
+  const e = painting()
+  mut changed = false
+
+  if state.paint_stroke && e != 0 {
+    const after = e[box.tiles.TileTerrain].tiles
+    const before = state.paint_from
+    state.paint_stroke = false
+    changed = after != before
+
+    if changed {
+      const symbols = tile_symbols(e)
+      mut name = state.paint_kind
+
+      for i in 0..symbols.count() {
+        if symbols[i] == state.paint_kind {
+          name = tile_kind_name(e, i)
+        }
+      }
+
+      begin("Paint {name}", "")
+      set_from(e, box.tiles.TileTerrain, "tiles", before, after)
+      commit()
+    }
+  }
+
+  state.paint_stroke = false
+  state.paint_at = false
+  changed
+}
+
+fn expect_terrain(e: entity) -> bool {
+  expect_alive(e)
+
+  if !e.has(box.terrain.Terrain) {
+    fail("{e.path()} has no Terrain")
+  }
+
+  true
+}
+
+// The folder of the painted masks of a terrain, next to the scene file
+fn paint_folder(e: entity) -> string {
+  const file = state.scene_file
+  file != "" ? "{fs.dir(file)}/{fs.stem(file)}_paint/{e.name()}" : ""
+}
+
+// The painted layers of a terrain: its children with a TerrainPaint
+fn paint_layers(e: entity) -> entity[] {
+  reflect.children(e, "box.terrain.TerrainPaint")
+}
+
+// The paint area of a material on a terrain: an area of a biome of the material shaped by a
+// painted mask, above the procedural areas, made on first use
+fn paint_area(e: entity, material: entity) -> entity {
+  expect_terrain(e)
+  expect_alive(material)
+
+  if !material.has(box.terrain.TerrainMaterial) {
+    fail("{material.path()} has no TerrainMaterial")
+  }
+
+  const name = "paint_{material.name()}"
+  mut area = e.lookup(name)
+
+  if area == 0 {
+    const folder = paint_folder(e)
+    const path = str.quote(folder != "" ? "{folder}/{material.name()}" : "")
+    const biome = "ground \{ box.terrain.Biome: \{layers: [\{material: {material.path()}}]} }"
+    const paint = "box.terrain.TerrainPaint: \{path: {path}}"
+    const a = "box.terrain.TerrainArea: \{biome: ground, priority: 100}"
+    area = create(e, name, "{biome}\n{paint}\n{a}")
+  } else if !area.has(box.terrain.TerrainPaint) {
+    fail("{area.path()} is no paint area")
+  }
+
+  area
+}
+
+// Paint a material on a terrain around a point in the frame of the terrain, or erase paint with
+// material 0: raise the mask of the paint area of the material by amount within radius and lower
+// the masks of the other painted layers of the terrain as much
+fn paint_stroke(e: entity, material: entity, x: f64, z: f64, radius: f64, amount: f64) -> bool {
+  expect_terrain(e)
+
+  if !(radius > 0) {
+    fail("A brush has a radius")
+  }
+
+  const own: entity = material != 0 ? paint_area(e, material) : 0
+  mut done = false
+
+  if own != 0 {
+    done = box.terrain.paint_stroke(own, 0, x, z, radius, amount)
+  }
+
+  for layer in paint_layers(e) {
+    for channel in 0..4 {
+      if layer != own || channel != 0 {
+        const lowered = box.terrain.paint_stroke(layer, channel, x, z, radius, -amount)
+        done = done || lowered
+      }
+    }
+  }
+
+  done
+}
+
+// Paint a material on a terrain around a point in the frame of the terrain
+fn paint_material(e: entity, material: entity, x: f64, z: f64, radius: f64, amount: f64) -> bool {
+  expect_alive(material)
+  paint_stroke(e, material, x, z, radius, amount)
+}
+
+// Erase the paint of a terrain around a point in the frame of the terrain
+fn paint_erase(e: entity, x: f64, z: f64, radius: f64, amount: f64) -> bool {
+  paint_stroke(e, 0, x, z, radius, amount)
+}
+
+// Write the painted layers of a terrain to their folders
+fn paint_save(e: entity) -> bool {
+  expect_terrain(e)
+  const layers = paint_layers(e)
+
+  if layers.count() == 0 {
+    fail("{e.path()} has no painted layer")
+  }
+
+  for layer in layers {
+    const folder = layer[box.terrain.TerrainPaint].path
+
+    if folder == "" {
+      fail("{layer.path()} has no folder")
+    }
+
+    fs.mkdir(fs.dir(fs.dir(folder)))
+    fs.mkdir(fs.dir(folder))
+    fs.mkdir(folder)
+
+    if !box.terrain.paint_save(layer) {
+      fail("Cannot write the paint of {layer.name()} to {folder}")
+    }
+  }
+
+  say("Saved the paint of {e.name()}")
+  true
+}
+
+// Use the brush of the viewport on a terrain: paint a material, or erase paint with 0
+fn brush_use(e: entity, material: entity) -> bool {
+  expect_terrain(e)
+
+  if state.tool != "paint" {
+    state.paint_back = state.tool
+    state.tool = "paint"
+  }
+
+  state.paint_path = e.path()
+  state.paint_mode = material != 0 ? "material" : "erase"
+  state.paint_material = material != 0 ? material.path() : ""
+  state.paint_stroke = false
+  true
+}
+
+// Paint a material of a terrain with the brush of the viewport
+fn paint_brush(e: entity, material: entity) -> bool {
+  expect_alive(material)
+
+  if !material.has(box.terrain.TerrainMaterial) {
+    fail("{material.path()} has no TerrainMaterial")
+  }
+
+  brush_use(e, material)
+  say("Paint {material.name()} on {e.name()}")
+  true
+}
+
+// Erase the paint of a terrain with the brush of the viewport
+fn paint_eraser(e: entity) -> bool {
+  brush_use(e, 0)
+  say("Erase the paint of {e.name()}")
+  true
+}
+
+// Set the radius of the brush of the materials in meters
+fn paint_radius(radius: f32) -> f32 {
+  state.paint_radius = flecs.script.math.clamp(radius, 0.5, 64)
+  state.paint_radius
+}
+
+// Set how much a dab of the brush of the materials adds, 0 to 1
+fn paint_strength(strength: f32) -> f32 {
+  state.paint_strength = flecs.script.math.clamp(strength, 0.01, 1)
+  state.paint_strength
+}
+
+// Where the ray through a point of a view hits the terrain the brush paints: x and z in the
+// frame of the terrain, the world y and 1, all 0 without a hit
+fn brush_hit(view: i32, x: f32, y: f32) -> box.types.vec4 {
+  const ray = box.picking.pick(scene_view_of(view), x, y)
+  const e = brushing()
+  const none: box.types.vec4 = {0, 0, 0, 0}
+  ray.valid && e != 0 ? box.terrain.ray_hit(e, ray.origin, ray.dir) : none
+}
+
+fn brush_drag(view: i32, x: f32, y: f32) -> bool {
+  const e = brushing()
+  const hit = brush_hit(view, x, y)
+  const r = state.paint_radius
+  const dx = hit.x - state.paint_lx
+  const dz = hit.y - state.paint_lz
+  mut done = false
+
+  if e != 0 && state.paint_stroke && hit.w > 0 &&
+    (!state.paint_at || dx * dx + dz * dz >= r * r * 0.0625)
+  {
+    const root: entity = 0
+    const material: entity = state.paint_mode == "material" ?
+      root.lookup(state.paint_material) : 0
+    done = paint_stroke(e, material, hit.x, hit.y, r, state.paint_strength)
+    state.paint_at = true
+    state.paint_lx = hit.x
+    state.paint_lz = hit.y
+  }
+
+  done
+}
+
+fn brush_begin(view: i32, x: f32, y: f32) -> bool {
+  const e = brushing()
+
+  if e != 0 {
+    expect_editing()
+    state.paint_stroke = true
+    state.paint_at = false
+    brush_drag(view, x, y)
+  }
+
+  e != 0
+}
+
+fn paint_drag(view: i32, x: f32, y: f32) -> bool {
+  mut done = false
+
+  if brushing() != 0 {
+    done = brush_drag(view, x, y)
+  } else {
+    done = tile_paint_drag(view, x, y)
+  }
+
+  done
+}
+
+fn paint_begin(view: i32, x: f32, y: f32) -> bool {
+  mut done = false
+
+  if brushing() != 0 {
+    done = brush_begin(view, x, y)
+  } else {
+    done = tile_paint_begin(view, x, y)
+  }
+
+  done
+}
+
+fn paint_end() -> bool {
+  mut done = false
+
+  if brushing() != 0 {
+    done = state.paint_stroke
+    state.paint_stroke = false
+    state.paint_at = false
+  } else {
+    done = tile_paint_end()
+  }
+
+  done
+}
+
+fn paint_leave() -> bool {
+  const painted = state.tool == "paint"
+
+  if state.paint_stroke {
+    paint_end()
+  }
+
+  state.paint_mode = "tiles"
+
+  if painted {
+    state.tool = state.paint_back != "" ? state.paint_back : "move"
+  }
+
+  state.paint_path = ""
+  painted
+}
+
+fn paint(e: entity, symbol: string) -> bool {
+  expect_tile_terrain(e)
+
+  if !tile_symbols(e).contains(symbol) {
+    fail("{e.path()} has no kind {symbol}")
+  }
+
+  if state.tool != "paint" {
+    state.paint_back = state.tool
+    state.tool = "paint"
+  }
+
+  state.paint_path = e.path()
+  state.paint_mode = "tiles"
+  state.paint_kind = symbol
+  state.paint_stroke = false
+  say("Paint {e.name()}")
+  true
+}
+
+fn paint_size(size: i32) -> i32 {
+  state.paint_size = flecs.script.math.clamp(size, 1, 16)
+  state.paint_size
+}
+
+fn terrain_kind_add(e: entity, file: string) -> entity {
+  expect_tile_terrain(e)
+  const owner = surface_owner(e)
+  const root: entity = 0
+  const path = e.path()
+
+  if tile_kind_count(e) >= 48 {
+    fail("A TileTerrain has at most 48 kinds")
+  } else if !fs.exists(file) {
+    fail("No such file: {file}")
+  }
+
+  const name = block_name(fs.read(file).trim())
+
+  for i in 0..tile_kind_count(e) {
+    if name != "" && tile_kind_texture(e, i) != 0 && tile_kind_texture(e, i).name() == name {
+      fail("{name} is already a kind of {e.name()}")
+    }
+  }
+
+  begin("Add kind {fs.stem(file)}", "")
+  const kind = tile_kind_import(owner, e, file)
+  const t = root.lookup(path)
+  const wanted = tile_kind_assets.filter((k) -> { k.file == file && tile_symbol_valid(k.symbol) })
+  const symbol = tile_free_symbol(t, wanted.count() > 0 ? wanted[0].symbol : "")
+  mut symbols = tile_symbols(t)
+  mut textures = tile_texture_paths(t)
+
+  if symbol == "" {
+    abort("No symbol is free")
+  }
+
+  symbols.push(symbol)
+  textures.push(kind.path())
+  assign(t, box.tiles.TileTerrain, "kinds", tile_kinds_text(symbols, textures), "")
+  commit()
+  kind
+}
+
+fn terrain_kind_new(e: entity) -> entity {
+  expect_tile_terrain(e)
+  const owner = surface_owner(e)
+  const root: entity = 0
+  const path = e.path()
+  const name = reflect.unique_name(0, "tiles")
+
+  if tile_kind_count(e) >= 48 {
+    fail("A TileTerrain has at most 48 kinds")
+  }
+
+  begin("New kind {name}", "")
+  script_prepend(owner, "{name} \{\n  box.material.PbrTextures: \{}\n}")
+  const kind = root.lookup(name)
+  const t = root.lookup(path)
+  const symbol = tile_free_symbol(t, "")
+  mut symbols = tile_symbols(t)
+  mut textures = tile_texture_paths(t)
+
+  if kind == 0 || symbol == "" {
+    abort("Cannot declare a kind")
+  }
+
+  symbols.push(symbol)
+  textures.push(name)
+  assign(t, box.tiles.TileTerrain, "kinds", tile_kinds_text(symbols, textures), "")
+  commit()
+  kind
+}
+
+fn terrain_kind_remove(e: entity, index: i32) -> bool {
+  expect_tile_terrain(e)
+  const count = tile_kind_count(e)
+  const root: entity = 0
+  const path = e.path()
+
+  if index < 0 || index >= count {
+    fail("No kind {index}")
+  } else if count < 2 {
+    fail("A TileTerrain needs a kind")
+  }
+
+  const symbols = tile_symbols(e)
+  const textures = tile_texture_paths(e)
+  const fill = symbols[index == 0 ? 1 : 0]
+  const tiles = e[box.tiles.TileTerrain].tiles
+  mut kept: string[] = []
+  mut kept_textures: string[] = []
+
+  for i in 0..count {
+    if i != index {
+      kept.push(symbols[i])
+      kept_textures.push(textures[i])
+    }
+  }
+
+  begin("Remove kind {tile_kind_name(e, index)}", "")
+  assign(e, box.tiles.TileTerrain, "tiles", tiles.replace(symbols[index], fill), "")
+  assign(root.lookup(path), box.tiles.TileTerrain, "kinds",
+    tile_kinds_text(kept, kept_textures), "")
+  commit()
+
+  if state.paint_path == path && state.paint_kind == symbols[index] {
+    paint_leave()
+  }
+
+  true
+}
+
+fn terrain_kind_symbol(e: entity, index: i32, symbol: string) -> bool {
+  expect_tile_terrain(e)
+  const count = tile_kind_count(e)
+  const root: entity = 0
+  const path = e.path()
+
+  if index < 0 || index >= count {
+    fail("No kind {index}")
+  } else if !tile_symbol_valid(symbol) {
+    fail("A symbol is one character that is not a space or a quote")
+  }
+
+  const symbols = tile_symbols(e)
+  const textures = tile_texture_paths(e)
+  const old = symbols[index]
+  const changed = symbol != old
+
+  if changed && symbols.contains(symbol) {
+    fail("{symbol} is the symbol of another kind")
+  }
+
+  if changed {
+    mut both = symbols
+    mut both_textures = textures
+    mut renamed: string[] = []
+
+    for i in 0..count {
+      renamed.push(i == index ? symbol : symbols[i])
+    }
+
+    both.push(symbol)
+    both_textures.push(textures[index])
+    begin("Set kind symbol", "")
+    assign(e, box.tiles.TileTerrain, "kinds", tile_kinds_text(both, both_textures), "")
+    const t = root.lookup(path)
+    const tiles = t[box.tiles.TileTerrain].tiles
+    assign(t, box.tiles.TileTerrain, "tiles", tiles.replace(old, symbol), "")
+    assign(root.lookup(path), box.tiles.TileTerrain, "kinds",
+      tile_kinds_text(renamed, textures), "")
+    commit()
+
+    if state.paint_path == path && state.paint_kind == old {
+      state.paint_kind = symbol
+    }
+  }
+
+  changed
+}
+
+fn terrain_kind_popup(e: entity) -> bool {
+  expect_tile_terrain(e)
+  const cursor = box.picking.PickStatus[box.picking.PickStatus].cursor
+  popup(tile_kind_menu(e.path()), cursor.x - 8, cursor.y + 10)
+}
+
+// The folder of the sculpt of a terrain, next to the scene file
+fn sculpt_folder(e: entity) -> string {
+  const file = state.scene_file
+  file != "" ? "{fs.dir(file)}/{fs.stem(file)}_sculpt/{e.name()}" : ""
+}
+
+// The sculpt layer of a terrain, a modifier that adds the deltas of the brushes, made on first use
+fn sculpt_layer(e: entity) -> entity {
+  expect_terrain(e)
+  mut layer = e.lookup("sculpt")
+
+  if layer == 0 {
+    const folder = str.quote(sculpt_folder(e))
+    const modifier = "box.terrain.TerrainModifier: \{op: ModifierSculpt}"
+    layer = create(e, "sculpt", "{modifier}\nbox.terrain.TerrainSculpt: \{path: {folder}}")
+  } else if !layer.has(box.terrain.TerrainSculpt) {
+    fail("{layer.path()} is no sculpt layer")
+  }
+
+  layer
+}
+
+fn sculpt_raise(e: entity, x: f64, z: f64, radius: f64, amount: f64) -> bool {
+  box.terrain.sculpt_raise(sculpt_layer(e), x, z, radius, amount)
+}
+
+fn sculpt_lower(e: entity, x: f64, z: f64, radius: f64, amount: f64) -> bool {
+  box.terrain.sculpt_raise(sculpt_layer(e), x, z, radius, -amount)
+}
+
+fn sculpt_flatten(e: entity, x: f64, z: f64, radius: f64, height: f64, strength: f64) -> bool {
+  box.terrain.sculpt_flatten(sculpt_layer(e), x, z, radius, height, strength)
+}
+
+fn sculpt_smooth(e: entity, x: f64, z: f64, radius: f64, strength: f64) -> bool {
+  box.terrain.sculpt_smooth(sculpt_layer(e), x, z, radius, strength)
+}
+
+fn sculpt_save(e: entity) -> bool {
+  expect_terrain(e)
+  const layer = e.lookup("sculpt")
+
+  if layer == 0 || !layer.has(box.terrain.TerrainSculpt) {
+    fail("{e.path()} has no sculpt layer")
+  }
+
+  const folder = layer[box.terrain.TerrainSculpt].path
+
+  if folder == "" {
+    fail("{layer.path()} has no folder")
+  }
+
+  fs.mkdir(fs.dir(folder))
+  fs.mkdir(folder)
+
+  if !box.terrain.sculpt_save(layer) {
+    fail("Cannot write the sculpt of {e.name()} to {folder}")
+  }
+
+  say("Saved the sculpt of {e.name()}")
+  true
+}
+
+// Create a ramp on a terrain: a modifier that flattens a band along a line to its heights
+fn ramp(e: entity, x0: f64, y0: f64, z0: f64, x1: f64, y1: f64, z1: f64, width: f64) -> entity {
+  expect_terrain(e)
+
+  if !(width > 0) {
+    fail("A ramp has a width")
+  }
+
+  const a = "{str.number(x0, 3)}, {str.number(y0, 3)}, {str.number(z0, 3)}"
+  const b = "{str.number(x1, 3)}, {str.number(y1, 3)}, {str.number(z1, 3)}"
+  const path = "box.geometry.Path3D: \{start: \{{a}}, segments: [\{kind: Line, end: \{{b}}}]}"
+  const w = str.number(width, 3)
+  create(e, "ramp",
+    "{path}\nbox.terrain.TerrainModifier: \{width: {w}, target: TargetPath, falloff: 2}")
+}
+
+// Create a stamp on a terrain: a modifier that adds the red of a texture over a square
+fn stamp(e: entity, source: entity, x: f64, z: f64, size: f64, height: f64) -> entity {
+  expect_terrain(e)
+  expect_alive(source)
+
+  if !(size > 0) {
+    fail("A stamp has a size")
+  }
+
+  const at = "{str.number(x, 3)}, 0, {str.number(z, 3)}"
+  const s = str.number(size, 3)
+  const h = str.number(height, 3)
+  const rect = "box.terrain.Rectangle: \{size: \{{s}, {s}}}"
+  const modifier = "op: ModifierImage, source: {source.path()}, height: {h}, falloff: 2"
+  create(e, "stamp",
+    "box.transform.Position: \{{at}}\n{rect}\nbox.terrain.TerrainModifier: \{{modifier}}")
+}
+
+// Show an overlay on a terrain: "weight" for the weight of the material at a path, "budget" for
+// the cells where more than four materials meet, "none" for none
+fn terrain_overlay(mode: string, material: string) -> string {
+  expect("overlay", mode, ["none", "weight", "budget"])
+  const root: entity = 0
+
+  if mode == "weight" {
+    const m = root.lookup(material)
+
+    if m == 0 || !m.has(box.terrain.TerrainMaterial) {
+      fail("No TerrainMaterial {material}")
+    }
+
+    state.overlay_material = m.path()
+  }
+
+  state.terrain_overlay = mode == "none" ? "" : mode
+  mode
+}

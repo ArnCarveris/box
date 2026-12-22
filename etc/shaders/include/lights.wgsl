@@ -5,7 +5,7 @@
 // number of list entries the cluster pass allocated, then holds the offset and count word of
 // every cluster, then the index list: a cluster lists cluster_lights(count) light indices from
 // its offset, followed by cluster_probes(count) indices into the reflection probe buffer of the
-// scene in blend order, at most CLUSTER_PROBES.
+// scene in blend order, at most CLUSTER_PROBES. The includer declares the View uniform as view.
 #pragma once
 #include "view.wgsl"
 #include "light.wgsl"
@@ -52,43 +52,43 @@ fn cluster_probes(count: u32) -> u32 {
 #endif
 
 // View space position with the depth in front of the camera as a positive z.
-fn cluster_view_position(v: View, world: vec3f) -> vec3f {
-    let p = v.view * vec4f(world, 1.0);
+fn cluster_view_position(world: vec3f) -> vec3f {
+    let p = view.view * vec4f(world, 1.0);
     return vec3f(p.x, p.y, -p.z);
 }
 
-fn cluster_count(v: View) -> u32 {
-    return v.grid.x * v.grid.y * v.grid.z;
+fn cluster_count() -> u32 {
+    return view.grid.x * view.grid.y * view.grid.z;
 }
 
 // Distance in front of the camera at which a depth slice starts.
-fn cluster_slice_depth(v: View, slice: u32) -> f32 {
-    let t = f32(slice) / f32(v.grid.z);
-    return v.cluster.z * pow(v.cluster.w / v.cluster.z, t);
+fn cluster_slice_depth(slice: u32) -> f32 {
+    let t = f32(slice) / f32(view.grid.z);
+    return view.cluster.z * pow(view.cluster.w / view.cluster.z, t);
 }
 
-fn cluster_index(v: View, p: vec3f) -> u32 {
+fn cluster_index(p: vec3f) -> u32 {
     let depth = max(p.z, 1e-4);
-    var ndc = p.xy / v.cluster.xy;
-    if (v.lights.w == 0u) {
+    var ndc = p.xy / view.cluster.xy;
+    if (view.lights.w == 0u) {
         ndc = ndc / depth;
     }
 
-    let fx = (ndc.x + 1.0) * 0.5 * f32(v.grid.x);
-    let fy = (1.0 - ndc.y) * 0.5 * f32(v.grid.y);
-    let fz = log(depth / v.cluster.z) / log(v.cluster.w / v.cluster.z) * f32(v.grid.z);
-    let x = min(u32(max(fx, 0.0)), v.grid.x - 1u);
-    let y = min(u32(max(fy, 0.0)), v.grid.y - 1u);
-    let z = min(u32(max(fz, 0.0)), v.grid.z - 1u);
-    return x + y * v.grid.x + z * v.grid.x * v.grid.y;
+    let fx = (ndc.x + 1.0) * 0.5 * f32(view.grid.x);
+    let fy = (1.0 - ndc.y) * 0.5 * f32(view.grid.y);
+    let fz = log(depth / view.cluster.z) / log(view.cluster.w / view.cluster.z) * f32(view.grid.z);
+    let x = min(u32(max(fx, 0.0)), view.grid.x - 1u);
+    let y = min(u32(max(fy, 0.0)), view.grid.y - 1u);
+    let z = min(u32(max(fz, 0.0)), view.grid.z - 1u);
+    return x + y * view.grid.x + z * view.grid.x * view.grid.y;
 }
 
 #ifndef BOX_NO_ENVIRONMENT
 // A world direction in the frame of the environment of a view, which the view turns about +Y by
 // its yaw as Rotation.y turns an entity.
-fn environment_direction(v: View, d: vec3f) -> vec3f {
-    let c = v.environment.y;
-    let s = v.environment.z;
+fn environment_direction(d: vec3f) -> vec3f {
+    let c = view.environment.y;
+    let s = view.environment.z;
     return vec3f(c * d.x - s * d.z, d.y, s * d.x + c * d.z);
 }
 #endif

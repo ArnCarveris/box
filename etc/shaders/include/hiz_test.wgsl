@@ -26,12 +26,13 @@ fn hiz_hidden(lo: vec2f, hi: vec2f, depth: f32, hiz: vec4u) -> bool {
         return false;
     }
 
-    var far = 1.0;
     for (var y = ta.y; y <= tb.y; y++) {
         for (var x = ta.x; x <= tb.x; x++) {
-            far = min(far, textureLoad(pyramid, vec2u(x, y), i32(level)).r);
+            if (depth >= textureLoad(pyramid, vec2u(x, y), i32(level)).r) {
+                return false;
+            }
         }
     }
 
-    return depth < far;
+    return true;
 }

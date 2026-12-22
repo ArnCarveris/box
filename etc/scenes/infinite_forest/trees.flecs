@@ -9,25 +9,28 @@ using trees
 using state
 using assets
 
-// The tree library of the infinite forest: a handful of seeded variants per species, grown once each by
-// the presets of the tree generator (trees/presets.flecs) in the bark and leaf materials of the
-// forest library, as prefabs that stands.flecs scatters over the terrain.
-//
-// A variant (WildTree) grows its preset in a prefab of its own, source, and exposes a lean
-// prefab, tree, with only the two shapes of the Tree, bark and foliage, that inherit the mesh
-// graph shape, its levels of detail and the material from source. An instance is an IsA child of
-// a Scatter, a few entities that share the meshes, so the season recolors and thins every tree of
-// a species through its leaf prefab. Mature trees and snags have an Impostor: beyond
-// WILD_IMPOSTOR_DISTANCE a tree draws as one card from the atlases of its variant, which the
-// season rebakes. Young trees and saplings only grow near the player and fade out by distance
-// (WILD_YOUNG_RANGE) before their cells drop them.
-//
-// The trees stand on terrain at any height, so their WindSway bends the trunk from the foot of
-// the tree (local_base) rather than from a ground at Y 0, with the bend the Tree gives the
-// trees of the forest library: the crowns lean as the gusts roll over hills and valleys alike,
-// the branches swing about their pivots and the leaves and needles flutter. Snags are dead wood
-// and do not bend, impostors stay still. The shapes are NoBake, so the reflection probes that
-// follow the player do not recapture the forest.
+// The tree library of the infinite forest: a handful of seeded variants per species, grown once
+// each by the presets of the tree generator (trees/presets.flecs) in the bark and leaf materials of
+// the forest library, as prefabs that stands.flecs scatters over the terrain.
+
+// A variant (WildTree) grows its preset in a prefab of its own, source, and exposes a lean prefab,
+// tree, with only the two shapes of the Tree, bark and foliage, that inherit the mesh graph shape,
+// its levels of detail and the material from source.
+
+// An instance is an IsA child of a Scatter, a few entities that share the meshes, so the season
+// recolors and thins every tree of a species through its leaf prefab.
+
+// Mature trees and snags have an Impostor: beyond WILD_IMPOSTOR_DISTANCE a tree draws as one card
+// from the atlases of its variant, which the season rebakes. Young trees and saplings only grow
+// near the player and fade out by distance (WILD_YOUNG_RANGE) before their cells drop them.
+
+// The trees stand on terrain at any height, so their WindSway bends the trunk from the foot of the
+// tree (local_base) rather than from a ground at Y 0, with the bend the Tree gives the trees of the
+// forest library: the crowns lean as the gusts roll over hills and valleys alike,
+
+// the branches swing about their pivots and the leaves and needles flutter. Snags are dead wood and
+// do not bend, impostors stay still. The shapes are NoBake, so the reflection probes that follow
+// the player do not recapture the forest.
 state {
   // Mature trees draw as impostors beyond WILD_IMPOSTOR_DISTANCE, crossfading over
   // WILD_IMPOSTOR_FADE on either side; the atlases have WILD_IMPOSTOR_FRAMES by
@@ -49,9 +52,11 @@ state {
 
 assets {
   // The barks of the trees of the stands: the bark of the species alone, without the moss the
-  // trunks of the forest library blend over their foot, projected on the planes of the object
-  // with V running up from the foot. One set of maps on one projection, so the many trunks,
-  // limbs and twigs of the stands shade with the plain mesh shader
+  // trunks of the forest library blend over their foot, projected on the planes of the object with
+  // V running up from the foot.
+
+  // One set of maps on one projection, so the many trunks, limbs and twigs of the stands shade with
+  // the plain mesh shader
   prefab WildBark {
     PbrMaterial: {roughness: 1}
     texture.Mapping: {mode: MappingObject, size: BARK_MASK_SIZE / BARK_TILES}
@@ -89,10 +94,11 @@ assets {
     WindSway: {bend: SWAY_CONIFER_BEND, height: SWAY_CONIFER_HEIGHT, base: 0}
   }
 
-  // A variant of a species, height meters tall and slender times as thick as usual, from seed:
-  // the preset at the age of forest_tree_age, scaled to height. late picks the leaves that turn
-  // later in the year. A snag (SPECIES_SNAG) is a ForestSnag, fallen or standing. With impostor
-  // it draws as a card in the distance, else it fades out at WILD_YOUNG_RANGE
+  // A variant of a species, height meters tall and slender times as thick as usual, from seed: the
+  // preset at the age of forest_tree_age, scaled to height. late picks the leaves that turn later
+  // in the year. A snag (SPECIES_SNAG) is a ForestSnag, fallen or standing.
+
+  // With impostor it draws as a card in the distance, else it fades out at WILD_YOUNG_RANGE
   template WildTree {
     prop species: i32 = 0
     prop seed: i32 = 1
@@ -117,7 +123,8 @@ assets {
 
     // The bend of the Tree (trees/tree.flecs) from the stiffness of the species as in the forest
     // library, from the foot of the trunk TRUNK_SINK above the origin of its shapes
-    const stiff = snag ? 1.4 : (conifer ? conifer_stiff : (species == SPECIES_BIRCH ? birch_stiff : broad_stiff))
+    const stiff = snag ? 1.4 :
+      (conifer ? conifer_stiff : (species == SPECIES_BIRCH ? birch_stiff : broad_stiff))
     const bend = hr * 0.0028 * (1.4 - stiff)
     const foot = snag ? 0 : TRUNK_SINK
 
@@ -125,23 +132,33 @@ assets {
     // does not grow under a prefab, so source and its shapes turn into prefabs once grown
     source {
       if species == SPECIES_BEECH {
-        TreeBeech tree(seed: seed, age: age, bark_material: WildBarkBeech, leaf_material: late ? ForestLeafBeechB : ForestLeafBeech, stiffness: broad_stiff, flutter: SWAY_LEAF_FLUTTER, lods: WILD_LODS, leaf_lod_skip: 1, leaf_lod_flat: 2) {
+        TreeBeech tree(seed: seed, age: age, bark_material: WildBarkBeech,
+          leaf_material: late ? ForestLeafBeechB : ForestLeafBeech, stiffness: broad_stiff,
+          flutter: SWAY_LEAF_FLUTTER, lods: WILD_LODS, leaf_lod_skip: 1, leaf_lod_flat: 2) {
           Position: {0, 0, 0}
         }
       } else if species == SPECIES_OAK {
-        TreeOak tree(seed: seed, age: age, bark_material: WildBarkOak, leaf_material: late ? ForestLeafOakB : ForestLeafOak, stiffness: broad_stiff, flutter: SWAY_LEAF_FLUTTER, lods: WILD_LODS, leaf_lod_skip: 1, leaf_lod_flat: 2) {
+        TreeOak tree(seed: seed, age: age, bark_material: WildBarkOak,
+          leaf_material: late ? ForestLeafOakB : ForestLeafOak, stiffness: broad_stiff,
+          flutter: SWAY_LEAF_FLUTTER, lods: WILD_LODS, leaf_lod_skip: 1, leaf_lod_flat: 2) {
           Position: {0, 0, 0}
         }
       } else if species == SPECIES_BIRCH {
-        TreeBirch tree(seed: seed, age: age, bark_material: WildBarkBirch, leaf_material: late ? ForestLeafBirchB : ForestLeafBirch, stiffness: birch_stiff, flutter: SWAY_LEAF_FLUTTER, lods: WILD_LODS, leaf_lod_skip: 1, leaf_lod_flat: 2) {
+        TreeBirch tree(seed: seed, age: age, bark_material: WildBarkBirch,
+          leaf_material: late ? ForestLeafBirchB : ForestLeafBirch, stiffness: birch_stiff,
+          flutter: SWAY_LEAF_FLUTTER, lods: WILD_LODS, leaf_lod_skip: 1, leaf_lod_flat: 2) {
           Position: {0, 0, 0}
         }
       } else if species == SPECIES_SPRUCE {
-        TreeSpruce tree(seed: seed, age: age, bark_material: WildBarkSpruce, leaf_material: ForestNeedleSpruce, stiffness: conifer_stiff, flutter: SWAY_NEEDLE_FLUTTER, lods: WILD_LODS, leaf_lod_skip: 1, leaf_lod_flat: 2) {
+        TreeSpruce tree(seed: seed, age: age, bark_material: WildBarkSpruce,
+          leaf_material: ForestNeedleSpruce, stiffness: conifer_stiff, flutter: SWAY_NEEDLE_FLUTTER,
+          lods: WILD_LODS, leaf_lod_skip: 1, leaf_lod_flat: 2) {
           Position: {0, 0, 0}
         }
       } else if species == SPECIES_FIR {
-        TreeFir tree(seed: seed, age: age, bark_material: WildBarkFir, leaf_material: ForestNeedleFir, stiffness: conifer_stiff, flutter: SWAY_NEEDLE_FLUTTER, lods: WILD_LODS, leaf_lod_skip: 1, leaf_lod_flat: 2) {
+        TreeFir tree(seed: seed, age: age, bark_material: WildBarkFir,
+          leaf_material: ForestNeedleFir, stiffness: conifer_stiff, flutter: SWAY_NEEDLE_FLUTTER,
+          lods: WILD_LODS, leaf_lod_skip: 1, leaf_lod_flat: 2) {
           Position: {0, 0, 0}
         }
       } else {
@@ -157,6 +174,7 @@ assets {
         Prefab
         tree {
           Prefab
+
           if snag {
             tree { Prefab; bark { Prefab }; foliage { Prefab } }
           } else {
@@ -194,7 +212,8 @@ assets {
         NoBake
         Position: {0, y, 0}
         Scale: {kx, k, kx}
-        WindSway: {bend: bend, height: hr, base: foot, pivots: true, branch: swing, local_base: true}
+        WindSway: {bend: bend, height: hr, base: foot, pivots: true, branch: swing,
+          local_base: true}
       }
 
       foliage {
@@ -220,41 +239,56 @@ wild_trees {
   beech_1 { WildTree: {species: SPECIES_BEECH, seed: 11, height: 27, slender: 0.95, late: true} }
   beech_2 { WildTree: {species: SPECIES_BEECH, seed: 19, height: 21, slender: 1.05} }
   beech_3 { WildTree: {species: SPECIES_BEECH, seed: 26, height: 25, slender: 0.9, late: true} }
-  beech_young_0 { WildTree: {species: SPECIES_BEECH, seed: 33, height: 10, slender: 0.7, impostor: false} }
-  beech_young_1 { WildTree: {species: SPECIES_BEECH, seed: 41, height: 6.5, slender: 0.7, late: true, impostor: false} }
-  beech_sapling { WildTree: {species: SPECIES_BEECH, seed: 47, height: 2.6, slender: 0.7, impostor: false} }
+  beech_young_0 { WildTree: {species: SPECIES_BEECH, seed: 33, height: 10, slender: 0.7,
+    impostor: false} }
+  beech_young_1 { WildTree: {species: SPECIES_BEECH, seed: 41, height: 6.5, slender: 0.7,
+    late: true, impostor: false} }
+  beech_sapling { WildTree: {species: SPECIES_BEECH, seed: 47, height: 2.6, slender: 0.7,
+    impostor: false} }
 
   oak_0 { WildTree: {species: SPECIES_OAK, seed: 5, height: 20, slender: 1.05} }
   oak_1 { WildTree: {species: SPECIES_OAK, seed: 13, height: 23, slender: 1, late: true} }
   oak_2 { WildTree: {species: SPECIES_OAK, seed: 22, height: 18, slender: 1.1} }
   oak_3 { WildTree: {species: SPECIES_OAK, seed: 29, height: 21, slender: 0.95, late: true} }
-  oak_young_0 { WildTree: {species: SPECIES_OAK, seed: 35, height: 9, slender: 0.65, impostor: false} }
-  oak_young_1 { WildTree: {species: SPECIES_OAK, seed: 43, height: 5.5, slender: 0.65, late: true, impostor: false} }
-  oak_sapling { WildTree: {species: SPECIES_OAK, seed: 49, height: 2.2, slender: 0.65, impostor: false} }
+  oak_young_0 { WildTree: {species: SPECIES_OAK, seed: 35, height: 9, slender: 0.65,
+    impostor: false} }
+  oak_young_1 { WildTree: {species: SPECIES_OAK, seed: 43, height: 5.5, slender: 0.65, late: true,
+    impostor: false} }
+  oak_sapling { WildTree: {species: SPECIES_OAK, seed: 49, height: 2.2, slender: 0.65,
+    impostor: false} }
 
   birch_0 { WildTree: {species: SPECIES_BIRCH, seed: 7, height: 17, slender: 0.95} }
   birch_1 { WildTree: {species: SPECIES_BIRCH, seed: 15, height: 19, slender: 0.9, late: true} }
   birch_2 { WildTree: {species: SPECIES_BIRCH, seed: 23, height: 14, slender: 1} }
   birch_3 { WildTree: {species: SPECIES_BIRCH, seed: 31, height: 16, slender: 0.85, late: true} }
-  birch_young_0 { WildTree: {species: SPECIES_BIRCH, seed: 37, height: 8, slender: 0.8, impostor: false} }
-  birch_young_1 { WildTree: {species: SPECIES_BIRCH, seed: 45, height: 5, slender: 0.8, late: true, impostor: false} }
-  birch_sapling { WildTree: {species: SPECIES_BIRCH, seed: 51, height: 2.4, slender: 0.8, impostor: false} }
+  birch_young_0 { WildTree: {species: SPECIES_BIRCH, seed: 37, height: 8, slender: 0.8,
+    impostor: false} }
+  birch_young_1 { WildTree: {species: SPECIES_BIRCH, seed: 45, height: 5, slender: 0.8, late: true,
+    impostor: false} }
+  birch_sapling { WildTree: {species: SPECIES_BIRCH, seed: 51, height: 2.4, slender: 0.8,
+    impostor: false} }
 
   spruce_0 { WildTree: {species: SPECIES_SPRUCE, seed: 9, height: 26, slender: 1} }
   spruce_1 { WildTree: {species: SPECIES_SPRUCE, seed: 17, height: 30, slender: 0.95} }
   spruce_2 { WildTree: {species: SPECIES_SPRUCE, seed: 25, height: 22, slender: 1.05} }
   spruce_3 { WildTree: {species: SPECIES_SPRUCE, seed: 34, height: 33, slender: 0.9} }
-  spruce_young_0 { WildTree: {species: SPECIES_SPRUCE, seed: 39, height: 9, slender: 0.8, impostor: false} }
-  spruce_young_1 { WildTree: {species: SPECIES_SPRUCE, seed: 48, height: 5, slender: 0.8, impostor: false} }
-  spruce_sapling { WildTree: {species: SPECIES_SPRUCE, seed: 53, height: 2.2, slender: 0.8, impostor: false} }
+  spruce_young_0 { WildTree: {species: SPECIES_SPRUCE, seed: 39, height: 9, slender: 0.8,
+    impostor: false} }
+  spruce_young_1 { WildTree: {species: SPECIES_SPRUCE, seed: 48, height: 5, slender: 0.8,
+    impostor: false} }
+  spruce_sapling { WildTree: {species: SPECIES_SPRUCE, seed: 53, height: 2.2, slender: 0.8,
+    impostor: false} }
 
   fir_0 { WildTree: {species: SPECIES_FIR, seed: 10, height: 25, slender: 1} }
   fir_1 { WildTree: {species: SPECIES_FIR, seed: 18, height: 29, slender: 0.95} }
   fir_2 { WildTree: {species: SPECIES_FIR, seed: 27, height: 22, slender: 1.05} }
   fir_3 { WildTree: {species: SPECIES_FIR, seed: 36, height: 31, slender: 0.9} }
-  fir_young_0 { WildTree: {species: SPECIES_FIR, seed: 40, height: 8.5, slender: 0.8, impostor: false} }
-  fir_young_1 { WildTree: {species: SPECIES_FIR, seed: 50, height: 4.5, slender: 0.8, impostor: false} }
-  fir_sapling { WildTree: {species: SPECIES_FIR, seed: 55, height: 2, slender: 0.8, impostor: false} }
+  fir_young_0 { WildTree: {species: SPECIES_FIR, seed: 40, height: 8.5, slender: 0.8,
+    impostor: false} }
+  fir_young_1 { WildTree: {species: SPECIES_FIR, seed: 50, height: 4.5, slender: 0.8,
+    impostor: false} }
+  fir_sapling { WildTree: {species: SPECIES_FIR, seed: 55, height: 2, slender: 0.8,
+    impostor: false} }
 
   snag_0 { WildTree: {species: SPECIES_SNAG, seed: 4, height: 7} }
   snag_1 { WildTree: {species: SPECIES_SNAG, seed: 12, height: 11} }

@@ -73,7 +73,7 @@ typedef struct box_impostor_t {
     bool rebake;                /**< box_impostor_rebake asked for a bake */
     int32_t settle;             /**< Frames until the bounds of the copy are read */
     bool baking;                /**< A bake is in progress */
-    int32_t next;               /**< Next view of the bake in progress */
+    int64_t first_frame, last_frame, next; /**< Next view of the bake in progress */
     int32_t frames;             /**< Views per axis of the bake in progress */
     int32_t resolution;         /**< Pixels of a view of the bake in progress */
     bool hemisphere;            /**< The bake in progress covers the upper hemisphere */
@@ -91,7 +91,7 @@ typedef struct box_impostor_t {
                                  *   the next extract */
     vec3 extent;                /**< Half extents of the bounds the last bake framed */
     int32_t card_revision;      /**< Bake revision whose grid the card mesh holds */
-    float distance;             /**< Impostor.distance the ranges of the cards have, -1 for none */
+    float distance, view_height; /**< Impostor.distance the ranges of the cards have, -1 for none */
     float fade;                 /**< Impostor.fade the ranges of the cards have */
 } box_impostor_t;
 
@@ -1138,6 +1138,10 @@ static void box_impostor_bake(
         goto done;
     }
 
+    if (!*budget && imp->next < views) {
+        goto done;
+    }
+
     if (!imp->copy || !box_impostor_bounds(world, imp->copy, min, max, 0)) {
         goto done;
     }
@@ -1147,6 +1151,7 @@ static void box_impostor_bake(
     }
 
     if (!imp->next) {
+        imp->first_frame = p->frame;
         glm_vec3_copy(min, imp->min);
         glm_vec3_copy(max, imp->max);
         ecs_os_get_time(&imp->started);
@@ -1159,15 +1164,13 @@ static void box_impostor_bake(
 
     while (*budget > 0 && imp->next < views) {
         box_impostor_send(world, s, imp, p, imp->next);
+        imp->last_frame = p->frame;
         imp->next ++;
         (*budget) --;
     }
 
     imp->status.baked = imp->next;
     imp->status_dirty = true;
-    if (imp->next == views) {
-        box_impostor_finish(world, s, imp);
-    }
 
 done:
     return;
@@ -1363,7 +1366,7 @@ static void box_impostor_cards(
     float fade = value && isfinite(value->fade) ? glm_max(value->fade, 0.0f) : 0.0f;
     if (!imp->status.ready || !imp->front[ImpostorAlbedo] || distance <= 0.0f) {
         if (imp->distance >= 0.0f) {
-            box_draws_impostor(world, d, e, 0, 0.0f, 0.0f);
+            box_draws_impostor(world, d, e, 0, 0.0f, 0.0f, 0.0f);
             imp->distance = -1.0f;
         }
 
@@ -1373,7 +1376,7 @@ static void box_impostor_cards(
     }
 
     if (!imp->card || !ecs_is_alive(world, imp->card)) {
-        box_draws_impostor(world, d, e, 0, 0.0f, 0.0f);
+        box_draws_impostor(world, d, e, 0, 0.0f, 0.0f, 0.0f);
         box_impostor_card_prefab(world, imp);
     }
 
@@ -1382,10 +1385,12 @@ static void box_impostor_cards(
         imp->card_revision = imp->status.revision;
     }
 
-    if (distance != imp->distance || fade != imp->fade) {
+    float height = isfinite(value->view_height) ? glm_max(value->view_height, 0.0f) : 0.0f;
+    if (distance != imp->distance || fade != imp->fade || height != imp->view_height) {
+        imp->view_height = height;
         imp->distance = distance;
         imp->fade = fade;
-        box_draws_impostor(world, d, e, imp->card, distance, fade);
+        box_draws_impostor(world, d, e, imp->card, distance, fade, height);
     }
 
     if (imp->dirty) {
@@ -1486,6 +1491,12 @@ static void BoxRenderExtractImpostors(
 
     ecs_vec_clear(&s->reads);
     d = box_draws_state(world);
+    box_render_gpu_stats_t stats;
+    bool gpu = box_render_gpu_stats(world, &stats);
+    if (gpu && stats.count.pipelines_building) {
+        budget = 0;
+    }
+
     for (i = 0; i < ecs_vec_count(&s->entities); i ++) {
         ecs_entity_t e = *ecs_vec_get_t(&s->entities, ecs_entity_t, i);
         box_impostor_t *imp = box_impostor_of(world, e);
@@ -1494,7 +1505,16 @@ static void BoxRenderExtractImpostors(
         }
 
         if (imp->baking) {
+            if (gpu && imp->next && stats.gauge.impostor_retry >= imp->first_frame) {
+                box_impostor_restart(imp);
+            }
+
             box_impostor_bake(world, s, imp, p, &budget);
+            if (imp->next == imp->frames * imp->frames &&
+                (!gpu || stats.gauge.impostor_frame >= imp->last_frame))
+            {
+                box_impostor_finish(world, s, imp);
+            }
         }
 
         if (imp->status_dirty) {
@@ -1602,7 +1622,7 @@ static void box_impostor_record_on_remove(
 
         r[i].state = NULL;
         box_draws_impostor(it->world, box_draws_state(it->world), it->entities[i], 0, 0.0f,
-            0.0f);
+            0.0f, 0.0f);
         if (imp->scene && ecs_is_alive(it->world, imp->scene)) {
             ecs_delete(it->world, imp->scene);
         }

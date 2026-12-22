@@ -1,0 +1,111 @@
+using box.transform
+using box.material
+using box.texture
+using box.camera
+using box.view
+using box.light
+using box.geometry
+using box.terrain
+
+// frames: 60
+$ {
+  Scene: {terrain: {texture_blend: true, triplanar: true}}
+}
+
+camera {
+  Position: {0, 70, 78}
+  Rotation: {-0.78, 0, 0}
+  Camera: {fov: 55}
+}
+
+main_view {
+  View: {camera: camera, clear: {enabled: true, color: {150, 170, 200, 255}},
+    shadows: {enabled: true}}
+}
+
+$ {
+  AmbientLight: {sky: {150, 170, 200}, ground: {70, 64, 56}, intensity: 0.9}
+}
+
+sun {
+  Rotation: {-0.7, 0.9, 0}
+  DirectionalLight: {intensity: 1.4 * flecs.script.math.PI}
+  Rgb: {255, 245, 230}
+}
+
+template Ground {
+  prop seed: i32 = 1
+  prop frequency: f32 = 8
+  prop r: f32 = 128
+  prop g: f32 = 128
+  prop b: f32 = 128
+  prop strength: f32 = 1
+  prop size: f32 = 2
+
+  n { nodes.Noise: {frequency: frequency, octaves: 4, seed: seed} }
+  color {
+    nodes.Ramp: {input: n, keys: [{0.25, {r * 0.6, g * 0.6, b * 0.6}}, {0.75, {r, g, b}}]}
+  }
+  bumps { nodes.Normal: {height: n, strength: strength} }
+  albedo_map { Graph: {output: color, width: 256} }
+  normal_map { Graph: {output: bumps, width: 256, format: GraphLinear} }
+  height_map { Graph: {output: n, width: 256, format: GraphLinear} }
+  PbrTextures: {albedo: albedo_map, normal: normal_map, height: height_map}
+  TerrainMaterial: {size: size, sharpness: 4}
+}
+
+Ground grass(seed: 11, frequency: 12, r: 92, g: 138, b: 50, strength: 1, size: 2)
+Ground dirt(seed: 12, frequency: 10, r: 140, g: 108, b: 74, strength: 1.5, size: 3)
+Ground rock(seed: 13, frequency: 6, r: 150, g: 146, b: 140, strength: 3, size: 6)
+
+grassland {
+  Biome: {layers: [
+    {material: grass},
+    {material: dirt, slope: {min: 24, max: 90, fade: 4}},
+    {material: rock, slope: {min: 38, max: 90, fade: 4}}
+  ]}
+}
+
+land {
+  hills { nodes.Noise: {frequency: 0.025, octaves: 4, seed: 7} }
+  height { nodes.Multiply: {a: hills, b_value: {24, 24, 24, 24}} }
+
+  Terrain: {height: height, biome: grassland, tile_size: 16, resolution: 33, levels: 5,
+    lod_distance: 48, extent: 120, min_height: -12, max_height: 30, budget: 128}
+  Rgb: {255, 255, 255}
+  PbrMaterial: {roughness: 0.95}
+
+  square {
+    Position: {-34, 9, -10}
+    Rotation: {0, 0.3, 0}
+    Rectangle: {size: {30, 22}}
+    TerrainModifier: {target: TargetGround, height: 1, falloff: 2, bank: 35}
+  }
+
+  road {
+    Path2D: {start: {-100, 50}, segments: [
+      {kind: CatmullRom, end: {-50, 34}},
+      {kind: CatmullRom, end: {-6, 18}},
+      {kind: CatmullRom, end: {40, 26}},
+      {kind: CatmullRom, end: {100, 10}}
+    ]}
+    TerrainModifier: {width: 6, target: TargetPathGround, smooth: 30, height: -1.5,
+      falloff: 2, bank: 40}
+  }
+
+  ramp {
+    Path3D: {start: {20, 4, -40}, segments: [{kind: Line, end: {60, 16, -40}}]}
+    TerrainModifier: {width: 8, target: TargetPath, falloff: 4, priority: 1}
+  }
+
+  patch {
+    Position: {44, 0, 6}
+    Ellipse: {radius: {12, 9}}
+    TerrainModifier: {op: ModifierAdd, height: 6, falloff: 8}
+
+    smoothed {
+      Ellipse: {radius: {12, 9}}
+      TerrainModifier: {op: ModifierSmooth, smooth: 6, falloff: 6}
+    }
+  }
+}

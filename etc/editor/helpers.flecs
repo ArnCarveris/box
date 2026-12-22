@@ -1,0 +1,17 @@
+module box.editor
+
+using flecs.script.math
+using box.picking
+using box.types
+
+// The element of the editor at a point of the window, for a handler of a pointer event, which
+// is aimed at the element that captured the pointer while a button is held
+fn ui_hit(x: f32, y: f32) -> entity {
+  box.picking.pick(box.editor.lookup("ui.view"), x, y).entity
+}
+
+// Where the pointer is in the window. A block that reads PickStatus itself restarts whenever the
+// pointer moves
+fn pointer() -> vec2 {
+  box.picking.PickStatus[box.picking.PickStatus].cursor
+}

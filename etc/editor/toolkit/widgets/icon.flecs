@@ -1,0 +1,31 @@
+module box.toolkit
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.input
+using box.ui
+using box.types
+using box.std
+
+// An icon by name, a white image tinted with a color
+template Icon {
+  prop name: string = ""
+  prop color: Rgb = skin.muted
+  prop size: f32 = skin.icon
+
+  const texture = name != "" ? icons.lookup(name) : 0
+
+  Item: {width: {mode: Fixed, value: size}, height: {mode: Fixed, value: size}}
+
+  if texture != 0 {
+    Rect: {1, 1}
+    Image: {texture: texture}
+    Rgb: color
+  }
+}

@@ -1,6 +1,6 @@
-// The list of keyboard shortcuts: the keys of the keymap by group, and what the mouse does in a
-// viewport, in a dialog over the editor. Escape, the close button or a press next to the dialog
-// closes it.
+// The list of keyboard shortcuts: the keys of the keymap by group, and what the mouse and the fly
+// and look keys do in a viewport, in a dialog over the editor. Escape, the close button or a press
+// next to the dialog closes it.
 
 module box.editor
 
@@ -13,6 +13,7 @@ using box.material
 using box.text
 using box.picking
 using box.ui
+using box.toolkit
 
 // One action and the keys that run it
 struct ShortcutRow(title: string, keys: string[])
@@ -36,22 +37,6 @@ fn shortcut_rows(binds: KeyBind[], group: string) -> ShortcutRow[] {
   rows
 }
 
-// A key or a mouse action, drawn as a key cap
-template KeyCap {
-  prop text: string = ""
-
-  Layout: {direction: Row, v: Middle, padding: {0, 0, 6, 6}}
-  Item: {height: {mode: Fixed, value: 20}}
-  Rect: {1, 1}
-  Rgb: skin.field
-  Border: {width: 1, radius: 4, color: solid(skin.edge)}
-
-  caption {
-    Text: {value: text, size: skin.small, font: box.text.MonoFont, wrap: Newlines}
-    Rgb: skin.text
-  }
-}
-
 // An action and its keys
 template ShortcutLine {
   prop row: ShortcutRow = {}
@@ -71,7 +56,7 @@ template ShortcutLine {
   }
 
   for i in 0..row.keys.count() {
-    KeyCap "key_{i}"(text: row.keys[i])
+    box.toolkit.KeyCap "key_{i}"(text: row.keys[i])
   }
 }
 
@@ -86,7 +71,7 @@ template ShortcutGroup {
   heading {
     Layout: {direction: Row, v: Middle}
     Item: {width: {mode: Grow}, height: {mode: Fixed, value: 24}}
-    Label caption(text: title.upper(), size: skin.small, color: skin.accent_soft)
+    box.toolkit.Label caption(text: title.upper(), size: skin.small, color: skin.accent_soft)
   }
 
   for i in 0..rows.count() {
@@ -141,30 +126,31 @@ template ShortcutsDialog {
       Layout: {direction: Column}
       Rect: {1, 1}
       Rgb: skin.panel
-      Border: {width: 1, radius: 8, color: solid(skin.edge)}
+      Border: {width: 1, radius: 8, color: box.toolkit.solid(skin.edge)}
       BoxShadow: {offset_y: -10, blur: 32, color: {0, 0, 0, 180}}
       InputBlocker
 
       header {
         Layout: {direction: Row, v: Middle, padding: {0, 0, 16, 10}, spacing: 8}
         Item: {width: {mode: Grow}, height: {mode: Fixed, value: 44}}
-        Icon glyph(name: "keyboard", size: 16, color: skin.accent)
+        box.toolkit.Icon glyph(name: "keyboard", size: 16, color: skin.accent)
         title {
           Text: {value: "Keyboard Shortcuts", size: skin.font + 2}
           Rgb: skin.text
         }
 
-        Spring gap()
-        CloseButton close(command: "edit.shortcuts", size: 22)
+        box.toolkit.Spring gap()
+        box.toolkit.CloseButton close(command: "edit.shortcuts", size: 22)
       }
 
-      Divider line()
+      box.toolkit.Divider line()
 
       columns {
         Layout: {direction: Row, padding: {12, 16, 18, 18}, spacing: 28}
         ShortcutColumn tools(groups: ["Tools", "View", "Scene"], binds: keymap)
         ShortcutColumn editing(groups: ["Selection", "Edit"], binds: keymap)
-        ShortcutColumn mouse(groups: ["Viewport"], binds: mouse_binds)
+        ShortcutColumn view(
+          groups: ["Viewport", "Fly and turn with no selection"], binds: view_binds)
       }
     }
   }

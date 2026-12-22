@@ -83,7 +83,7 @@ fn background_direction(ndc: vec2f) -> vec3f {
 }
 
 @fragment fn background_fs(f: BackgroundOut) -> @location(0) vec4f {
-    let d = environment_direction(view, background_direction(f.ndc));
+    let d = environment_direction(background_direction(f.ndc));
     let radiance = textureSampleLevel(environment_cube, environment_sampler, d, 0.0).rgb;
     return vec4f(radiance * view.environment.x, 1.0);
 }

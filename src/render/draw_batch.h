@@ -11,6 +11,14 @@
 #include "shadows.h"
 #include "packet_material.h"
 
+/** Check whether a batch has moving instances.
+ *
+ * @param b Draw batch
+ * @return Whether the batch moves
+ */
+bool box_draws_moving(
+    const box_draw_batch_t *b);
+
 /** Get a batch by index.
  *
  * @param d The state
@@ -99,6 +107,30 @@ uint8_t box_draws_dynamic_kinds(
 bool box_draws_caster(
     const box_draw_batch_t *b);
 
+/** Check whether the shadow of a caster batch may change in every frame, so the cascades draw
+ * it in every frame instead of keeping it in their cache: it follows a skin, moves
+ * (DynamicTransform or a mover) or fades with a DrawRange, as box_gpu_shadow_dynamic.
+ *
+ * A batch with a WindSway is not: each cascade compares its reach with its own calm reach.
+ *
+ * @param b The batch
+ * @return Whether its instances are dynamic casters
+ */
+bool box_draws_dynamic_caster(
+    const box_draw_batch_t *b);
+
+/** Check whether the draw extract records the shadow regions of the changes of a batch: a
+ * caster batch while it records them, a dynamic caster only while a scene keeps shadow tiles,
+ * as the cascades draw those in every frame instead of keeping them.
+ *
+ * @param d The state
+ * @param b The batch
+ * @return Whether its changes record their regions
+ */
+bool box_draws_shadow_records(
+    const box_render_draws_t *d,
+    const box_draw_batch_t *b);
+
 /** Compute the world bounds of a slot of a batch at every transform that lies, element by
  * element, between two transforms: those of its local bounds, from its surface record for a
  * surface instance or else from the mesh of the batch. Equal transforms give one transform.
@@ -133,13 +165,15 @@ bool box_draws_shadow_bounds(
  * @param b The batch
  * @param transform The transform of the slot
  * @param surface The surface of the slot
+ * @param change 1 when the caster appears there, -1 when it leaves, 0 when it changes there
  */
 void box_draws_shadow_region(
     const ecs_world_t *world,
     box_render_draws_t *d,
     const box_draw_batch_t *b,
     const box_render_transform_t *transform,
-    const box_render_surface_t *surface);
+    const box_render_surface_t *surface,
+    int32_t change);
 
 /** Record the regions of the caster slots of the mover batches whose mover moved in this
  * extract, where the movers were and are, from the bounds of their groups.
@@ -152,8 +186,8 @@ void box_draws_shadow_movers(
     box_render_draws_t *d);
 
 /** Follow the Wind of this extract in the batches with a WindSway (box_draw_key_t.wind): compute
- * the reach of each ready wind batch (with pivots over the world box diameter of a slot), record
- * caster regions while it blows so their shadow tiles render again.
+ * the reach of each wind batch (with pivots over the world box diameter of a slot), record caster
+ * regions while it blows so their shadow tiles render again, and when their reach changed.
  *
  * @param world The world
  * @param d The state
@@ -274,8 +308,8 @@ void box_draws_bounds(
     box_mesh_cache_t *cache);
 
 /** Compute the local box of a ready batch for this send (box_draw_batch_t.local), from the
- * bounds of its parametric surfaces or of its mesh, and mark its world bounds dirty when it
- * changed.
+ * bounds of its parametric surfaces or, once, of its mesh, and mark its world bounds dirty when
+ * it changed.
  *
  * @param b The batch
  * @param cache The mesh cache
@@ -402,6 +436,19 @@ void box_draws_edges_send(
 int32_t box_draws_lod_levels(
     const box_render_packet_t *p);
 
+#define BOX_LOD_BATCH_MIN (16)
+
+/** Accumulate the triangle workload of dense variants by shape type.
+ *
+ * @param d Draw extraction state
+ * @param cache Mesh cache
+ * @param b Draw batch
+ */
+void box_draws_lod_collect(
+    box_render_draws_t *d,
+    const box_mesh_cache_t *cache,
+    const box_draw_batch_t *b);
+
 /** Find the meshes of the levels of detail of an opaque 3D batch (box_draw_batch_t.lods) and
  * send them to the backend, which holds them as it holds the mesh of the batch.
  *
@@ -422,7 +469,8 @@ void box_draws_lods(
     int32_t levels);
 
 /** Destroy the meshes no shape uses any more, the levels of detail with the last shape of
- * their mesh, and drop the hold of the renderer on them.
+ * their mesh, and drop the hold of the renderer on them, looking only when a reference to a
+ * mesh was dropped or the renderer received a mesh since it last looked.
  *
  * @param p The packet
  * @param d The state
@@ -433,11 +481,9 @@ void box_draws_meshes_release(
     box_render_draws_t *d,
     box_mesh_cache_t *cache);
 
-/** Make the record of a batch bind the binding of its textures, foam, wrap, TextureBlend and
- * TextureLayers: the one the batch holds while they stay the same, else the one of the packet
- * with them, created on first use. Sets texture_blend and texture_layers of the record, and
- * sends the binding when the backend does not have it or its TextureBlend or layers changed. A
- * record that binds nothing binds none.
+/** Reuse or create the binding for the textures, foam, wrap, TextureBlend and TextureLayers. Update
+ * texture_blend and texture_layers and send new or changed bindings to the backend. Leave the
+ * record unbound if it uses none.
  *
  * @param p The packet
  * @param d The state
@@ -449,6 +495,18 @@ void box_draws_batch_binding(
     box_render_draws_t *d,
     box_draw_batch_t *b,
     box_render_batch_t *out);
+
+/** Pack the binding a batch holds for this extract, as box_draws_batch_binding does, for a batch
+ * whose record did not change.
+ *
+ * @param p The packet
+ * @param d The state
+ * @param b The batch
+ */
+void box_draws_binding_touch(
+    box_render_packet_t *p,
+    box_render_draws_t *d,
+    const box_draw_batch_t *b);
 
 /** Let go of the binding of a batch, destroying it when no other batch holds it.
  *

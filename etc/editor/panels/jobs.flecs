@@ -1,0 +1,293 @@
+// The jobs panel: the work the engine does in the background by kind, how much of it finished,
+// the entities it works for and the work that failed. A kind of work that finished fades out.
+// The status bar shows how much of the work in flight finished while there is any.
+
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using box.std
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.ui
+using box.task
+using box.toolkit
+
+// Seconds a kind of work stays in the panel after it finished
+export const job_linger: f64 = 3
+
+// Rows of entities a kind of work shows, of those it works for and of those it failed for
+export const job_rows: i32 = 8
+
+// The kinds of work of the engine
+fn job_groups() -> entity[] {
+  reflect.children(box.task.groups, "box.task.JobGroup")
+}
+
+// The clock the times of the jobs are on, which is not reactive: the panel reads it as it ticks
+fn job_now() -> f64 {
+  box.app.Status[box.app.Status].elapsed
+}
+
+// A number of seconds, to a tenth below ten seconds
+fn job_time(s: f64) -> string {
+  const t = max(s, 0)
+  t < 10 ? "{str.number(t, 1)}s" : t < 60 ? "{str.number(floor(t), 0)}s" :
+    "{str.number(floor(t / 60), 0)}m {str.number(floor(t - floor(t / 60) * 60), 0)}s"
+}
+
+// The kinds of work that have units in flight
+fn jobs_running(groups: entity[]) -> entity[] {
+  groups.filter((g) -> { g[JobGroup].state == JobRunning })
+}
+
+// The units of kinds of work that finished
+fn jobs_finished(groups: entity[]) -> i32 {
+  mut n = 0
+
+  for g in groups {
+    n += g[JobGroup].finished
+  }
+
+  n
+}
+
+// The units of kinds of work that were submitted
+fn jobs_submitted(groups: entity[]) -> i32 {
+  mut n = 0
+
+  for g in groups {
+    n += g[JobGroup].submitted
+  }
+
+  n
+}
+
+// Whether the panel shows a kind of work: while it runs, for a while after it finished, and
+// while it keeps a job that failed
+fn job_shown(g: entity, now: f64) -> bool {
+  const v = g[JobGroup]
+  v.state == JobRunning || (v.state != JobIdle && now - v.ended < job_linger) ||
+    box.task.jobs(g, false, 1).count() > 0
+}
+
+// A bar that fills as units finish
+template JobBar {
+  prop done: i32 = 0
+  prop total: i32 = 0
+  prop width: f32 = 60
+  prop height: f32 = 4
+  prop color: Rgb = skin.accent
+
+  const finished: f32 = done
+  const count: f32 = max(total, 1)
+  const part: f32 = clamp(finished / count, 0, 1)
+
+  Layout: {direction: Row}
+  Item: {width: {mode: Fixed, value: width}, height: {mode: Fixed, value: height}}
+  Rect: {1, 1}
+  Rgb: skin.field
+  Border: {radius: height / 2}
+  ClipChildren
+
+  fill {
+    Item: {width: {mode: Fixed, value: part * width}, height: {mode: Fixed, value: height}}
+    Rect: {1, 1}
+    Rgb: color
+    Border: {radius: height / 2}
+  }
+}
+
+// How long ago a job started, which counts up while it runs
+template JobTime {
+  prop from: f64 = 0
+  prop now: f64 = 0
+
+  const shown = job_time(now - from)
+
+  Layout: {direction: Row}
+
+  box.toolkit.Label time(text: shown, color: skin.faint, size: skin.small)
+}
+
+// An entity a kind of work runs or failed for. A click selects the entity
+template JobRow : box.toolkit.Hot {
+  prop job: entity = 0
+  prop now: f64 = 0
+
+  const v = job[Job]
+  const failed = v.state == JobFailed
+  const alive = reflect.alive(v.target)
+  const name = alive && v.target.name() != "" ? v.target.name() : "{v.target}"
+
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 30, 10}, spacing: 8}
+  Item: {width: {mode: Grow, content_min: false}, height: {mode: Fixed, value: skin.row}}
+  Rect: {1, 1}
+  Rgb: hover && alive ? skin.hover : skin.panel
+
+  if alive {
+    Cursor: {CursorPointer}
+  }
+
+  KindIcon kind(e: v.target, size: 13)
+  box.toolkit.Label caption(text: name, color: failed ? skin.danger : skin.text)
+
+  if alive && v.target.parent() != 0 {
+    box.toolkit.Label scope(text: reflect.path_of(v.target.parent()), color: skin.faint,
+      size: skin.small)
+  }
+
+  if failed {
+    message {
+      Layout: {direction: Row, v: Middle}
+      Item: {width: {mode: Grow, content_min: false}}
+      ClipChildren
+      box.toolkit.Label text(text: v.error, color: skin.muted, size: skin.small)
+    }
+  } else {
+    box.toolkit.Spring gap()
+
+    if v.submitted > 1 {
+      box.toolkit.Label count(text: "{v.finished}/{v.submitted}", color: skin.muted,
+        size: skin.small)
+    }
+
+    JobTime time(from: v.started, now: now)
+  }
+
+  if failed {
+    box.toolkit.Tip hint(text: v.error)
+  }
+
+  async {
+    while true {
+      await on.click(this)
+
+      if reflect.alive(job[Job].target) {
+        box.command.commands.edit.select(job[Job].target)
+      }
+    }
+  }
+}
+
+// A kind of work: what it is, how many of its units finished of how many were submitted and
+// how long it ran, with the entities it runs for and those it failed for
+template JobGroupRows {
+  prop g: entity = 0
+  prop now: f64 = 0
+
+  const v = g[JobGroup]
+  const running = v.state == JobRunning
+  const failed = v.failed > 0
+  const shown = job_shown(g, now)
+  const tone = running ? skin.accent : failed ? skin.danger : skin.ok
+  const fade: f32 = running ? 1 : clamp(1 - (now - v.ended) / job_linger, 0.35, 1)
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow, content_min: false}}
+
+  if shown {
+    head {
+      Layout: {direction: Row, v: Middle, padding: {0, 0, 10, 10}, spacing: 8}
+      Item: {width: {mode: Grow, content_min: false}, height: {mode: Fixed, value: skin.row + 4}}
+      Rect: {1, 1}
+      Rgb: skin.header
+      Opacity: {failed ? 1 : fade}
+
+      box.toolkit.Icon glyph(name: running ? "refresh" : failed ? "error" : "check", size: 14,
+        color: tone)
+      box.toolkit.Label caption(text: v.name, color: skin.text)
+      box.toolkit.Spring gap()
+
+      if v.failed > 0 {
+        box.toolkit.Icon fail_glyph(name: "error", size: 12, color: skin.danger)
+        box.toolkit.Label fails(text: "{v.failed}", color: skin.danger, size: skin.small)
+      }
+
+      JobBar bar(done: v.finished, total: v.submitted, width: 80, color: tone)
+      box.toolkit.Label count(text: "{v.finished}/{v.submitted}", color: skin.muted,
+        size: skin.small)
+
+      if running {
+        JobTime time(from: v.started, now: now)
+      } else {
+        box.toolkit.Label time(text: job_time(v.ended - v.started), color: skin.faint,
+          size: skin.small)
+      }
+    }
+
+    for j in box.task.jobs(g, true, job_rows) {
+      JobRow(job: j, now: now)
+    }
+
+    for j in box.task.jobs(g, false, job_rows) {
+      JobRow(job: j, now: now)
+    }
+  }
+}
+
+// The kinds of work, with the entities they work for. The clock ticks while the panel shows
+// work
+template JobsPanel {
+  mut now: f64 = job_now()
+
+  const groups = job_groups()
+  const any = groups.any((g) -> { job_shown(g, now) })
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+  box.toolkit.ScrollArea list(step: skin.row * 3) {
+    for g in groups {
+      JobGroupRows(g: g, now: now)
+    }
+
+    if !any {
+      empty {
+        Layout: {direction: Row, h: Center, padding: {24, 0, 8, 8}}
+        Item: {width: {mode: Grow}}
+        box.toolkit.Label hint(text: "No jobs", color: skin.faint)
+      }
+    }
+  }
+
+  async {
+    while true {
+      await ui.delay(0.1)
+
+      if any || groups.any((g) -> { g[JobGroup].state == JobRunning }) {
+        now = job_now()
+      }
+    }
+  }
+}
+
+// The jobs in flight in the status bar while there are any: how many of their units finished of
+// how many were submitted. A click shows the jobs panel
+template JobsIndicator : box.toolkit.Hot {
+  const running = jobs_running(job_groups())
+  const done = jobs_finished(running)
+  const total = jobs_submitted(running)
+
+  Layout: {direction: Row, v: Middle, spacing: 6}
+
+  if running.count() > 0 {
+    Cursor: {CursorPointer}
+    box.toolkit.Icon glyph(name: "refresh", size: 13,
+      color: hover ? skin.accent_hover : skin.accent)
+    JobBar bar(done: done, total: total, width: 48)
+    box.toolkit.Label progress(text: "{done}/{total}", color: hover ? skin.text : skin.muted,
+      size: skin.small)
+    box.toolkit.Tip hint(text: str.join(running.map((g) -> { g[JobGroup].name }), ", "))
+  }
+
+  async {
+    while true {
+      await on.click(this)
+      box.command.commands.edit.panel_show("jobs")
+    }
+  }
+}

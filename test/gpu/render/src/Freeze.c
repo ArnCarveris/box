@@ -560,7 +560,7 @@ void Freeze_shadow(void) {
     ecs_set(world, view, View, {.camera = camera,
         .lighting = {.enabled = true, .depth_prepass = true},
         .shadows = {.enabled = true, .cascades = 1, .resolution = 1024, .max_distance = 30,
-            .depth_bias = 2, .normal_offset = 2, .filter_size = 3, .interval = {1}},
+            .depth_bias = 2, .normal_offset = 2, .filter_size = 3},
         .culling = {.enabled = true},
         .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
     ecs_entity_t s = ecs_new(world);

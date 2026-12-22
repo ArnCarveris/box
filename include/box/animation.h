@@ -49,10 +49,9 @@ ECS_ENUM(AnimationMode, {
 
 /** Plays a clip on its entity and, through the target paths of the tracks, its descendants.
  *
- * Constructed with speed 1 and AnimationLoop. Each instance of a prefab owns its copy, so it
- * keeps its own time. One clip per entity: to play two, give each its own child with Animator.
- * An entity a track writes Position, Rotation or Scale of gets its own DynamicTransform. It
- * plays with the GameClock, or with the time of the world when the entity has UnscaledTime.
+ * Each instance owns its playback time, starting at speed 1 with AnimationLoop. Use one Animator
+ * per child to play multiple clips. Transform targets get DynamicTransform. Playback follows
+ * GameClock or world time with UnscaledTime.
  */
 ECS_STRUCT(Animator, {
     ecs_entity_t clip;  /**< Entity with AnimationClip */
@@ -71,10 +70,9 @@ ECS_STRUCT(Animator, {
 
 /** Skinned mesh: the shapes below a rig merged into one mesh that the vertex stages deform.
  *
- * A shape, inherited by prefab instances. The bones are the root of the rig and the entities
- * the tracks of the clips write Position, Rotation or Scale of. The Animator of an instance
- * selects one of the clips and holds its time: the clips are baked into poses that the vertex
- * stages play, and no component is written while it plays.
+ * Prefab instances inherit this shape. Bones include the root and clip targets for Position,
+ * Rotation or Scale. Each Animator selects a clip and time. Vertex stages play the baked poses
+ * without writing components.
  *
  * The Rgb, PbrMaterial and PbrTextures of each shape of the rig become per vertex values: the
  * color and roughness multiply those of the instance, whose PbrTextures show on the shapes

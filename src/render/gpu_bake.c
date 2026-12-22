@@ -456,7 +456,7 @@ static void box_gpu_bake_draws(
     int32_t sector,
     int32_t chunk)
 {
-    int32_t i, d, count = ecs_vec_count(&packet->batches);
+    int32_t i, count = ecs_vec_count(&packet->batches);
     bool grown = false;
     ecs_vec_clear(&b->draws);
     ecs_vec_clear(&b->list_data);

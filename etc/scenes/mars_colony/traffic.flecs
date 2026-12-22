@@ -1,3 +1,5 @@
+include traffic_loops
+
 using flecs.script
 using flecs.script.math
 using box.transform
@@ -9,1991 +11,1546 @@ using box.particle
 using mats
 using colony
 
-fn th(i: i32, salt: i32) -> f32 {
-  const v: f64 = sin(i * 12.9898 + salt * 78.233) * 43758.5453
-  v - floor(v)
-}
-
-fn tb(bx: i32, bz: i32) -> f32 {
-  const d: f32 = sqrt(bx * bx * 1.0 + bz * bz * 1.4)
-  const oval: f32 = (bx - 4) * (bx - 4) / 31.36 + bz * bz / 21.16
-  bx < -1 || bx > 9 || bz < -4 || bz > 4 || oval > 1.06 ? 99999 : d < 0.5 ? 0 : 30 + pow(d / 9.5, 1.35) * 880 + th(bx * 31 + bz * 7, 5) * 70
-}
-
-template Truck {
-  prop kind: i32 = 0
-  chassis : DarkSteel { Position: {0, 0.75, 1.2}; Box: {1.5, 0.4, 11.6} }
-  cab : Accent { Position: {0, 2.05, -4.2}; RoundedBox: {2.5, 2.2, 2.3, 0.16} }
-  cab_low : Accent { Position: {0, 1.15, -4.55}; RoundedBox: {2.5, 0.7, 1.6, 0.16} }
-  fairing : ShellDim { Position: {0, 3.4, -3.85}; RoundedBox: {2.3, 0.5, 1.6, 0.16} }
-  wind : Visor { Position: {0, 2.45, -5.36}; Rotation: {0.12, 0, 0}; Box: {2.2, 0.95, 0.06} }
-  side_a : Visor { Position: {1.26, 2.45, -4.6}; Box: {0.04, 0.8, 1.1} }
-  side_b : Visor { Position: {-1.26, 2.45, -4.6}; Box: {0.04, 0.8, 1.1} }
-  grille : DarkSteel { Position: {0, 1.3, -5.37}; Box: {1.7, 0.7, 0.05} }
-  bumper : DarkSteel { Position: {0, 0.75, -5.45}; Box: {2.6, 0.3, 0.2} }
-  head_a : Lamp { Position: {0.95, 1.05, -5.4}; Box: {0.4, 0.2, 0.05} }
-  head_b : Lamp { Position: {-0.95, 1.05, -5.4}; Box: {0.4, 0.2, 0.05} }
-  roof_lamp : Lamp { Position: {0, 3.7, -4.6}; Rgb: {255, 170, 60}; Emissive = {color: {255, 150, 40}}; Box: {1.2, 0.08, 0.15} }
-  mirror_a : DarkSteel { Position: {1.45, 2.4, -5.0}; Box: {0.08, 0.5, 0.25} }
-  mirror_b : DarkSteel { Position: {-1.45, 2.4, -5.0}; Box: {0.08, 0.5, 0.25} }
-  step_a : DarkSteel { Position: {1.15, 0.65, -4.2}; Box: {0.3, 0.06, 0.8} }
-  step_b : DarkSteel { Position: {-1.15, 0.65, -4.2}; Box: {0.3, 0.06, 0.8} }
-  tank_air : Steel { Position: {0.95, 0.85, -2.6}; Rotation: {1.5708, 0, 0}; Cylinder: {radius: 0.25, length: 1.2, segments: 8} }
-  hitch : DarkSteel { Position: {0, 1.05, -2.2}; Box: {1.2, 0.15, 1.0} }
-  if kind == 0 {
-    load : Cargo { Position: {0, 2.4, 2.2}; Rgb: {200, 112, 64}; RoundedBox: {2.5, 2.6, 8, 0.16} }
-    load_rib_a : DarkSteel { Position: {0, 2.4, -1.82}; Box: {2.56, 2.66, 0.08} }
-    load_rib_b : DarkSteel { Position: {0, 2.4, 6.22}; Box: {2.56, 2.66, 0.08} }
-    bed : DarkSteel { Position: {0, 1.05, 2.2}; Box: {2.4, 0.2, 8.2} }
-  } else if kind == 1 {
-    tank : Steel { Position: {0, 2.15, 2.2}; Rotation: {1.5708, 0, 0}; Capsule: {radius: 1.1, length: 6.4, segments: 14, smooth: true} }
-    for r in 0..3 {
-      "ring_{r}" : Accent { Position: {0, 2.15, (r - 1) * 2.6 + 2.2}; Rotation: {1.5708, 0, 0}; Tube: {radius: 1.14, thickness: 0.08, length: 0.25, segments: 14} }
-    }
-    walk : DarkSteel { Position: {0, 3.32, 2.2}; Box: {0.6, 0.05, 5} }
-    saddle_a : DarkSteel { Position: {0, 1.15, 0}; Box: {1.8, 0.3, 0.5} }
-    saddle_b : DarkSteel { Position: {0, 1.15, 4.6}; Box: {1.8, 0.3, 0.5} }
-  } else {
-    hopper : Hazard { Position: {0, 2.1, 2.2}; Frustum: {radius_bottom: 1.0, radius_top: 1.6, length: 2, segments: 4}; Scale: {1, 1, 3}; Rotation: {0, 0.785, 0} }
-    ore : Regolith { Position: {0, 3.05, 2.2}; Scale: {1.4, 0.35, 4}; IcoSphere: {radius: 0.9, segments: 1} }
-    bed : DarkSteel { Position: {0, 1.05, 2.2}; Box: {2.4, 0.2, 8.2} }
-  }
-  tail_a : Lamp { Position: {1.0, 1.1, 7.02}; Rgb: {255, 60, 40}; Emissive = {color: {255, 40, 20}}; Box: {0.35, 0.2, 0.05} }
-  tail_b : Lamp { Position: {-1.0, 1.1, 7.02}; Rgb: {255, 60, 40}; Emissive = {color: {255, 40, 20}}; Box: {0.35, 0.2, 0.05} }
-  for w in 0..4 {
-    const wz: f32 = w == 0 ? -4.4 : (w == 1 ? -1.4 : (w == 2 ? 4.2 : 5.5))
-    "axle_{w}" {
-      Position: {0, 0.55, wz}
-      tyre_a : DarkSteel { Position: {1.05, 0, 0}; Rotation: {0, 0, 1.5708}; Torus: {radius: 0.36, tube: 0.18, segments: 22, rings: 10, smooth: true} }
-      tyre_b : DarkSteel { Position: {-1.05, 0, 0}; Rotation: {0, 0, 1.5708}; Torus: {radius: 0.36, tube: 0.18, segments: 22, rings: 10, smooth: true} }
-      hub_a : Steel { Position: {1.08, 0, 0}; Rotation: {0, 0, 1.5708}; Cylinder: {radius: 0.2, length: 0.38, segments: 14} }
-      hub_b : Steel { Position: {-1.08, 0, 0}; Rotation: {0, 0, 1.5708}; Cylinder: {radius: 0.2, length: 0.38, segments: 14} }
-      fender : DarkSteel { Position: {0, 0.62, 0}; Box: {2.7, 0.06, 1.0} }
-    }
-  }
-}
-
-template CourierDrone {
-  prop spin: f32 = 38
-  body : Hazard { Box: {1.3, 0.45, 1.9} }
-  lid : DarkSteel { Position: {0, 0.3, 0.1}; Box: {0.9, 0.16, 1.3} }
-  cam : DarkSteel { Position: {0, -0.3, -0.85}; Box: {0.36, 0.3, 0.3} }
-  lens : Visor { Position: {0, -0.3, -1.01}; Box: {0.2, 0.16, 0.04} }
-  for a in 0..4 {
-    const aa: f32 = a * 1.5708 + 0.785
-    "arm_{a}" : DarkSteel { Position: {cos(aa) * 1.05, 0.08, sin(aa) * 1.05}; Rotation: {0, -aa, 0}; Box: {1.9, 0.12, 0.16} }
-    "motor_{a}" : Steel { Position: {cos(aa) * 1.95, 0.22, sin(aa) * 1.95}; Cylinder: {radius: 0.15, length: 0.34, segments: 8} }
-    "guard_{a}" : DarkSteel { Position: {cos(aa) * 1.95, 0.32, sin(aa) * 1.95}; Tube: {radius: 0.92, thickness: 0.05, length: 0.12, segments: 16} }
-    "rotor_{a}" {
-      Position: {cos(aa) * 1.95, 0.43, sin(aa) * 1.95}
-      AngularVelocity: {0, a % 2 == 0 ? spin : -spin, 0}
-      blade : Steel { Box: {1.7, 0.025, 0.13} }
-    }
-  }
-  tether_a : DarkSteel { Position: {0.35, -0.75, 0}; Box: {0.03, 1.0, 0.03} }
-  tether_b : DarkSteel { Position: {-0.35, -0.75, 0}; Box: {0.03, 1.0, 0.03} }
-  parcel : Cargo { Position: {0, -1.6, 0}; Rgb: {214, 120, 66}; Box: {1.0, 0.8, 1.1} }
-  nav_r : Lamp { Position: {1.4, 0.08, -1.4}; Rgb: {60, 255, 90}; Emissive = {color: {40, 255, 80}}; Box: {0.12, 0.12, 0.12} }
-  nav_l : Lamp { Position: {-1.4, 0.08, -1.4}; Rgb: {255, 60, 40}; Emissive = {color: {255, 50, 30}}; Box: {0.12, 0.12, 0.12} }
-  strobe : Lamp { Position: {0, 0.1, 0.97}; Box: {0.2, 0.08, 0.04} }
-}
-
-template AirTaxi {
-  prop spin: f32 = 30
-  cabin : Shell { Box: {2.4, 1.7, 3.8} }
-  belly : DarkSteel { Position: {0, -0.95, 0.2}; Box: {2.0, 0.2, 3.0} }
-  roof : ShellDim { Position: {0, 0.95, 0.3}; Box: {2.0, 0.2, 2.8} }
-  stripe : Accent { Position: {0, -0.35, 0}; Box: {2.44, 0.22, 3.84} }
-  wind : Visor { Position: {0, 0.25, -1.98}; Rotation: {0.3, 0, 0}; Box: {2.1, 1.1, 0.06} }
-  side_a : Visor { Position: {1.22, 0.3, -0.3}; Box: {0.04, 0.7, 2.4} }
-  side_b : Visor { Position: {-1.22, 0.3, -0.3}; Box: {0.04, 0.7, 2.4} }
-  door_a : DarkSteel { Position: {1.23, -0.1, 0.4}; Box: {0.03, 1.3, 0.06} }
-  door_b : DarkSteel { Position: {-1.23, -0.1, 0.4}; Box: {0.03, 1.3, 0.06} }
-  for sk in 0..2 {
-    "skid_{sk}" : DarkSteel { Position: {(sk - 0.5) * 2.0, -1.55, 0}; Box: {0.12, 0.12, 3.6} }
-    "skid_post_{sk}_a" : Steel { Position: {(sk - 0.5) * 2.0, -1.25, -1.0}; Box: {0.08, 0.6, 0.08} }
-    "skid_post_{sk}_b" : Steel { Position: {(sk - 0.5) * 2.0, -1.25, 1.0}; Box: {0.08, 0.6, 0.08} }
-  }
-  for b in 0..2 {
-    "boom_{b}" : DarkSteel { Position: {(b - 0.5) * 7.6, 0.75, 0}; Box: {0.24, 0.24, 5.6} }
-    "spar_{b}" : DarkSteel { Position: {0, 0.75, (b - 0.5) * 3.2}; Box: {7.6, 0.2, 0.22} }
-  }
-  for d in 0..6 {
-    const dx: f32 = (d % 2 - 0.5) * 7.6
-    const dz: f32 = (floor(d / 2) - 1) * 2.6
-    "duct_{d}" {
-      Position: {dx, 0.85, dz}
-      ring : Hull { Tube: {radius: 1.12, thickness: 0.14, length: 0.5, segments: 18} }
-      lip : Accent { Position: {0, 0.26, 0}; Tube: {radius: 1.14, thickness: 0.1, length: 0.06, segments: 18} }
-      hub : DarkSteel { Cylinder: {radius: 0.2, length: 0.4, segments: 8} }
-      vane : DarkSteel { Position: {0, -0.12, 0}; Box: {2.1, 0.04, 0.08} }
-      rotor {
-        Position: {0, 0.08, 0}
-        AngularVelocity: {0, d % 2 == 0 ? spin : -spin, 0}
-        blade_a : Steel { Box: {2.0, 0.03, 0.16} }
-        blade_b : Steel { Rotation: {0, 1.5708, 0}; Box: {2.0, 0.03, 0.16} }
-      }
-    }
-  }
-  nav_r : Lamp { Position: {3.9, 0.75, -2.8}; Rgb: {60, 255, 90}; Emissive = {color: {40, 255, 80}}; Box: {0.16, 0.16, 0.16} }
-  nav_l : Lamp { Position: {-3.9, 0.75, -2.8}; Rgb: {255, 60, 40}; Emissive = {color: {255, 50, 30}}; Box: {0.16, 0.16, 0.16} }
-  beacon : Lamp { Position: {0, 1.12, 1.2}; Rgb: {255, 90, 60}; Emissive = {color: {255, 60, 40}}; Box: {0.25, 0.14, 0.25} }
-  head : Lamp { Position: {0, -0.8, -1.92}; Box: {1.0, 0.1, 0.04} }
-}
-
-template HeavyLifter {
-  prop spin: f32 = 20
-  spine : DarkSteel { Box: {1.4, 1.0, 9.0} }
-  deck : Hazard { Position: {0, 0.58, 0}; Box: {1.6, 0.16, 7.0} }
-  pod_f : Shell { Position: {0, 0.2, -4.0}; Box: {1.8, 1.3, 1.8} }
-  pod_glass : Visor { Position: {0, 0.35, -4.92}; Box: {1.4, 0.6, 0.04} }
-  pack_a : Shell { Position: {0, 0.95, -1.4}; Box: {1.2, 0.7, 2.2} }
-  pack_b : Shell { Position: {0, 0.95, 1.6}; Box: {1.2, 0.7, 2.2} }
-  for bm in 0..4 {
-    const bz: f32 = (bm - 1.5) * 2.6
-    "boom_{bm}" : DarkSteel { Position: {0, 0.3, bz}; Box: {15.0, 0.3, 0.3} }
-    "brace_{bm}" : Steel { Position: {0, 0.05, bz}; Box: {14.0, 0.08, 0.6} }
-    for s in 0..2 {
-      const sx: f32 = (s - 0.5) * 14.4
-      "fan_{bm}_{s}" {
-        Position: {sx, 0.5, bz}
-        guard : DarkSteel { Tube: {radius: 1.3, thickness: 0.08, length: 0.16, segments: 18} }
-        motor : Hazard { Position: {0, -0.1, 0}; Cylinder: {radius: 0.26, length: 0.5, segments: 8} }
-        rotor {
-          Position: {0, 0.2, 0}
-          AngularVelocity: {0, (bm + s) % 2 == 0 ? spin : -spin, 0}
-          blade_a : Steel { Box: {2.4, 0.03, 0.2} }
-          blade_b : Steel { Rotation: {0, 1.5708, 0}; Box: {2.4, 0.03, 0.2} }
-        }
-      }
-    }
-  }
-  for c in 0..4 {
-    "cable_{c}" : DarkSteel { Position: {(c % 2 - 0.5) * 2.2, -3.3, (floor(c / 2) - 0.5) * 5.2}; Box: {0.04, 5.6, 0.04} }
-  }
-  sling : Cargo { Position: {0, -7.4, 0}; Rgb: {200, 196, 186}; Box: {2.6, 2.6, 6.0} }
-  sling_band : Accent { Position: {0, -6.4, 0}; Box: {2.64, 0.3, 6.04} }
-  nav_r : Lamp { Position: {7.6, 0.5, -3.9}; Rgb: {60, 255, 90}; Emissive = {color: {40, 255, 80}}; Box: {0.25, 0.25, 0.25} }
-  nav_l : Lamp { Position: {-7.6, 0.5, -3.9}; Rgb: {255, 60, 40}; Emissive = {color: {255, 50, 30}}; Box: {0.25, 0.25, 0.25} }
-  beacon : Lamp { Position: {0, 0.75, 4.4}; Rgb: {255, 90, 60}; Emissive = {color: {255, 60, 40}}; Box: {0.3, 0.2, 0.3} }
-}
-
 traffic {
-  Position: {0, 0.1, 0}
-  clock_lane { Path3D: {start: {0, -50, 0}, closed: true, segments: [{kind: Line, end: {60, -50, 0}}, {kind: Line, end: {0, -50, 0}}]} }
-  clock { PathFollow: {path: clock_lane, speed: 10.0, distance: 0, mode: PathFollowLoop} }
-  if age_q >= 455 {
-    "loop_0" {
-      lane {
-        Path3D: {start: {69.0, 0, -537.75}, closed: true, segments: [
-          {kind: Line, end: {171.0, 0, -537.75}},
-          {kind: CubicBezier, end: {177.75, 0, -531.0}, control1: {174.728, 0, -537.75}, control2: {177.75, 0, -534.728}},
-          {kind: Line, end: {177.75, 0, -429.0}},
-          {kind: CubicBezier, end: {171.0, 0, -422.25}, control1: {177.75, 0, -425.272}, control2: {174.728, 0, -422.25}},
-          {kind: Line, end: {69.0, 0, -422.25}},
-          {kind: CubicBezier, end: {62.25, 0, -429.0}, control1: {65.272, 0, -422.25}, control2: {62.25, 0, -425.272}},
-          {kind: Line, end: {62.25, 0, -531.0}},
-          {kind: CubicBezier, end: {69.0, 0, -537.75}, control1: {62.25, 0, -534.728}, control2: {65.272, 0, -537.75}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 276 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        Cab: {tint: 0}
-      }
-    }
-  }
-  if age_q >= 796 {
-    "loop_1" {
-      lane {
-        Path3D: {start: {789.0, 0, -537.75}, closed: true, segments: [
-          {kind: Line, end: {891.0, 0, -537.75}},
-          {kind: CubicBezier, end: {897.75, 0, -531.0}, control1: {894.728, 0, -537.75}, control2: {897.75, 0, -534.728}},
-          {kind: Line, end: {897.75, 0, -429.0}},
-          {kind: CubicBezier, end: {891.0, 0, -422.25}, control1: {897.75, 0, -425.272}, control2: {894.728, 0, -422.25}},
-          {kind: Line, end: {789.0, 0, -422.25}},
-          {kind: CubicBezier, end: {782.25, 0, -429.0}, control1: {785.272, 0, -422.25}, control2: {782.25, 0, -425.272}},
-          {kind: Line, end: {782.25, 0, -531.0}},
-          {kind: CubicBezier, end: {789.0, 0, -537.75}, control1: {782.25, 0, -534.728}, control2: {785.272, 0, -537.75}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 60 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-    }
-  }
-  if age_q >= 488 {
-    "loop_2" {
-      lane {
-        Path3D: {start: {549.0, 0, -177.75}, closed: true, segments: [
-          {kind: Line, end: {651.0, 0, -177.75}},
-          {kind: CubicBezier, end: {657.75, 0, -171.0}, control1: {654.728, 0, -177.75}, control2: {657.75, 0, -174.728}},
-          {kind: Line, end: {657.75, 0, -69.0}},
-          {kind: CubicBezier, end: {651.0, 0, -62.25}, control1: {657.75, 0, -65.272}, control2: {654.728, 0, -62.25}},
-          {kind: Line, end: {549.0, 0, -62.25}},
-          {kind: CubicBezier, end: {542.25, 0, -69.0}, control1: {545.272, 0, -62.25}, control2: {542.25, 0, -65.272}},
-          {kind: Line, end: {542.25, 0, -171.0}},
-          {kind: CubicBezier, end: {549.0, 0, -177.75}, control1: {542.25, 0, -174.728}, control2: {545.272, 0, -177.75}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 12 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-      "car_1" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 222 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        Cab: {tint: 2}
-      }
-    }
-  }
-  if age_q >= 356 {
-    "loop_3" {
-      lane {
-        Path3D: {start: {429.0, 0, -177.75}, closed: true, segments: [
-          {kind: Line, end: {531.0, 0, -177.75}},
-          {kind: CubicBezier, end: {537.75, 0, -171.0}, control1: {534.728, 0, -177.75}, control2: {537.75, 0, -174.728}},
-          {kind: Line, end: {537.75, 0, -69.0}},
-          {kind: CubicBezier, end: {531.0, 0, -62.25}, control1: {537.75, 0, -65.272}, control2: {534.728, 0, -62.25}},
-          {kind: Line, end: {429.0, 0, -62.25}},
-          {kind: CubicBezier, end: {422.25, 0, -69.0}, control1: {425.272, 0, -62.25}, control2: {422.25, 0, -65.272}},
-          {kind: Line, end: {422.25, 0, -171.0}},
-          {kind: CubicBezier, end: {429.0, 0, -177.75}, control1: {422.25, 0, -174.728}, control2: {425.272, 0, -177.75}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 288 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        Cab: {tint: 0}
-      }
-      "car_1" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 180 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-    }
-  }
-  if age_q >= 401 {
-    "loop_4" {
-      lane {
-        Path3D: {start: {69.0, 0, 422.25}, closed: true, segments: [
-          {kind: Line, end: {171.0, 0, 422.25}},
-          {kind: CubicBezier, end: {177.75, 0, 429.0}, control1: {174.728, 0, 422.25}, control2: {177.75, 0, 425.272}},
-          {kind: Line, end: {177.75, 0, 531.0}},
-          {kind: CubicBezier, end: {171.0, 0, 537.75}, control1: {177.75, 0, 534.728}, control2: {174.728, 0, 537.75}},
-          {kind: Line, end: {69.0, 0, 537.75}},
-          {kind: CubicBezier, end: {62.25, 0, 531.0}, control1: {65.272, 0, 537.75}, control2: {62.25, 0, 534.728}},
-          {kind: Line, end: {62.25, 0, 429.0}},
-          {kind: CubicBezier, end: {69.0, 0, 422.25}, control1: {62.25, 0, 425.272}, control2: {65.272, 0, 422.25}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 180 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-      "car_1" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 60 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-    }
-  }
-  if age_q >= 786 {
-    "loop_5" {
-      lane {
-        Path3D: {start: {909.0, 0, -57.75}, closed: true, segments: [
-          {kind: Line, end: {1011.0, 0, -57.75}},
-          {kind: CubicBezier, end: {1017.75, 0, -51.0}, control1: {1014.728, 0, -57.75}, control2: {1017.75, 0, -54.728}},
-          {kind: Line, end: {1017.75, 0, 51.0}},
-          {kind: CubicBezier, end: {1011.0, 0, 57.75}, control1: {1017.75, 0, 54.728}, control2: {1014.728, 0, 57.75}},
-          {kind: Line, end: {909.0, 0, 57.75}},
-          {kind: CubicBezier, end: {902.25, 0, 51.0}, control1: {905.272, 0, 57.75}, control2: {902.25, 0, 54.728}},
-          {kind: Line, end: {902.25, 0, -51.0}},
-          {kind: CubicBezier, end: {909.0, 0, -57.75}, control1: {902.25, 0, -54.728}, control2: {905.272, 0, -57.75}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 60 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-    }
-  }
-  if age_q >= 689 {
-    "loop_6" {
-      lane {
-        Path3D: {start: {789.0, 0, 62.25}, closed: true, segments: [
-          {kind: Line, end: {891.0, 0, 62.25}},
-          {kind: CubicBezier, end: {897.75, 0, 69.0}, control1: {894.728, 0, 62.25}, control2: {897.75, 0, 65.272}},
-          {kind: Line, end: {897.75, 0, 171.0}},
-          {kind: CubicBezier, end: {891.0, 0, 177.75}, control1: {897.75, 0, 174.728}, control2: {894.728, 0, 177.75}},
-          {kind: Line, end: {789.0, 0, 177.75}},
-          {kind: CubicBezier, end: {782.25, 0, 171.0}, control1: {785.272, 0, 177.75}, control2: {782.25, 0, 174.728}},
-          {kind: Line, end: {782.25, 0, 69.0}},
-          {kind: CubicBezier, end: {789.0, 0, 62.25}, control1: {782.25, 0, 65.272}, control2: {785.272, 0, 62.25}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 288 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        Cab: {tint: 0}
-      }
-      "car_1" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 180 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-    }
-  }
-  if age_q >= 359 {
-    "loop_7" {
-      lane {
-        Path3D: {start: {429.0, 0, 62.25}, closed: true, segments: [
-          {kind: Line, end: {531.0, 0, 62.25}},
-          {kind: CubicBezier, end: {537.75, 0, 69.0}, control1: {534.728, 0, 62.25}, control2: {537.75, 0, 65.272}},
-          {kind: Line, end: {537.75, 0, 171.0}},
-          {kind: CubicBezier, end: {531.0, 0, 177.75}, control1: {537.75, 0, 174.728}, control2: {534.728, 0, 177.75}},
-          {kind: Line, end: {429.0, 0, 177.75}},
-          {kind: CubicBezier, end: {422.25, 0, 171.0}, control1: {425.272, 0, 177.75}, control2: {422.25, 0, 174.728}},
-          {kind: Line, end: {422.25, 0, 69.0}},
-          {kind: CubicBezier, end: {429.0, 0, 62.25}, control1: {422.25, 0, 65.272}, control2: {425.272, 0, 62.25}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 336 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-    }
-  }
-  if age_q >= 146 {
-    "loop_10" {
-      lane {
-        Path3D: {start: {-171.0, 0, -177.75}, closed: true, segments: [
-          {kind: Line, end: {-69.0, 0, -177.75}},
-          {kind: CubicBezier, end: {-62.25, 0, -171.0}, control1: {-65.272, 0, -177.75}, control2: {-62.25, 0, -174.728}},
-          {kind: Line, end: {-62.25, 0, -69.0}},
-          {kind: CubicBezier, end: {-69.0, 0, -62.25}, control1: {-62.25, 0, -65.272}, control2: {-65.272, 0, -62.25}},
-          {kind: Line, end: {-171.0, 0, -62.25}},
-          {kind: CubicBezier, end: {-177.75, 0, -69.0}, control1: {-174.728, 0, -62.25}, control2: {-177.75, 0, -65.272}},
-          {kind: Line, end: {-177.75, 0, -171.0}},
-          {kind: CubicBezier, end: {-171.0, 0, -177.75}, control1: {-177.75, 0, -174.728}, control2: {-174.728, 0, -177.75}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 336 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-    }
-  }
-  if age_q >= 657 {
-    "loop_11" {
-      lane {
-        Path3D: {start: {549.0, 0, 422.25}, closed: true, segments: [
-          {kind: Line, end: {651.0, 0, 422.25}},
-          {kind: CubicBezier, end: {657.75, 0, 429.0}, control1: {654.728, 0, 422.25}, control2: {657.75, 0, 425.272}},
-          {kind: Line, end: {657.75, 0, 531.0}},
-          {kind: CubicBezier, end: {651.0, 0, 537.75}, control1: {657.75, 0, 534.728}, control2: {654.728, 0, 537.75}},
-          {kind: Line, end: {549.0, 0, 537.75}},
-          {kind: CubicBezier, end: {542.25, 0, 531.0}, control1: {545.272, 0, 537.75}, control2: {542.25, 0, 534.728}},
-          {kind: Line, end: {542.25, 0, 429.0}},
-          {kind: CubicBezier, end: {549.0, 0, 422.25}, control1: {542.25, 0, 425.272}, control2: {545.272, 0, 422.25}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 330 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-      "car_1" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 444 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        Cab: {tint: 2}
-      }
-    }
-  }
-  if age_q >= 557 {
-    "loop_12" {
-      lane {
-        Path3D: {start: {549.0, 0, 302.25}, closed: true, segments: [
-          {kind: Line, end: {651.0, 0, 302.25}},
-          {kind: CubicBezier, end: {657.75, 0, 309.0}, control1: {654.728, 0, 302.25}, control2: {657.75, 0, 305.272}},
-          {kind: Line, end: {657.75, 0, 411.0}},
-          {kind: CubicBezier, end: {651.0, 0, 417.75}, control1: {657.75, 0, 414.728}, control2: {654.728, 0, 417.75}},
-          {kind: Line, end: {549.0, 0, 417.75}},
-          {kind: CubicBezier, end: {542.25, 0, 411.0}, control1: {545.272, 0, 417.75}, control2: {542.25, 0, 414.728}},
-          {kind: Line, end: {542.25, 0, 309.0}},
-          {kind: CubicBezier, end: {549.0, 0, 302.25}, control1: {542.25, 0, 305.272}, control2: {545.272, 0, 302.25}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 108 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        Cab: {tint: 0}
-      }
-    }
-  }
-  if age_q >= 380 {
-    "loop_13" {
-      lane {
-        Path3D: {start: {309.0, 0, -417.75}, closed: true, segments: [
-          {kind: Line, end: {411.0, 0, -417.75}},
-          {kind: CubicBezier, end: {417.75, 0, -411.0}, control1: {414.728, 0, -417.75}, control2: {417.75, 0, -414.728}},
-          {kind: Line, end: {417.75, 0, -309.0}},
-          {kind: CubicBezier, end: {411.0, 0, -302.25}, control1: {417.75, 0, -305.272}, control2: {414.728, 0, -302.25}},
-          {kind: Line, end: {309.0, 0, -302.25}},
-          {kind: CubicBezier, end: {302.25, 0, -309.0}, control1: {305.272, 0, -302.25}, control2: {302.25, 0, -305.272}},
-          {kind: Line, end: {302.25, 0, -411.0}},
-          {kind: CubicBezier, end: {309.0, 0, -417.75}, control1: {302.25, 0, -414.728}, control2: {305.272, 0, -417.75}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 234 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-      "car_1" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 390 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-    }
-  }
-  if age_q >= 821 {
-    "loop_14" {
-      lane {
-        Path3D: {start: {909.0, 0, 182.25}, closed: true, segments: [
-          {kind: Line, end: {1011.0, 0, 182.25}},
-          {kind: CubicBezier, end: {1017.75, 0, 189.0}, control1: {1014.728, 0, 182.25}, control2: {1017.75, 0, 185.272}},
-          {kind: Line, end: {1017.75, 0, 291.0}},
-          {kind: CubicBezier, end: {1011.0, 0, 297.75}, control1: {1017.75, 0, 294.728}, control2: {1014.728, 0, 297.75}},
-          {kind: Line, end: {909.0, 0, 297.75}},
-          {kind: CubicBezier, end: {902.25, 0, 291.0}, control1: {905.272, 0, 297.75}, control2: {902.25, 0, 294.728}},
-          {kind: Line, end: {902.25, 0, 189.0}},
-          {kind: CubicBezier, end: {909.0, 0, 182.25}, control1: {902.25, 0, 185.272}, control2: {905.272, 0, 182.25}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 66 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-      "car_1" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 282 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        Cab: {tint: 2}
-      }
-    }
-  }
-  if age_q >= 209 {
-    "loop_15" {
-      lane {
-        Path3D: {start: {189.0, 0, 62.25}, closed: true, segments: [
-          {kind: Line, end: {291.0, 0, 62.25}},
-          {kind: CubicBezier, end: {297.75, 0, 69.0}, control1: {294.728, 0, 62.25}, control2: {297.75, 0, 65.272}},
-          {kind: Line, end: {297.75, 0, 171.0}},
-          {kind: CubicBezier, end: {291.0, 0, 177.75}, control1: {297.75, 0, 174.728}, control2: {294.728, 0, 177.75}},
-          {kind: Line, end: {189.0, 0, 177.75}},
-          {kind: CubicBezier, end: {182.25, 0, 171.0}, control1: {185.272, 0, 177.75}, control2: {182.25, 0, 174.728}},
-          {kind: Line, end: {182.25, 0, 69.0}},
-          {kind: CubicBezier, end: {189.0, 0, 62.25}, control1: {182.25, 0, 65.272}, control2: {185.272, 0, 62.25}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 234 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        Cab: {tint: 0}
-      }
-      "car_1" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 294 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-    }
-  }
-  if age_q >= 514 {
-    "loop_16" {
-      lane {
-        Path3D: {start: {309.0, 0, 422.25}, closed: true, segments: [
-          {kind: Line, end: {411.0, 0, 422.25}},
-          {kind: CubicBezier, end: {417.75, 0, 429.0}, control1: {414.728, 0, 422.25}, control2: {417.75, 0, 425.272}},
-          {kind: Line, end: {417.75, 0, 531.0}},
-          {kind: CubicBezier, end: {411.0, 0, 537.75}, control1: {417.75, 0, 534.728}, control2: {414.728, 0, 537.75}},
-          {kind: Line, end: {309.0, 0, 537.75}},
-          {kind: CubicBezier, end: {302.25, 0, 531.0}, control1: {305.272, 0, 537.75}, control2: {302.25, 0, 534.728}},
-          {kind: Line, end: {302.25, 0, 429.0}},
-          {kind: CubicBezier, end: {309.0, 0, 422.25}, control1: {302.25, 0, 425.272}, control2: {305.272, 0, 422.25}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 168 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-      "car_1" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 282 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-    }
-  }
-  if age_q >= 152 {
-    "loop_17" {
-      lane {
-        Path3D: {start: {69.0, 0, -57.75}, closed: true, segments: [
-          {kind: Line, end: {171.0, 0, -57.75}},
-          {kind: CubicBezier, end: {177.75, 0, -51.0}, control1: {174.728, 0, -57.75}, control2: {177.75, 0, -54.728}},
-          {kind: Line, end: {177.75, 0, 51.0}},
-          {kind: CubicBezier, end: {171.0, 0, 57.75}, control1: {177.75, 0, 54.728}, control2: {174.728, 0, 57.75}},
-          {kind: Line, end: {69.0, 0, 57.75}},
-          {kind: CubicBezier, end: {62.25, 0, 51.0}, control1: {65.272, 0, 57.75}, control2: {62.25, 0, 54.728}},
-          {kind: Line, end: {62.25, 0, -51.0}},
-          {kind: CubicBezier, end: {69.0, 0, -57.75}, control1: {62.25, 0, -54.728}, control2: {65.272, 0, -57.75}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 120 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-      "car_1" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 6 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        Cab: {tint: 2}
-      }
-    }
-  }
-  if age_q >= 578 {
-    "loop_19" {
-      lane {
-        Path3D: {start: {669.0, 0, -57.75}, closed: true, segments: [
-          {kind: Line, end: {771.0, 0, -57.75}},
-          {kind: CubicBezier, end: {777.75, 0, -51.0}, control1: {774.728, 0, -57.75}, control2: {777.75, 0, -54.728}},
-          {kind: Line, end: {777.75, 0, 51.0}},
-          {kind: CubicBezier, end: {771.0, 0, 57.75}, control1: {777.75, 0, 54.728}, control2: {774.728, 0, 57.75}},
-          {kind: Line, end: {669.0, 0, 57.75}},
-          {kind: CubicBezier, end: {662.25, 0, 51.0}, control1: {665.272, 0, 57.75}, control2: {662.25, 0, 54.728}},
-          {kind: Line, end: {662.25, 0, -51.0}},
-          {kind: CubicBezier, end: {669.0, 0, -57.75}, control1: {662.25, 0, -54.728}, control2: {665.272, 0, -57.75}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 390 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-      "car_1" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 276 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-    }
-  }
-  if age_q >= 640 {
-    "loop_23" {
-      lane {
-        Path3D: {start: {549.0, 0, -537.75}, closed: true, segments: [
-          {kind: Line, end: {651.0, 0, -537.75}},
-          {kind: CubicBezier, end: {657.75, 0, -531.0}, control1: {654.728, 0, -537.75}, control2: {657.75, 0, -534.728}},
-          {kind: Line, end: {657.75, 0, -429.0}},
-          {kind: CubicBezier, end: {651.0, 0, -422.25}, control1: {657.75, 0, -425.272}, control2: {654.728, 0, -422.25}},
-          {kind: Line, end: {549.0, 0, -422.25}},
-          {kind: CubicBezier, end: {542.25, 0, -429.0}, control1: {545.272, 0, -422.25}, control2: {542.25, 0, -425.272}},
-          {kind: Line, end: {542.25, 0, -531.0}},
-          {kind: CubicBezier, end: {549.0, 0, -537.75}, control1: {542.25, 0, -534.728}, control2: {545.272, 0, -537.75}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 216 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-    }
-  }
-  if age_q >= 910 {
-    "loop_24" {
-      lane {
-        Path3D: {start: {1029.0, 0, -177.75}, closed: true, segments: [
-          {kind: Line, end: {1131.0, 0, -177.75}},
-          {kind: CubicBezier, end: {1137.75, 0, -171.0}, control1: {1134.728, 0, -177.75}, control2: {1137.75, 0, -174.728}},
-          {kind: Line, end: {1137.75, 0, -69.0}},
-          {kind: CubicBezier, end: {1131.0, 0, -62.25}, control1: {1137.75, 0, -65.272}, control2: {1134.728, 0, -62.25}},
-          {kind: Line, end: {1029.0, 0, -62.25}},
-          {kind: CubicBezier, end: {1022.25, 0, -69.0}, control1: {1025.272, 0, -62.25}, control2: {1022.25, 0, -65.272}},
-          {kind: Line, end: {1022.25, 0, -171.0}},
-          {kind: CubicBezier, end: {1029.0, 0, -177.75}, control1: {1022.25, 0, -174.728}, control2: {1025.272, 0, -177.75}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 174 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        Cab: {tint: 0}
-      }
-      "car_1" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 0 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-    }
-  }
-  if age_q >= 342 {
-    "loop_25" {
-      lane {
-        Path3D: {start: {69.0, 0, 302.25}, closed: true, segments: [
-          {kind: Line, end: {171.0, 0, 302.25}},
-          {kind: CubicBezier, end: {177.75, 0, 309.0}, control1: {174.728, 0, 302.25}, control2: {177.75, 0, 305.272}},
-          {kind: Line, end: {177.75, 0, 411.0}},
-          {kind: CubicBezier, end: {171.0, 0, 417.75}, control1: {177.75, 0, 414.728}, control2: {174.728, 0, 417.75}},
-          {kind: Line, end: {69.0, 0, 417.75}},
-          {kind: CubicBezier, end: {62.25, 0, 411.0}, control1: {65.272, 0, 417.75}, control2: {62.25, 0, 414.728}},
-          {kind: Line, end: {62.25, 0, 309.0}},
-          {kind: CubicBezier, end: {69.0, 0, 302.25}, control1: {62.25, 0, 305.272}, control2: {65.272, 0, 302.25}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 222 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-      "car_1" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 330 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-    }
-  }
-  if age_q >= 296 {
-    "loop_27" {
-      lane {
-        Path3D: {start: {-51.0, 0, -417.75}, closed: true, segments: [
-          {kind: Line, end: {51.0, 0, -417.75}},
-          {kind: CubicBezier, end: {57.75, 0, -411.0}, control1: {54.728, 0, -417.75}, control2: {57.75, 0, -414.728}},
-          {kind: Line, end: {57.75, 0, -309.0}},
-          {kind: CubicBezier, end: {51.0, 0, -302.25}, control1: {57.75, 0, -305.272}, control2: {54.728, 0, -302.25}},
-          {kind: Line, end: {-51.0, 0, -302.25}},
-          {kind: CubicBezier, end: {-57.75, 0, -309.0}, control1: {-54.728, 0, -302.25}, control2: {-57.75, 0, -305.272}},
-          {kind: Line, end: {-57.75, 0, -411.0}},
-          {kind: CubicBezier, end: {-51.0, 0, -417.75}, control1: {-57.75, 0, -414.728}, control2: {-54.728, 0, -417.75}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 222 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        Cab: {tint: 0}
-      }
-    }
-  }
-  if age_q >= 867 {
-    "loop_28" {
-      lane {
-        Path3D: {start: {1029.0, 0, -57.75}, closed: true, segments: [
-          {kind: Line, end: {1131.0, 0, -57.75}},
-          {kind: CubicBezier, end: {1137.75, 0, -51.0}, control1: {1134.728, 0, -57.75}, control2: {1137.75, 0, -54.728}},
-          {kind: Line, end: {1137.75, 0, 51.0}},
-          {kind: CubicBezier, end: {1131.0, 0, 57.75}, control1: {1137.75, 0, 54.728}, control2: {1134.728, 0, 57.75}},
-          {kind: Line, end: {1029.0, 0, 57.75}},
-          {kind: CubicBezier, end: {1022.25, 0, 51.0}, control1: {1025.272, 0, 57.75}, control2: {1022.25, 0, 54.728}},
-          {kind: Line, end: {1022.25, 0, -51.0}},
-          {kind: CubicBezier, end: {1029.0, 0, -57.75}, control1: {1022.25, 0, -54.728}, control2: {1025.272, 0, -57.75}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 234 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-    }
-  }
-  if age_q >= 202 {
-    "loop_29" {
-      lane {
-        Path3D: {start: {-51.0, 0, 182.25}, closed: true, segments: [
-          {kind: Line, end: {51.0, 0, 182.25}},
-          {kind: CubicBezier, end: {57.75, 0, 189.0}, control1: {54.728, 0, 182.25}, control2: {57.75, 0, 185.272}},
-          {kind: Line, end: {57.75, 0, 291.0}},
-          {kind: CubicBezier, end: {51.0, 0, 297.75}, control1: {57.75, 0, 294.728}, control2: {54.728, 0, 297.75}},
-          {kind: Line, end: {-51.0, 0, 297.75}},
-          {kind: CubicBezier, end: {-57.75, 0, 291.0}, control1: {-54.728, 0, 297.75}, control2: {-57.75, 0, 294.728}},
-          {kind: Line, end: {-57.75, 0, 189.0}},
-          {kind: CubicBezier, end: {-51.0, 0, 182.25}, control1: {-57.75, 0, 185.272}, control2: {-54.728, 0, 182.25}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 114 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-    }
-  }
-  if age_q >= 473 {
-    "loop_30" {
-      lane {
-        Path3D: {start: {189.0, 0, -537.75}, closed: true, segments: [
-          {kind: Line, end: {291.0, 0, -537.75}},
-          {kind: CubicBezier, end: {297.75, 0, -531.0}, control1: {294.728, 0, -537.75}, control2: {297.75, 0, -534.728}},
-          {kind: Line, end: {297.75, 0, -429.0}},
-          {kind: CubicBezier, end: {291.0, 0, -422.25}, control1: {297.75, 0, -425.272}, control2: {294.728, 0, -422.25}},
-          {kind: Line, end: {189.0, 0, -422.25}},
-          {kind: CubicBezier, end: {182.25, 0, -429.0}, control1: {185.272, 0, -422.25}, control2: {182.25, 0, -425.272}},
-          {kind: Line, end: {182.25, 0, -531.0}},
-          {kind: CubicBezier, end: {189.0, 0, -537.75}, control1: {182.25, 0, -534.728}, control2: {185.272, 0, -537.75}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 294 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        Cab: {tint: 0}
-      }
-    }
-  }
-  if age_q >= 472 {
-    "loop_31" {
-      lane {
-        Path3D: {start: {549.0, 0, 62.25}, closed: true, segments: [
-          {kind: Line, end: {651.0, 0, 62.25}},
-          {kind: CubicBezier, end: {657.75, 0, 69.0}, control1: {654.728, 0, 62.25}, control2: {657.75, 0, 65.272}},
-          {kind: Line, end: {657.75, 0, 171.0}},
-          {kind: CubicBezier, end: {651.0, 0, 177.75}, control1: {657.75, 0, 174.728}, control2: {654.728, 0, 177.75}},
-          {kind: Line, end: {549.0, 0, 177.75}},
-          {kind: CubicBezier, end: {542.25, 0, 171.0}, control1: {545.272, 0, 177.75}, control2: {542.25, 0, 174.728}},
-          {kind: Line, end: {542.25, 0, 69.0}},
-          {kind: CubicBezier, end: {549.0, 0, 62.25}, control1: {542.25, 0, 65.272}, control2: {545.272, 0, 62.25}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 276 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-    }
-  }
-  if age_q >= 537 {
-    "loop_32" {
-      lane {
-        Path3D: {start: {309.0, 0, -537.75}, closed: true, segments: [
-          {kind: Line, end: {411.0, 0, -537.75}},
-          {kind: CubicBezier, end: {417.75, 0, -531.0}, control1: {414.728, 0, -537.75}, control2: {417.75, 0, -534.728}},
-          {kind: Line, end: {417.75, 0, -429.0}},
-          {kind: CubicBezier, end: {411.0, 0, -422.25}, control1: {417.75, 0, -425.272}, control2: {414.728, 0, -422.25}},
-          {kind: Line, end: {309.0, 0, -422.25}},
-          {kind: CubicBezier, end: {302.25, 0, -429.0}, control1: {305.272, 0, -422.25}, control2: {302.25, 0, -425.272}},
-          {kind: Line, end: {302.25, 0, -531.0}},
-          {kind: CubicBezier, end: {309.0, 0, -537.75}, control1: {302.25, 0, -534.728}, control2: {305.272, 0, -537.75}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 336 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-      "car_1" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 6 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        Cab: {tint: 2}
-      }
-    }
-  }
-  if age_q >= 254 {
-    "loop_33" {
-      lane {
-        Path3D: {start: {309.0, 0, -177.75}, closed: true, segments: [
-          {kind: Line, end: {411.0, 0, -177.75}},
-          {kind: CubicBezier, end: {417.75, 0, -171.0}, control1: {414.728, 0, -177.75}, control2: {417.75, 0, -174.728}},
-          {kind: Line, end: {417.75, 0, -69.0}},
-          {kind: CubicBezier, end: {411.0, 0, -62.25}, control1: {417.75, 0, -65.272}, control2: {414.728, 0, -62.25}},
-          {kind: Line, end: {309.0, 0, -62.25}},
-          {kind: CubicBezier, end: {302.25, 0, -69.0}, control1: {305.272, 0, -62.25}, control2: {302.25, 0, -65.272}},
-          {kind: Line, end: {302.25, 0, -171.0}},
-          {kind: CubicBezier, end: {309.0, 0, -177.75}, control1: {302.25, 0, -174.728}, control2: {305.272, 0, -177.75}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 228 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        Cab: {tint: 0}
-      }
-    }
-  }
-  if age_q >= 546 {
-    "loop_34" {
-      lane {
-        Path3D: {start: {549.0, 0, -417.75}, closed: true, segments: [
-          {kind: Line, end: {651.0, 0, -417.75}},
-          {kind: CubicBezier, end: {657.75, 0, -411.0}, control1: {654.728, 0, -417.75}, control2: {657.75, 0, -414.728}},
-          {kind: Line, end: {657.75, 0, -309.0}},
-          {kind: CubicBezier, end: {651.0, 0, -302.25}, control1: {657.75, 0, -305.272}, control2: {654.728, 0, -302.25}},
-          {kind: Line, end: {549.0, 0, -302.25}},
-          {kind: CubicBezier, end: {542.25, 0, -309.0}, control1: {545.272, 0, -302.25}, control2: {542.25, 0, -305.272}},
-          {kind: Line, end: {542.25, 0, -411.0}},
-          {kind: CubicBezier, end: {549.0, 0, -417.75}, control1: {542.25, 0, -414.728}, control2: {545.272, 0, -417.75}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 216 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-      "car_1" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 120 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-    }
-  }
-  if age_q >= 626 {
-    "loop_36" {
-      lane {
-        Path3D: {start: {669.0, 0, 182.25}, closed: true, segments: [
-          {kind: Line, end: {771.0, 0, 182.25}},
-          {kind: CubicBezier, end: {777.75, 0, 189.0}, control1: {774.728, 0, 182.25}, control2: {777.75, 0, 185.272}},
-          {kind: Line, end: {777.75, 0, 291.0}},
-          {kind: CubicBezier, end: {771.0, 0, 297.75}, control1: {777.75, 0, 294.728}, control2: {774.728, 0, 297.75}},
-          {kind: Line, end: {669.0, 0, 297.75}},
-          {kind: CubicBezier, end: {662.25, 0, 291.0}, control1: {665.272, 0, 297.75}, control2: {662.25, 0, 294.728}},
-          {kind: Line, end: {662.25, 0, 189.0}},
-          {kind: CubicBezier, end: {669.0, 0, 182.25}, control1: {662.25, 0, 185.272}, control2: {665.272, 0, 182.25}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 54 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        Cab: {tint: 0}
-      }
-    }
-  }
-  if age_q >= 175 {
-    "loop_39" {
-      lane {
-        Path3D: {start: {69.0, 0, -177.75}, closed: true, segments: [
-          {kind: Line, end: {171.0, 0, -177.75}},
-          {kind: CubicBezier, end: {177.75, 0, -171.0}, control1: {174.728, 0, -177.75}, control2: {177.75, 0, -174.728}},
-          {kind: Line, end: {177.75, 0, -69.0}},
-          {kind: CubicBezier, end: {171.0, 0, -62.25}, control1: {177.75, 0, -65.272}, control2: {174.728, 0, -62.25}},
-          {kind: Line, end: {69.0, 0, -62.25}},
-          {kind: CubicBezier, end: {62.25, 0, -69.0}, control1: {65.272, 0, -62.25}, control2: {62.25, 0, -65.272}},
-          {kind: Line, end: {62.25, 0, -171.0}},
-          {kind: CubicBezier, end: {69.0, 0, -177.75}, control1: {62.25, 0, -174.728}, control2: {65.272, 0, -177.75}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 54 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        Cab: {tint: 0}
-      }
-    }
-  }
-  if age_q >= 707 {
-    "loop_40" {
-      lane {
-        Path3D: {start: {789.0, 0, -177.75}, closed: true, segments: [
-          {kind: Line, end: {891.0, 0, -177.75}},
-          {kind: CubicBezier, end: {897.75, 0, -171.0}, control1: {894.728, 0, -177.75}, control2: {897.75, 0, -174.728}},
-          {kind: Line, end: {897.75, 0, -69.0}},
-          {kind: CubicBezier, end: {891.0, 0, -62.25}, control1: {897.75, 0, -65.272}, control2: {894.728, 0, -62.25}},
-          {kind: Line, end: {789.0, 0, -62.25}},
-          {kind: CubicBezier, end: {782.25, 0, -69.0}, control1: {785.272, 0, -62.25}, control2: {782.25, 0, -65.272}},
-          {kind: Line, end: {782.25, 0, -171.0}},
-          {kind: CubicBezier, end: {789.0, 0, -177.75}, control1: {782.25, 0, -174.728}, control2: {785.272, 0, -177.75}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 48 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-    }
-  }
-  if age_q >= 775 {
-    "loop_41" {
-      lane {
-        Path3D: {start: {909.0, 0, -177.75}, closed: true, segments: [
-          {kind: Line, end: {1011.0, 0, -177.75}},
-          {kind: CubicBezier, end: {1017.75, 0, -171.0}, control1: {1014.728, 0, -177.75}, control2: {1017.75, 0, -174.728}},
-          {kind: Line, end: {1017.75, 0, -69.0}},
-          {kind: CubicBezier, end: {1011.0, 0, -62.25}, control1: {1017.75, 0, -65.272}, control2: {1014.728, 0, -62.25}},
-          {kind: Line, end: {909.0, 0, -62.25}},
-          {kind: CubicBezier, end: {902.25, 0, -69.0}, control1: {905.272, 0, -62.25}, control2: {902.25, 0, -65.272}},
-          {kind: Line, end: {902.25, 0, -171.0}},
-          {kind: CubicBezier, end: {909.0, 0, -177.75}, control1: {902.25, 0, -174.728}, control2: {905.272, 0, -177.75}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 6 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-      "car_1" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 234 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        Cab: {tint: 2}
-      }
-    }
-  }
-  if age_q >= 712 {
-    "loop_42" {
-      lane {
-        Path3D: {start: {669.0, 0, -537.75}, closed: true, segments: [
-          {kind: Line, end: {771.0, 0, -537.75}},
-          {kind: CubicBezier, end: {777.75, 0, -531.0}, control1: {774.728, 0, -537.75}, control2: {777.75, 0, -534.728}},
-          {kind: Line, end: {777.75, 0, -429.0}},
-          {kind: CubicBezier, end: {771.0, 0, -422.25}, control1: {777.75, 0, -425.272}, control2: {774.728, 0, -422.25}},
-          {kind: Line, end: {669.0, 0, -422.25}},
-          {kind: CubicBezier, end: {662.25, 0, -429.0}, control1: {665.272, 0, -422.25}, control2: {662.25, 0, -425.272}},
-          {kind: Line, end: {662.25, 0, -531.0}},
-          {kind: CubicBezier, end: {669.0, 0, -537.75}, control1: {662.25, 0, -534.728}, control2: {665.272, 0, -537.75}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 168 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        Cab: {tint: 0}
-      }
-      "car_1" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 330 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-    }
-  }
-  if age_q >= 99 {
-    "loop_43" {
-      lane {
-        Path3D: {start: {-171.0, 0, -57.75}, closed: true, segments: [
-          {kind: Line, end: {-69.0, 0, -57.75}},
-          {kind: CubicBezier, end: {-62.25, 0, -51.0}, control1: {-65.272, 0, -57.75}, control2: {-62.25, 0, -54.728}},
-          {kind: Line, end: {-62.25, 0, 51.0}},
-          {kind: CubicBezier, end: {-69.0, 0, 57.75}, control1: {-62.25, 0, 54.728}, control2: {-65.272, 0, 57.75}},
-          {kind: Line, end: {-171.0, 0, 57.75}},
-          {kind: CubicBezier, end: {-177.75, 0, 51.0}, control1: {-174.728, 0, 57.75}, control2: {-177.75, 0, 54.728}},
-          {kind: Line, end: {-177.75, 0, -51.0}},
-          {kind: CubicBezier, end: {-171.0, 0, -57.75}, control1: {-177.75, 0, -54.728}, control2: {-174.728, 0, -57.75}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 390 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-    }
-  }
-  if age_q >= 342 {
-    "loop_44" {
-      lane {
-        Path3D: {start: {429.0, 0, -57.75}, closed: true, segments: [
-          {kind: Line, end: {531.0, 0, -57.75}},
-          {kind: CubicBezier, end: {537.75, 0, -51.0}, control1: {534.728, 0, -57.75}, control2: {537.75, 0, -54.728}},
-          {kind: Line, end: {537.75, 0, 51.0}},
-          {kind: CubicBezier, end: {531.0, 0, 57.75}, control1: {537.75, 0, 54.728}, control2: {534.728, 0, 57.75}},
-          {kind: Line, end: {429.0, 0, 57.75}},
-          {kind: CubicBezier, end: {422.25, 0, 51.0}, control1: {425.272, 0, 57.75}, control2: {422.25, 0, 54.728}},
-          {kind: Line, end: {422.25, 0, -51.0}},
-          {kind: CubicBezier, end: {429.0, 0, -57.75}, control1: {422.25, 0, -54.728}, control2: {425.272, 0, -57.75}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 396 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-    }
-  }
-  if age_q >= 831 {
-    "loop_45" {
-      lane {
-        Path3D: {start: {789.0, 0, 422.25}, closed: true, segments: [
-          {kind: Line, end: {891.0, 0, 422.25}},
-          {kind: CubicBezier, end: {897.75, 0, 429.0}, control1: {894.728, 0, 422.25}, control2: {897.75, 0, 425.272}},
-          {kind: Line, end: {897.75, 0, 531.0}},
-          {kind: CubicBezier, end: {891.0, 0, 537.75}, control1: {897.75, 0, 534.728}, control2: {894.728, 0, 537.75}},
-          {kind: Line, end: {789.0, 0, 537.75}},
-          {kind: CubicBezier, end: {782.25, 0, 531.0}, control1: {785.272, 0, 537.75}, control2: {782.25, 0, 534.728}},
-          {kind: Line, end: {782.25, 0, 429.0}},
-          {kind: CubicBezier, end: {789.0, 0, 422.25}, control1: {782.25, 0, 425.272}, control2: {785.272, 0, 422.25}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 288 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        Cab: {tint: 0}
-      }
-    }
-  }
-  if age_q >= 715 {
-    "loop_46" {
-      lane {
-        Path3D: {start: {789.0, 0, -297.75}, closed: true, segments: [
-          {kind: Line, end: {891.0, 0, -297.75}},
-          {kind: CubicBezier, end: {897.75, 0, -291.0}, control1: {894.728, 0, -297.75}, control2: {897.75, 0, -294.728}},
-          {kind: Line, end: {897.75, 0, -189.0}},
-          {kind: CubicBezier, end: {891.0, 0, -182.25}, control1: {897.75, 0, -185.272}, control2: {894.728, 0, -182.25}},
-          {kind: Line, end: {789.0, 0, -182.25}},
-          {kind: CubicBezier, end: {782.25, 0, -189.0}, control1: {785.272, 0, -182.25}, control2: {782.25, 0, -185.272}},
-          {kind: Line, end: {782.25, 0, -291.0}},
-          {kind: CubicBezier, end: {789.0, 0, -297.75}, control1: {782.25, 0, -294.728}, control2: {785.272, 0, -297.75}}]}
-      }
-      "car_0" {
-        PathFollow: {path: lane, speed: 9.3837, distance: 66 + clock[PathFollow].distance * 0.93837, mode: PathFollowLoop, orient: true}
-        model { Rotation: {0, 1.5708, 0}; Rover: {} }
-      }
-    }
-  }
   if age_q >= 826 {
     "line_x1_0" {
       lane {
         Path3D: {start: {123.568, 0, -417.75}, closed: true, segments: [
           {kind: Line, end: {836.432, 0, -417.75}},
-          {kind: CubicBezier, end: {836.432, 0, -422.25}, control1: {839.432, 0, -417.75}, control2: {839.432, 0, -422.25}},
+          {kind: CubicBezier, end: {836.432, 0, -422.25}, control1: {839.432, 0, -417.75},
+            control2: {839.432, 0, -422.25}},
           {kind: Line, end: {123.568, 0, -422.25}},
-          {kind: CubicBezier, end: {123.568, 0, -417.75}, control1: {120.568, 0, -422.25}, control2: {120.568, 0, -417.75}}]}
+          {kind: CubicBezier, end: {123.568, 0, -417.75}, control1: {120.568, 0, -422.25},
+            control2: {120.568, 0, -417.75}}]}
       }
+
       "car_2" {
-        PathFollow: {path: lane, speed: 10.0, distance: 273.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 273.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_5" {
-        PathFollow: {path: lane, speed: 10.0, distance: 633.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 633.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_7" {
-        PathFollow: {path: lane, speed: 10.0, distance: 873.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 873.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_8" {
-        PathFollow: {path: lane, speed: 10.0, distance: 993.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 993.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_9" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1113.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1113.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
     }
   }
+
   if age_q >= 503 && age_q < 826 {
     "line_x1_1" {
       lane {
         Path3D: {start: {123.568, 0, -417.75}, closed: true, segments: [
           {kind: Line, end: {236.432, 0, -417.75}},
-          {kind: CubicBezier, end: {236.432, 0, -422.25}, control1: {239.432, 0, -417.75}, control2: {239.432, 0, -422.25}},
+          {kind: CubicBezier, end: {236.432, 0, -422.25}, control1: {239.432, 0, -417.75},
+            control2: {239.432, 0, -422.25}},
           {kind: Line, end: {123.568, 0, -422.25}},
-          {kind: CubicBezier, end: {123.568, 0, -417.75}, control1: {120.568, 0, -422.25}, control2: {120.568, 0, -417.75}}]}
+          {kind: CubicBezier, end: {123.568, 0, -417.75}, control1: {120.568, 0, -422.25},
+            control2: {120.568, 0, -417.75}}]}
       }
+
       "car_0" {
-        PathFollow: {path: lane, speed: 10.0, distance: 33.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 33.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
     }
   }
+
   if age_q >= 866 {
     "line_x2_2" {
       lane {
         Path3D: {start: {3.568, 0, -297.75}, closed: true, segments: [
           {kind: Line, end: {956.432, 0, -297.75}},
-          {kind: CubicBezier, end: {956.432, 0, -302.25}, control1: {959.432, 0, -297.75}, control2: {959.432, 0, -302.25}},
+          {kind: CubicBezier, end: {956.432, 0, -302.25}, control1: {959.432, 0, -297.75},
+            control2: {959.432, 0, -302.25}},
           {kind: Line, end: {3.568, 0, -302.25}},
-          {kind: CubicBezier, end: {3.568, 0, -297.75}, control1: {0.568, 0, -302.25}, control2: {0.568, 0, -297.75}}]}
+          {kind: CubicBezier, end: {3.568, 0, -297.75}, control1: {0.568, 0, -302.25},
+            control2: {0.568, 0, -297.75}}]}
       }
+
       "car_1" {
-        PathFollow: {path: lane, speed: 10.0, distance: 153.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 153.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_2" {
-        PathFollow: {path: lane, speed: 10.0, distance: 273.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 273.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_4" {
-        PathFollow: {path: lane, speed: 10.0, distance: 513.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 513.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_5" {
-        PathFollow: {path: lane, speed: 10.0, distance: 633.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 633.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_6" {
-        PathFollow: {path: lane, speed: 10.0, distance: 753.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 753.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_7" {
-        PathFollow: {path: lane, speed: 10.0, distance: 873.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 873.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_8" {
-        PathFollow: {path: lane, speed: 10.0, distance: 993.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 993.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_9" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1113.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1113.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_14" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1713.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1713.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_15" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1833.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1833.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
     }
   }
+
   if age_q >= 544 && age_q < 866 {
     "line_x2_3" {
       lane {
         Path3D: {start: {3.568, 0, -297.75}, closed: true, segments: [
           {kind: Line, end: {476.432, 0, -297.75}},
-          {kind: CubicBezier, end: {476.432, 0, -302.25}, control1: {479.432, 0, -297.75}, control2: {479.432, 0, -302.25}},
+          {kind: CubicBezier, end: {476.432, 0, -302.25}, control1: {479.432, 0, -297.75},
+            control2: {479.432, 0, -302.25}},
           {kind: Line, end: {3.568, 0, -302.25}},
-          {kind: CubicBezier, end: {3.568, 0, -297.75}, control1: {0.568, 0, -302.25}, control2: {0.568, 0, -297.75}}]}
+          {kind: CubicBezier, end: {3.568, 0, -297.75}, control1: {0.568, 0, -302.25},
+            control2: {0.568, 0, -297.75}}]}
       }
+
       "car_0" {
-        PathFollow: {path: lane, speed: 10.0, distance: 33.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 33.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_1" {
-        PathFollow: {path: lane, speed: 10.0, distance: 153.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 153.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_6" {
-        PathFollow: {path: lane, speed: 10.0, distance: 753.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 753.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_7" {
-        PathFollow: {path: lane, speed: 10.0, distance: 873.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 873.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
     }
   }
+
   if age_q >= 970 {
     "line_x3_4" {
       lane {
         Path3D: {start: {-116.432, 0, -177.75}, closed: true, segments: [
           {kind: Line, end: {1076.432, 0, -177.75}},
-          {kind: CubicBezier, end: {1076.432, 0, -182.25}, control1: {1079.432, 0, -177.75}, control2: {1079.432, 0, -182.25}},
+          {kind: CubicBezier, end: {1076.432, 0, -182.25}, control1: {1079.432, 0, -177.75},
+            control2: {1079.432, 0, -182.25}},
           {kind: Line, end: {-116.432, 0, -182.25}},
-          {kind: CubicBezier, end: {-116.432, 0, -177.75}, control1: {-119.432, 0, -182.25}, control2: {-119.432, 0, -177.75}}]}
+          {kind: CubicBezier, end: {-116.432, 0, -177.75}, control1: {-119.432, 0, -182.25},
+            control2: {-119.432, 0, -177.75}}]}
       }
+
       "car_0" {
-        PathFollow: {path: lane, speed: 10.0, distance: 33.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 33.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_2" {
-        PathFollow: {path: lane, speed: 10.0, distance: 273.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 273.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_3" {
-        PathFollow: {path: lane, speed: 10.0, distance: 393.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 393.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_4" {
-        PathFollow: {path: lane, speed: 10.0, distance: 513.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 513.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_5" {
-        PathFollow: {path: lane, speed: 10.0, distance: 633.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 633.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_7" {
-        PathFollow: {path: lane, speed: 10.0, distance: 873.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 873.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_9" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1113.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1113.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_10" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1233.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1233.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_11" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1353.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1353.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_18" {
-        PathFollow: {path: lane, speed: 10.0, distance: 2193.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 2193.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_19" {
-        PathFollow: {path: lane, speed: 10.0, distance: 2313.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 2313.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
     }
   }
+
   if age_q >= 518 && age_q < 970 {
     "line_x3_5" {
       lane {
         Path3D: {start: {-116.432, 0, -177.75}, closed: true, segments: [
           {kind: Line, end: {596.432, 0, -177.75}},
-          {kind: CubicBezier, end: {596.432, 0, -182.25}, control1: {599.432, 0, -177.75}, control2: {599.432, 0, -182.25}},
+          {kind: CubicBezier, end: {596.432, 0, -182.25}, control1: {599.432, 0, -177.75},
+            control2: {599.432, 0, -182.25}},
           {kind: Line, end: {-116.432, 0, -182.25}},
-          {kind: CubicBezier, end: {-116.432, 0, -177.75}, control1: {-119.432, 0, -182.25}, control2: {-119.432, 0, -177.75}}]}
+          {kind: CubicBezier, end: {-116.432, 0, -177.75}, control1: {-119.432, 0, -182.25},
+            control2: {-119.432, 0, -177.75}}]}
       }
+
       "car_1" {
-        PathFollow: {path: lane, speed: 10.0, distance: 153.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 153.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_4" {
-        PathFollow: {path: lane, speed: 10.0, distance: 513.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 513.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_6" {
-        PathFollow: {path: lane, speed: 10.0, distance: 753.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 753.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_9" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1113.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1113.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_11" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1353.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1353.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
     }
   }
+
   if age_q >= 940 {
     "line_x4_6" {
       lane {
         Path3D: {start: {-116.432, 0, -57.75}, closed: true, segments: [
           {kind: Line, end: {1076.432, 0, -57.75}},
-          {kind: CubicBezier, end: {1076.432, 0, -62.25}, control1: {1079.432, 0, -57.75}, control2: {1079.432, 0, -62.25}},
+          {kind: CubicBezier, end: {1076.432, 0, -62.25}, control1: {1079.432, 0, -57.75},
+            control2: {1079.432, 0, -62.25}},
           {kind: Line, end: {-116.432, 0, -62.25}},
-          {kind: CubicBezier, end: {-116.432, 0, -57.75}, control1: {-119.432, 0, -62.25}, control2: {-119.432, 0, -57.75}}]}
+          {kind: CubicBezier, end: {-116.432, 0, -57.75}, control1: {-119.432, 0, -62.25},
+            control2: {-119.432, 0, -57.75}}]}
       }
+
       "car_4" {
-        PathFollow: {path: lane, speed: 10.0, distance: 513.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 513.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_6" {
-        PathFollow: {path: lane, speed: 10.0, distance: 753.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 753.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_8" {
-        PathFollow: {path: lane, speed: 10.0, distance: 993.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 993.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_9" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1113.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1113.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_15" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1833.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1833.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_19" {
-        PathFollow: {path: lane, speed: 10.0, distance: 2313.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 2313.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
     }
   }
+
   if age_q >= 518 && age_q < 940 {
     "line_x4_7" {
       lane {
         Path3D: {start: {-116.432, 0, -57.75}, closed: true, segments: [
           {kind: Line, end: {596.432, 0, -57.75}},
-          {kind: CubicBezier, end: {596.432, 0, -62.25}, control1: {599.432, 0, -57.75}, control2: {599.432, 0, -62.25}},
+          {kind: CubicBezier, end: {596.432, 0, -62.25}, control1: {599.432, 0, -57.75},
+            control2: {599.432, 0, -62.25}},
           {kind: Line, end: {-116.432, 0, -62.25}},
-          {kind: CubicBezier, end: {-116.432, 0, -57.75}, control1: {-119.432, 0, -62.25}, control2: {-119.432, 0, -57.75}}]}
+          {kind: CubicBezier, end: {-116.432, 0, -57.75}, control1: {-119.432, 0, -62.25},
+            control2: {-119.432, 0, -57.75}}]}
       }
+
       "car_1" {
-        PathFollow: {path: lane, speed: 10.0, distance: 153.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 153.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_2" {
-        PathFollow: {path: lane, speed: 10.0, distance: 273.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 273.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_4" {
-        PathFollow: {path: lane, speed: 10.0, distance: 513.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 513.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_5" {
-        PathFollow: {path: lane, speed: 10.0, distance: 633.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 633.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_8" {
-        PathFollow: {path: lane, speed: 10.0, distance: 993.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 993.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_10" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1233.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1233.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
     }
   }
+
   if age_q >= 998 {
     "line_x6_8" {
       lane {
         Path3D: {start: {-116.432, 0, 182.25}, closed: true, segments: [
           {kind: Line, end: {1076.432, 0, 182.25}},
-          {kind: CubicBezier, end: {1076.432, 0, 177.75}, control1: {1079.432, 0, 182.25}, control2: {1079.432, 0, 177.75}},
+          {kind: CubicBezier, end: {1076.432, 0, 177.75}, control1: {1079.432, 0, 182.25},
+            control2: {1079.432, 0, 177.75}},
           {kind: Line, end: {-116.432, 0, 177.75}},
-          {kind: CubicBezier, end: {-116.432, 0, 182.25}, control1: {-119.432, 0, 177.75}, control2: {-119.432, 0, 182.25}}]}
+          {kind: CubicBezier, end: {-116.432, 0, 182.25}, control1: {-119.432, 0, 177.75},
+            control2: {-119.432, 0, 182.25}}]}
       }
+
       "car_0" {
-        PathFollow: {path: lane, speed: 10.0, distance: 33.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 33.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_5" {
-        PathFollow: {path: lane, speed: 10.0, distance: 633.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 633.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_7" {
-        PathFollow: {path: lane, speed: 10.0, distance: 873.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 873.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_8" {
-        PathFollow: {path: lane, speed: 10.0, distance: 993.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 993.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_9" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1113.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1113.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_11" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1353.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1353.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_13" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1593.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1593.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_14" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1713.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1713.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_18" {
-        PathFollow: {path: lane, speed: 10.0, distance: 2193.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 2193.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
     }
   }
+
   if age_q >= 533 && age_q < 998 {
     "line_x6_9" {
       lane {
         Path3D: {start: {-116.432, 0, 182.25}, closed: true, segments: [
           {kind: Line, end: {596.432, 0, 182.25}},
-          {kind: CubicBezier, end: {596.432, 0, 177.75}, control1: {599.432, 0, 182.25}, control2: {599.432, 0, 177.75}},
+          {kind: CubicBezier, end: {596.432, 0, 177.75}, control1: {599.432, 0, 182.25},
+            control2: {599.432, 0, 177.75}},
           {kind: Line, end: {-116.432, 0, 177.75}},
-          {kind: CubicBezier, end: {-116.432, 0, 182.25}, control1: {-119.432, 0, 177.75}, control2: {-119.432, 0, 182.25}}]}
+          {kind: CubicBezier, end: {-116.432, 0, 182.25}, control1: {-119.432, 0, 177.75},
+            control2: {-119.432, 0, 182.25}}]}
       }
+
       "car_0" {
-        PathFollow: {path: lane, speed: 10.0, distance: 33.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 33.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_1" {
-        PathFollow: {path: lane, speed: 10.0, distance: 153.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 153.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_2" {
-        PathFollow: {path: lane, speed: 10.0, distance: 273.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 273.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_3" {
-        PathFollow: {path: lane, speed: 10.0, distance: 393.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 393.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_4" {
-        PathFollow: {path: lane, speed: 10.0, distance: 513.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 513.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_6" {
-        PathFollow: {path: lane, speed: 10.0, distance: 753.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 753.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_7" {
-        PathFollow: {path: lane, speed: 10.0, distance: 873.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 873.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
     }
   }
+
   if age_q >= 916 {
     "line_x7_10" {
       lane {
         Path3D: {start: {3.568, 0, 302.25}, closed: true, segments: [
           {kind: Line, end: {956.432, 0, 302.25}},
-          {kind: CubicBezier, end: {956.432, 0, 297.75}, control1: {959.432, 0, 302.25}, control2: {959.432, 0, 297.75}},
+          {kind: CubicBezier, end: {956.432, 0, 297.75}, control1: {959.432, 0, 302.25},
+            control2: {959.432, 0, 297.75}},
           {kind: Line, end: {3.568, 0, 297.75}},
-          {kind: CubicBezier, end: {3.568, 0, 302.25}, control1: {0.568, 0, 297.75}, control2: {0.568, 0, 302.25}}]}
+          {kind: CubicBezier, end: {3.568, 0, 302.25}, control1: {0.568, 0, 297.75},
+            control2: {0.568, 0, 302.25}}]}
       }
+
       "car_3" {
-        PathFollow: {path: lane, speed: 10.0, distance: 393.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 393.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_5" {
-        PathFollow: {path: lane, speed: 10.0, distance: 633.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 633.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_7" {
-        PathFollow: {path: lane, speed: 10.0, distance: 873.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 873.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_8" {
-        PathFollow: {path: lane, speed: 10.0, distance: 993.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 993.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_15" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1833.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1833.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
     }
   }
+
   if age_q >= 481 && age_q < 916 {
     "line_x7_11" {
       lane {
         Path3D: {start: {3.568, 0, 302.25}, closed: true, segments: [
           {kind: Line, end: {476.432, 0, 302.25}},
-          {kind: CubicBezier, end: {476.432, 0, 297.75}, control1: {479.432, 0, 302.25}, control2: {479.432, 0, 297.75}},
+          {kind: CubicBezier, end: {476.432, 0, 297.75}, control1: {479.432, 0, 302.25},
+            control2: {479.432, 0, 297.75}},
           {kind: Line, end: {3.568, 0, 297.75}},
-          {kind: CubicBezier, end: {3.568, 0, 302.25}, control1: {0.568, 0, 297.75}, control2: {0.568, 0, 302.25}}]}
+          {kind: CubicBezier, end: {3.568, 0, 302.25}, control1: {0.568, 0, 297.75},
+            control2: {0.568, 0, 302.25}}]}
       }
+
       "car_0" {
-        PathFollow: {path: lane, speed: 10.0, distance: 33.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 33.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_2" {
-        PathFollow: {path: lane, speed: 10.0, distance: 273.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 273.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_4" {
-        PathFollow: {path: lane, speed: 10.0, distance: 513.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 513.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_5" {
-        PathFollow: {path: lane, speed: 10.0, distance: 633.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 633.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
     }
   }
+
   if age_q >= 861 {
     "line_x8_12" {
       lane {
         Path3D: {start: {123.568, 0, 422.25}, closed: true, segments: [
           {kind: Line, end: {836.432, 0, 422.25}},
-          {kind: CubicBezier, end: {836.432, 0, 417.75}, control1: {839.432, 0, 422.25}, control2: {839.432, 0, 417.75}},
+          {kind: CubicBezier, end: {836.432, 0, 417.75}, control1: {839.432, 0, 422.25},
+            control2: {839.432, 0, 417.75}},
           {kind: Line, end: {123.568, 0, 417.75}},
-          {kind: CubicBezier, end: {123.568, 0, 422.25}, control1: {120.568, 0, 417.75}, control2: {120.568, 0, 422.25}}]}
+          {kind: CubicBezier, end: {123.568, 0, 422.25}, control1: {120.568, 0, 417.75},
+            control2: {120.568, 0, 422.25}}]}
       }
+
       "car_3" {
-        PathFollow: {path: lane, speed: 10.0, distance: 393.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 393.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_6" {
-        PathFollow: {path: lane, speed: 10.0, distance: 753.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 753.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_9" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1113.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1113.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_11" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1353.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1353.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
     }
   }
+
   if age_q >= 544 && age_q < 861 {
     "line_x8_13" {
       lane {
         Path3D: {start: {123.568, 0, 422.25}, closed: true, segments: [
           {kind: Line, end: {356.432, 0, 422.25}},
-          {kind: CubicBezier, end: {356.432, 0, 417.75}, control1: {359.432, 0, 422.25}, control2: {359.432, 0, 417.75}},
+          {kind: CubicBezier, end: {356.432, 0, 417.75}, control1: {359.432, 0, 422.25},
+            control2: {359.432, 0, 417.75}},
           {kind: Line, end: {123.568, 0, 417.75}},
-          {kind: CubicBezier, end: {123.568, 0, 422.25}, control1: {120.568, 0, 417.75}, control2: {120.568, 0, 422.25}}]}
+          {kind: CubicBezier, end: {123.568, 0, 422.25}, control1: {120.568, 0, 417.75},
+            control2: {120.568, 0, 422.25}}]}
       }
+
       "car_1" {
-        PathFollow: {path: lane, speed: 10.0, distance: 153.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 153.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_2" {
-        PathFollow: {path: lane, speed: 10.0, distance: 273.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 273.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
     }
   }
+
   if age_q >= 277 {
     "line_z5_14" {
       lane {
         Path3D: {start: {-62.25, 0, -236.432}, closed: true, segments: [
           {kind: Line, end: {-62.25, 0, 236.432}},
-          {kind: CubicBezier, end: {-57.75, 0, 236.432}, control1: {-62.25, 0, 239.432}, control2: {-57.75, 0, 239.432}},
+          {kind: CubicBezier, end: {-57.75, 0, 236.432}, control1: {-62.25, 0, 239.432},
+            control2: {-57.75, 0, 239.432}},
           {kind: Line, end: {-57.75, 0, -236.432}},
-          {kind: CubicBezier, end: {-62.25, 0, -236.432}, control1: {-57.75, 0, -239.432}, control2: {-62.25, 0, -239.432}}]}
+          {kind: CubicBezier, end: {-62.25, 0, -236.432}, control1: {-57.75, 0, -239.432},
+            control2: {-62.25, 0, -239.432}}]}
       }
+
       "car_0" {
-        PathFollow: {path: lane, speed: 10.0, distance: 93.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 93.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_3" {
-        PathFollow: {path: lane, speed: 10.0, distance: 453.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 453.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_4" {
-        PathFollow: {path: lane, speed: 10.0, distance: 573.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 573.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_5" {
-        PathFollow: {path: lane, speed: 10.0, distance: 693.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 693.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_7" {
-        PathFollow: {path: lane, speed: 10.0, distance: 933.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 933.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
     }
   }
+
   if age_q >= 381 {
     "line_z6_15" {
       lane {
         Path3D: {start: {57.75, 0, -356.432}, closed: true, segments: [
           {kind: Line, end: {57.75, 0, 356.432}},
-          {kind: CubicBezier, end: {62.25, 0, 356.432}, control1: {57.75, 0, 359.432}, control2: {62.25, 0, 359.432}},
+          {kind: CubicBezier, end: {62.25, 0, 356.432}, control1: {57.75, 0, 359.432},
+            control2: {62.25, 0, 359.432}},
           {kind: Line, end: {62.25, 0, -356.432}},
-          {kind: CubicBezier, end: {57.75, 0, -356.432}, control1: {62.25, 0, -359.432}, control2: {57.75, 0, -359.432}}]}
+          {kind: CubicBezier, end: {57.75, 0, -356.432}, control1: {62.25, 0, -359.432},
+            control2: {57.75, 0, -359.432}}]}
       }
+
       "car_2" {
-        PathFollow: {path: lane, speed: 10.0, distance: 333.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 333.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_6" {
-        PathFollow: {path: lane, speed: 10.0, distance: 813.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 813.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_7" {
-        PathFollow: {path: lane, speed: 10.0, distance: 933.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 933.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_9" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1173.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1173.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
     }
   }
+
   if age_q >= 503 {
     "line_z7_16" {
       lane {
         Path3D: {start: {177.75, 0, -476.432}, closed: true, segments: [
           {kind: Line, end: {177.75, 0, 476.432}},
-          {kind: CubicBezier, end: {182.25, 0, 476.432}, control1: {177.75, 0, 479.432}, control2: {182.25, 0, 479.432}},
+          {kind: CubicBezier, end: {182.25, 0, 476.432}, control1: {177.75, 0, 479.432},
+            control2: {182.25, 0, 479.432}},
           {kind: Line, end: {182.25, 0, -476.432}},
-          {kind: CubicBezier, end: {177.75, 0, -476.432}, control1: {182.25, 0, -479.432}, control2: {177.75, 0, -479.432}}]}
+          {kind: CubicBezier, end: {177.75, 0, -476.432}, control1: {182.25, 0, -479.432},
+            control2: {177.75, 0, -479.432}}]}
       }
+
       "car_0" {
-        PathFollow: {path: lane, speed: 10.0, distance: 93.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 93.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_2" {
-        PathFollow: {path: lane, speed: 10.0, distance: 333.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 333.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_3" {
-        PathFollow: {path: lane, speed: 10.0, distance: 453.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 453.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_5" {
-        PathFollow: {path: lane, speed: 10.0, distance: 693.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 693.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_7" {
-        PathFollow: {path: lane, speed: 10.0, distance: 933.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 933.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_8" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1053.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1053.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_9" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1173.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1173.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_10" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1293.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1293.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_11" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1413.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1413.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_13" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1653.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1653.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_14" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1773.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1773.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
     }
   }
+
   if age_q >= 567 {
     "line_z8_17" {
       lane {
         Path3D: {start: {297.75, 0, -476.432}, closed: true, segments: [
           {kind: Line, end: {297.75, 0, 476.432}},
-          {kind: CubicBezier, end: {302.25, 0, 476.432}, control1: {297.75, 0, 479.432}, control2: {302.25, 0, 479.432}},
+          {kind: CubicBezier, end: {302.25, 0, 476.432}, control1: {297.75, 0, 479.432},
+            control2: {302.25, 0, 479.432}},
           {kind: Line, end: {302.25, 0, -476.432}},
-          {kind: CubicBezier, end: {297.75, 0, -476.432}, control1: {302.25, 0, -479.432}, control2: {297.75, 0, -479.432}}]}
+          {kind: CubicBezier, end: {297.75, 0, -476.432}, control1: {302.25, 0, -479.432},
+            control2: {297.75, 0, -479.432}}]}
       }
+
       "car_3" {
-        PathFollow: {path: lane, speed: 10.0, distance: 453.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 453.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_5" {
-        PathFollow: {path: lane, speed: 10.0, distance: 693.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 693.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_6" {
-        PathFollow: {path: lane, speed: 10.0, distance: 813.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 813.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_10" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1293.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1293.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_12" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1533.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1533.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_13" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1653.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1653.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_15" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1893.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1893.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
     }
   }
+
   if age_q >= 544 && age_q < 567 {
     "line_z8_18" {
       lane {
         Path3D: {start: {297.75, 0, -356.432}, closed: true, segments: [
           {kind: Line, end: {297.75, 0, 476.432}},
-          {kind: CubicBezier, end: {302.25, 0, 476.432}, control1: {297.75, 0, 479.432}, control2: {302.25, 0, 479.432}},
+          {kind: CubicBezier, end: {302.25, 0, 476.432}, control1: {297.75, 0, 479.432},
+            control2: {302.25, 0, 479.432}},
           {kind: Line, end: {302.25, 0, -356.432}},
-          {kind: CubicBezier, end: {297.75, 0, -356.432}, control1: {302.25, 0, -359.432}, control2: {297.75, 0, -359.432}}]}
+          {kind: CubicBezier, end: {297.75, 0, -356.432}, control1: {302.25, 0, -359.432},
+            control2: {297.75, 0, -359.432}}]}
       }
+
       "car_0" {
-        PathFollow: {path: lane, speed: 10.0, distance: 93.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 93.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_1" {
-        PathFollow: {path: lane, speed: 10.0, distance: 213.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 213.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_6" {
-        PathFollow: {path: lane, speed: 10.0, distance: 813.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 813.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_9" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1173.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1173.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_11" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1413.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1413.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
     }
   }
+
   if age_q >= 603 {
     "line_z9_19" {
       lane {
         Path3D: {start: {417.75, 0, -476.432}, closed: true, segments: [
           {kind: Line, end: {417.75, 0, 476.432}},
-          {kind: CubicBezier, end: {422.25, 0, 476.432}, control1: {417.75, 0, 479.432}, control2: {422.25, 0, 479.432}},
+          {kind: CubicBezier, end: {422.25, 0, 476.432}, control1: {417.75, 0, 479.432},
+            control2: {422.25, 0, 479.432}},
           {kind: Line, end: {422.25, 0, -476.432}},
-          {kind: CubicBezier, end: {417.75, 0, -476.432}, control1: {422.25, 0, -479.432}, control2: {417.75, 0, -479.432}}]}
+          {kind: CubicBezier, end: {417.75, 0, -476.432}, control1: {422.25, 0, -479.432},
+            control2: {417.75, 0, -479.432}}]}
       }
+
       "car_0" {
-        PathFollow: {path: lane, speed: 10.0, distance: 93.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 93.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_3" {
-        PathFollow: {path: lane, speed: 10.0, distance: 453.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 453.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_4" {
-        PathFollow: {path: lane, speed: 10.0, distance: 573.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 573.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_6" {
-        PathFollow: {path: lane, speed: 10.0, distance: 813.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 813.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_7" {
-        PathFollow: {path: lane, speed: 10.0, distance: 933.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 933.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_8" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1053.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1053.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_11" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1413.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1413.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_14" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1773.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1773.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
     }
   }
+
   if age_q >= 544 && age_q < 603 {
     "line_z9_20" {
       lane {
         Path3D: {start: {417.75, 0, -356.432}, closed: true, segments: [
           {kind: Line, end: {417.75, 0, 356.432}},
-          {kind: CubicBezier, end: {422.25, 0, 356.432}, control1: {417.75, 0, 359.432}, control2: {422.25, 0, 359.432}},
+          {kind: CubicBezier, end: {422.25, 0, 356.432}, control1: {417.75, 0, 359.432},
+            control2: {422.25, 0, 359.432}},
           {kind: Line, end: {422.25, 0, -356.432}},
-          {kind: CubicBezier, end: {417.75, 0, -356.432}, control1: {422.25, 0, -359.432}, control2: {417.75, 0, -359.432}}]}
+          {kind: CubicBezier, end: {417.75, 0, -356.432}, control1: {422.25, 0, -359.432},
+            control2: {417.75, 0, -359.432}}]}
       }
+
       "car_0" {
-        PathFollow: {path: lane, speed: 10.0, distance: 93.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 93.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_1" {
-        PathFollow: {path: lane, speed: 10.0, distance: 213.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 213.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_3" {
-        PathFollow: {path: lane, speed: 10.0, distance: 453.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 453.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_6" {
-        PathFollow: {path: lane, speed: 10.0, distance: 813.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 813.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_8" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1053.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1053.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_9" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1173.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1173.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_11" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1413.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1413.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
     }
   }
+
   if age_q >= 687 {
     "line_z10_21" {
       lane {
         Path3D: {start: {537.75, 0, -476.432}, closed: true, segments: [
           {kind: Line, end: {537.75, 0, 476.432}},
-          {kind: CubicBezier, end: {542.25, 0, 476.432}, control1: {537.75, 0, 479.432}, control2: {542.25, 0, 479.432}},
+          {kind: CubicBezier, end: {542.25, 0, 476.432}, control1: {537.75, 0, 479.432},
+            control2: {542.25, 0, 479.432}},
           {kind: Line, end: {542.25, 0, -476.432}},
-          {kind: CubicBezier, end: {537.75, 0, -476.432}, control1: {542.25, 0, -479.432}, control2: {537.75, 0, -479.432}}]}
+          {kind: CubicBezier, end: {537.75, 0, -476.432}, control1: {542.25, 0, -479.432},
+            control2: {537.75, 0, -479.432}}]}
       }
+
       "car_1" {
-        PathFollow: {path: lane, speed: 10.0, distance: 213.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 213.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_8" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1053.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1053.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_13" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1653.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1653.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_14" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1773.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1773.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_15" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1893.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1893.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
     }
   }
+
   if age_q >= 533 && age_q < 687 {
     "line_z10_22" {
       lane {
         Path3D: {start: {537.75, 0, -236.432}, closed: true, segments: [
           {kind: Line, end: {537.75, 0, 236.432}},
-          {kind: CubicBezier, end: {542.25, 0, 236.432}, control1: {537.75, 0, 239.432}, control2: {542.25, 0, 239.432}},
+          {kind: CubicBezier, end: {542.25, 0, 236.432}, control1: {537.75, 0, 239.432},
+            control2: {542.25, 0, 239.432}},
           {kind: Line, end: {542.25, 0, -236.432}},
-          {kind: CubicBezier, end: {537.75, 0, -236.432}, control1: {542.25, 0, -239.432}, control2: {537.75, 0, -239.432}}]}
+          {kind: CubicBezier, end: {537.75, 0, -236.432}, control1: {542.25, 0, -239.432},
+            control2: {537.75, 0, -239.432}}]}
       }
+
       "car_5" {
-        PathFollow: {path: lane, speed: 10.0, distance: 693.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 693.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_7" {
-        PathFollow: {path: lane, speed: 10.0, distance: 933.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 933.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
     }
   }
+
   if age_q >= 775 {
     "line_z11_23" {
       lane {
         Path3D: {start: {657.75, 0, -476.432}, closed: true, segments: [
           {kind: Line, end: {657.75, 0, 476.432}},
-          {kind: CubicBezier, end: {662.25, 0, 476.432}, control1: {657.75, 0, 479.432}, control2: {662.25, 0, 479.432}},
+          {kind: CubicBezier, end: {662.25, 0, 476.432}, control1: {657.75, 0, 479.432},
+            control2: {662.25, 0, 479.432}},
           {kind: Line, end: {662.25, 0, -476.432}},
-          {kind: CubicBezier, end: {657.75, 0, -476.432}, control1: {662.25, 0, -479.432}, control2: {657.75, 0, -479.432}}]}
+          {kind: CubicBezier, end: {657.75, 0, -476.432}, control1: {662.25, 0, -479.432},
+            control2: {657.75, 0, -479.432}}]}
       }
+
       "car_0" {
-        PathFollow: {path: lane, speed: 10.0, distance: 93.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 93.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_2" {
-        PathFollow: {path: lane, speed: 10.0, distance: 333.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 333.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_4" {
-        PathFollow: {path: lane, speed: 10.0, distance: 573.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 573.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_6" {
-        PathFollow: {path: lane, speed: 10.0, distance: 813.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 813.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_12" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1533.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1533.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_13" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1653.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1653.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
     }
   }
+
   if age_q >= 861 {
     "line_z12_24" {
       lane {
         Path3D: {start: {777.75, 0, -476.432}, closed: true, segments: [
           {kind: Line, end: {777.75, 0, 476.432}},
-          {kind: CubicBezier, end: {782.25, 0, 476.432}, control1: {777.75, 0, 479.432}, control2: {782.25, 0, 479.432}},
+          {kind: CubicBezier, end: {782.25, 0, 476.432}, control1: {777.75, 0, 479.432},
+            control2: {782.25, 0, 479.432}},
           {kind: Line, end: {782.25, 0, -476.432}},
-          {kind: CubicBezier, end: {777.75, 0, -476.432}, control1: {782.25, 0, -479.432}, control2: {777.75, 0, -479.432}}]}
+          {kind: CubicBezier, end: {777.75, 0, -476.432}, control1: {782.25, 0, -479.432},
+            control2: {777.75, 0, -479.432}}]}
       }
+
       "car_0" {
-        PathFollow: {path: lane, speed: 10.0, distance: 93.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 93.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_2" {
-        PathFollow: {path: lane, speed: 10.0, distance: 333.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 333.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_3" {
-        PathFollow: {path: lane, speed: 10.0, distance: 453.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 453.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_10" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1293.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1293.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_12" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1533.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1533.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_13" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1653.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1653.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_14" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1773.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1773.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
     }
   }
+
   if age_q >= 916 {
     "line_z13_25" {
       lane {
         Path3D: {start: {897.75, 0, -356.432}, closed: true, segments: [
           {kind: Line, end: {897.75, 0, 356.432}},
-          {kind: CubicBezier, end: {902.25, 0, 356.432}, control1: {897.75, 0, 359.432}, control2: {902.25, 0, 359.432}},
+          {kind: CubicBezier, end: {902.25, 0, 356.432}, control1: {897.75, 0, 359.432},
+            control2: {902.25, 0, 359.432}},
           {kind: Line, end: {902.25, 0, -356.432}},
-          {kind: CubicBezier, end: {897.75, 0, -356.432}, control1: {902.25, 0, -359.432}, control2: {897.75, 0, -359.432}}]}
+          {kind: CubicBezier, end: {897.75, 0, -356.432}, control1: {902.25, 0, -359.432},
+            control2: {897.75, 0, -359.432}}]}
       }
+
       "car_0" {
-        PathFollow: {path: lane, speed: 10.0, distance: 93.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 93.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_2" {
-        PathFollow: {path: lane, speed: 10.0, distance: 333.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 333.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_4" {
-        PathFollow: {path: lane, speed: 10.0, distance: 573.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 573.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_5" {
-        PathFollow: {path: lane, speed: 10.0, distance: 693.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 693.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_6" {
-        PathFollow: {path: lane, speed: 10.0, distance: 813.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 813.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "car_7" {
-        PathFollow: {path: lane, speed: 10.0, distance: 933.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 933.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_8" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1053.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1053.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 2}
       }
+
       "car_9" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1173.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1173.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_11" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1413.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1413.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
     }
   }
+
   if age_q >= 998 {
     "line_z14_26" {
       lane {
         Path3D: {start: {1017.75, 0, -236.432}, closed: true, segments: [
           {kind: Line, end: {1017.75, 0, 236.432}},
-          {kind: CubicBezier, end: {1022.25, 0, 236.432}, control1: {1017.75, 0, 239.432}, control2: {1022.25, 0, 239.432}},
+          {kind: CubicBezier, end: {1022.25, 0, 236.432}, control1: {1017.75, 0, 239.432},
+            control2: {1022.25, 0, 239.432}},
           {kind: Line, end: {1022.25, 0, -236.432}},
-          {kind: CubicBezier, end: {1017.75, 0, -236.432}, control1: {1022.25, 0, -239.432}, control2: {1017.75, 0, -239.432}}]}
+          {kind: CubicBezier, end: {1017.75, 0, -236.432}, control1: {1022.25, 0, -239.432},
+            control2: {1017.75, 0, -239.432}}]}
       }
+
       "car_1" {
-        PathFollow: {path: lane, speed: 10.0, distance: 213.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 213.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_4" {
-        PathFollow: {path: lane, speed: 10.0, distance: 573.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 573.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
+
       "car_6" {
-        PathFollow: {path: lane, speed: 10.0, distance: 813.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 813.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         model { Rotation: {0, 1.5708, 0}; Rover: {} }
       }
+
       "car_7" {
-        PathFollow: {path: lane, speed: 10.0, distance: 933.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 933.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 1}
       }
     }
   }
+
   convoy {
     lane {
       Path3D: {start: {-246.434, 0, 6.25}, closed: true, segments: [
         {kind: Line, end: {-189.25, 0, 6.25}},
-        {kind: CubicBezier, end: {-182.25, 0, 13.25}, control1: {-185.38, 0, 6.25}, control2: {-182.25, 0, 9.38}},
+        {kind: CubicBezier, end: {-182.25, 0, 13.25}, control1: {-185.38, 0, 6.25},
+          control2: {-182.25, 0, 9.38}},
         {kind: Line, end: {-182.25, 0, 55.25}},
-        {kind: CubicBezier, end: {-175.25, 0, 62.25}, control1: {-182.25, 0, 59.12}, control2: {-179.12, 0, 62.25}},
+        {kind: CubicBezier, end: {-175.25, 0, 62.25}, control1: {-182.25, 0, 59.12},
+          control2: {-179.12, 0, 62.25}},
         {kind: Line, end: {956.432, 0, 62.25}},
-        {kind: CubicBezier, end: {956.432, 0, 57.75}, control1: {959.432, 0, 62.25}, control2: {959.432, 0, 57.75}},
+        {kind: CubicBezier, end: {956.432, 0, 57.75}, control1: {959.432, 0, 62.25},
+          control2: {959.432, 0, 57.75}},
         {kind: Line, end: {-170.75, 0, 57.75}},
-        {kind: CubicBezier, end: {-177.75, 0, 50.75}, control1: {-174.62, 0, 57.75}, control2: {-177.75, 0, 54.62}},
+        {kind: CubicBezier, end: {-177.75, 0, 50.75}, control1: {-174.62, 0, 57.75},
+          control2: {-177.75, 0, 54.62}},
         {kind: Line, end: {-177.75, 0, 8.75}},
-        {kind: CubicBezier, end: {-184.75, 0, 1.75}, control1: {-177.75, 0, 4.88}, control2: {-180.88, 0, 1.75}},
+        {kind: CubicBezier, end: {-184.75, 0, 1.75}, control1: {-177.75, 0, 4.88},
+          control2: {-180.88, 0, 1.75}},
         {kind: Line, end: {-246.434, 0, 1.75}},
-        {kind: CubicBezier, end: {-246.434, 0, 6.25}, control1: {-249.434, 0, 1.75}, control2: {-249.434, 0, 6.25}}]}
+        {kind: CubicBezier, end: {-246.434, 0, 6.25}, control1: {-249.434, 0, 1.75},
+          control2: {-249.434, 0, 6.25}}]}
     }
+
     if age_q >= 40 {
       "truck_0" {
-        PathFollow: {path: lane, speed: 10.0, distance: 93.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 93.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Truck: {kind: 0}
       }
     }
+
     if age_q >= 110 {
       "truck_1" {
-        PathFollow: {path: lane, speed: 10.0, distance: 213.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 213.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Truck: {kind: 1}
       }
     }
+
     if age_q >= 180 {
       "truck_2" {
-        PathFollow: {path: lane, speed: 10.0, distance: 453.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 453.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Truck: {kind: 0}
       }
     }
+
     if age_q >= 250 {
       "truck_3" {
-        PathFollow: {path: lane, speed: 10.0, distance: 693.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 693.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Truck: {kind: 1}
       }
     }
+
     if age_q >= 320 {
       "truck_4" {
-        PathFollow: {path: lane, speed: 10.0, distance: 933.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 933.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Truck: {kind: 0}
       }
     }
+
     if age_q >= 390 {
       "truck_5" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1053.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1053.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Truck: {kind: 1}
       }
     }
+
     if age_q >= 460 {
       "truck_6" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1293.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1293.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Truck: {kind: 0}
       }
     }
+
     if age_q >= 530 {
       "truck_7" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1533.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1533.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Truck: {kind: 1}
       }
     }
+
     if age_q >= 600 {
       "truck_8" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1773.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1773.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Truck: {kind: 0}
       }
     }
+
     if age_q >= 670 {
       "truck_9" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1893.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1893.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Truck: {kind: 1}
       }
     }
+
     if age_q >= 740 {
       "truck_10" {
-        PathFollow: {path: lane, speed: 10.0, distance: 2133.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 2133.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Truck: {kind: 0}
       }
     }
+
     if age_q >= 810 {
       "truck_11" {
-        PathFollow: {path: lane, speed: 10.0, distance: 2373.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 2373.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Truck: {kind: 1}
       }
     }
+
     if age_q >= 420 {
       "cab_6" {
-        PathFollow: {path: lane, speed: 10.0, distance: 813.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0, distance: 813.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
+
       "cab_9" {
-        PathFollow: {path: lane, speed: 10.0, distance: 1173.93 + clock[PathFollow].distance, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: lane, speed: 10.0,
+          distance: 1173.93 + traffic.clock[PathFollow].distance,
+          mode: PathFollowLoop, orient: true}
         Cab: {tint: 0}
       }
     }
   }
 }
 
-
 orbital {
   Position: {0, 0.12, 0}
+
   if age_q >= 600 {
     for t in 0..14 {
       "rig_{t}" {
-        PathFollow: {path: beltway.route, speed: t % 2 == 0 ? 14 : -14, distance: t * 331, mode: PathFollowLoop, orient: true}
+        PathFollow: {path: beltway.route, speed: t % 2 == 0 ? 14 : -14, distance: t * 331,
+          mode: PathFollowLoop, orient: true}
+
         if t % 2 == 0 {
           model { Position: {3.2, 0, 0}; Truck: {kind: t % 3} }
         } else if t % 4 == 1 {
@@ -2008,24 +1565,32 @@ orbital {
 
 haul {
   Position: {0, 0, 0}
+
   if age_q >= 70 {
     road_a : Concrete { Position: {1245, 0.05, -627}; Box: {208, 0.08, 9} }
     road_b : Concrete { Position: {1145, 0.05, -452}; Box: {9, 0.08, 358} }
     route {
       Path3D: {start: {1333, 0.1, -625}, closed: true, segments: [
-          {kind: CubicBezier, end: {1335, 0.1, -627}, control1: {1334.1, 0.1, -625}, control2: {1335, 0.1, -625.9}},
-          {kind: Line, end: {1335, 0.1, -627}},
-          {kind: CubicBezier, end: {1333, 0.1, -629}, control1: {1335, 0.1, -628.1}, control2: {1334.1, 0.1, -629}},
-          {kind: Line, end: {1150, 0.1, -629}},
-          {kind: CubicBezier, end: {1143, 0.1, -622}, control1: {1146.13, 0.1, -629}, control2: {1143, 0.1, -625.87}},
-          {kind: Line, end: {1143, 0.1, -282}},
-          {kind: CubicBezier, end: {1145, 0.1, -280}, control1: {1143, 0.1, -280.9}, control2: {1143.9, 0.1, -280}},
-          {kind: Line, end: {1145, 0.1, -280}},
-          {kind: CubicBezier, end: {1147, 0.1, -282}, control1: {1146.1, 0.1, -280}, control2: {1147, 0.1, -280.9}},
-          {kind: Line, end: {1147, 0.1, -618}},
-          {kind: CubicBezier, end: {1154, 0.1, -625}, control1: {1147, 0.1, -621.87}, control2: {1150.13, 0.1, -625}},
-          {kind: Line, end: {1333, 0.1, -625}}]}
+        {kind: CubicBezier, end: {1335, 0.1, -627}, control1: {1334.1, 0.1, -625},
+          control2: {1335, 0.1, -625.9}},
+        {kind: Line, end: {1335, 0.1, -627}},
+        {kind: CubicBezier, end: {1333, 0.1, -629}, control1: {1335, 0.1, -628.1},
+          control2: {1334.1, 0.1, -629}},
+        {kind: Line, end: {1150, 0.1, -629}},
+        {kind: CubicBezier, end: {1143, 0.1, -622}, control1: {1146.13, 0.1, -629},
+          control2: {1143, 0.1, -625.87}},
+        {kind: Line, end: {1143, 0.1, -282}},
+        {kind: CubicBezier, end: {1145, 0.1, -280}, control1: {1143, 0.1, -280.9},
+          control2: {1143.9, 0.1, -280}},
+        {kind: Line, end: {1145, 0.1, -280}},
+        {kind: CubicBezier, end: {1147, 0.1, -282}, control1: {1146.1, 0.1, -280},
+          control2: {1147, 0.1, -280.9}},
+        {kind: Line, end: {1147, 0.1, -618}},
+        {kind: CubicBezier, end: {1154, 0.1, -625}, control1: {1147, 0.1, -621.87},
+          control2: {1150.13, 0.1, -625}},
+        {kind: Line, end: {1333, 0.1, -625}}]}
     }
+
     for t in 0..5 {
       if age_q >= 70 + t * 120 {
         "tanker_{t}" {
@@ -2039,9 +1604,11 @@ haul {
 
 maglev {
   Position: {0, 0, -60}
+
   if age_q >= 300 {
     const xe: f32 = min(-60 + (age_q - 300) * 2.4, 1140)
     const span: i32 = floor((xe + 60) / 30)
+
     for p in 0..41 {
       if p <= span {
         "pier_{p}" {
@@ -2051,10 +1618,23 @@ maglev {
         }
       }
     }
+
     beam_n : Steel { Position: {(xe - 60) / 2, 11, -3}; Box: {xe + 60, 0.9, 1.6} }
     beam_s : Steel { Position: {(xe - 60) / 2, 11, 3}; Box: {xe + 60, 0.9, 1.6} }
-    glow_n : Lamp { Position: {(xe - 60) / 2, 10.5, -3.85}; Rgb: {120, 200, 255}; Emissive = {color: {110, 190, 255}}; Box: {xe + 60, 0.12, 0.1} }
-    glow_s : Lamp { Position: {(xe - 60) / 2, 10.5, 3.85}; Rgb: {120, 200, 255}; Emissive = {color: {110, 190, 255}}; Box: {xe + 60, 0.12, 0.1} }
+    glow_n : Lamp {
+      Position: {(xe - 60) / 2, 10.5, -3.85}
+      Rgb: {120, 200, 255}
+      Emissive = {color: {110, 190, 255}}
+      Box: {xe + 60, 0.12, 0.1}
+    }
+
+    glow_s : Lamp {
+      Position: {(xe - 60) / 2, 10.5, 3.85}
+      Rgb: {120, 200, 255}
+      Emissive = {color: {110, 190, 255}}
+      Box: {xe + 60, 0.12, 0.1}
+    }
+
     for s in 0..4 {
       if -60 + s * 360 + 120 <= xe {
         "station_{s}" {
@@ -2062,9 +1642,14 @@ maglev {
           deck : Concrete { Position: {0, 10.2, 0}; Box: {44, 0.6, 16} }
           roof : ShellDim { Position: {0, 16.4, 0}; Box: {46, 0.5, 15} }
           skylight : Skylight { Position: {0, 16.7, 0}; Box: {40, 0.2, 5} }
+
           for q in 0..4 {
-            "post_{q}" : Steel { Position: {q * 14 - 21, 13.3, q % 2 == 0 ? -7 : 7}; Box: {0.6, 6, 0.6} }
+            "post_{q}" : Steel {
+              Position: {q * 14 - 21, 13.3, q % 2 == 0 ? -7 : 7}
+              Box: {0.6, 6, 0.6}
+            }
           }
+
           stair_a : Shell { Position: {-14, 5, 0}; Box: {6, 10, 6} }
           stair_b : Shell { Position: {14, 5, 0}; Box: {6, 10, 6} }
           glaze_a : Storefront { Position: {-14, 5.5, 3.04}; Box: {4.4, 8, 0.1} }
@@ -2082,24 +1667,35 @@ maglev {
           rail_s : Steel { Position: {0, 11.9, -5.6}; Box: {36, 0.1, 0.14} }
           fascia : Accent { Position: {0, 16.1, 7.55}; Box: {46, 0.8, 0.12} }
           fascia_b : Accent { Position: {0, 16.1, -7.55}; Box: {46, 0.8, 0.12} }
-          sign : Lamp { Position: {0, 15, 7.4}; Rgb: {120, 190, 255}; Emissive = {color: {110, 180, 255}}; Box: {8, 0.9, 0.1} }
+          sign : Lamp {
+            Position: {0, 15, 7.4}
+            Rgb: {120, 190, 255}
+            Emissive = {color: {110, 180, 255}}
+            Box: {8, 0.9, 0.1}
+          }
+
           for k in 0..4 {
             "bench_{k}" : DarkSteel { Position: {k * 9 - 13.5, 10.9, 0}; Box: {4, 0.5, 1} }
           }
         }
       }
     }
+
     route {
       Path3D: {start: {-50, 12.4, -3}, closed: true, segments: [
         {kind: Line, end: {xe - 10, 12.4, -3}},
-        {kind: CubicBezier, end: {xe - 10, 12.4, 3}, control1: {xe - 2, 12.4, -3}, control2: {xe - 2, 12.4, 3}},
+        {kind: CubicBezier, end: {xe - 10, 12.4, 3}, control1: {xe - 2, 12.4, -3},
+          control2: {xe - 2, 12.4, 3}},
         {kind: Line, end: {-50, 12.4, 3}},
-        {kind: CubicBezier, end: {-50, 12.4, -3}, control1: {-58, 12.4, 3}, control2: {-58, 12.4, -3}}]}
+        {kind: CubicBezier, end: {-50, 12.4, -3}, control1: {-58, 12.4, 3},
+          control2: {-58, 12.4, -3}}]}
     }
+
     for t in 0..2 {
       for c in 0..4 {
         "train_{t}_{c}" {
-          PathFollow: {path: route, speed: 26, distance: t * (xe + 60) + c * 11.5, mode: PathFollowLoop, orient: true}
+          PathFollow: {path: route, speed: 26, distance: t * (xe + 60) + c * 11.5,
+            mode: PathFollowLoop, orient: true}
           body : Hull { Position: {0, 1.5, 0}; Box: {2.8, 2.5, 10.6} }
           roof : ShellDim { Position: {0, 2.85, 0}; Box: {2.4, 0.25, 9.8} }
           band : Visor { Position: {0, 1.85, 0}; Box: {2.86, 0.85, 9.0} }
@@ -2112,13 +1708,25 @@ maglev {
           bogie_b : DarkSteel { Position: {0, 0.15, 3.6}; Box: {2.2, 0.4, 2.4} }
           gang : DarkSteel { Position: {0, 1.5, 5.45}; Box: {2.2, 2.2, 0.3} }
           vent : Steel { Position: {0, 3.05, 1.5}; Box: {1.4, 0.2, 2.4} }
+
           if c == 3 {
             nose : Hull { Position: {0, 1.2, -5.9}; Rotation: {-0.5, 0, 0}; Box: {2.8, 1.6, 1.4} }
-            screen : Visor { Position: {0, 2.25, -5.55}; Rotation: {0.55, 0, 0}; Box: {2.5, 0.9, 0.06} }
+            screen : Visor {
+              Position: {0, 2.25, -5.55}
+              Rotation: {0.55, 0, 0}
+              Box: {2.5, 0.9, 0.06}
+            }
+
             head : Lamp { Position: {0, 0.85, -6.5}; Box: {2.0, 0.14, 0.06} }
           }
+
           if c == 0 {
-            tail { Position: {0, 1.0, 5.62}; Box: {2.0, 0.14, 0.04}; Rgb: {255, 60, 40}; Emissive: {strength: 6, color: {255, 40, 30}} }
+            tail {
+              Position: {0, 1.0, 5.62}
+              Box: {2.0, 0.14, 0.04}
+              Rgb: {255, 60, 40}
+              Emissive: {strength: 6, color: {255, 40, 30}}
+            }
           }
         }
       }
@@ -2128,6 +1736,7 @@ maglev {
 
 skyway {
   Position: {0, 0, 0}
+
   for k in 0..14 {
     if age_q >= 260 + k * 52 {
       const fam: i32 = k % 3
@@ -2135,38 +1744,51 @@ skyway {
       const cz: f32 = (th(k, 22) - 0.5) * 900
       const hx: f32 = 120 + th(k, 23) * 380
       const hz: f32 = 80 + th(k, 24) * 220
-      const alt: f32 = fam == 0 ? 36 + th(k, 25) * 22 : (fam == 1 ? 62 + th(k, 25) * 34 : 48 + th(k, 25) * 18)
+      const alt: f32 = fam == 0 ? 36 +
+        th(k, 25) * 22 : (fam == 1 ? 62 + th(k, 25) * 34 : 48 + th(k, 25) * 18)
       "lane_{k}" {
         Position: {cx, alt, cz}
         route {
           if th(k, 26) > 0.5 {
             Path3D: {start: {-hx + 50, 0, -hz}, closed: true, segments: [
               {kind: Line, end: {hx - 50, 0, -hz}},
-              {kind: CubicBezier, end: {hx, 0, -hz + 50}, control1: {hx - 22.38, 0, -hz}, control2: {hx, 0, -hz + 22.38}},
+              {kind: CubicBezier, end: {hx, 0, -hz + 50}, control1: {hx - 22.38, 0, -hz},
+                control2: {hx, 0, -hz + 22.38}},
               {kind: Line, end: {hx, 0, hz - 50}},
-              {kind: CubicBezier, end: {hx - 50, 0, hz}, control1: {hx, 0, hz - 22.38}, control2: {hx - 22.38, 0, hz}},
+              {kind: CubicBezier, end: {hx - 50, 0, hz}, control1: {hx, 0, hz - 22.38},
+                control2: {hx - 22.38, 0, hz}},
               {kind: Line, end: {-hx + 50, 0, hz}},
-              {kind: CubicBezier, end: {-hx, 0, hz - 50}, control1: {-hx + 22.38, 0, hz}, control2: {-hx, 0, hz - 22.38}},
+              {kind: CubicBezier, end: {-hx, 0, hz - 50}, control1: {-hx + 22.38, 0, hz},
+                control2: {-hx, 0, hz - 22.38}},
               {kind: Line, end: {-hx, 0, -hz + 50}},
-              {kind: CubicBezier, end: {-hx + 50, 0, -hz}, control1: {-hx, 0, -hz + 22.38}, control2: {-hx + 22.38, 0, -hz}}]}
+              {kind: CubicBezier, end: {-hx + 50, 0, -hz}, control1: {-hx, 0, -hz + 22.38},
+                control2: {-hx + 22.38, 0, -hz}}]}
           } else {
             Path3D: {start: {-hx + 50, 0, hz}, closed: true, segments: [
               {kind: Line, end: {hx - 50, 0, hz}},
-              {kind: CubicBezier, end: {hx, 0, hz - 50}, control1: {hx - 22.38, 0, hz}, control2: {hx, 0, hz - 22.38}},
+              {kind: CubicBezier, end: {hx, 0, hz - 50}, control1: {hx - 22.38, 0, hz},
+                control2: {hx, 0, hz - 22.38}},
               {kind: Line, end: {hx, 0, -hz + 50}},
-              {kind: CubicBezier, end: {hx - 50, 0, -hz}, control1: {hx, 0, -hz + 22.38}, control2: {hx - 22.38, 0, -hz}},
+              {kind: CubicBezier, end: {hx - 50, 0, -hz}, control1: {hx, 0, -hz + 22.38},
+                control2: {hx - 22.38, 0, -hz}},
               {kind: Line, end: {-hx + 50, 0, -hz}},
-              {kind: CubicBezier, end: {-hx, 0, -hz + 50}, control1: {-hx + 22.38, 0, -hz}, control2: {-hx, 0, -hz + 22.38}},
+              {kind: CubicBezier, end: {-hx, 0, -hz + 50}, control1: {-hx + 22.38, 0, -hz},
+                control2: {-hx, 0, -hz + 22.38}},
               {kind: Line, end: {-hx, 0, hz - 50}},
-              {kind: CubicBezier, end: {-hx + 50, 0, hz}, control1: {-hx, 0, hz - 22.38}, control2: {-hx + 22.38, 0, hz}}]}
+              {kind: CubicBezier, end: {-hx + 50, 0, hz}, control1: {-hx, 0, hz - 22.38},
+                control2: {-hx + 22.38, 0, hz}}]}
           }
         }
+
         for s in 0..3 {
           if s < (fam == 0 ? 3 : (fam == 1 ? 2 : 1)) {
             "drone_{s}" {
-              PathFollow: {path: route, speed: fam == 0 ? 19 : (fam == 1 ? 26 : 12), distance: s * (hx + hz) * 4 / 3 + th(k, 27) * 300, mode: PathFollowLoop, orient: true}
+              PathFollow: {path: route, speed: fam == 0 ? 19 : (fam == 1 ? 26 : 12),
+                distance: s * (hx + hz) * 4 / 3 + th(k, 27) * 300, mode: PathFollowLoop,
+                orient: true}
               frame {
                 Rotation: {fam == 2 ? -0.04 : -0.1, 0, 0}
+
                 if fam == 0 {
                   CourierDrone: {spin: 38}
                 } else if fam == 1 {
@@ -2201,6 +1823,7 @@ template Sortie {
       Rgb: {255, 170, 100}
       PointLight: {intensity: 0, range: 260}
     }
+
     plume {
       Position: {0, 2.4 - 6 * k, 0}
       Scale: {0, 0, 0}
@@ -2214,6 +1837,7 @@ template Sortie {
         BlendMode: {Additive}
         NoShadow
       }
+
       shock {
         Rotation: {3.1416, 0, 0}
         Position: {0, 1, 0}
@@ -2224,6 +1848,7 @@ template Sortie {
         BlendMode: {Additive}
         NoShadow
       }
+
       halo {
         Position: {0, -10, 0}
         Scale: {0.55, 2.2, 0.55}
@@ -2235,10 +1860,12 @@ template Sortie {
         NoShadow
       }
     }
+
     wake {
       Position: {0, -10 * k, 0}
       Emitter: {
-        max: 6000, rate: 0, shape: EmitterSphere, radius: 2.5 * k, direction: {0, -1, 0}, spread: 14,
+        max: 6000, rate: 0, shape: EmitterSphere, radius: 2.5 * k, direction: {0, -1, 0},
+        spread: 14,
         speed: {3, 9}, lifetime: {16, 26}, size: {7 * k, 13 * k}, opacity: {0.1, 0.22},
         color: {232, 214, 198}, color_variance: {12, 10, 8}, seed: 11
       }
@@ -2250,6 +1877,7 @@ template Sortie {
       }
     }
   }
+
   dust {
     Position: {0, 0.4, 0}
     Emitter: {
@@ -2264,10 +1892,12 @@ template Sortie {
       opacity: {keys: [{0, 0}, {0.1, 1}, {0.6, 0.7}, {1, 0}]}
     }
   }
+
   async {
     mut t: f32 = 0
     mut burn: f32 = 0
     await delay(lead)
+
     while true {
       craft[Position] = {0, 0, 0}
       craft[Rotation] = {0, 0, 0}
@@ -2277,6 +1907,7 @@ template Sortie {
       dust[Emitter].rate = 0
       await delay(dwell)
       t = 0
+
       while t < 36 {
         await next_frame()
         t += 1.0 / 60
@@ -2288,6 +1919,7 @@ template Sortie {
         craft.wake[Emitter].rate = t > 1.5 ? 160 : 0
         dust[Emitter].rate = t < 6 ? 900 * k : 0
       }
+
       craft[Scale] = {0, 0, 0}
       craft.plume[Scale] = {0, 0, 0}
       craft.glare[PointLight].intensity = 0
@@ -2295,6 +1927,7 @@ template Sortie {
       await delay(away)
       craft[Scale] = {1, 1, 1}
       t = 32
+
       while t > 0 {
         await next_frame()
         t = max(t - 1.0 / 60, 0)
@@ -2312,17 +1945,29 @@ template Sortie {
 
 sorties {
   Position: {0, 0, 0}
+
   if age_q >= 3 {
     main { Position: {-720, 0.6, 0}; Sortie: {dwell: 15, away: 14} }
   }
+
   if age_q >= 32 {
     hop_1 { Position: {-930, 0.6, 0}; Sortie: {h: 22, r: 3.2, dwell: 24, away: 22, lead: 40} }
   }
+
   if age_q >= 242 {
-    hop_0 { Position: {-930, 0.6, -170}; Rotation: {0, 0.5, 0}; Sortie: {h: 22, r: 3.2, dwell: 34, away: 30, lead: 8} }
+    hop_0 {
+      Position: {-930, 0.6, -170}
+      Rotation: {0, 0.5, 0}
+      Sortie: {h: 22, r: 3.2, dwell: 34, away: 30, lead: 8}
+    }
   }
+
   if age_q >= 462 {
-    hop_2 { Position: {-930, 0.6, 170}; Rotation: {0, -0.5, 0}; Sortie: {h: 28, r: 3.8, dwell: 20, away: 40, lead: 70} }
+    hop_2 {
+      Position: {-930, 0.6, 170}
+      Rotation: {0, -0.5, 0}
+      Sortie: {h: 28, r: 3.8, dwell: 20, away: 40, lead: 70}
+    }
   }
 }
 
@@ -2331,6 +1976,7 @@ async {
     await delay(0.1)
     const d: f32 = traffic.clock[PathFollow].distance
     const p: i32 = d < 45 ? 0 : (d < 60 ? 1 : (d < 105 ? 2 : 3))
+
     if p != colony.signal {
       colony.signal = p
     }

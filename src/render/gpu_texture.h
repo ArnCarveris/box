@@ -131,9 +131,14 @@ void box_gpu_texture_page_give(
     box_gpu_texture_page_t *page,
     uint32_t layer);
 
+/** Subresource of a texture to use as output */
+typedef enum box_gpu_texture_layout_t {
+    BOX_GPU_TEXTURE_STANDALONE, /**< Independent texture */
+    BOX_GPU_TEXTURE_LAYER,      /**< One layer of an array */
+    BOX_GPU_TEXTURE_BASE_LAYER  /**< Base mip of an array layer */
+} box_gpu_texture_layout_t;
+
 /** Get the texture of a handle that a texture graph writes, creating it with storage binding
- * (unless R8Unorm) and a full mip chain (one level for the unfilterable R32Float and RGBA32Float)
- * when the handle has none of the size and format; a replaced image is released.
  *
  * An RGBA8Unorm texture has an sRGB view, which the color layers sample. Its levels below the
  * first are generated once box_gpu_texture_output_written queued them.
@@ -148,8 +153,7 @@ void box_gpu_texture_page_give(
  * @param height Height of the first level
  * @param format RGBA8Unorm, RGBA16Float, R8Unorm, R32Float or RGBA32Float
  * @param color The texture holds display encoded color, whose levels average linear light
- * @param layered The output may be a layer of a page, false for one whose consumers read the
- * whole texture
+ * @param layout Subresource layout of the output texture
  * @return The texture
  */
 box_gpu_texture_t* box_gpu_texture_output(
@@ -159,7 +163,7 @@ box_gpu_texture_t* box_gpu_texture_output(
     uint32_t height,
     WGPUTextureFormat format,
     bool color,
-    bool layered);
+    box_gpu_texture_layout_t layout);
 
 /** Record a render pass that writes the first level of the texture of a handle from a view of
  * the same size through the blit pipeline, for a format that cannot be a storage texture.
@@ -220,6 +224,15 @@ WGPUTextureView box_gpu_texture_sampled_view(
 WGPUTextureView box_gpu_texture_cookie(
     box_gpu_t *gpu,
     uint32_t handle);
+
+/** Get the view of every level of a texture as stored, as an array of its one layer, which a
+ * light cookie binds.
+ *
+ * @param tex The texture
+ * @return The view, made the first time
+ */
+WGPUTextureView box_gpu_texture_layered(
+    box_gpu_texture_t *tex);
 
 /** Get the view a particle sprite samples a texture through, decoded from sRGB, and queue its
  * levels for generation in linear light.

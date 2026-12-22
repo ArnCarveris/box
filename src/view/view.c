@@ -52,11 +52,13 @@ static void box_view_ctor(
             .filter_size = 3,
             .fade = 0.2f,
             .blend = 0.1f,
-            .interval = {1, 1, 1, 1}
+            .min_caster_texels = 4.0f,
+            .refresh_budget = 2
         };
         values[i].culling = (CullSettings){
             .enabled = true,
             .occlusion = true,
+            .receivers = true,
             .min_dimension_px = 1.0f,
             .bounds = true,
             .portals = true

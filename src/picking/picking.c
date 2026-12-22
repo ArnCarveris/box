@@ -176,7 +176,9 @@ static PointerCursor box_pick_shape(
 {
     ecs_entity_t chain[BOX_PICK_CHAIN_MAX];
     int32_t i, count = pick->target ? box_pick_chain(world, st, pick, chain) : 0;
-    PointerCursor result = CursorDefault;
+    const Cursor *fallback = !pick->handler && pick->cursor_view ?
+        ecs_get(world, pick->cursor_view, Cursor) : NULL;
+    PointerCursor result = fallback ? fallback->shape : CursorDefault;
     for (i = 0; i < count && ecs_is_alive(world, chain[i]); i ++) {
         const Cursor *c = ecs_get(world, chain[i], Cursor);
         if (c) {
@@ -585,7 +587,12 @@ void BoxPickingUpdate(
         box_pick_refresh(world, st);
     }
 
-    box_input_cursor_shape(world, ecs_singleton_get(world, PickStatus)->shape);
+    InputDevice *dev = box_input_device(world);
+    PointerCursor shape = ecs_singleton_get(world, PickStatus)->shape;
+    dev->cursor = shape >= CursorDefault && shape <= CursorNotAllowed ? shape : CursorDefault;
+    if (dev->backend.cursor && dev->cursor != dev->cursor_applied) {
+        ecs_run_post_frame(world, box_input_cursor_sync, NULL);
+    }
 }
 
 void box_pick_hook_set(
@@ -664,8 +671,8 @@ static void box_pick_function(
     ecs_value_t *result)
 {
     vec2 point = { *(float*)argv[1].ptr, *(float*)argv[2].ptr };
-    (void)argc;
-    box_pick_view_at(ctx->world, ctx->ctx, *(ecs_entity_t*)argv[0].ptr, point, result->ptr);
+    ecs_entity_t ignore = argc > 3 ? *(ecs_entity_t*)argv[3].ptr : 0;
+    box_pick_view_at(ctx->world, ctx->ctx, *(ecs_entity_t*)argv[0].ptr, point, ignore, result->ptr);
 }
 
 /** The project script function: where a point of the scene of a view is on its surface.
@@ -717,6 +724,25 @@ static void box_pick_ray_plane_function(
             glm_vec3_add(out->point, ECS_CONST_CAST(float*, origin), out->point);
         }
     }
+}
+
+/** The ground script function: the ground below a point of the scene of an entity, passing
+ * through the entity and its children.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The entity and the point
+ * @param result Receives the GroundHit
+ */
+static void box_pick_ground_function(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_entity_t e = *(ecs_entity_t*)argv[0].ptr;
+    (void)argc;
+    box_pick_ground(ctx->world, box_view_scene_of(ctx->world, e), argv[1].ptr, e, result->ptr);
 }
 
 /** The ray_axis script function: how far along an axis the point of the axis nearest to a ray
@@ -781,6 +807,7 @@ void BoxPickingImport(
     ECS_META_COMPONENT(world, PickHit);
     ECS_META_COMPONENT(world, ScreenPoint);
     ECS_META_COMPONENT(world, RayPlaneHit);
+    ECS_META_COMPONENT(world, GroundHit);
     ecs_set_name_prefix(world, "Picking");
     ECS_COMPONENT_DEFINE(world, PickingState);
     ecs_set_name_prefix(world, NULL);
@@ -824,7 +851,8 @@ void BoxPickingImport(
         .name = "pick",
         .return_type = ecs_id(PickHit),
         .params = {
-            { "view", ecs_id(ecs_entity_t) }, { "x", ecs_id(ecs_f32_t) }, { "y", ecs_id(ecs_f32_t) }
+            { "view", ecs_id(ecs_entity_t) }, { "x", ecs_id(ecs_f32_t) },
+            { "y", ecs_id(ecs_f32_t) }, { "ignore", ecs_id(ecs_entity_t), true }
         },
         .callback = box_pick_function,
         .ctx = st
@@ -846,6 +874,13 @@ void BoxPickingImport(
             { "point", ecs_id(vec3) }, { "normal", ecs_id(vec3) }
         },
         .callback = box_pick_ray_plane_function
+    });
+
+    ecs_function(world, {
+        .name = "ground",
+        .return_type = ecs_id(GroundHit),
+        .params = {{ "entity", ecs_id(ecs_entity_t) }, { "point", ecs_id(vec3) }},
+        .callback = box_pick_ground_function
     });
 
     ecs_function(world, {

@@ -14,6 +14,8 @@ enable clip_distances;
 #include "include/octant.wgsl"
 #include "include/place_local.wgsl"
 #include "include/fullscreen_triangle.wgsl"
+#include "include/receivers.wgsl"
+#include "include/pool_vertex.wgsl"
 
 // The casters of a WindSway material move by the Wind (MeshShader.wind) as the mesh shaders move
 // them, set per pipeline for the batches whose shapes have one (caster_wind).
@@ -39,8 +41,15 @@ struct Cascade {
 };
 
 @group(0) @binding(0) var<uniform> cascade: Cascade;
+@group(0) @binding(4) var<storage, read> cut_data: array<vec4f>;
+#include "include/cutout.wgsl"
 @group(1) @binding(0) var<storage, read> transforms: array<InstanceTransform>;
 @group(1) @binding(1) var<storage, read> surface_assets: array<vec4f>;
+
+fn mesh_vec(i: u32) -> vec4u {
+    return bitcast<vec4u>(surface_assets[i]);
+}
+
 @group(1) @binding(2) var<storage, read> shadings: array<MeshShading>;
 @group(1) @binding(3) var<storage, read> surfaces: array<SurfaceData>;
 @group(1) @binding(4) var<storage, read> materials: array<Material>;
@@ -75,6 +84,8 @@ struct CasterOut {
     @location(4) object: vec4f,
     @location(5) object_normal: vec3f,
     @location(8) reveal: f32,
+    @location(9) cut_world_position: vec3f,
+    @location(10) @interpolate(flat) cut: u32,
     // Dither code of the DrawRange of the caster with draw_range, 0 without
     @location(7) @interpolate(flat) range: u32,
 };
@@ -90,6 +101,8 @@ struct PointOut {
     @location(4) object: vec4f,
     @location(5) object_normal: vec3f,
     @location(8) reveal: f32,
+    @location(9) cut_world_position: vec3f,
+    @location(10) @interpolate(flat) cut: u32,
 #ifdef BOX_SHADOW_CLIP_DISTANCES
     @builtin(clip_distances) clip: array<f32, 3>,
 #else
@@ -179,6 +192,70 @@ fn octant_distances(world: vec3f) -> vec3f {
     return fullscreen(index).pos;
 }
 
+// Where a layer of the shadow map reads the cache of the static casters of its cascade
+// (box_gpu_shadow_restore_t).
+struct Restore {
+    // x, y: texel of the cache that holds texel 0, 0 of the layer, z: layer of the cache, w: edge
+    // of a layer in texels.
+    texels: vec4u,
+    // x: depth of the layer per depth of the cache, y: depth of the layer at depth 0 of the cache.
+    depth: vec2f,
+    // First word of the receiver mask of the cascade in restore_receivers plus one, 0 for none.
+    mask: u32,
+    pad: u32,
+};
+
+@group(0) @binding(1) var<uniform> restore: Restore;
+@group(0) @binding(2) var restore_cache: texture_depth_2d_array;
+@group(0) @binding(3) var restore_receivers: texture_2d<u32>;
+
+// Tiles of a layer along each axis a restore by the receiver mask draws, an instance each: a tile
+// covers RECEIVER_TEXELS / RESTORE_TILES texels of the mask on each axis, a byte of a word of each
+// of its rows.
+const RESTORE_TILES: u32 = 32u;
+
+// The corners of the two triangles of a tile.
+const RESTORE_CORNERS = array<vec2f, 6>(vec2f(0.0, 0.0), vec2f(1.0, 0.0), vec2f(0.0, 1.0),
+    vec2f(0.0, 1.0), vec2f(1.0, 0.0), vec2f(1.0, 1.0));
+
+// The layer whole for an instance past the tiles, else a tile of the layer: its two triangles
+// when the receiver mask of the cascade marks one of its texels, a point outside the layer when
+// no surface the view draws reads it.
+@vertex fn vs_restore(@builtin(vertex_index) index: u32,
+    @builtin(instance_index) tile: u32) -> @builtin(position) vec4f {
+    if (tile >= RESTORE_TILES * RESTORE_TILES) {
+        return fullscreen(index).pos;
+    }
+
+    let t = vec2u(tile % RESTORE_TILES, tile / RESTORE_TILES);
+    let rows = RECEIVER_TEXELS / RESTORE_TILES;
+    var marked = 0u;
+    for (var r = 0u; r < rows; r++) {
+        let word = restore.mask - 1u + (t.y * rows + r) * RECEIVER_ROW + t.x * rows / 32u;
+        let bits = textureLoad(restore_receivers,
+            vec2u(word % RECEIVER_STRIDE, word / RECEIVER_STRIDE), 0).x;
+        marked |= (bits >> ((t.x * rows) % 32u)) & ((1u << rows) - 1u);
+    }
+
+    var result = vec4f(2.0, 2.0, 0.0, 1.0);
+    if (marked != 0u) {
+        let corner = (vec2f(t) + RESTORE_CORNERS[index]) / f32(RESTORE_TILES);
+        result = vec4f(corner * 2.0 - 1.0, 0.0, 1.0);
+    }
+
+    return result;
+}
+
+// The depth of the cache at a texel of the layer, the texels of the window wrapping around the
+// edges of the cache, in the depth range of the layer: past its far plane at 0, nearer the light
+// than its near plane at 1.
+@fragment fn fs_restore(@builtin(position) pos: vec4f) -> @builtin(frag_depth) f32 {
+    let n = restore.texels.w;
+    let t = (vec2u(pos.xy) + restore.texels.xy) % vec2u(n);
+    let depth = textureLoad(restore_cache, t, restore.texels.z, 0);
+    return clamp(depth * restore.depth.x + restore.depth.y, 0.0, 1.0);
+}
+
 // The alpha test attributes of a vertex, with the UV transformed as vs of mesh.wgsl does. Reads
 // surface_data, so the position comes first.
 fn cutout_attributes(v: VertexIn, o: ptr<function, CasterOut>) {
@@ -203,7 +280,8 @@ fn cutout_attributes(v: VertexIn, o: ptr<function, CasterOut>) {
         (*o).uv = mapping_fit_faces(material, v.position, v.normal, v.uv,
             cutout_scale(slot_of(v.slot),
                 instance_model(transforms[slot_of(v.slot)], cascade.origin)));
-    } else if (material_mapped(material) && surface_data.p[0].x == 0.0) {
+    } else if (material_mapped(material) &&
+        (surface_data.p[0].x == 0.0 || surface_data.p[0].x == 6.0)) {
         cutout_mapping(v, material, v.position, v.normal, o);
     } else if (material_frame(material)) {
         let local = place_local(v.position, v.normal);
@@ -298,6 +376,8 @@ fn caster_cutout(v: VertexIn) -> CasterOut {
     var o: CasterOut;
     o.range = caster_range(v.slot);
     o.pos = cascade.matrix * vec4f(caster_world_mesh(slot_of(v.slot), v.position), 1.0);
+    o.cut_world_position = caster_world_mesh(slot_of(v.slot),v.position);
+    o.cut = u32(transforms[slot_of(v.slot)].cell.w) >> 1u;
     cutout_attributes_mesh(v, &o);
     return o;
 }
@@ -306,6 +386,8 @@ fn caster_cutout_surface(v: VertexIn) -> CasterOut {
     var o: CasterOut;
     o.range = caster_range(v.slot);
     o.pos = caster_position(v);
+    o.cut_world_position = caster_world(v);
+    o.cut = u32(transforms[slot_of(v.slot)].cell.w) >> 1u;
     cutout_attributes(v, &o);
     return o;
 }
@@ -361,6 +443,66 @@ fn caster_skin_data(d: VertexData) {
     return o;
 }
 
+// The pooled draws of the plain casters and parametric surfaces (pool_vertex.wgsl), with and
+// without per vertex data.
+@vertex fn vs_pool(p: PooledIn) -> ShadowOut {
+    let v = pooled_vertex(p, pooled_index(p));
+    return ShadowOut(cascade.matrix * vec4f(caster_world_mesh(slot_of(v.slot), v.position), 1.0),
+        caster_range(v.slot));
+}
+
+@vertex fn vs_pool_data(p: PooledIn) -> ShadowOut {
+    let index = pooled_index(p);
+    let v = pooled_vertex(p, index);
+    let d = pooled_data(p, index);
+    wind_vertex_data(d.data0, d.data2, d.data3);
+    return ShadowOut(cascade.matrix * vec4f(caster_world_mesh(slot_of(v.slot), v.position), 1.0),
+        caster_range(v.slot));
+}
+
+@vertex fn vs_cutout_pool(p: PooledIn) -> CasterOut {
+    return caster_cutout(pooled_vertex(p, pooled_index(p)));
+}
+
+@vertex fn vs_pool_surface(p: PooledIn) -> ShadowOut {
+    let v = pooled_vertex(p, pooled_index(p));
+    return ShadowOut(caster_position(v), caster_range(v.slot));
+}
+
+@vertex fn vs_pool_surface_data(p: PooledIn) -> ShadowOut {
+    let index = pooled_index(p);
+    let v = pooled_vertex(p, index);
+    let d = pooled_data(p, index);
+    wind_vertex_data(d.data0, d.data2, d.data3);
+    caster_skin_data(d);
+    return ShadowOut(caster_position(v), caster_range(v.slot));
+}
+
+@vertex fn vs_cutout_pool_surface(p: PooledIn) -> CasterOut {
+    return caster_cutout_surface(pooled_vertex(p, pooled_index(p)));
+}
+
+@vertex fn vs_cutout_pool_surface_data(p: PooledIn) -> CasterOut {
+    let index = pooled_index(p);
+    let v = pooled_vertex(p, index);
+    let d = pooled_data(p, index);
+    wind_vertex_data(d.data0, d.data2, d.data3);
+    caster_skin_data(d);
+    var o = caster_cutout_surface(v);
+    o.reveal = caster_reveal(v, d);
+    return o;
+}
+
+@vertex fn vs_cutout_pool_data(p: PooledIn) -> CasterOut {
+    let index = pooled_index(p);
+    let v = pooled_vertex(p, index);
+    let d = pooled_data(p, index);
+    wind_vertex_data(d.data0, d.data2, d.data3);
+    var o = caster_cutout(v);
+    o.reveal = caster_reveal(v, d);
+    return o;
+}
+
 // Discard where the alpha times the albedo alpha of the batch is below the cutoff: at the
 // interpolated UV, or projected for a projected mapping (mapped not 0),
 // blended over the three axes with a blend (mapped above 1), as mapping_alpha makes it.
@@ -388,6 +530,7 @@ fn reveal_test(reveal: f32, pixel: vec2f) {
 }
 
 @fragment fn fs_cutout(f: CasterOut) {
+    if (cut_discard(f.cut,cut_world(f.cut_world_position,cascade.origin))) { discard; }
     reveal_test(f.reveal, f.pos.xy);
     caster_dither(f.range, f.pos);
     cutout_test(f.uv, f.alpha, f.cutoff, f.mapped, f.object, f.object_normal);
@@ -405,6 +548,7 @@ fn cutout_test_blend(uv: vec2f, alpha: f32, cutoff: f32, mapped: f32, object: ve
 }
 
 @fragment fn fs_cutout_blend(f: CasterOut) {
+    if (cut_discard(f.cut,cut_world(f.cut_world_position,cascade.origin))) { discard; }
     reveal_test(f.reveal, f.pos.xy);
     caster_dither(f.range, f.pos);
     cutout_test_blend(f.uv, f.alpha, f.cutoff, f.mapped, f.object, f.object_normal);
@@ -431,6 +575,8 @@ fn point_out(world: vec3f, c: CasterOut) -> PointOut {
     o.object = c.object;
     o.object_normal = c.object_normal;
     o.reveal = c.reveal;
+    o.cut = c.cut;
+    o.cut_world_position = world;
     o.range = 0u;
     o.clip = octant_clip(world);
     return o;
@@ -450,6 +596,7 @@ fn point_cutout(v: VertexIn) -> PointOut {
     let world = caster_world_mesh(slot_of(v.slot), v.position);
     var c: CasterOut;
     cutout_attributes_mesh(v, &c);
+    c.cut = u32(transforms[slot_of(v.slot)].cell.w) >> 1u;
     return point_out(world, c);
 }
 
@@ -457,6 +604,7 @@ fn point_cutout_surface(v: VertexIn) -> PointOut {
     let world = caster_world(v);
     var c: CasterOut;
     cutout_attributes(v, &c);
+    c.cut = u32(transforms[slot_of(v.slot)].cell.w) >> 1u;
     return point_out(world, c);
 }
 
@@ -499,11 +647,13 @@ fn point_cutout_surface(v: VertexIn) -> PointOut {
 #ifdef BOX_SHADOW_CLIP_DISTANCES
 // The clip distances already kept the fragment to its octant.
 @fragment fn fs_point_cutout(f: CasterOut) {
+    if (cut_discard(f.cut,cut_world(f.cut_world_position,cascade.origin))) { discard; }
     reveal_test(f.reveal, f.pos.xy);
     cutout_test(f.uv, f.alpha, f.cutoff, f.mapped, f.object, f.object_normal);
 }
 
 @fragment fn fs_point_cutout_blend(f: CasterOut) {
+    if (cut_discard(f.cut,cut_world(f.cut_world_position,cascade.origin))) { discard; }
     reveal_test(f.reveal, f.pos.xy);
     cutout_test_blend(f.uv, f.alpha, f.cutoff, f.mapped, f.object, f.object_normal);
 }
@@ -520,12 +670,14 @@ fn octant_discard(clip: vec3f) {
 }
 
 @fragment fn fs_point_cutout(f: PointOut) {
+    if (cut_discard(f.cut,cut_world(f.cut_world_position,cascade.origin))) { discard; }
     reveal_test(f.reveal, f.pos.xy);
     cutout_test(f.uv, f.alpha, f.cutoff, f.mapped, f.object, f.object_normal);
     octant_discard(f.clip);
 }
 
 @fragment fn fs_point_cutout_blend(f: PointOut) {
+    if (cut_discard(f.cut,cut_world(f.cut_world_position,cascade.origin))) { discard; }
     reveal_test(f.reveal, f.pos.xy);
     cutout_test_blend(f.uv, f.alpha, f.cutoff, f.mapped, f.object, f.object_normal);
     octant_discard(f.clip);

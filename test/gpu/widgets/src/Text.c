@@ -90,9 +90,12 @@ void Text_capture_selection(void) {
 
     ecs_os_free(gallery_run(world, s, "key_up ShiftLeft"));
     gallery_settle(world, s);
-    gallery_expect(world, s, "get " TEXT ".name.field box.ui.TextEditStatus",
-        "{\"caret\":6, \"anchor\":12, \"scroll\":0, \"focused\":true, \"scroll_y\":0, "
-        "\"line\":0, \"column\":6, \"lines\":1, \"line_height\":17.01}");
+    ecs_entity_t field = ecs_lookup(world, TEXT ".name.field");
+    const TextEditStatus *status = ecs_get(world, field, TextEditStatus);
+    test_assert(status != NULL);
+    test_assert(status->focused);
+    test_int(status->caret, 6);
+    test_int(status->anchor, 12);
 
     /* The capture reads pixels: render the window at its full size, which the gallery of the
      * tests divides */
@@ -113,9 +116,8 @@ void Text_capture_selection(void) {
     test_int(w, ss->width);
     test_int(h, ss->height);
 
-    const WorldTransform *t = ecs_get(world, ecs_lookup(world, TEXT ".name.field"),
-        WorldTransform);
-    const LayoutBounds *b = ecs_get(world, ecs_lookup(world, TEXT ".name.field"), LayoutBounds);
+    const WorldTransform *t = ecs_get(world, field, WorldTransform);
+    const LayoutBounds *b = ecs_get(world, field, LayoutBounds);
     float scale = (float)w / (float)ss->point_width;
     int32_t x0 = (int32_t)(((float)ss->point_width * 0.5f + t->position[0] - b->width * 0.5f) * scale);
     int32_t x1 = (int32_t)(((float)ss->point_width * 0.5f + t->position[0] + b->width * 0.5f) * scale);

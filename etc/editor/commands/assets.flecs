@@ -19,6 +19,12 @@ fn asset_scan() -> i32 {
   list.count()
 }
 
+fn refresh() -> i32 {
+  const reloaded = reload_changed()
+  asset_scan()
+  reloaded
+}
+
 fn asset_refresh() -> bool {
   const before = state.asset_index
   const next = before.count() > 0 ? with_templates(before) : before
@@ -179,6 +185,7 @@ fn edit_script(e: entity) -> entity {
       state.file_text = ""
       state.script_text = script_code(owner)
       state.script_edited = false
+      state.script_rejected = ""
     }
 
     panel_show("script")
@@ -190,19 +197,32 @@ fn edit_script(e: entity) -> entity {
 }
 
 // Replace the code of the script the script editor shows, as one step of the undo history.
-// A script with errors keeps its code and reports the first error
+// A script with errors keeps its code and reports the first error, and the script editor keeps
+// the code that was rejected as code typed into it
 fn script_apply(code: string) -> bool {
   const s = state.source
   mut ok = false
 
   if reflect.alive(s) {
+    const before = script_text(s)
     begin("Edit script", "")
     touch(s)
     script_write(s.path(), code)
     const errors = script_errors().filter((e) -> { e.script == s })
     ok = errors.count() == 0
+    const first = ok ? "" : errors[0].error.split("\n")[0]
+    const file = fs.base(script_file(s))
+    const error = ok || file == "" ? first : "{file}: {first}"
+
+    if !ok {
+      restore(s.path(), before)
+      state.script_text = code
+      state.script_edited = true
+    }
+
+    state.script_rejected = error
     commit()
-    say(ok ? "Applied {s.name()}" : errors[0].error.split("\n")[0])
+    say(ok ? "Applied {s.name()}" : error)
   }
 
   ok
@@ -227,10 +247,21 @@ fn edit_file(path: string) -> string {
     state.file_text = text
     state.script_text = text
     state.script_edited = false
+    state.script_rejected = ""
   }
 
   panel_show("script")
   path
+}
+
+// Put code in the script editor as if it was typed, which apply applies to the script or writes
+// to the file the editor shows
+fn script_edit(code: string) -> bool {
+  state.script_text = code
+  state.script_edited = true
+  state.script_rejected = ""
+  panel_show("script")
+  true
 }
 
 // Apply the code in the script editor to the script it shows, or write it to the file it shows
@@ -257,6 +288,19 @@ fn script_apply_editor() -> bool {
   ok
 }
 
+// Put the code of the script editor in the script editor with the indentation of its lines set to
+// the depth of their scope, which apply applies to the script or writes to the file
+fn script_reindent_editor() -> bool {
+  script_edit(script_reindent(script_shown()))
+}
+
+// Put code in the script editor and apply it in one command, so that code a command failed to
+// put there is not replaced by the code the editor held before
+fn script_edit_apply(code: string) -> bool {
+  script_edit(code)
+  script_apply_editor()
+}
+
 // Show the code of the script in the script editor again, without the changes made to it
 fn script_revert() -> bool {
   const file = state.source_file
@@ -266,6 +310,7 @@ fn script_revert() -> bool {
   }
 
   state.script_edited = false
+  state.script_rejected = ""
   state.script_text = script_shown()
   say("Reverted {reflect.alive(state.source) ? state.source.name() : fs.base(state.source_file)}")
   true
@@ -295,7 +340,7 @@ fn asset_open(path: string, kind: string) -> bool {
     browse(path)
   } else if kind == "scene" {
     open_scene(path)
-  } else if kind == "script" || kind == "shader" {
+  } else if kind == "script" || kind == "shader" || kind == "tiles" {
     const loaded = script_of(path)
 
     if loaded != 0 {
@@ -480,32 +525,42 @@ fn asset_delete(path: string) -> bool {
     fail("Cannot delete {fs.base(path)}")
   }
 
-  if gone_path(state.source_file, path) {
+  if fs.within(state.source_file, path) {
     const nil: entity = 0
     state.source = nil
     state.source_file = ""
     state.file_text = ""
     state.script_text = ""
     state.script_edited = false
+    state.script_rejected = ""
   }
 
-  if gone_path(state.asset, path) {
+  if fs.within(state.asset, path) {
     state.asset = ""
   }
 
-  if gone_path(state.asset_renaming, path) {
+  if fs.within(state.asset_renaming, path) {
     state.asset_renaming = ""
   }
 
-  state.asset_open = state.asset_open.filter((d) -> { !gone_path(d, path) })
+  state.asset_open = state.asset_open.filter((d) -> { !fs.within(d, path) })
 
-  if gone_path(state.asset_dir, path) {
+  if fs.within(state.asset_dir, path) {
     browse(fs.dir(path))
   }
 
   asset_scan()
   say("Deleted {fs.base(path)}")
   true
+}
+
+fn include_problem(path: string, error: string) -> string {
+  const quoted = error.split("unresolved reference '")
+  const name = quoted.count() > 1 ? quoted[1].split("'")[0] : ""
+  const line = error_line(error)
+  name != "" && line > 0 ?
+    "{name} on line {line} of {path} is not declared by the scene or by a script that " +
+    "{fs.base(path)} includes" : error
 }
 
 fn asset_include(path: string) -> bool {
@@ -526,16 +581,18 @@ fn asset_include(path: string) -> bool {
   } else {
     begin("Include {fs.base(path)}", "")
     touch(state.scene)
-    script_write(state.scene.path(), with_include(script_text(state.scene), name))
+    const logged = script_try_write(state.scene, with_include(script_text(state.scene), name))
     const problem = script_error(state.scene)
-    ok = problem == ""
+    const own = script_error(script_of(path))
+    const reason = include_problem(path, own != "" ? own : problem != "" ? problem : logged)
+    ok = problem == "" && logged == ""
 
     if ok {
       commit()
-      asset_scan()
+      asset_refresh()
     } else {
       cancel()
-      say("Cannot include {fs.base(path)}: {problem}")
+      fail("Cannot include {fs.base(path)}: {reason}")
     }
   }
 
@@ -551,7 +608,7 @@ fn place(path: string, kind: string, parent: entity, x: f32, y: f32, z: f32) -> 
   const owner = declared_by(loaded)
   const file = owner != 0 ? script_file(owner) : declaration(path, kind).file
   const included = owner != 0 &&
-    scene_files().map((f) -> { loaded_script(f) }).contains(owner)
+    scene_files().map((f) -> { script_of(f) }).contains(owner)
   const parts = path.split(".")
   const name = parts[parts.count() - 1]
   const where = file != "" ? file : owner != 0 ? owner.path() : path
@@ -561,10 +618,14 @@ fn place(path: string, kind: string, parent: entity, x: f32, y: f32, z: f32) -> 
     say("No {kind} {path}")
   } else if included {
     made = instantiate(loaded, parent, x, y, z)
+
+    if made != 0 {
+      select_made([made])
+    }
   } else if include_name(file) == "" {
     say("{name} is declared by {where}, outside the folder of the scene")
   } else {
-    begin("Create {name.lower()}", "")
+    begin("Create {snake_name(name)}", "")
 
     mut at = ""
 
@@ -593,6 +654,14 @@ fn asset_drop(path: string, kind: string, x: f32, y: f32) -> entity {
   if is_declared(kind) {
     const at = scene_point(state.view, x, y)
     made = place(path, kind, 0, at.x, at.y, at.z)
+  } else if kind == "tiles" {
+    const hit = box.picking.pick(scene_view_of(state.view), x, y)
+
+    if hit.entity != 0 && hit.entity.has(box.tiles.TileTerrain) {
+      run("edit.terrain_kind_add {hit.entity.path()} {str.quote(path)}")
+    } else {
+      say("Drop {fs.base(path)} on a tile terrain")
+    }
   } else if kind == "material" || kind == "image" {
     const hit = box.picking.pick(scene_view_of(state.view), x, y)
     mut at = hit.entity
@@ -607,7 +676,7 @@ fn asset_drop(path: string, kind: string, x: f32, y: f32) -> entity {
       say("Drop {fs.base(path)} on a shape")
     }
   } else {
-    say("Only templates, prefabs, materials and images can be dropped in the scene")
+    say("Only templates, prefabs, materials, images and tiles can be dropped in the scene")
   }
 
   state.drag_asset = ""

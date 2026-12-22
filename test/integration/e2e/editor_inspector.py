@@ -76,11 +76,11 @@ def test_typed_number_sets_member(app):
     e = editor(app, "box.transform.Position", "y")
     retype(app, e + ".number", "5")
     app.wait_for("get target box.transform.Position.y", "5", what="the typed Position y")
-    app.wait_for("get %s.number box.editor.NumberField.value" % e, '"5"',
+    app.wait_for("get %s.number box.toolkit.NumberField.value" % e, '"5"',
                  what="the field showing the new value")
     undo(app, 1)
     app.wait_for("get target box.transform.Position.y", "2", what="the undone Position y")
-    app.wait_for("get %s.number box.editor.NumberField.value" % e, '"2"',
+    app.wait_for("get %s.number box.toolkit.NumberField.value" % e, '"2"',
                  what="the field showing the undone value")
 
 
@@ -116,7 +116,7 @@ def test_typed_number_adds_missing_transform(app):
     app.exec("edit.select target")
     field = ("box.editor.ui.screen.body.right.dock.body.inspector.list.transform.body.rotation"
              ".part_2")
-    app.wait_for("query box.editor.NumberField", lambda out: '"%s"' % field in out,
+    app.wait_for("query box.toolkit.NumberField", lambda out: '"%s"' % field in out,
                  what="the Z field of the missing rotation")
     retype(app, field, "45")
     app.wait_for("get target box.transform.Rotation.z",
@@ -197,7 +197,7 @@ def test_color_hex_sets_component(app):
     e = editor(app, "box.material.Rgb", "")
     click(app, e + ".color")
     hex_field = e + ".color.picker.values.hex_field"
-    app.wait_for("query box.editor.Field", lambda out: '"%s"' % hex_field in out,
+    app.wait_for("query box.toolkit.Field", lambda out: '"%s"' % hex_field in out,
                  what="the open color picker")
     retype(app, hex_field, "#5E7A3A")
     app.wait_for("get target box.material.Rgb", lambda out: value(out) ==

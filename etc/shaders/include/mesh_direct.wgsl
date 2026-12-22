@@ -110,7 +110,7 @@ fn lights_direct(s: Surface, v: vec3f, world: vec3f, cluster: u32, sides: u32,
     var count = directional;
     var first = 0u;
     if (view.lights.y > view.lights.x) {
-        first = 1u + 2u * cluster_count(view) + clusters[1u + 2u * cluster];
+        first = 1u + 2u * cluster_count() + clusters[1u + 2u * cluster];
         count += cluster_lights(clusters[2u + 2u * cluster]);
     }
 
@@ -118,24 +118,24 @@ fn lights_direct(s: Surface, v: vec3f, world: vec3f, cluster: u32, sides: u32,
     count += sector_through_count();
 
     for (var i = 0u; i < count; i++) {
-        var light: Light;
+        // Index of a cluster or portal light in lights
+        var index = i;
         var through = 0u;
-        if (i < directional) {
-            light = lights[i];
-        } else if (i < portal) {
-            light = lights[clusters[first + i - directional]];
-            if (!sector_lights(light)) {
-                continue;
-            }
-        } else {
+        if (i >= portal) {
             through = sector_through_record(i - portal);
-            let index = sector_through_light(through);
-            if (index < 0 || u32(index) >= view.lights.y) {
+            let found = sector_through_light(through);
+            if (found < 0 || u32(found) >= view.lights.y) {
                 continue;
             }
-            light = lights[u32(index)];
+            index = u32(found);
+        } else if (i >= directional) {
+            index = clusters[first + i - directional];
+            if (!sector_lights(lights[index])) {
+                continue;
+            }
         }
 
+#ifdef BOX_DIFFUSE_TRANSMISSION
         for (var side = 0u; side < sides; side++) {
             var at = world;
             var n = s.geometric;
@@ -143,12 +143,18 @@ fn lights_direct(s: Surface, v: vec3f, world: vec3f, cluster: u32, sides: u32,
                 at = world - v * thickness;
                 n = -s.geometric;
             }
-
+#else
+            let side = 0u;
+            let at = world;
+            let n = s.geometric;
+#endif
             var l: vec3f;
-            var radiance = light.color;
+            var radiance: vec3f;
             var visible = 1.0;
             if (i < directional) {
+                let light = lights[i];
                 l = normalize(light.position);
+                radiance = light.color;
 #ifdef BOX_PLANET_LIGHT
                 if (side == 0u) {
                     sky += planet_light_sky(planet, l, s.normal) * light.color;
@@ -159,26 +165,36 @@ fn lights_direct(s: Surface, v: vec3f, world: vec3f, cluster: u32, sides: u32,
                     continue;
                 }
                 if (i == 0u && sector_sun_shadowed()) {
-                    visible = shadow_factor(at, n) * (1.0 - s.shade);
 #ifdef BOX_DIFFUSE_TRANSMISSION
                     if (side == 1u) {
                         visible = shadow_factor_back(at, n) * (1.0 - s.shade);
-                    }
+                    } else
 #endif
+                    {
+                        visible = shadow_factor(at, n) * (1.0 - s.shade);
+                    }
+                    // A sector may let light of the sun in that its shadow does not stop
+                    if (visible <= 0.0 && fragment_sector <= 0) {
+                        continue;
+                    }
 #ifdef BOX_COOKIES
-                    visible *= light_cookie(at, l, n);
+                    visible *= fragment_cookie();
 #endif
                 }
                 radiance *= sector_sun(at, l, visible);
                 visible = 1.0;
             } else {
+                let light = lights[index];
                 let delta = light.position - at;
                 let dist = length(delta);
+                if (dist >= max(light.range, 1e-4)) {
+                    continue;
+                }
                 l = delta / max(dist, 1e-4);
                 if (!light_reaches(s.geometric, l, side)) {
                     continue;
                 }
-                radiance *= attenuation(light, l, dist);
+                radiance = light.color * attenuation(light, l, dist);
 #ifdef BOX_PUNCTUAL_SHADOWS
                 if (light.shadow < view.spot_config.x) {
                     visible = punctual_shadow(light, at, n);
@@ -192,7 +208,9 @@ fn lights_direct(s: Surface, v: vec3f, world: vec3f, cluster: u32, sides: u32,
             let lit = light_lobes(s, v, l, radiance, side);
             sum.diffuse += lit.diffuse * visible;
             sum.specular += lit.specular * visible;
+#ifdef BOX_DIFFUSE_TRANSMISSION
         }
+#endif
     }
 
 #ifdef BOX_PLANET_LIGHT

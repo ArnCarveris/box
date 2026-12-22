@@ -15,9 +15,11 @@
 #include "draw.h"
 #include "draw_material.h"
 #include "draw_mover.h"
+#include "draw_store.h"
 #include "draw_water.h"
 #include "packet_material.h"
 #include "packet_water.h"
+#include "shadows.h"
 #include <math.h>
 
 /** Slot of the default material */
@@ -213,7 +215,7 @@ static void box_materials_free(
  * @param m The table
  * @param slot The slot
  */
-static void box_materials_drop(
+void box_materials_drop(
     box_draw_materials_t *m,
     uint32_t slot)
 {
@@ -308,6 +310,12 @@ static bool box_materials_pack(
 {
     box_draws_material_of(world, owner, m->epoch, material);
     box_draws_material_epoch(m, material);
+    if (material->water || material->sway) {
+        ecs_map_ensure(&m->origin_owners, owner);
+    } else if (ecs_map_count(&m->origin_owners)) {
+        ecs_map_remove(&m->origin_owners, owner);
+    }
+
     if (material->waves) {
         material->water_waves = box_draws_water_waves_set(m, owner, material->waves,
             material->flow);
@@ -342,6 +350,7 @@ void box_draws_materials_refresh(
 {
     box_draw_materials_t *m = &d->materials;
     int32_t i, kept = 0;
+    box_draws_placed_changed(d);
     for (i = 0; i < ecs_vec_count(&m->scrolling); i ++) {
         uint32_t slot = *ecs_vec_get_t(&m->scrolling, uint32_t, i);
         box_draw_material_slot_t *s = box_materials_slot(m, slot);
@@ -414,7 +423,7 @@ done:
 }
 
 /** Record the shadow regions of the alpha tested casters that render with a slot whose cutoff,
- * UV transform or texture mapping changed, while shadow regions are recorded.
+ * VertexReveal, UV transform or texture mapping changed, while shadow regions are recorded.
  *
  * @param d The state
  * @param slot The slot
@@ -427,7 +436,10 @@ static void box_materials_shadow(
     const box_render_material_t *was,
     const box_render_material_t *record)
 {
-    if (was->cutoff != record->cutoff ||
+    uint32_t reveal = BOX_RENDER_REVEAL_PRESENT | BOX_RENDER_REVEAL_INVERT |
+        (7u << BOX_RENDER_REVEAL_CHANNEL_SHIFT) | (0xFFFFu << BOX_RENDER_REVEAL_SOFTNESS_SHIFT);
+    if (was->cutoff != record->cutoff || was->reveal_threshold != record->reveal_threshold ||
+        ((was->flags ^ record->flags) & reveal) ||
         ecs_os_memcmp(was->uv, record->uv, ECS_SIZEOF(float) * 4) ||
         was->mapping != record->mapping || was->mapping_size != record->mapping_size)
     {
@@ -473,6 +485,55 @@ void box_draws_material_shadows_clear(
     ecs_vec_clear(&d->shadow_materials);
 }
 
+uint32_t box_draws_material_shared(
+    box_render_draws_t *d,
+    ecs_entity_t e,
+    uint32_t old,
+    const box_render_material_t *record)
+{
+    box_draw_materials_t *m = &d->materials;
+    uint64_t hash = box_materials_hash(record);
+    uint32_t result = box_materials_find(m, hash, record);
+    if (result != BOX_MATERIALS_NONE) {
+        if (result != old) {
+            if (old != BOX_MATERIALS_NONE) {
+                box_materials_drop(m, old);
+            }
+
+            box_materials_slot(m, result)->refs ++;
+        }
+
+        goto done;
+    }
+
+    if (old != BOX_MATERIALS_NONE && old != BOX_MATERIALS_DEFAULT) {
+        box_draw_material_slot_t *s = box_materials_slot(m, old);
+        if ((e && s->owner == e) || (!s->owner && s->refs == 1)) {
+            box_materials_unlist(m, old);
+            s->owner = 0;
+            s->refs = 1;
+            s->flags &= BOX_MATERIALS_LISTS;
+            box_materials_shadow(d, old, box_materials_record(m, old), record);
+            *box_materials_record(m, old) = *record;
+            box_materials_list(m, old, hash);
+            box_materials_mark(m, old);
+            result = old;
+            goto done;
+        }
+    }
+
+    if (old != BOX_MATERIALS_NONE) {
+        box_materials_drop(m, old);
+    }
+
+    result = box_materials_alloc(m);
+    *box_materials_record(m, result) = *record;
+    box_materials_slot(m, result)->refs = 1;
+    box_materials_list(m, result, hash);
+done:
+    return result;
+}
+
 /** Hash the material of an owner and give it the shared record of that content.
  *
  * The owner takes the listed slot of its content, else the slot it had when it held it alone
@@ -495,46 +556,8 @@ static uint32_t box_materials_share(
     box_render_material_t record;
     box_draw_material_t material;
     box_materials_pack(world, m, e, &record, &material);
-    uint64_t hash = box_materials_hash(&record);
-    uint32_t result = box_materials_find(m, hash, &record);
-    if (result != BOX_MATERIALS_NONE) {
-        if (result != old) {
-            if (old != BOX_MATERIALS_NONE) {
-                box_materials_drop(m, old);
-            }
 
-            box_materials_slot(m, result)->refs ++;
-        }
-
-        goto done;
-    }
-
-    if (old != BOX_MATERIALS_NONE && old != BOX_MATERIALS_DEFAULT) {
-        box_draw_material_slot_t *s = box_materials_slot(m, old);
-        if (s->owner == e || (!s->owner && s->refs == 1)) {
-            box_materials_unlist(m, old);
-            s->owner = 0;
-            s->refs = 1;
-            s->flags &= BOX_MATERIALS_LISTS;
-            box_materials_shadow(d, old, box_materials_record(m, old), &record);
-            *box_materials_record(m, old) = record;
-            box_materials_list(m, old, hash);
-            box_materials_mark(m, old);
-            result = old;
-            goto done;
-        }
-    }
-
-    if (old != BOX_MATERIALS_NONE) {
-        box_materials_drop(m, old);
-    }
-
-    result = box_materials_alloc(m);
-    *box_materials_record(m, result) = record;
-    box_materials_slot(m, result)->refs = 1;
-    box_materials_list(m, result, hash);
-done:
-    return result;
+    return box_draws_material_shared(d, e, old, &record);
 }
 
 /** Give an owner a private record.
@@ -605,7 +628,7 @@ static void box_materials_set(
         }
     }
 
-    if (mark) {
+    if (mark && !ecs_has_id(world, e, EcsDisabled)) {
         box_draws_mark(world, d, e, BOX_DRAW_SHADING | BOX_DRAW_FADE | BOX_DRAW_SLOT);
     }
 }
@@ -627,6 +650,7 @@ static bool box_materials_give(
     }
 
     box_materials_drop(m, (uint32_t)*slot);
+    ecs_map_remove(&m->origin_owners, (ecs_map_key_t)owner);
     ecs_map_remove(&m->owned, (ecs_map_key_t)owner);
 done:
     return result;
@@ -645,7 +669,9 @@ void box_draws_materials_init(
     ecs_vec_init_t(NULL, &m->transiting, uint32_t, 0);
     ecs_vec_init_t(NULL, &m->scrolling, uint32_t, 0);
     ecs_vec_init_t(NULL, &m->uploaded, box_draw_material_upload_t, 0);
+    ecs_vec_init_t(NULL, &m->cut_data, vec4, 0);
     ecs_map_init(&m->owned, NULL);
+    ecs_map_init(&m->origin_owners, NULL);
     ecs_map_init(&m->contents, NULL);
     m->uploaded_frame = -1;
     box_render_material_t *record = ecs_vec_append_t(NULL, &m->records, box_render_material_t);
@@ -662,6 +688,7 @@ void box_draws_materials_fini(
     box_render_draws_t *d)
 {
     box_draw_materials_t *m = &d->materials;
+    ecs_vec_fini_t(NULL, &m->cut_data, vec4);
     ecs_vec_fini_t(NULL, &m->records, box_render_material_t);
     ecs_vec_fini_t(NULL, &m->slots, box_draw_material_slot_t);
     ecs_vec_fini_t(NULL, &m->dirty, uint32_t);
@@ -671,6 +698,7 @@ void box_draws_materials_fini(
     ecs_vec_fini_t(NULL, &m->scrolling, uint32_t);
     ecs_vec_fini_t(NULL, &m->uploaded, box_draw_material_upload_t);
     ecs_map_fini(&m->owned);
+    ecs_map_fini(&m->origin_owners);
     ecs_map_fini(&m->contents);
     box_draws_water_waves_fini(m);
     box_draws_water_caustics_fini(m);
@@ -785,11 +813,7 @@ static void box_materials_transitions_end(
     ecs_vec_set_count_t(NULL, &m->transiting, uint32_t, kept);
 }
 
-/** Pack every owner again when the render origin changed since the
- * records were packed, for the world space patterns of the records: the WaterCaustics frame and
- * the WindSway base.
- *
- * An owner whose record does not depend on the origin hashes to the slot it has.
+/** Update water and wind records when the render origin moves.
  *
  * @param d The state, with the origin of the extract
  */
@@ -805,19 +829,11 @@ static void box_materials_origin(
     m->origin[0] = origin[0];
     m->origin[1] = origin[1];
     m->origin[2] = origin[2];
-    ecs_vec_t owners;
-    int32_t i;
-    ecs_vec_init_t(NULL, &owners, ecs_entity_t, 0);
-    ecs_map_iter_t it = ecs_map_iter(&m->owned);
+    ecs_map_iter_t it = ecs_map_iter(&m->origin_owners);
     while (ecs_map_next(&it)) {
-        *ecs_vec_append_t(NULL, &owners, ecs_entity_t) = (ecs_entity_t)ecs_map_key(&it);
+        box_draws_material_changed(d, (ecs_entity_t)ecs_map_key(&it));
     }
 
-    for (i = 0; i < ecs_vec_count(&owners); i ++) {
-        box_draws_material_changed(d, *ecs_vec_get_t(&owners, ecs_entity_t, i));
-    }
-
-    ecs_vec_fini_t(NULL, &owners, ecs_entity_t);
 done:
     return;
 }
@@ -1061,7 +1077,8 @@ static bool box_materials_keyed(
         component == ecs_id(SpecularAnisotropy) || component == ecs_id(DiffuseTransmission) ||
         component == ecs_id(Fresnel) || component == ecs_id(Water) ||
         component == ecs_id(Distortion) || component == ecs_id(PlanarReflection) ||
-        component == ecs_id(WindSway) || component == ecs_id(VertexReveal);
+        component == ecs_id(WindSway) || component == ecs_id(VertexReveal) ||
+        component == ecs_id(ParallaxOcclusion);
 }
 
 /** Follow a set or removal of a material component on its owner, or on a base that propagates
@@ -1089,7 +1106,8 @@ static void BoxMaterialsOnComponent(
     }
 
     bool owners = ecs_table_has_id(world, table, ecs_id(MaterialId));
-    bool prefab = ecs_table_has_id(world, table, EcsPrefab);
+    bool undrawn = ecs_table_has_id(world, table, EcsPrefab) ||
+        ecs_table_has_id(world, table, EcsDisabled);
     bool inline_ = !ecs_table_has_id(world, table, ecs_id(ShapeMesh)) ||
         ecs_table_has_id(world, table, ecs_id(Shape2D)) ||
         ecs_table_has_id(world, table, ecs_id(Text));
@@ -1097,7 +1115,7 @@ static void BoxMaterialsOnComponent(
         it->event != EcsOnSet) || it->event_id == ecs_id(TextureMapping) ||
         it->event_id == ecs_id(Water) || it->event_id == ecs_id(Distortion) ||
         it->event_id == ecs_id(WaterFlow);
-    bool mark = !prefab && (inline_ || keyed);
+    bool mark = !undrawn && (inline_ || keyed);
     if (it->event_id == ecs_id(WindSway)) {
         d->sways ++;
     }
@@ -1120,22 +1138,24 @@ done:
 void box_draws_materials_observers(
     ecs_world_t *world)
 {
-    ecs_entity_t components[24] = {
+    ecs_entity_t components[26] = {
         ecs_id(Rgb), ecs_id(PbrMaterial), ecs_id(Emissive), ecs_id(TextureTransform),
         ecs_id(AlphaCutoff), ecs_id(Transmission), ecs_id(ClearCoat), ecs_id(SpecularAnisotropy),
         ecs_id(Sheen), ecs_id(DiffuseTransmission), ecs_id(TextureMapping), ecs_id(TextureScroll),
         ecs_id(Fresnel), ecs_id(Water), ecs_id(PlanarReflection), ecs_id(Distortion),
         ecs_id(WaterWaves), ecs_id(WindSway), ecs_id(VertexReveal), ecs_id(WaterCaustics),
-        ecs_id(WaterFlow), ecs_id(WaterSpectrum), ecs_id(VertexOcclusion), ecs_id(TextureFit)
+        ecs_id(WaterFlow), ecs_id(WaterSpectrum), ecs_id(VertexOcclusion), ecs_id(TextureFit),
+        ecs_id(ParallaxOcclusion), TextureLengths
     };
-    const char *names[24] = {
+    const char *names[26] = {
         "DrawsOnColor", "DrawsOnPbrMaterial", "DrawsOnEmissive", "DrawsOnTextureTransform",
         "DrawsOnAlphaCutoff", "DrawsOnTransmission", "DrawsOnClearCoat",
         "DrawsOnSpecularAnisotropy", "DrawsOnSheen", "DrawsOnDiffuseTransmission",
         "DrawsOnTextureMapping", "DrawsOnTextureScroll", "DrawsOnFresnel", "DrawsOnWater",
         "DrawsOnPlanarReflection", "DrawsOnDistortion", "DrawsOnWaterWaves",
         "DrawsOnWindSway", "DrawsOnVertexReveal", "DrawsOnWaterCaustics", "DrawsOnWaterFlow",
-        "DrawsOnWaterSpectrum", "DrawsOnVertexOcclusion", "DrawsOnTextureFit"
+        "DrawsOnWaterSpectrum", "DrawsOnVertexOcclusion", "DrawsOnTextureFit",
+        "DrawsOnParallaxOcclusion", "DrawsOnTextureLengths"
     };
     int32_t i;
     box_draws_observer(world, "MaterialsOnPrefab", (ecs_observer_desc_t){
@@ -1160,25 +1180,25 @@ void box_draws_materials_observers(
         .query.flags = EcsQueryMatchPrefab,
         .events = { EcsOnAdd, EcsOnRemove } }, BoxMaterialsOnIsA);
 
-    for (i = 0; i < 24; i ++) {
+    for (i = 0; i < 26; i ++) {
         bool keyed = box_materials_keyed(components[i]) || box_materials_slotted(components[i]) ||
-            components[i] == ecs_id(WaterSpectrum);
+            components[i] == ecs_id(WaterSpectrum) || components[i] == TextureLengths;
         bool owned = components[i] == ecs_id(PlanarReflection) ||
-            components[i] == ecs_id(TextureFit);
+            components[i] == ecs_id(TextureFit) || components[i] == TextureLengths;
         box_draws_observer(world, names[i], (ecs_observer_desc_t){
             .query.terms = {{
                 .id = components[i],
                 .src.id = owned ? EcsSelf : EcsSelf | EcsUp,
                 .trav = owned ? 0 : EcsIsA
             }},
-            .query.flags = EcsQueryMatchPrefab,
+            .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
             .events = { EcsOnSet, EcsOnRemove, keyed ? EcsOnAdd : 0 } },
             BoxMaterialsOnComponent);
     }
 }
 
 /** Get the TextureMapping a material owner draws with when it has none: world mapping for a
- * Terrain with masks and a TextureBlend, whose masks weigh the layers in world space.
+ * Terrain with a biome, whose materials tile in world space.
  *
  * @param world The world
  * @param owner The owner
@@ -1192,8 +1212,7 @@ static const TextureMapping* box_materials_default_mapping(
     const Terrain *terrain = box_draws_terrain(world, owner)
         ? ecs_get(world, owner, Terrain) : NULL;
 
-    return terrain && terrain->masks && ecs_has(world, owner, TextureBlend)
-        ? &world_mapping : NULL;
+    return terrain && terrain->biome ? &world_mapping : NULL;
 }
 
 void box_draws_material_of(
@@ -1218,6 +1237,9 @@ void box_draws_material_of(
             out->fit = ecs_get(world, owner, TextureFit);
         }
 
+        out->lengths = out->mapping && out->mapping->mode == MappingObject &&
+            ecs_owns_id(world, owner, TextureLengths);
+
         out->scroll = ecs_get(world, owner, TextureScroll);
         out->cutoff = ecs_get(world, owner, AlphaCutoff);
         out->transmission = ecs_get(world, owner, Transmission);
@@ -1231,6 +1253,7 @@ void box_draws_material_of(
         out->sway = ecs_get(world, owner, WindSway);
         out->reveal = ecs_get(world, owner, VertexReveal);
         out->occlusion = ecs_get(world, owner, VertexOcclusion);
+        out->parallax = ecs_get(world, owner, ParallaxOcclusion);
         if (out->water) {
             out->waves = ecs_get(world, owner, WaterWaves);
             out->flow = ecs_get(world, owner, WaterFlow);
@@ -1356,7 +1379,7 @@ static void box_materials_clock(
 {
     box_draw_materials_t *m = &d->materials;
     const box_render_wind_t *wind = &p->wind;
-    double time = isfinite(p->time) ? p->time : 0.0;
+    double time = isfinite(p->effect_time) ? p->effect_time : 0.0;
     double since = time - m->epoch, ticks = wind->clock - m->clock_epoch;
     if (!m->epoch_valid || !(since >= 0.0 && since < BOX_RENDER_MATERIAL_EPOCH) ||
         !(ticks >= 0.0 && ticks < BOX_RENDER_MATERIAL_EPOCH))
@@ -1410,7 +1433,7 @@ void box_draws_materials_send(
 {
     box_draw_materials_t *m = &d->materials;
     box_render_material_clock_t clock;
-    m->time = p->time;
+    m->time = p->effect_time;
     box_materials_clock(world, d, p, &clock);
     box_draws_water_waves_advance(world, m);
     int32_t i, j, count = ecs_vec_count(&m->dirty);
@@ -1466,6 +1489,12 @@ void box_draws_materials_send(
     }
 
     p->transmission_roughness = m->transmission_roughness;
+    const box_render_material_t *records = ecs_vec_first_t(&m->records, box_render_material_t);
+    p->diffuse_thickness = 0.0f;
+    for (i = 0; i < (int32_t)total; i ++) {
+        float thickness = records[i].water_depth == 0.0f ? records[i].thickness : 0.0f;
+        p->diffuse_thickness = glm_max(p->diffuse_thickness, thickness);
+    }
 
     if (!m->capacity || total > m->capacity) {
         uint32_t capacity = m->capacity ? m->capacity : BOX_RENDER_MATERIALS_MIN;
@@ -1507,13 +1536,39 @@ void box_draws_materials_send(
 
 done:
     if (!m->clock_sent || ecs_os_memcmp_t(&m->clock, &clock, box_render_material_clock_t)) {
+        box_render_redraw_scope_t scope = box_render_redraw_push(p, BOX_RENDER_REDRAW_NONE, 0);
         ecs_os_memcpy(box_render_packet_upload(p, BOX_RENDER_BUFFER_MATERIALS,
             (uint32_t)offsetof(box_render_material_t, motion_uv),
             (uint32_t)sizeof(box_render_material_clock_t)), &clock, ECS_SIZEOF(clock));
         m->clock = clock;
         m->clock_sent = true;
+        box_render_redraw_pop(p, scope);
     }
 
     box_draws_water_waves_upload(m, p);
     ecs_vec_clear(&m->dirty);
+}
+
+ecs_vec_t* box_render_draws_shadow_regions(
+    const ecs_world_t *world)
+{
+    box_render_draws_t *d = box_draws_state(world);
+
+    return d && d->shadow_record ? &d->shadow_regions : NULL;
+}
+
+void box_render_draws_shadow_record(
+    const ecs_world_t *world,
+    bool record,
+    bool dynamic)
+{
+    box_render_draws_t *d = box_draws_state(world);
+    if (d) {
+        d->shadow_record = record;
+        d->shadow_dynamic = record && dynamic;
+        if (!record) {
+            ecs_vec_clear(&d->shadow_regions);
+            box_draws_material_shadows_clear(d);
+        }
+    }
 }

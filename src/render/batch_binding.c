@@ -23,7 +23,7 @@ static box_draw_binding_t* box_draws_binding(
     return ecs_vec_get_t(&d->bindings, box_draw_binding_t, (int32_t)handle - 1);
 }
 
-/** Pack the TextureBlend or TileTerrain of an owner as the batches draw it.
+/** Pack the TextureBlend, TileTerrain or biome palette of an owner as the batches draw it.
  *
  * Writes the texture handles of the mask, layers and heights, the TextureTransform of each layer
  * and the contrast, so a change of a layer reaches the draw without a change of the key.
@@ -31,8 +31,8 @@ static box_draw_binding_t* box_draws_binding(
  * Without a contrast the heights stay 0. A deleted layer counts as one without PbrTextures.
  *
  * @param d The state
- * @param owner Entity with the TextureBlend or TileTerrain
- * @param mesh Mesh of the batches, the grid mesh of a Terrain with masks
+ * @param owner Entity with the TextureBlend, TileTerrain or Terrain with a biome
+ * @param mesh Mesh of the batches, the grid mesh of a Terrain with a biome
  * @param r Receives the record
  */
 static void box_draws_blend_pack(
@@ -58,21 +58,21 @@ static void box_draws_blend_pack(
         goto done;
     }
 
+    const Terrain *ground = ecs_id(Terrain) ? ecs_get(d->world, owner, Terrain) : NULL;
+    if (ground && ground->biome) {
+        r->terrain = mesh;
+        box_draws_batch_palette(d, owner, r);
+        goto done;
+    }
+
     if (!blend) {
         goto done;
     }
 
     float contrast = isfinite(blend->contrast) && blend->contrast > 0.0f
         ? blend->contrast : 0.0f;
-    const Terrain *heights = ecs_id(Terrain) ? ecs_get(d->world, owner, Terrain) : NULL;
-    if (heights && heights->masks) {
-        r->terrain = mesh;
-    } else {
-        r->mask = box_draws_texture_handle(d, blend->mask);
-    }
-
+    r->mask = box_draws_texture_handle(d, blend->mask);
     r->contrast = contrast;
-    box_draws_blend_world(blend, r);
     for (k = 0; k < BOX_RENDER_BLEND_LAYERS; k ++) {
         ecs_entity_t layer = blend->layers[k];
         bool alive = layer && ecs_is_alive(d->world, layer);
@@ -196,6 +196,7 @@ static uint32_t box_draws_binding_ensure(
     r->packed = -1;
     ecs_os_memcpy_n(r->desc.textures, key->textures, uint32_t, BOX_RENDER_TEXTURE_SLOTS);
     r->desc.foam = key->foam;
+    r->desc.height = key->height;
     r->desc.wrap = key->wrap;
     r->desc.texture_blend = key->blend != 0;
     r->desc.texture_layers = layered;
@@ -234,6 +235,7 @@ void box_draws_batch_binding(
 
     ecs_os_memcpy_n(key.textures, out->textures, uint32_t, BOX_RENDER_TEXTURE_SLOTS);
     key.foam = out->water ? out->foam : 0;
+    key.height = out->height;
     key.wrap = out->wrap;
     if (b->binding && !ecs_os_memcmp_t(&box_draws_binding(d, b->binding)->key, &key,
         box_draw_binding_key_t))
@@ -252,6 +254,16 @@ found:
     box_draws_binding_pack(p, d, b->binding);
 done:
     out->binding = b->binding;
+}
+
+void box_draws_binding_touch(
+    box_render_packet_t *p,
+    box_render_draws_t *d,
+    const box_draw_batch_t *b)
+{
+    if (b->binding) {
+        box_draws_binding_pack(p, d, b->binding);
+    }
 }
 
 void box_draws_binding_release(

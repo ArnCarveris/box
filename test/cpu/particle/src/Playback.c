@@ -587,3 +587,86 @@ void Playback_game_clock_scale(void) {
     ecs_fini(world);
     box_render_null_free(null);
 }
+
+void Playback_preview_plays_while_paused(void) {
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
+    ecs_entity_t e = emitter_new(world, 100);
+    state_set(world, e, ParticlePlaying);
+    ecs_singleton_set(world, GameClock, { .paused = true, .scale = 1 });
+
+    ParticleStats stats = frames(world, 2);
+    test_int(stats.particles, 0);
+    test_flt(time_of(world, e), 0);
+
+    ecs_singleton_set(world, ParticlePreview, { .enabled = true });
+    stats = frames(world, 3);
+    test_int(stats.spawned, 2);
+    test_int(stats.particles, 6);
+    test_flt(time_of(world, e), 0.3f);
+    const box_render_particle_pool_t *pool = pool_of(null, e);
+    test_assert(pool != NULL);
+    test_uint(pool->block.delta_us, 100000);
+    test_flt(ecs_singleton_get(world, GameTime)->time, 0);
+
+    ecs_singleton_set(world, ParticlePreview, { .enabled = false });
+    stats = frames(world, 2);
+    test_int(stats.spawned, 0);
+    test_int(stats.particles, 6);
+    test_flt(time_of(world, e), 0.3f);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+void Playback_preview_ignores_scale(void) {
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
+    ecs_entity_t e = emitter_new(world, 100);
+    state_set(world, e, ParticlePlaying);
+    ecs_singleton_set(world, GameClock, { .scale = 0.5f });
+    ecs_singleton_set(world, ParticlePreview, { .enabled = true });
+
+    ParticleStats stats = frames(world, 2);
+    test_int(stats.particles, 4);
+    test_flt(time_of(world, e), 0.2f);
+    const box_render_particle_pool_t *pool = pool_of(null, e);
+    test_assert(pool != NULL);
+    test_uint(pool->block.delta_us, 100000);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+void Playback_preview_paused_emitter_holds(void) {
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
+    ecs_entity_t e = emitter_new(world, 100);
+    state_set(world, e, ParticlePaused);
+    ecs_singleton_set(world, ParticlePreview, { .enabled = true });
+    ecs_singleton_set(world, GameClock, { .paused = true, .scale = 1 });
+
+    ParticleStats stats = frames(world, 3);
+    test_int(stats.particles, 0);
+    test_flt(time_of(world, e), 0);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+void Playback_preview_is_runtime_state(void) {
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
+    test_assert(ecs_has_id(world, ecs_id(ParticlePreview), RuntimeState));
+    const ParticlePreview *preview = ecs_singleton_get(world, ParticlePreview);
+    test_assert(preview != NULL);
+    test_bool(preview->enabled, false);
+    test_int(ecs_script_run(world, "preview",
+        "$ {\n"
+        "  box.particle.Preview: {enabled: true}\n"
+        "}\n", NULL), 0);
+    test_bool(ecs_singleton_get(world, ParticlePreview)->enabled, true);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}

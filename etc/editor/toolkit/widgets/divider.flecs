@@ -1,0 +1,23 @@
+module box.toolkit
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.input
+using box.ui
+using box.types
+using box.std
+
+// A line between the parts of a panel, across a column
+template Divider {
+  prop color: Rgb = skin.line
+
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: 1}}
+  Rect: {1, 1}
+  Rgb: color
+}

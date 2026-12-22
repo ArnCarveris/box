@@ -26,6 +26,67 @@ typedef struct box_gpu_lights_t {
                                      *   sector buffer in this target */
 } box_gpu_lights_t;
 
+/** Mip levels of a window of the baked cookie of clouds, down to one texel */
+#define BOX_GPU_COOKIE_MIPS (12)
+
+/** Sets of windows of the baked cookie of clouds the backend keeps at most */
+#define BOX_GPU_COOKIE_SETS (16)
+
+/** Views that shade with the baked cookie of clouds the backend places windows for at most */
+#define BOX_GPU_COOKIE_READERS (64)
+
+/** A window of the baked cookie of clouds: the optical depth of the clouds of a CloudLayer over
+ * a square of the layer, with its mips, in a layer of the texture of its set */
+typedef struct box_gpu_cookie_window_t {
+    int32_t rate;                   /**< Texels per repeat of the shape, 0 before its bake */
+    int64_t start[2];               /**< Texel of the layer the window starts at, wrapped to
+                                     *   the repeat of the clouds */
+} box_gpu_cookie_window_t;
+
+/** The windows of the baked cookie of clouds the views that read a set read, finest first:
+ * one that holds what they see at the resolution of the shape, or windows that hold what they
+ * see up to a depth at halved resolutions, down to one that holds all of the clouds */
+typedef struct box_gpu_cookie_set_t {
+    WGPUTexture texture;            /**< The windows, a layer each, NULL for a free set */
+    WGPUTextureView view;           /**< View of every layer and level */
+    int32_t layers;                 /**< Layers of the texture */
+    WGPUTextureView levels[BOX_GPU_COOKIE_LEVELS][BOX_GPU_COOKIE_MIPS]; /**< View of each
+                                     *   level of each layer */
+    box_gpu_group_t bake_groups[BOX_GPU_COOKIE_LEVELS]; /**< Group of the bake of each layer */
+    box_gpu_group_t mip_groups[BOX_GPU_COOKIE_LEVELS][BOX_GPU_COOKIE_MIPS]; /**< Group of
+                                     *   each level of each layer, which reads the one below */
+    box_gpu_cookie_window_t windows[BOX_GPU_COOKIE_LEVELS]; /**< The window of each layer */
+    int32_t count;                  /**< Windows its views read */
+    uint32_t shape;                 /**< Handle of the shape of the clouds */
+    uint32_t serial;                /**< Serial of the image of the shape it was baked from */
+    float threshold;                /**< Threshold of the clouds it was baked with */
+    float softness;                 /**< Softness of the clouds it was baked with */
+    int64_t used;                   /**< Packet a view last read it in */
+    uint64_t owner;                 /**< View it was last placed for */
+} box_gpu_cookie_set_t;
+
+/** The set of windows a view reads the cookie of clouds from */
+typedef struct box_gpu_cookie_reader_t {
+    uint64_t view;                  /**< The view, 0 for a free reader */
+    int64_t seen;                   /**< Packet its set was placed for */
+    int32_t set;                    /**< Index of its set, -1 for none */
+} box_gpu_cookie_reader_t;
+
+/** The baked cookie of the clouds of a CloudLayer (gpu_cookie.c): the sets of windows the views
+ * that shade with it read */
+typedef struct box_gpu_cookies_t {
+    WGPUBindGroupLayout bake_layout; /**< Bind group layout of the bake */
+    WGPUBindGroupLayout mip_layout; /**< Bind group layout of the mips */
+    WGPUPipelineLayout bake_pipeline_layout; /**< Pipeline layout of the bake */
+    WGPUPipelineLayout mip_pipeline_layout; /**< Pipeline layout of the mips */
+    box_gpu_render_stage_t bake_stage; /**< Pipeline of the bake */
+    box_gpu_render_stage_t mip_stage; /**< Pipeline of the mips */
+    WGPUBuffer uniforms;            /**< Uniforms of the bake of each window of each set */
+    box_gpu_cookie_set_t sets[BOX_GPU_COOKIE_SETS]; /**< The sets */
+    box_gpu_cookie_reader_t readers[BOX_GPU_COOKIE_READERS]; /**< The views that read them */
+    int64_t packet;                 /**< Packet the sets were last placed for */
+} box_gpu_cookies_t;
+
 /** Create the view group layout of the forward pass and fog grid compute (no storage textures):
  * view uniforms, lights, clusters, shadows, reflections, aerial perspective, environment, ambient
  * occlusion, cookie, opaque snapshot, planar images, planet lights, water and fog grid.
@@ -119,6 +180,59 @@ WGPUBuffer box_gpu_light_binding(
     box_gpu_t *gpu,
     const box_render_view_t *v,
     uint64_t *size);
+
+/** Create the layouts of the baked cookie of clouds.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_cookie_init(
+    box_gpu_t *gpu);
+
+/** Release the baked cookie of clouds.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_cookie_fini(
+    box_gpu_t *gpu);
+
+/** Place the windows of the baked cookie of clouds for every view of a target that shades with
+ * it, which hold what the view sees, and record the bake of the texels they enter, all of them
+ * for a window placed anew. Views whose windows coincide share them.
+ *
+ * @param gpu The backend
+ * @param t The target
+ * @param packet The packet
+ * @param frame The target of the frame
+ * @param encoder The encoder
+ */
+void box_gpu_cookie_update(
+    box_gpu_t *gpu,
+    const box_gpu_target_t *t,
+    const box_render_packet_t *packet,
+    const box_render_target_t *frame,
+    WGPUCommandEncoder encoder);
+
+/** Get the set of windows of the baked cookie of clouds a view reads in the packet being drawn.
+ *
+ * @param gpu The backend
+ * @param v The view
+ * @return The set, NULL for none
+ */
+const box_gpu_cookie_set_t* box_gpu_cookie_set(
+    const box_gpu_t *gpu,
+    const box_render_view_t *v);
+
+/** Write the windows of the baked cookie of clouds a view reads into its uniforms, with the
+ * texture coordinate of the finest window the cookie members give.
+ *
+ * @param s The set the view reads
+ * @param v The view
+ * @param u The uniforms
+ */
+void box_gpu_cookie_levels(
+    const box_gpu_cookie_set_t *s,
+    const box_render_view_t *v,
+    box_gpu_view_uniforms_t *u);
 
 /** Write the light cookie members of the uniforms of a view: the LightCookie of its first
  * directional light, applied when the view is lit and the backend has the image of its texture.

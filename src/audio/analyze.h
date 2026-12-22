@@ -393,10 +393,9 @@ double box_audio_loudness_acc_window(
     int32_t first,
     int32_t count);
 
-/** Get the loudness of the frames measured: the integrated loudness of the gating blocks over
- * the absolute gate of BOX_AUDIO_LOUDNESS_GATE and over the relative gate of
- * BOX_AUDIO_LOUDNESS_RELATIVE under their mean, the momentary and short-term maxima and the
- * loudness range. Frames shorter than a block or a window are one block or window.
+/** Report integrated loudness, momentary and short-term maxima and loudness range. Apply
+ * BOX_AUDIO_LOUDNESS_GATE and a gate BOX_AUDIO_LOUDNESS_RELATIVE below the block mean. Count a
+ * partial block or window as one.
  *
  * @param acc The accumulator
  * @param out Receives the loudness, BOX_AUDIO_ANALYZE_FLOOR and a range of 0 for silence

@@ -40,6 +40,12 @@
 
 #ifdef BOX_RENDER_WGPU
 
+/** Bytes of the blocks box_gpu_write_changed compares, a multiple of 4 */
+#define BOX_GPU_WRITE_BLOCK (256)
+
+/** Unchanged bytes between changed blocks that box_gpu_write_changed writes as one */
+#define BOX_GPU_WRITE_GAP (4096)
+
 BOX_GPU_THREAD_LOCAL box_render_gpu_api_t box_gpu_api;
 BOX_GPU_THREAD_LOCAL box_gpu_api_shared_t box_gpu_api_shared;
 BOX_GPU_THREAD_LOCAL WGPUCommandEncoder box_gpu_frame_shared;
@@ -210,8 +216,19 @@ static void box_gpu_blit_init(
         .lodMaxClamp = 32,
         .maxAnisotropy = 1
     };
+    WGPUBindGroupLayoutEntry mip[3] = {
+        box_gpu_entry_texture(0, WGPUShaderStage_Compute, WGPUTextureSampleType_Float,
+            WGPUTextureViewDimension_2D),
+        box_gpu_entry_sampler(1, WGPUShaderStage_Compute, WGPUSamplerBindingType_Filtering),
+        box_gpu_entry_storage_texture(2, WGPUShaderStage_Compute,
+            WGPUStorageTextureAccess_WriteOnly, BOX_GPU_TEXTURE_FORMAT,
+            WGPUTextureViewDimension_2D)
+    };
     gpu->blit_layout = box_gpu_bind_layout_create(gpu, &layout);
     gpu->blit_pipeline_layout = box_gpu_pipeline_layout1(gpu, gpu->blit_layout);
+    gpu->mip_layout = box_gpu_bind_layout_create(gpu,
+        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 3, .entries = mip });
+    gpu->mip_pipeline_layout = box_gpu_pipeline_layout1(gpu, gpu->mip_layout);
     gpu->sampler = box_gpu_sampler(gpu, &sampler);
 }
 
@@ -244,6 +261,9 @@ static void box_gpu_device_init(
     gpu->queue = wgpuDeviceGetQueue(gpu->device);
     gpu->timestamps = wgpuDeviceHasFeature(gpu->device, WGPUFeatureName_TimestampQuery);
     gpu->clip_distances = wgpuDeviceHasFeature(gpu->device, WGPUFeatureName_ClipDistances);
+    gpu->texture_bc = wgpuDeviceHasFeature(gpu->device, WGPUFeatureName_TextureCompressionBC);
+    gpu->texture_astc = wgpuDeviceHasFeature(gpu->device,
+        WGPUFeatureName_TextureCompressionASTC);
 done:
     return;
 }
@@ -288,7 +308,9 @@ static void box_gpu_device_init(
     WGPUFeatureName clip = WGPUFeatureName_ClipDistances;
     WGPUFeatureName stencil = WGPUFeatureName_Depth32FloatStencil8;
     WGPUFeatureName first = WGPUFeatureName_IndirectFirstInstance;
-    WGPUFeatureName features[4];
+    WGPUFeatureName bc = WGPUFeatureName_TextureCompressionBC;
+    WGPUFeatureName astc = WGPUFeatureName_TextureCompressionASTC;
+    WGPUFeatureName features[6];
     WGPULimits adapter = WGPU_LIMITS_INIT, limits = WGPU_LIMITS_INIT;
     size_t feature_count = 0;
     if (wgpuAdapterHasFeature(gpu->adapter, timestamps)) {
@@ -307,6 +329,14 @@ static void box_gpu_device_init(
 
     if (wgpuAdapterHasFeature(gpu->adapter, first)) {
         features[feature_count ++] = first;
+    }
+
+    if (wgpuAdapterHasFeature(gpu->adapter, bc)) {
+        features[feature_count ++] = bc;
+    }
+
+    if (wgpuAdapterHasFeature(gpu->adapter, astc)) {
+        features[feature_count ++] = astc;
     }
 
     desc.requiredFeatureCount = feature_count;
@@ -357,6 +387,8 @@ static void box_gpu_device_init(
         gpu->clip_distances = wgpuDeviceHasFeature(gpu->device, clip);
         gpu->first_instance = wgpuDeviceHasFeature(gpu->device, first) && !getenv("BOX_NO_FI");
         box_gpu_exit_add(gpu);
+        gpu->texture_bc = wgpuDeviceHasFeature(gpu->device, bc);
+        gpu->texture_astc = wgpuDeviceHasFeature(gpu->device, astc);
     }
 }
 
@@ -476,7 +508,9 @@ done:
         .failed = result != 0,
         .timestamps = result == 0 && gpu->timestamps,
         .clip_distances = result == 0 && gpu->clip_distances,
-        .texture_layers = result == 0 ? box_gpu_texture_layers(gpu) : 0
+        .texture_layers = result == 0 ? box_gpu_texture_layers(gpu) : 0,
+        .texture_bc = result == 0 && gpu->texture_bc,
+        .texture_astc = result == 0 && gpu->texture_astc
     };
     ecs_os_mutex_unlock(gpu->lock);
 
@@ -501,7 +535,15 @@ static void box_gpu_targets_render(
             box_gpu_target_t *t = ecs_map_get_deref(
                 &gpu->targets, box_gpu_target_t, frame->handle);
             bool texture = t && t->desc.texture;
-            if (texture == (pass == 0)) {
+            if (texture != (pass == 0)) {
+                continue;
+            }
+
+            if (t) {
+                t->kept = frame->keep;
+            }
+
+            if (!frame->keep) {
                 box_gpu_target_render(gpu, packet, frame);
             }
         }
@@ -564,8 +606,8 @@ static void box_gpu_packet_count(
 }
 
 /** Take the render origin of a packet. When it moved, the grids of the probe volumes are written
- * again and the fits of the kept shadow cascades move into the new render space; their layers
- * keep what they rendered. Instances keep their cells, so none uploads again.
+ * again and the caches of the shadow cascades render whole, as their texels do not line up with
+ * the new render space. Instances keep their cells, so none uploads again.
  *
  * @param gpu The backend
  * @param packet The packet
@@ -574,21 +616,12 @@ static void box_gpu_origin(
     box_gpu_t *gpu,
     const box_render_packet_t *packet)
 {
-    vec3 moved;
-    int32_t i, k;
-    box_dvec3_rel(packet->origin, gpu->origin, moved);
     if (packet->origin[0] != gpu->origin[0] || packet->origin[1] != gpu->origin[1] ||
         packet->origin[2] != gpu->origin[2])
     {
         box_dvec3_copy(packet->origin, gpu->origin);
         box_gpu_volumes_origin(gpu);
-        for (i = 0; i < ecs_vec_count(&gpu->shadows->cascade_stores); i ++) {
-            box_gpu_cascade_store_t *store = ecs_vec_get_t(
-                &gpu->shadows->cascade_stores, box_gpu_cascade_store_t, i);
-            for (k = 0; k < BOX_RENDER_SHADOW_CASCADES; k ++) {
-                glm_translate(store->fits[k].matrix, moved);
-            }
-        }
+        box_gpu_shadow_invalidate(gpu);
     }
 }
 
@@ -682,6 +715,7 @@ static void box_gpu_render(
     box_gpu_terrain_heights(gpu, packet);
     box_gpu_texture_mips(gpu, packet);
     box_gpu_terrain_samples(gpu, packet);
+    box_gpu_pcg_run(gpu, packet);
     box_gpu_copy(gpu, packet);
     box_gpu_upload(gpu, packet);
     box_gpu_scatter(gpu, packet);
@@ -704,6 +738,7 @@ static void box_gpu_render(
     box_gpu_frame_submit(gpu);
     box_gpu_bake_capture(gpu, packet);
     box_gpu_atlas_render(gpu, packet);
+    box_gpu_shadow_regions(gpu, packet);
     box_gpu_targets_render(gpu, packet);
     box_gpu_grass_end(gpu, packet);
     box_gpu_impostor_render(gpu, packet);
@@ -719,8 +754,8 @@ static void box_gpu_render(
 }
 
 /** Take the options and the device loss request of the main thread, which the ring does before
- * each packet; destroy the device when gpu->lose asks for it, which loses it, and check whether
- * the device was lost.
+ * each packet; another palette codec makes the groups look up their arrays again. Destroy the
+ * device when gpu->lose asks for it, which loses it, and check whether the device was lost.
  *
  * @param ctx The backend
  * @return Whether the device was lost, so the ring recreates it
@@ -731,6 +766,10 @@ static bool box_gpu_lost(
     box_gpu_t *gpu = ctx;
     bool lose;
     ecs_os_mutex_lock(gpu->lock);
+    if (gpu->options.palette_codec != gpu->options_set.palette_codec) {
+        gpu->texture_generation ++;
+    }
+
     gpu->options = gpu->options_set;
     lose = gpu->lose;
     gpu->lose = false;
@@ -993,6 +1032,10 @@ void box_gpu_view_states_purge(
     int64_t idle)
 {
     int32_t i = 0;
+    if (idle >= 0 && t->kept) {
+        goto done;
+    }
+
     while (i < ecs_vec_count(&t->views)) {
         box_gpu_view_state_t **s = ecs_vec_get_t(&t->views, box_gpu_view_state_t*, i);
         if (idle >= 0 && gpu->cull->stamp - s[0]->stamp <= idle) {
@@ -1013,6 +1056,9 @@ void box_gpu_view_states_purge(
     if (idle < 0) {
         ecs_vec_fini_t(NULL, &t->views, box_gpu_view_state_t*);
     }
+
+done:
+    return;
 }
 
 void box_gpu_texture_release(
@@ -1045,18 +1091,22 @@ static void box_gpu_fini(
         box_gpu_texture_fini(gpu);
         box_gpu_scatter_fini(gpu);
         box_gpu_grass_fini(gpu);
+        box_gpu_pcg_fini(gpu);
         box_gpu_terrain_fini(gpu);
         box_gpu_compose_fini(gpu);
         box_gpu_progress_fini(gpu);
     }
 
     box_gpu_pipeline_set_fini(&gpu->blits);
+    box_gpu_compute_set_release(&gpu->mips_stored);
     box_gpu_pipelines_fini(gpu);
     box_gpu_capture_writer_fini(gpu);
     box_gpu_layout_fini(gpu);
     BOX_GPU_RELEASE(gpu->blit_pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(gpu->blit_layout, wgpuBindGroupLayoutRelease);
     box_gpu_exit_remove(gpu);
+    BOX_GPU_RELEASE(gpu->mip_pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(gpu->mip_layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_RELEASE(gpu->queue, wgpuQueueRelease);
     BOX_GPU_RELEASE(gpu->device, wgpuDeviceRelease);
     gpu->paced_device = NULL;
@@ -1315,6 +1365,83 @@ void box_gpu_ring_fini(
     ring->used = 0;
 }
 
+/** Find whether a block of bytes differs from the bytes written there last.
+ *
+ * @param w The bytes written last
+ * @param data The bytes
+ * @param at Byte offset of the block in data
+ * @param n Bytes of the block
+ * @return Whether the block differs, or reaches past the bytes written last
+ */
+static bool box_gpu_block_changed(
+    const box_gpu_written_t *w,
+    const uint8_t *data,
+    size_t at,
+    size_t n)
+{
+    return at + n > w->size || ecs_os_memcmp(w->data + at, data + at, (ecs_size_t)n) != 0;
+}
+
+/** Write the blocks of a range of a buffer whose bytes differ from the bytes written there last,
+ * the runs of changed blocks less than BOX_GPU_WRITE_GAP apart as one write.
+ *
+ * @param gpu The backend
+ * @param w The bytes written last at the offset of the range
+ * @param buffer The buffer
+ * @param data The bytes
+ * @param size Bytes of data
+ * @return Whether any block was written
+ */
+static bool box_gpu_write_blocks(
+    box_gpu_t *gpu,
+    const box_gpu_written_t *w,
+    WGPUBuffer buffer,
+    const uint8_t *data,
+    size_t size)
+{
+    size_t at = 0, start = 0, end = 0;
+    bool open = false, result = false;
+    while (at < size) {
+        size_t n = size - at < BOX_GPU_WRITE_BLOCK ? size - at : BOX_GPU_WRITE_BLOCK;
+        bool changed = box_gpu_block_changed(w, data, at, n);
+        if (changed && open && at - end >= BOX_GPU_WRITE_GAP) {
+            box_gpu_queue_write_buffer(gpu->queue, buffer, w->offset + start, data + start,
+                end - start);
+            open = false;
+        }
+
+        if (changed) {
+            start = open ? start : at;
+            end = at + n;
+            open = true;
+            result = true;
+        }
+
+        at += n;
+    }
+
+    if (open) {
+        box_gpu_queue_write_buffer(gpu->queue, buffer, w->offset + start, data + start,
+            end - start);
+    }
+
+    return result;
+}
+
+size_t box_gpu_written_changes(
+    const box_gpu_written_t *w,
+    const void *data,
+    size_t size)
+{
+    size_t at, result = 0;
+    for (at = 0; w->data && at < size; at += BOX_GPU_WRITE_BLOCK) {
+        size_t n = size - at < BOX_GPU_WRITE_BLOCK ? size - at : BOX_GPU_WRITE_BLOCK;
+        result += box_gpu_block_changed(w, data, at, n) ? n : 0;
+    }
+
+    return w->data ? result : size;
+}
+
 bool box_gpu_write_changed(
     box_gpu_t *gpu,
     box_gpu_written_t *w,
@@ -1324,8 +1451,12 @@ bool box_gpu_write_changed(
     const void *data,
     size_t size)
 {
-    bool result = fresh || !w->data || w->size != size || w->offset != offset ||
-        ecs_os_memcmp(w->data, data, (ecs_size_t)size);
+    bool whole = fresh || !w->data || w->offset != offset || (size % 4) != 0;
+    bool result = whole;
+    if (!whole) {
+        result = box_gpu_write_blocks(gpu, w, buffer, data, size);
+    }
+
     if (!result) {
         goto done;
     }
@@ -1339,7 +1470,10 @@ bool box_gpu_write_changed(
     ecs_os_memcpy(w->data, data, (ecs_size_t)size);
     w->size = size;
     w->offset = offset;
-    box_gpu_queue_write_buffer(gpu->queue, buffer, offset, data, size);
+    if (whole) {
+        box_gpu_queue_write_buffer(gpu->queue, buffer, offset, data, size);
+    }
+
 done:
     return result;
 }
@@ -1405,6 +1539,7 @@ const void* box_gpu_readback_poll(
     const void *result = NULL;
     if (r->state == BOX_GPU_READBACK_COPIED) {
         r->state = BOX_GPU_READBACK_MAPPING;
+        gpu->pending.maps[r->purpose] ++;
         wgpuBufferMapAsync(r->buffer, WGPUMapMode_Read, 0, (size_t)r->used,
             (WGPUBufferMapCallbackInfo){
                 .mode = WGPUCallbackMode_AllowSpontaneous,
@@ -1570,6 +1705,7 @@ box_render_backend_t box_render_gpu_backend(
     }
 
     gpu->options_set.cull_window = BOX_GPU_CULL_WINDOW;
+    gpu->options_set.terrain_bake_ms = BOX_GPU_TERRAIN_BAKE_MS;
     gpu->options = gpu->options_set;
     gpu->profile_log = getenv("BOX_GPU_PROFILE") != NULL;
     ecs_vec_init_t(NULL, &gpu->results, box_render_shader_result_t, 0);
@@ -1585,6 +1721,7 @@ box_render_backend_t box_render_gpu_backend(
         .ctx = gpu,
         .init = box_gpu_init,
         .render = box_gpu_render,
+        .cascade_lod = true,
         .fini = box_gpu_fini,
         .free = box_gpu_free,
         .flush = box_gpu_flush,
@@ -1652,7 +1789,8 @@ bool box_render_gpu_set_options(
     const box_render_gpu_options_t *options)
 {
     box_gpu_t *gpu = box_render_gpu(world);
-    bool result = gpu && options->cull_window > 0 && options->cull_copies >= 0;
+    bool result = gpu && options->cull_window > 0 && options->cull_copies >= 0 &&
+        options->terrain_bake_ms > 0.0f;
     if (result) {
         ecs_os_mutex_lock(gpu->lock);
         gpu->options_set = *options;

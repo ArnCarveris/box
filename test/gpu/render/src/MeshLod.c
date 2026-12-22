@@ -155,6 +155,47 @@ void MeshLod_levels_by_distance(void) {
     ecs_fini(world);
 }
 
+void MeshLod_projected_radius(void) {
+    ecs_world_t *world = world_new();
+    ecs_entity_t camera = camera_new(world);
+    ecs_entity_t view = view_new(world, camera, (LodSettings){0}, true, false);
+    ecs_entity_t manual = view_new(world, camera, lod_three, true, false);
+    ecs_entity_t sphere = 0;
+    for (int32_t i = 0; i < 4; i ++) {
+        sphere = sphere_new(world, -4, 1);
+        sphere_new(world, -10, 1);
+        sphere_new(world, -20, 1);
+        sphere_new(world, -40, 1);
+    }
+
+    frames(world, 2);
+    box_render_cull_stats_t stats;
+    test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
+    test_int(stats.visible, 16);
+    for (int32_t l = 0; l < 4; l ++) {
+        test_int(stats.levels[l], 4);
+    }
+
+    test_bool(box_render_gpu_cull_stats(world, manual, &stats), true);
+    test_int(stats.visible, 16);
+    test_int(stats.levels[0], 8);
+    test_int(stats.levels[1], 4);
+    test_int(stats.levels[2], 4);
+
+    const float heights[] = {4, 10, 20, 40, 4};
+    for (int32_t i = 0; i < 5; i ++) {
+        ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = heights[i],
+            .near_ = 0.1f, .far_ = 1000});
+        frames(world, 2);
+        test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
+        test_int(stats.visible, 16);
+        test_int(stats.levels[i % 4], 16);
+        test_int(stats.indices, level_indices(world, sphere, i % 4) * 16);
+    }
+
+    ecs_fini(world);
+}
+
 void MeshLod_second_view_without_lod(void) {
     ecs_world_t *world = world_new();
     ecs_entity_t camera = camera_new(world);
@@ -222,7 +263,7 @@ void MeshLod_shadow_one_level_coarser(void) {
     ecs_entity_t near = sphere_new(world, -5, 1);
     sphere_new(world, -20, 1);
     sphere_new(world, -60, 1);
-    frames(world, 2);
+    frames(world, 1);
 
     box_render_cull_stats_t stats;
     test_bool(box_render_gpu_cull_frustum(world, view, -1, &stats), true);
@@ -231,18 +272,21 @@ void MeshLod_shadow_one_level_coarser(void) {
     test_int(stats.levels[1], 1);
     test_int(stats.levels[2], 1);
 
-    test_bool(box_render_gpu_cull_frustum(world, view, 0, &stats), true);
+    // the static casters of the cascade, which keeps them in its cache wherever the camera
+    // moves, pick their levels at the distance its slice starts at, one level coarser
+    test_bool(box_render_gpu_cull_frustum(world, view, BOX_GPU_CASCADE_STATIC(0, 0), &stats),
+        true);
     test_int(stats.visible, 3);
     test_int(stats.levels[0], 0);
-    test_int(stats.levels[1], 1);
-    test_int(stats.levels[2], 2);
-    test_int(stats.indices, level_indices(world, near, 1) + 2 * level_indices(world, near, 2));
+    test_int(stats.levels[1], 3);
+    test_int(stats.levels[2], 0);
+    test_int(stats.indices, 3 * level_indices(world, near, 1));
 
     test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
     test_int(stats.casters_visible, 3);
     test_int(stats.casters_levels[0], 0);
-    test_int(stats.casters_levels[1], 1);
-    test_int(stats.casters_levels[2], 2);
+    test_int(stats.casters_levels[1], 3);
+    test_int(stats.casters_levels[2], 0);
 
     ecs_fini(world);
 }
@@ -391,5 +435,88 @@ void MeshLod_levels_per_view(void) {
         test_int(stats.indices, indices);
     }
 
+    ecs_fini(world);
+}
+
+void MeshLod_levels_up_to_last_distinct(void) {
+    ecs_world_t *world = world_new();
+    ecs_entity_t camera = camera_new(world);
+    ecs_entity_t view = view_new(world, camera,
+        (LodSettings){.levels = 4, .distances = {0, 10, 30, 50}}, true, false);
+    ecs_entity_t near = ecs_new(world);
+    ecs_set(world, near, Position, {0, 0, -5});
+    ecs_set(world, near, Sphere, {.segments = 4, .smooth = true, .radius = 1});
+    ecs_set(world, near, Rgb, {255, 255, 255});
+    ecs_entity_t far = ecs_new(world);
+    ecs_set(world, far, Position, {0, 0, -80});
+    ecs_set(world, far, Sphere, {.segments = 4, .smooth = true, .radius = 1});
+    ecs_set(world, far, Rgb, {255, 255, 255});
+    frames(world, 3);
+
+    test_assert(level_indices(world, near, 1) != level_indices(world, near, 0));
+    test_int(level_indices(world, near, 3), level_indices(world, near, 1));
+
+    box_render_cull_stats_t stats;
+    test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
+    test_int(stats.visible, 2);
+    test_int(stats.levels[0], 1);
+    test_int(stats.levels[1], 1);
+    test_int(stats.levels[2], 0);
+    test_int(stats.levels[3], 0);
+    test_int(stats.indices, level_indices(world, near, 0) + level_indices(world, far, 1));
+
+    ecs_fini(world);
+}
+
+void MeshLod_projected_variants(void) {
+    ecs_world_t *world = world_new();
+    ecs_entity_t camera = camera_new(world);
+    ecs_entity_t view = view_new(world, camera, (LodSettings){0}, true, true);
+    ecs_entity_t cloth = 0;
+    for (int i = 0; i < 24; i ++) {
+        cloth = ecs_new(world);
+        ecs_set(world, cloth, Position, {0, 0.4f, -2});
+        ecs_set(world, cloth, Cloth, {.columns = 14, .rows = 12,
+            .width = 0.60f + i * 0.001f, .height = 0.8f});
+        ecs_set(world, cloth, Rgb, {200, 60, 20});
+    }
+    const float heights[] = {0.4f, 0.75f, 1.5f, 3, 0.4f};
+    for (int i = 0; i < 5; i ++) {
+        ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = heights[i],
+            .near_ = 0.1f, .far_ = 100});
+        frames(world, 2);
+        box_render_cull_stats_t stats;
+        test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
+        test_int(stats.visible, 24);
+        test_int(stats.levels[i % 4], 24);
+        test_int(stats.indices, 24 * level_indices(world, cloth, i % 4));
+    }
+    ecs_fini(world);
+}
+
+void MeshLod_projected_batch_scale(void) {
+    ecs_world_t *world = world_new();
+    ecs_entity_t camera = camera_new(world);
+    ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 10,
+        .near_ = 0.1f, .far_ = 100});
+    ecs_entity_t view = view_new(world, camera, (LodSettings){0}, true, false);
+    ecs_entity_t first = sphere_new(world, -10, 1);
+    ecs_entity_t second = sphere_new(world, -15, 1);
+    sphere_new(world, -20, 1);
+    const float scales[][2] = {{1, 1}, {2, 1}, {2, 2}, {1, 1}};
+    const int near[] = {0, 1, 2, 0};
+    for (int i = 0; i < 4; i ++) {
+        float a = scales[i][0], b = scales[i][1];
+        ecs_set(world, first, Scale, {a, a, a});
+        ecs_set(world, second, Scale, {b, b, b});
+        frames(world, 2);
+        box_render_cull_stats_t stats;
+        test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
+        test_int(stats.visible, 3);
+        test_int(stats.levels[0], near[i]);
+        test_int(stats.levels[1], 3 - near[i]);
+        test_int(stats.indices, near[i] * level_indices(world, first, 0) +
+            (3 - near[i]) * level_indices(world, first, 1));
+    }
     ecs_fini(world);
 }

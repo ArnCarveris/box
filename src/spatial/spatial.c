@@ -373,8 +373,9 @@ bool box_spatial_local(
     bool *ui,
     const ecs_function_ctx_t *ctx)
 {
-    const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
-    const LayoutBounds *lb = shape ? NULL : ecs_get(world, e, LayoutBounds);
+    bool terrain = ecs_id(Terrain) && ecs_has(world, e, Terrain);
+    const ShapeMesh *shape = terrain ? NULL : ecs_get(world, e, ShapeMesh);
+    const LayoutBounds *lb = shape || terrain ? NULL : ecs_get(world, e, LayoutBounds);
     const TextBounds *tb = shape || lb ? NULL : ecs_get(world, e, TextBounds);
     bool result = false;
     *ui = false;

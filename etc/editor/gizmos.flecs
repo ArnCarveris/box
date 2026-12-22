@@ -13,6 +13,7 @@ using box.geometry
 using box.material
 using box.picking
 using box.ui
+using box.toolkit
 
 export const gizmo_hot: Rgb = {255, 214, 80}
 export const selection_color: Rgb = {255, 210, 140}
@@ -30,7 +31,7 @@ fn axis_turn(axis: i32) -> vec3 {
 
 // A handle of the transform gizmo of a viewport. Pressing it grabs the selection, dragging it
 // changes the selection, letting go makes the change
-template Handle : Hot {
+template Handle : box.toolkit.Hot {
   prop view: i32 = 0
   prop axis: i32 = 0
 
@@ -227,6 +228,269 @@ template SelectionBox {
       "x_{i}" { Position: {0, a * h, b * d}; Box: {w + t, t, t}; Rgb: color }
       "y_{i}" { Position: {a * w, 0, b * d}; Box: {t, h + t, t}; Rgb: color }
       "z_{i}" { Position: {a * w, b * h, 0}; Box: {t, t, d + t}; Rgb: color }
+    }
+  }
+}
+
+// A handle at a point of an entity, see box.geometry.edit_points. Pressing it grabs the point,
+// dragging it moves the point in the level plane through it, letting go makes the change, and
+// Delete while the pointer is over it removes the point
+template PathPointHandle : box.toolkit.Hot {
+  prop view: i32 = 0
+  prop path: entity = 0
+  prop component: entity = 0
+  prop list: string = ""
+  prop index: i32 = 0
+  prop xz: bool = false
+  prop at: vec3 = {0, 0, 0}
+  prop size: f32 = 1
+
+  const hot = hover || down || state.path_point == index && state.path_entity == path &&
+    state.path_component == component && state.path_list == list
+
+  Cursor: {CursorMove}
+  Position: {at.x, at.y, at.z}
+  Scale: {size, size, size}
+  Sphere: {segments: 16, radius: 0.12, smooth: true}
+  Rgb: hot ? gizmo_hot : {120, 210, 255}
+
+  async {
+    while true {
+      await on.enter(this)
+      state.path_hover = index
+      state.path_hover_component = component
+      state.path_hover_list = list
+      await on.leave(this)
+      state.path_hover = -1
+    }
+  }
+
+  async {
+    while true {
+      await on.press(this)
+      box.command.commands.edit.path_grab(view, path, component, list, index, xz)
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.drag(this)
+
+      if e.delta_x != 0 || e.delta_y != 0 {
+        box.command.commands.edit.path_drag()
+      }
+    }
+  }
+
+  async {
+    while true {
+      await on.release(this)
+      box.command.commands.edit.path_drop()
+    }
+  }
+}
+
+// A handle at the middle of the edge before a point of an entity. Pressing it inserts a point
+// there and grabs it, letting go makes the insert and the move one change
+template PathInsertHandle : box.toolkit.Hot {
+  prop view: i32 = 0
+  prop path: entity = 0
+  prop component: entity = 0
+  prop list: string = ""
+  prop index: i32 = 0
+  prop xz: bool = false
+  prop at: vec3 = {0, 0, 0}
+  prop size: f32 = 1
+
+  Cursor: {CursorPointer}
+  Position: {at.x, at.y, at.z}
+  Scale: {size, size, size}
+  Sphere: {segments: 12, radius: 0.07, smooth: true}
+  Rgb: hover ? gizmo_hot : {200, 230, 255}
+  Opacity: {hover ? 1 : 0.6}
+
+  async {
+    while true {
+      await on.press(this)
+      box.command.commands.edit.path_insert_grab(view, path, component, list, index, xz)
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.drag(this)
+
+      if e.delta_x != 0 || e.delta_y != 0 {
+        box.command.commands.edit.path_drag()
+      }
+    }
+  }
+
+  async {
+    while true {
+      await on.release(this)
+      box.command.commands.edit.path_drop()
+    }
+  }
+}
+
+// The handles of the points of the active entity, see box.command.commands.edit.point_owner:
+// one at every point and one at the middle of every edge
+template PathPoints {
+  prop view: i32 = 0
+
+  const e = state.active
+  const o = box.command.commands.edit.point_owner(e)
+  const xz = box.command.commands.edit.point_xz(e)
+
+  if o != 0 && !state.playing {
+    const pts = box.geometry.edit_points(o, xz)
+
+    for i in 0..pts.count() {
+      const p = pts[i]
+      const at = box.command.commands.edit.path_world(o, p.point)
+      const unit = point_unit(view, at) * gizmo_points(view)
+
+      PathPointHandle "point_{i}"(view: view, path: o, component: p.component, list: p.list,
+        index: p.index, xz: xz, at: at, size: max(unit, 0.0001))
+
+      if p.index > 0 || p.closed {
+        const q = pts[p.index > 0 ? i - 1 : i + p.count - 1]
+        const b = box.command.commands.edit.path_world(o, q.point)
+        const mid: vec3 = {(at.x + b.x) * 0.5, (at.y + b.y) * 0.5, (at.z + b.z) * 0.5}
+
+        PathInsertHandle "insert_{i}"(view: view, path: o, component: p.component,
+          list: p.list, index: p.index > 0 ? p.index : p.count, xz: xz, at: mid,
+          size: max(point_unit(view, mid) * gizmo_points(view), 0.0001))
+      }
+    }
+  }
+}
+
+template PaintBrush {
+  prop view: i32 = 0
+
+  const t = painting()
+
+  if t != 0 && !state.playing {
+    const c = view_cursor(view)
+    const r = state.rects[clamp(view, 0, 3)]
+    const over = c.x >= 0 && c.y >= 0 && c.x < r.w && c.y < r.h
+    const cell = box.command.commands.edit.paint_cell(view, c.x, c.y)
+    const n = state.paint_size
+    const x0 = max(cell.x - floor((n - 1) * 0.5), 0)
+    const z0 = max(cell.z - floor((n - 1) * 0.5), 0)
+    const x1 = min(cell.x + floor(n * 0.5) + 1, box.tiles.columns(t))
+    const z1 = min(cell.z + floor(n * 0.5) + 1, box.tiles.rows(t))
+
+    if over && cell.valid && cell.inside && x1 > x0 && z1 > z0 {
+      const a = box.tiles.point(t, x0, z0)
+      const b = box.tiles.point(t, x1, z0)
+      const d = box.tiles.point(t, x0, z1)
+      const at = box.tiles.point(t, (x0 + x1) * 0.5, (z0 + z1) * 0.5)
+      const width: f32 = sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y) +
+        (b.z - a.z) * (b.z - a.z))
+      const depth: f32 = sqrt((d.x - a.x) * (d.x - a.x) + (d.y - a.y) * (d.y - a.y) +
+        (d.z - a.z) * (d.z - a.z))
+      const thick: f32 = max(point_unit(view, at) * 3, 0.001)
+      const turn = basis_rotation(box.transform.world(t).basis)
+
+      footprint {
+        Position: {at.x, at.y, at.z}
+        Rotation: {turn.x, turn.y, turn.z}
+        Box: {width, thick, depth}
+        Rgb: gizmo_hot
+        Opacity: {0.4}
+      }
+    }
+  }
+}
+
+// The ring of the brush of the materials of a Terrain where the pointer meets its heights
+template MaterialBrush {
+  prop view: i32 = 0
+
+  const t = brushing()
+
+  if t != 0 && !state.playing {
+    const c = view_cursor(view)
+    const r = state.rects[clamp(view, 0, 3)]
+    const over = c.x >= 0 && c.y >= 0 && c.x < r.w && c.y < r.h
+    const hit = box.command.commands.edit.brush_hit(view, c.x, c.y)
+
+    if over && hit.w > 0 {
+      const o = box.transform.world(t).position
+      const radius = state.paint_radius
+      const at: vec3 = {o.x + hit.x, hit.z, o.z + hit.y}
+      const thick: f32 = max(point_unit(view, at) * 2, 0.001)
+      const lift = hit.z - o.y - box.terrain.height(t, hit.x, hit.y) + thick
+      const color: Rgb = state.paint_mode == "erase" ? skin.warn : gizmo_hot
+
+      for i in 0..32 {
+        const a0: f32 = i * PI / 16
+        const a1: f32 = (i + 1) * PI / 16
+        const x0: f32 = hit.x + radius * cos(a0)
+        const z0: f32 = hit.y + radius * sin(a0)
+        const x1: f32 = hit.x + radius * cos(a1)
+        const z1: f32 = hit.y + radius * sin(a1)
+        const y0: f32 = box.terrain.height(t, x0, z0)
+        const y1: f32 = box.terrain.height(t, x1, z1)
+        const dx: f32 = x1 - x0
+        const dz: f32 = z1 - z0
+        "seg_{i}" {
+          Position: {o.x + (x0 + x1) * 0.5, o.y + (y0 + y1) * 0.5 + lift, o.z + (z0 + z1) * 0.5}
+          Rotation: {0, atan2(-dz, dx), 0}
+          Box: {sqrt(dx * dx + dz * dz) + thick, thick, thick}
+          Rgb: color
+        }
+      }
+    }
+  }
+}
+
+// The overlay of a Terrain around the pointer: the weight of a material, or the cells where more
+// than four materials meet, so the lightest fade out over the cell
+template TerrainOverlay {
+  prop view: i32 = 0
+
+  const t = overlay_terrain()
+
+  if t != 0 && !state.playing {
+    const c = view_cursor(view)
+    const r = state.rects[clamp(view, 0, 3)]
+    const over = c.x >= 0 && c.y >= 0 && c.x < r.w && c.y < r.h
+    const ray = box.picking.pick(scene_view_of(view), c.x, c.y)
+    const none: box.types.vec4 = {0, 0, 0, 0}
+    const hit = ray.valid ? box.terrain.ray_hit(t, ray.origin, ray.dir) : none
+
+    if over && hit.w > 0 {
+      const root: entity = 0
+      const o = box.transform.world(t).position
+      const step: f32 = max(state.paint_radius * 4, 16) / 15
+      const cx: f32 = floor(hit.x / step) * step
+      const cz: f32 = floor(hit.y / step) * step
+      const at: vec3 = {o.x + hit.x, hit.z, o.z + hit.y}
+      const thick: f32 = max(point_unit(view, at) * 2, 0.001)
+      const weight = state.terrain_overlay == "weight"
+      const material = weight ? root.lookup(state.overlay_material) : root
+
+      for i in 0..15 {
+        for j in 0..15 {
+          const x: f32 = cx + (i - 7) * step
+          const z: f32 = cz + (j - 7) * step
+          const v: f32 = weight ? box.terrain.material_weight(t, x, z, material) :
+            box.terrain.deficit(t, x, z) > 0.0625 ? 1 : 0
+
+          if v > 0.02 {
+            "dot_{i}_{j}" {
+              Position: {o.x + x, o.y + box.terrain.height(t, x, z) + thick, o.z + z}
+              Box: {step * 0.7, thick, step * 0.7}
+              Rgb: weight ? {90, 230, 130} : {255, 80, 60}
+              Opacity: {weight ? 0.2 + 0.7 * v : 0.7}
+            }
+          }
+        }
+      }
     }
   }
 }

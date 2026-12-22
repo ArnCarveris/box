@@ -1368,8 +1368,8 @@ void Transmission_occlusion_view_transmits(void) {
  * second, without effects, renders into the target without clearing it, in a scene of its own
  * with a smaller glass tinted by its albedo, which shows the image of the first view through it.
  *
- * Each samples the snapshot of its own format. The target keeps both, so once they exist no
- * snapshot texture is made again while each view still records one per frame. */
+ * Both sample the one snapshot of the target, which is made once and not again while each view
+ * still records one per frame. */
 void Transmission_two_formats_one_target(void) {
     // materials/transmission
     ecs_world_t *world = tr_world();
@@ -1408,7 +1408,7 @@ void Transmission_two_formats_one_target(void) {
         (int)before.count.transmission_textures,
         (int)(after.count.transmission_textures - before.count.transmission_textures),
         (int)(after.count.transmission_snapshots - before.count.transmission_snapshots));
-    test_int(before.count.transmission_textures, 2);
+    test_int(before.count.transmission_textures, 1);
     test_int(after.count.transmission_textures - before.count.transmission_textures, 0);
     test_int(after.count.transmission_snapshots - before.count.transmission_snapshots, 6);
     test_int(after.count.errors, 0);
@@ -1430,10 +1430,10 @@ void Transmission_two_formats_one_target(void) {
     ecs_fini(world);
 }
 
-/** Frames first_frame_not_dark renders after the one that first draws the glass */
+/** Frames glass_waits_for_snapshot renders after the shaders arrive */
 #define TR_FIRST_FRAMES (6)
 
-/** Render one frame into the capture of first_frame_not_dark and get its center pixel.
+/** Render one frame into the capture of glass_waits_for_snapshot and get its center pixel.
  *
  * @param world The world
  * @param path Path of the capture, removed once read
@@ -1459,12 +1459,12 @@ static void tr_first_frame(
 /** A rough glass, its green halved by its albedo, over a bright wall in a fresh world.
  *
  * The glass is added once the wall renders, with compile outcomes held as the browser holds
- * them until after the frame, so the frame that first draws it has no downsample shader yet
+ * them until after the frame, so the first frame with it has no snapshot shaders yet
  * (etc/shaders/transmission.wgsl is only requested once a batch is transmissive).
  *
- * That frame samples the sharp snapshot, not blur mips that were never written, so it is not
- * darker than the frames after the shader arrives. */
-void Transmission_first_frame_not_dark(void) {
+ * That frame does not draw the glass rather than show it without what is behind it; every frame
+ * after the shaders arrive shows the wall through it. */
+void Transmission_glass_waits_for_snapshot(void) {
     // materials/transmission
     box_render_gpu_options_t options;
     ecs_world_t *world = tr_world();
@@ -1476,7 +1476,7 @@ void Transmission_first_frame_not_dark(void) {
     char *path = flecs_asprintf("%s/first_frame.png",
         ecs_singleton_get(world, AppStatus)->tmp_dir);
     unsigned char first[4], later[4];
-    int32_t i, c;
+    int32_t i;
     tr_frames(world, 3);
     test_bool(box_render_gpu_get_options(world, &options), true);
     options.compile_delivery = BOX_RENDER_COMPILE_HOLD;
@@ -1487,8 +1487,9 @@ void Transmission_first_frame_not_dark(void) {
     box_render_gpu_stats_t before = tr_frames(world, 0);
     tr_first_frame(world, path, first);
     printf("first frame: center %d %d %d\n", first[0], first[1], first[2]);
+    test_assert(first[1] > 200);
     test_int(tr_frames(world, 0).count.transmission_snapshots -
-        before.count.transmission_snapshots, 1);
+        before.count.transmission_snapshots, 0);
     test_int(tr_frames(world, 0).count.compiles, before.count.compiles);
 
     box_render_gpu_get_options(world, &options);
@@ -1498,14 +1499,229 @@ void Transmission_first_frame_not_dark(void) {
         tr_first_frame(world, path, later);
         printf("frame %d after it: center %d %d %d\n", i + 1, later[0], later[1], later[2]);
         test_assert(later[1] + 40 < 230);
-        for (c = 0; c < 3; c ++) {
-            test_assert((int32_t)first[c] + 3 >= (int32_t)later[c]);
-        }
+        test_assert(later[0] > 200 && later[2] > 200);
     }
 
     box_render_gpu_stats_t after = tr_frames(world, 0);
     test_assert(after.count.compiles > before.count.compiles);
+    test_int(after.count.transmission_snapshots - before.count.transmission_snapshots,
+        TR_FIRST_FRAMES);
     test_int(after.count.errors, 0);
     ecs_os_free(path);
     ecs_fini(world);
+}
+
+/** A glass tinted by its albedo behind an opaque wall that hides it, in a view that culls by
+ * occlusion: its snapshot is planned every frame, but taken only once its fragments show. The
+ * frame the wall is removed shows the background through the glass, refracted and tinted. */
+void Transmission_hidden_glass_appears_refracted(void) {
+    // materials/transmission
+    ecs_world_t *world = tr_world();
+    uint8_t tint[3] = { 255, 128, 255 };
+    tr_view(world, tr_camera(world, 0), true, true);
+    tr_wall(world, 0, -10, 40, 40, 200, 160, 120);
+    ecs_entity_t glass = tr_glass(world, 0, -4, 3, 3, 1, 1, 0);
+    ecs_set(world, glass, Rgb, {tint[0], tint[1], tint[2]});
+    ecs_entity_t wall = tr_wall(world, 0, -2, 2, 2, 40, 40, 40);
+    tr_surface(world, TR_SIZE, TR_SIZE, "hidden_glass.png");
+    box_render_gpu_stats_t before = tr_frames(world, 4);
+    box_render_gpu_stats_t after = tr_frames(world, 2);
+    test_int(after.count.transmission_snapshots - before.count.transmission_snapshots, 2);
+    unsigned char *px = tr_load(world, "hidden_glass.png", TR_SIZE, TR_SIZE);
+    tr_expect(tr_px(px, TR_SIZE, 32, 32), 40, 40, 40, 3);
+    const unsigned char *bg = tr_px(px, TR_SIZE, 2, 2);
+    uint8_t wall_bg[3] = { bg[0], bg[1], bg[2] };
+    stbi_image_free(px);
+
+    ecs_delete(world, wall);
+    after = tr_frames(world, 1);
+    px = tr_load(world, "hidden_glass.png", TR_SIZE, TR_SIZE);
+    printf("hidden glass: center %d %d %d once shown\n", tr_px(px, TR_SIZE, 32, 32)[0],
+        tr_px(px, TR_SIZE, 32, 32)[1], tr_px(px, TR_SIZE, 32, 32)[2]);
+    tr_expect(tr_px(px, TR_SIZE, 32, 32), tr_srgb(tr_lin(wall_bg[0]) * tr_lin(tint[0])),
+        tr_srgb(tr_lin(wall_bg[1]) * tr_lin(tint[1])),
+        tr_srgb(tr_lin(wall_bg[2]) * tr_lin(tint[2])), 3);
+    test_int(after.count.errors, 0);
+    stbi_image_free(px);
+    ecs_fini(world);
+}
+
+/** A glass that blurs what is behind it by its distance (DiffuseTransmission.blur), which reads
+ * the depth copy of the snapshot, over a background with an edge.
+ *
+ * A second glass hidden behind an opaque wall, with a small blended chip before it away from the
+ * center, plans a snapshot before that of the blurring glass, which then still copies the depth.
+ *
+ * The blurring glass shows the same with and without the hidden one. */
+void Transmission_hidden_snapshot_before_visible(void) {
+    // materials/transmission
+    unsigned char *px[2];
+    int32_t k, x, y, c, snapshots[2];
+    for (k = 0; k < 2; k ++) {
+        ecs_world_t *world = tr_world();
+        tr_view(world, tr_camera(world, 0), true, false);
+        tr_wall(world, -2, -10, 4, 40, 255, 64, 32);
+        tr_wall(world, 2, -10, 4, 40, 32, 64, 255);
+        tr_wall(world, 0, -6, 2, 2, 40, 40, 40);
+        tr_quad(world, -1.2f, 1.0f, -5, 0.2f, 0, 0, 200, 0.5f);
+        if (k) {
+            tr_glass(world, 0, -7, 1, 1, 1, 1, 0);
+        }
+
+        ecs_entity_t pane = tr_glass(world, 0, -3, 3, 3, 1, 1, 0);
+        ecs_set(world, pane, DiffuseTransmission, {.factor = 0, .color = {255, 255, 255},
+            .blur = 0.5f});
+        box_render_gpu_stats_t before = tr_frames(world, 0);
+        px[k] = tr_render(world, k ? "hidden_before_glass.png" : "hidden_before_none.png",
+            TR_SIZE, TR_SIZE);
+        box_render_gpu_stats_t after = tr_frames(world, 0);
+        snapshots[k] = (int32_t)(after.count.transmission_snapshots -
+            before.count.transmission_snapshots);
+        test_int(after.count.errors, 0);
+        ecs_fini(world);
+    }
+
+    printf("snapshots in 3 frames: %d without the hidden glass, %d with it\n", snapshots[0],
+        snapshots[1]);
+    test_int(snapshots[0], 3);
+    test_int(snapshots[1], 6);
+    for (y = 0; y < TR_SIZE; y ++) {
+        for (x = 0; x < TR_SIZE; x ++) {
+            for (c = 0; c < 3; c ++) {
+                test_assert(abs((int32_t)tr_px(px[0], TR_SIZE, x, y)[c] -
+                    (int32_t)tr_px(px[1], TR_SIZE, x, y)[c]) <= 2);
+            }
+        }
+    }
+
+    stbi_image_free(px[0]);
+    stbi_image_free(px[1]);
+}
+
+/** Soft particles that read the depth, drawn before a glass that takes a snapshot, end the
+ * forward pass once: after them nothing writes the depth, so the pass the snapshot continues in
+ * keeps it read only as theirs does. A frame draws in three passes, two without soft particles. */
+void Transmission_soft_particles_after_snapshot(void)
+{
+    // materials/transmission
+    ecs_world_t *world = tr_world();
+    ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
+        .cookies = true, .environment = true, .aerial_perspective = true});
+    tr_view(world, tr_camera(world, 0), true, false);
+    tr_wall(world, 0, -10, 40, 40, 0, 200, 0);
+    tr_glass(world, 0, -6, 4, 4, 1, 1, 0);
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Position, {0, 0, -4});
+    ecs_add(world, e, ParticleEmitter);
+    ParticleEmitter *p = ecs_get_mut(world, e, ParticleEmitter);
+    p->rate = 24000;
+    p->max = 200;
+    p->shape = EmitterBox;
+    p->extents[0] = 1;
+    p->extents[1] = 1;
+    p->extents[2] = 0.5f;
+    p->direction[0] = p->direction[1] = p->direction[2] = 0;
+    p->lifetime = (ParticleRange){100, 100};
+    p->size = (ParticleRange){0.3f, 0.3f};
+    p->opacity = (ParticleRange){0.5f, 0.5f};
+    p->color = (rgb){160, 160, 160};
+    ecs_modified(world, e, ParticleEmitter);
+    ecs_set(world, e, ParticleAppearance, {.softness = 2});
+    int32_t snapshots, passes;
+    tr_count(world, &snapshots, &passes);
+    test_int(snapshots, 2);
+    test_int(passes, 6);
+
+    ecs_set(world, e, ParticleAppearance, {.softness = 0});
+    box_render_gpu_stats_t before = tr_frames(world, 2);
+    box_render_gpu_stats_t after = tr_frames(world, 2);
+    test_int(after.count.transmission_snapshots - before.count.transmission_snapshots, 2);
+    test_int(after.count.forward_passes - before.count.forward_passes, 4);
+    test_int(after.count.errors, 0);
+    ecs_fini(world);
+}
+
+
+/** In a dense HeightFog a clear, smooth and untinted glass shows the pixel of the wall behind it
+ * as the view without the glass does: the snapshot holds the wall fogged from the camera, and
+ * the glass fogs only the light it adds itself. */
+void Transmission_height_fog_once(void) {
+    // materials/transmission
+    unsigned char *px[2];
+    int32_t k;
+    for (k = 0; k < 2; k ++) {
+        ecs_world_t *world = tr_world();
+        ecs_singleton_set(world, AmbientLight, {.sky = {60, 60, 60}, .ground = {60, 60, 60},
+            .intensity = 1});
+        ecs_entity_t view = tr_view(world, tr_camera(world, 0), true, false);
+        ecs_entity_t fog = ecs_new(world);
+        ecs_set(world, fog, HeightFog, {.density = 0.1f, .falloff = 0, .max_opacity = 1,
+            .color = {255, 255, 255}, .ambient_inscatter = 10});
+        View *v = ecs_get_mut(world, view, View);
+        *ecs_vec_append_t(NULL, &v->effects, ViewEffect) = (ViewEffect){
+            .enabled = true, .effect = fog };
+        ecs_modified(world, view, View);
+        tr_wall(world, 0, -10, 40, 40, 240, 200, 40);
+        if (k) {
+            tr_glass(world, 0, -4, 3, 3, 1, 1, 0);
+        }
+
+        px[k] = tr_render(world, k ? "fog_glass.png" : "fog_wall.png", TR_SIZE, TR_SIZE);
+        ecs_fini(world);
+    }
+
+    const unsigned char *wall = tr_px(px[0], TR_SIZE, TR_SIZE / 2, TR_SIZE / 2);
+    const unsigned char *glass = tr_px(px[1], TR_SIZE, TR_SIZE / 2, TR_SIZE / 2);
+    printf("wall %d %d %d, through the glass %d %d %d\n", wall[0], wall[1], wall[2], glass[0],
+        glass[1], glass[2]);
+    test_assert(wall[2] > 100);
+    tr_expect(glass, wall[0], wall[1], wall[2], 1);
+    stbi_image_free(px[0]);
+    stbi_image_free(px[1]);
+}
+
+/** In a dense HeightFog a green glass passes the green of the snapshot behind it, the wall
+ * fogged from the camera, and covers the rest with the fog in front of it, which it does not
+ * tint: red and blue are those of a black wall at the depth of the glass. */
+void Transmission_height_fog_in_front_untinted(void) {
+    // materials/transmission
+    unsigned char *px[3];
+    int32_t k;
+    for (k = 0; k < 3; k ++) {
+        ecs_world_t *world = tr_world();
+        ecs_singleton_set(world, AmbientLight, {.sky = {60, 60, 60}, .ground = {60, 60, 60},
+            .intensity = 1});
+        ecs_entity_t view = tr_view(world, tr_camera(world, 0), true, false);
+        ecs_entity_t fog = ecs_new(world);
+        ecs_set(world, fog, HeightFog, {.density = 0.1f, .falloff = 0, .max_opacity = 1,
+            .color = {255, 255, 255}, .ambient_inscatter = 10});
+        View *v = ecs_get_mut(world, view, View);
+        *ecs_vec_append_t(NULL, &v->effects, ViewEffect) = (ViewEffect){
+            .enabled = true, .effect = fog };
+        ecs_modified(world, view, View);
+        tr_wall(world, 0, -10, 40, 40, 240, 200, 40);
+        if (k == 1) {
+            tr_wall(world, 0, -3.95f, 3, 3, 0, 0, 0);
+        } else if (k == 2) {
+            ecs_entity_t glass = tr_glass(world, 0, -4, 3, 3, 1, 1, 0);
+            ecs_set(world, glass, Rgb, {0, 255, 0});
+        }
+
+        px[k] = tr_render(world, k == 2 ? "fog_green.png" : (k ? "fog_black.png" :
+            "fog_behind.png"), TR_SIZE, TR_SIZE);
+        ecs_fini(world);
+    }
+
+    const unsigned char *behind = tr_px(px[0], TR_SIZE, TR_SIZE / 2, TR_SIZE / 2);
+    const unsigned char *front = tr_px(px[1], TR_SIZE, TR_SIZE / 2, TR_SIZE / 2);
+    const unsigned char *green = tr_px(px[2], TR_SIZE, TR_SIZE / 2, TR_SIZE / 2);
+    printf("behind %d %d %d, fog in front %d %d %d, through the green glass %d %d %d\n",
+        behind[0], behind[1], behind[2], front[0], front[1], front[2], green[0], green[1],
+        green[2]);
+    test_assert(front[0] > 60);
+    test_assert(behind[0] > front[0] + 10);
+    tr_expect(green, front[0], behind[1], front[2], 2);
+    for (k = 0; k < 3; k ++) {
+        stbi_image_free(px[k]);
+    }
 }

@@ -23,6 +23,7 @@ view {
   grade {
     ColorGrading: {temperature: 0.03, tint: 0, contrast: 1.06, saturation: 1.06, vibrance: 0.12}
   }
+
   vignette { Vignette: {intensity: 0.2, radius: 0.8, smoothness: 0.5} }
   edges { Smaa: {} }
 
@@ -40,7 +41,6 @@ view {
       enabled: true,
       cascades: 2,
       resolution: 1536,
-      interval: [1, 2],
       max_distance: 120,
       split_lambda: 0.85,
       filter_size: 5,

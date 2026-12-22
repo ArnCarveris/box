@@ -46,8 +46,12 @@ $ {
 
 shaders {
   opaque { MeshShader: {sheen: true, surfaces: true} }
+  coated { MeshShader: {clear_coat: true, surfaces: true} }
+  mapped { MeshShader: {triplanar: true} }
+  translucent { MeshShader: {diffuse_transmission: true} }
   ground { MeshShader: {texture_blend: true} }
-  alpha { MeshShader: {blend: AlphaBlend, surfaces: true} }
+  alpha { MeshShader: {blend: AlphaBlend, clear_coat: true, diffuse_transmission: true,
+    surfaces: true} }
 }
 
 window { Surface: {width: 1600, height: 960, vsync: true} }
@@ -92,7 +96,6 @@ view {
       enabled: true,
       cascades: 3,
       resolution: 2048,
-      interval: [1, 2, 2],
       max_distance: 50,
       split_lambda: 0.7,
       depth_bias: 2,

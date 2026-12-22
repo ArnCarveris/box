@@ -66,6 +66,7 @@ shaders {
       draw_range: true
     }
   }
+
   water { box.material.MeshShader: {water: true, texture_layers: true} }
   layered_vertex {
     box.material.MeshShader: {

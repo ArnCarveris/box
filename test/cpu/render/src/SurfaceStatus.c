@@ -200,3 +200,31 @@ void SurfaceStatus_script_reset_keeps_target(void) {
     ecs_fini(world);
     box_render_null_free(null);
 }
+
+void SurfaceStatus_headless_input_size(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+
+    ecs_entity_t surface = ecs_new(world);
+    for (int i = 1; i <= 2; i ++) {
+        ecs_set(world, surface, Surface, {
+            .width = 640 * i, .height = 360 * i, .resolution_scale = 2
+        });
+        box_input_mouse_move(world, .25f, .75f, true);
+        ecs_progress(world, 1.0f / 60.0f);
+        const Input *input = ecs_singleton_get(world, Input);
+        test_int(input->size[0], 640 * i);
+        test_int(input->size[1], 360 * i);
+        test_int(input->mouse.position[0], 160 * i);
+        test_int(input->mouse.position[1], 270 * i);
+        test_bool(ecs_get(world, surface, SurfaceStatus)->window, false);
+    }
+    ecs_fini(world);
+}

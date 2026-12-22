@@ -1,0 +1,107 @@
+include cfg/benchmark
+using box.terrain
+using box.transform
+using box.material
+using flecs.script
+using flecs.script.math
+
+const registered = 64
+const density = 0
+const overlap = 1
+const a = registered == 64 ? 7 : 1
+const b = registered == 64 ? 23 : 2
+const c = registered == 64 ? 58 : 3
+const plaza = registered == 64 ? 1 : 7
+
+districts {
+  lawn { Biome: {layers: [{material: grassSurface}]} }
+
+  for i in 1..registered {
+    "m{i}" {
+      PbrTextures: {albedo: grassSurface.image}
+      TerrainMaterial: {size: 5, sharpness: 1, variation: {tiling: 0, rotation: 0, macro: 0}}
+    }
+
+    "single{i}" { Biome: {layers: [{material: districts.lookup("m{i}")}]} }
+  }
+
+  west { Biome: {layers: [
+    {material: grassSurface}, {material: districts.lookup("m{a}"), blend: BlendAdd},
+    {material: districts.lookup("m{b}"), blend: BlendAdd},
+    {material: districts.lookup("m{c}"), blend: BlendAdd}
+  ]} }
+  east { Biome: {layers: [
+    {material: grassSurface}, {material: districts.lookup("m4"), blend: BlendAdd},
+    {material: districts.lookup("m5"), blend: BlendAdd},
+    {material: districts.lookup("m6"), blend: BlendAdd}
+  ]} }
+}
+
+fn junction(n: i32) -> Biome {
+  mut rules: Biome = {layers: [{material: grassSurface}]}
+
+  for i in 1..n {
+    rules.layers.push({material: districts.lookup("m{i}"), blend: BlendAdd})
+  }
+
+  rules
+}
+
+ground {
+  for i in 1..registered {
+    "remote{i}" {
+      Position: {272 + (i % 8) * 28, 0, 272 + (i / 8) * 28}
+      Rectangle: {size: {6, 6}}
+      TerrainArea: {biome: districts.lookup("single{i}"), priority: i - 100, opacity: 1}
+    }
+  }
+
+  if density == 0 {
+    for i in 0..64 {
+      "block{i}" {
+        Position: {(i % 8) * 32 - 112, 0, floor(i / 8) * 32 - 112}
+        Rectangle: {size: {32, 32}}
+        const west = floor((i % 8 + 1) / 3) + floor((floor(i / 8) + 1) / 3)
+        TerrainArea: {biome: west % 2 == 0 ? districts.west : districts.east,
+          falloff: 0.3, opacity: 1}
+      }
+    }
+
+    square {
+      Position: {-176, 0, -176}
+      Rectangle: {size: {12, 12}}
+      TerrainArea: {biome: districts.lookup("single{plaza}"), opacity: 1}
+    }
+  }
+
+  for i in 1..overlap {
+    "junction{i}" {
+      Position: {-16, 0, -16}
+      Rectangle: {size: {14, 14}}
+      TerrainArea: {biome: districts.lawn, opacity: 0.1, priority: i}
+    }
+  }
+
+  mask {
+    Position: {-16, 0, -16}
+    Rectangle: {size: {6, 4}}
+    TerrainArea: {biome: density == 0 ? districts.lookup("single{a}") : districts.lawn,
+      falloff: 0.3, opacity: 1, priority: 20}
+  }
+
+  ink {
+    TerrainPaint: {}
+    TerrainArea: {biome: districts.lookup("single{plaza}"), opacity: 1, priority: 21}
+  }
+}
+
+async {
+  mut t = ground[Terrain]
+  t.tile_size = 32
+  t.extent = 512
+  t.extent_z = 512
+  t.lod_distance = 160
+
+  if density > 0 { grassBiome[Biome] = junction(density) }
+  ground[Terrain] = t
+}

@@ -137,6 +137,14 @@
                 ]
             },
             {
+                "id": "ArchFrame",
+                "testcases": [
+                    "continuous_frame",
+                    "rise_key",
+                    "projected_ridge"
+                ]
+            },
+            {
                 "id": "ArchPanel",
                 "testcases": [
                     "defaults",
@@ -180,6 +188,7 @@
                     "equal_edges",
                     "cache_shared",
                     "cache_single_edge",
+                    "projected_rim",
                     "resolve_order",
                     "resolve_script",
                     "zero_radii",
@@ -238,6 +247,8 @@
             {
                 "id": "Mesh3",
                 "testcases": [
+                    "reduce_two_sided",
+                    "preserve_channels",
                     "with_normals",
                     "derive_normals",
                     "no_indices",
@@ -328,7 +339,8 @@
                     "bevel_profile_extrusion",
                     "arch",
                     "arch_panel",
-                    "stairs"
+                    "stairs",
+                    "roof"
                 ]
             },
             {
@@ -365,6 +377,7 @@
                     "lod_independent",
                     "regions",
                     "prism",
+                    "prism_flat_edges",
                     "inherited_edit",
                     "script_authoring",
                     "attachment_chain",
@@ -416,6 +429,7 @@
                 "id": "CatmullRom",
                 "testcases": [
                     "anchors_2d",
+                    "closing_kind",
                     "anchors_3d",
                     "slope_continuous",
                     "slope_continuous_closed",
@@ -451,6 +465,50 @@
                     "prefab_instance",
                     "script",
                     "path3_from_above"
+                ]
+            },
+            {
+                "id": "PathSample",
+                "testcases": [
+                    "length_point_tangent",
+                    "closed_wraps",
+                    "closest",
+                    "curve_length",
+                    "path2d",
+                    "invalidated_on_set",
+                    "script_functions",
+                    "fit_freehand_bend"
+                ]
+            },
+            {
+                "id": "EditPoints",
+                "testcases": [
+                    "template_plan_points",
+                    "path_points",
+                    "insert_remove_plan",
+                    "insert_remove_path"
+                ]
+            },
+            {
+                "id": "Roof",
+                "testcases": [
+                    "defaults",
+                    "hip_planes",
+                    "hip_collapse",
+                    "gable_rectangle",
+                    "gable_trapezoid",
+                    "gable_columns",
+                    "half_hip",
+                    "shed",
+                    "overhang",
+                    "level_eaves",
+                    "thickness",
+                    "sag",
+                    "uv_metres",
+                    "winding",
+                    "invalid",
+                    "cache_key",
+                    "script"
                 ]
             }
         ]

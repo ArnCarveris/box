@@ -1,0 +1,33 @@
+// The scene of the browser check of text field shortcuts (text_shortcuts.mjs): a 640x480 window
+// with a screen UI of one 200 point wide text field at its center, with the value hello world.
+using box.transform
+using box.camera
+using box.view
+using box.surface
+using box.layout
+using box.ui
+
+window {
+  Surface: {width: 640, height: 480}
+}
+
+hud {
+  Scene: {}
+  camera {
+    Position: {0, 0, 100}
+    Camera: {ortho: true, ortho_scale: 1}
+  }
+
+  form {
+    Layout: {direction: Column}
+    FocusScope
+    field {
+      Item: {width: {mode: Fixed, value: 200}}
+      TextEdit: {value: "hello world"}
+    }
+  }
+}
+
+hud_view {
+  View: {camera: hud.camera}
+}

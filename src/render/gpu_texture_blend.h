@@ -9,6 +9,7 @@
 #define BOX_RENDER_GPU_TEXTURE_BLEND_H
 
 #include "gpu.h"
+#include "gpu_terrain.h"
 #include "packet_terrain.h"
 #include "packet_texture_graph.h"
 
@@ -29,10 +30,15 @@ typedef struct box_gpu_blends_t {
     uint32_t serial;                /**< texture_serial when the arrays last compared the images
                                      *   of their sources */
     int64_t frame;                  /**< Packets the caches have seen */
+    int64_t binds;                  /**< Blend groups made, the serial of the last one */
     bool arrays_stale;              /**< A group let go of an array since the arrays no group
                                      *   uses were last released */
     bool retry;                     /**< An array of the packet could not be built yet, so the
                                      *   groups keep checking their arrays */
+    WGPUBindGroupLayout encode_layout; /**< Bindings of the encode passes of the palette
+                                     *   arrays: the level of the slice */
+    WGPUPipelineLayout encode_pipeline_layout; /**< Pipeline layout of the encode passes */
+    box_gpu_pipeline_set_t encoders; /**< Encode pipeline per codec and map */
 } box_gpu_blends_t;
 
 /** Bindings of the blend group (blend_layout), fs_blend of mesh.wgsl: the emissive layer and the
@@ -45,16 +51,19 @@ typedef struct box_gpu_blends_t {
 #define BOX_GPU_BLEND_UNIFORMS (9)
 #define BOX_GPU_BLEND_HEIGHTS (10)
 
-/** Binding of the bake atlas of the grid mesh of a terrain blend (terrain_bake of
- * mesh_blend.wgsl), a one texel placeholder for the other blends */
+/** Binding of the field atlas of the grid mesh of a terrain blend (terrain_bake of
+ * terrain.wgsl), a one texel placeholder for the other blends; the bindings of the material
+ * cache of a terrain blend follow it (BOX_GPU_BLEND_PAGES) */
 #define BOX_GPU_BLEND_BAKE (18)
 
 /** Entries of the blend group that box_gpu_texture_init makes blend_layout of.
  *
  * The fragment stage of fs_blend samples 16 textures: 9 of the view group (gpu_draw.c), the
- * emissive layer, the 4 arrays, the mask and the bake atlas, which the device allows as it
- * requests the sampled textures the adapter offers. */
-#define BOX_GPU_BLEND_ENTRIES (10)
+ * emissive layer, the 4 arrays, the mask and the field atlas, which the device allows as it
+ * requests the sampled textures the adapter offers.
+ *
+ * The material cache of a terrain blend adds 5 textures only terrain.wgsl reads. */
+#define BOX_GPU_BLEND_ENTRIES (15)
 
 /** BlendUniforms flag: the mask is loaded, else layer 0 shows alone */
 #define BOX_GPU_BLEND_MASKED (1u)
@@ -70,9 +79,13 @@ typedef struct box_gpu_blends_t {
  * are the atlases of its kinds */
 #define BOX_GPU_BLEND_TILES (256u)
 
-/** BlendUniforms flag: a Terrain with masks, whose mask is the mask atlas of its grid mesh,
- * read at the cell of the tile of a fragment (terrain_mask of mesh_blend.wgsl) */
+/** BlendUniforms flag: the palette of a Terrain with a biome, whose mask is the control atlas of
+ * its grid mesh, read at the cells of the tile of a fragment (terrain_control of terrain.wgsl) */
 #define BOX_GPU_BLEND_TERRAIN (512u)
+
+/** BlendUniforms flag: the normals of the palette are ASTC luminance and alpha, x in red and y
+ * in alpha */
+#define BOX_GPU_BLEND_NORMAL_LA (1024u)
 
 /** BlendUniforms of mesh.wgsl */
 typedef struct box_gpu_blend_uniforms_t {
@@ -80,17 +93,18 @@ typedef struct box_gpu_blend_uniforms_t {
     uint32_t count;     /**< Slices of the arrays */
     uint32_t flags;     /**< BOX_GPU_BLEND_MASKED, BOX_GPU_BLEND_SINGLE, BOX_GPU_BLEND_HEIGHT */
     float contrast;     /**< TextureBlend.contrast, 0 samples no heights */
-    uint32_t terrain;   /**< BOX_GPU_BLEND_TERRAIN: texels along an edge of the masks of a tile
-                         *   | cells across the mask atlas << 16, else 0 */
+    uint32_t terrain;   /**< BOX_GPU_BLEND_TERRAIN: tile cells | cell intervals << 9 | atlas
+                         *   cells across << 16; else 0 */
     uint32_t bake;      /**< BOX_GPU_BLEND_TERRAIN: texels along an edge of the bake of a tile
                          *   | cells across the bake atlas << 16, 0 without a bake atlas */
-    float variation;    /**< TextureBlend.variation, 0 for none */
-    uint32_t strata;    /**< TextureBlend.strata, one plus the layer, 0 for none, with the
-                         *   strata_tint in eight bits above */
-    float strata_fold;  /**< TextureBlend.strata_fold, 0 for none */
-    box_render_grass_far_t grass; /**< BOX_GPU_BLEND_TERRAIN: the far field of the Grass on the
-                         *   terrain (box_render_grass_far_of), written every packet, all zero
-                         *   without one */
+    uint32_t pad[3];    /**< Zero, aligns grass to 16 bytes */
+    box_render_grass_far_t grass[BOX_RENDER_GRASS_FAR_MAX]; /**< BOX_GPU_BLEND_TERRAIN: the far
+                         *   fields of the Grasses on the terrain (box_render_grass_far_of),
+                         *   written every packet, zero past the last */
+    box_render_terrain_material_t materials[BOX_RENDER_BLEND_SLICES]; /**< The material of
+                         *   each slice of the palette of a Terrain with a biome */
+    box_gpu_terrain_cache_uniforms_t cache; /**< BOX_GPU_BLEND_TERRAIN: its material cache,
+                         *   which the cache copies in the order of the encoder; else zero */
 } box_gpu_blend_uniforms_t;
 
 /** Binding of the texture array of the layer maps in the layers group of the plain variant
@@ -102,8 +116,8 @@ typedef struct box_gpu_blend_uniforms_t {
 #define BOX_GPU_LAYER_UNIFORMS_BINDING (14)
 
 /** Entries of the material group that box_gpu_texture_init makes material_layout of: the
- * texture slots, the sampler, the draw kind and the foam */
-#define BOX_GPU_MATERIAL_ENTRIES (BOX_RENDER_TEXTURE_SLOTS + 3)
+ * texture slots, the sampler, the draw kind, the foam and the height map */
+#define BOX_GPU_MATERIAL_ENTRIES (BOX_RENDER_TEXTURE_SLOTS + 4)
 
 /** Entries of the layers group of the plain variant: the material group, the array and the four
  * layer buffers */
@@ -132,7 +146,7 @@ int32_t box_gpu_blend_layout_entries(
 /** Write the entries of a material group of textures, queueing the mips of its color layers.
  *
  * @param gpu The backend
- * @param textures Texture handles of the slots and the foam, 0 for the default
+ * @param textures Texture handles of the slots, the foam and the height map, 0 for the default
  * @param wrap TextureWrap of the sampler
  * @param anisotropy Anisotropic samples of the sampler
  * @param out Receives BOX_GPU_MATERIAL_ENTRIES entries
@@ -260,7 +274,7 @@ box_gpu_blend_array_t* box_gpu_array_get(
     const uint32_t *in,
     uint32_t count,
     uint32_t quality,
-    uint32_t flat);
+    uint64_t flat);
 
 /** Get the blend group of the binding of a TextureBlend batch, checked once per packet.
  *
@@ -273,6 +287,16 @@ box_gpu_blend_group_t* box_gpu_blend_group_get(
     box_gpu_t *gpu,
     const box_render_packet_t *packet,
     const box_render_batch_t *b);
+
+/** Make the bind group of a blend group again within a packet, after its material cache made a
+ * texture again, so the draws that follow and the layers groups that extend it bind the new one.
+ *
+ * @param gpu The backend
+ * @param g The blend group, bound before
+ */
+void box_gpu_blend_group_rebind(
+    box_gpu_t *gpu,
+    box_gpu_blend_group_t *g);
 
 /** Get the layers group of the binding of a TextureLayers batch. Once per packet, when the
  * binding, a texture, its blend group or buffers changed, it checks its array and the blend
@@ -368,6 +392,51 @@ void box_gpu_blends_prepare(
 void box_gpu_blend_array_release(
     box_gpu_t *gpu,
     box_gpu_blend_array_t *a);
+
+/** Get the format of the arrays of a map of the palettes compressed with a codec.
+ *
+ * @param codec BOX_RENDER_CODEC_BC or BOX_RENDER_CODEC_ASTC
+ * @param map BOX_RENDER_BLEND_ALBEDO, BOX_GPU_PALETTE_ORMH or BOX_GPU_PALETTE_NORMAL
+ * @return The format, Undefined for another codec
+ */
+WGPUTextureFormat box_gpu_palette_format(
+    uint32_t codec,
+    uint32_t map);
+
+/** Get the encode pipeline of a map of a palette compressed with a codec, which reads the
+ * texture of binding 0 of encode_layout and writes a block per fragment.
+ *
+ * @param gpu The backend
+ * @param codec BOX_RENDER_CODEC_BC or BOX_RENDER_CODEC_ASTC
+ * @param map BOX_RENDER_BLEND_ALBEDO, BOX_GPU_PALETTE_ORMH or BOX_GPU_PALETTE_NORMAL
+ * @return The pipeline, NULL while the shader or the pipeline does not exist
+ */
+WGPURenderPipeline box_gpu_palette_encoder(
+    box_gpu_t *gpu,
+    uint32_t codec,
+    uint32_t map);
+
+/** Get the pipeline that decodes a level of a slice of a palette array into RGBA32Float as the
+ * shaders sample it, for tests.
+ *
+ * @param gpu The backend
+ * @return The pipeline, NULL while it does not exist
+ */
+WGPURenderPipeline box_gpu_palette_decoder(
+    box_gpu_t *gpu);
+
+/** Get the array of one map of the palette of a terrain blend, created on first use and built
+ * again when an image of one of its sources changed.
+ *
+ * @param gpu The backend
+ * @param r The blend, with palette set
+ * @param map BOX_RENDER_BLEND_ALBEDO, BOX_GPU_PALETTE_ORMH or BOX_GPU_PALETTE_NORMAL
+ * @return The array
+ */
+box_gpu_blend_array_t* box_gpu_palette_array(
+    box_gpu_t *gpu,
+    const box_render_texture_blend_t *r,
+    uint32_t map);
 
 /** Get the array of one map of the layers of a blend, created on first use and built again
  * when an image of one of its sources changed.

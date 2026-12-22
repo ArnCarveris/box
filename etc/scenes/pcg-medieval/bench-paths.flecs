@@ -1,0 +1,84 @@
+include cfg/common
+include cfg/summer
+include cfg/editor
+
+using box.types
+using box.geometry
+using box.terrain
+using box.transform
+using box.world
+using flecs.script
+
+camera {
+  Position: {0, 40.361, 50.951}
+  Rotation: {-0.67, 0, 0}
+  box.camera.Camera: {ortho: true, ortho_height: 48, near_: 0.1, far_: 180}
+}
+
+ground {
+  village {
+    box.terrain.Rectangle: {size: {88, 64}}
+    pcg.Area: {rule: town, seed: 31}
+  }
+}
+
+fn path_count() -> i32 { 64 }
+
+fn long_path(n: i32) -> Path3D {
+  mut line: Path3D = {}
+
+  for i in 0..n {
+    const j = i - n / 2
+    const p: vec3 = {4 * j, 0, j == 0 ? 4 : j == 1 ? 2 : 0}
+
+    if i == 0 { line.start = p }
+    else { line.segments.push({kind: PathCentripetal, end: p}) }
+  }
+
+  line
+}
+
+ground { village {
+  River bend(depth: 0.8, width: 3.05, seed: 9) {
+    Path3D: long_path(path_count())
+  }
+
+  Road crossing(width: 2.4, seed: 13) {
+    Path3D: {start: {0, 0, -16}, segments: [{kind: Line, end: {0, 0, 16}}]}
+  }
+
+  PlantingPlot grove(kind: Planting.Forest, width: 8, depth: 7, seed: 11) {
+    Position: {-4, 0, 5}
+  }
+
+  painted {
+    TerrainPaint: {}
+    TerrainArea: {biome: pathBiome, opacity: 1}
+  }
+
+  hill {
+    Position: {4, 0, 5}
+    Ellipse: {radius: {4, 4}}
+    TerrainModifier: {op: ModifierAdd, height: 1, falloff: 1, strength: 1}
+  }
+
+  River other(depth: 0.8, width: 3.05, seed: 19) {
+    Position: {0, 0, 256}
+    Path3D: long_path(16)
+  }
+
+  PlantingPlot woods(kind: Planting.Forest, width: 8, depth: 7, seed: 21) {
+    Position: {-4, 0, 261}
+  }
+} }
+
+async {
+  mut t = ground[Terrain]
+  t.tile_size = 32
+  t.levels = 5
+  t.lod_distance = 160
+  t.extent = 576
+  t.extent_z = 576
+  ground[Terrain] = t
+  paint_stroke(ground.village.painted, 0, 0, 4, 5, 1)
+}

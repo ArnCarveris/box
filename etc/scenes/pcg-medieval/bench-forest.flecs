@@ -1,0 +1,34 @@
+include cfg/common
+include cfg/autumn
+include cfg/editor
+using flecs.script
+using flecs.script.math
+using box.world
+using box.transform
+using box.geometry
+worldSettings { WorldSettings: {dof: false, season: 0.75} }
+camera {
+  Position: {0, 64, 11}
+  Rotation: {-1.4, 0, 0}
+  box.camera.Camera: {ortho: true, ortho_height: 10.5, near_: 0.1, far_: 180}
+}
+
+ground {
+  village {
+    box.terrain.Rectangle: {size: {44, 32}}
+    pcg.Area: {rule: town, seed: 31}
+    PlantingPlot forest(kind: Forest, width: 39, depth: 29, oval: false, seed: 519) { Position: {} }
+  }
+}
+
+async {
+  mut i = 0
+
+  while true {
+    await next_frame()
+    i += 1
+    const span = 14 + 8 * sin(i * 0.08)
+    camera[box.camera.Camera].ortho_height = span
+    camera[box.camera.Camera].fov = 2 * atan2(span / 2, 65) * 180 / PI
+  }
+}

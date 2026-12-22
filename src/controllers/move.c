@@ -385,7 +385,14 @@ static void box_move_init(
     box_move_sector_find(world, body, feet, &m->sector);
     m->terrain_count = box_move_terrains(world, body, &m->sector, m->terrain_ids);
     for (i = 0; i < m->terrain_count; i ++) {
+        const box_terrain_sampler_t *sm = &m->terrains[i];
+        double pad = (double)body->radius * 2.0;
         box_terrain_sampler_init(world, m->terrain_ids[i], &m->terrains[i]);
+        double x0 = feet[0] - sm->origin[0];
+        double z0 = feet[2] - sm->origin[2];
+        double x1 = x0 + motion[0], z1 = z0 + motion[2];
+        box_terrain_request(world, m->terrain_ids[i], fmin(x0, x1) - pad, fmin(z0, z1) - pad,
+            fmax(x0, x1) + pad, fmax(z0, z1) + pad);
     }
 
     ecs_vec_init_t(NULL, &m->shapes, box_move_shape_t, 0);
@@ -751,9 +758,9 @@ static float box_move_deepest(
  * An upright body is pushed off a surface too steep to stand on horizontally, like off a wall,
  * so walking or jumping into a steep slope does not climb it.
  *
- * Steep surfaces the body touches at once that together face up enough to stand on, a valley
- * of two slopes or a slope against a wall, form a crease that holds it like ground, as Jolt's
- * CharacterVirtual supports a character by the average normal of its steep contacts.
+ * Steep surfaces touched at once that together face up enough to stand on (a valley, a slope
+ * against a wall) hold the body like ground, as Jolt's CharacterVirtual does; only those facing
+ * up by BOX_CONTROLLER_SUPPORT lift it, as lifting it off a wall a hair from vertical launches it.
  *
  * @param m The move
  * @param pos The feet, written in place
@@ -789,7 +796,7 @@ static void box_move_push(
 
         if (n[1] >= (m->support ? BOX_CONTROLLER_SUPPORT : BOX_MOVE_WALKABLE)) {
             pos[1] += depth / n[1];
-        } else if (crease && n[1] > 0) {
+        } else if (crease && n[1] >= BOX_CONTROLLER_SUPPORT) {
             pos[1] += depth / n[1];
             glm_vec3_copy(steep, contact.normal);
             glm_vec3_copy(steep, contact.surface);

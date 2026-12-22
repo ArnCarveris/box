@@ -46,6 +46,10 @@ fn select_list(list: entity[]) -> i32 {
     state.scene_selected = false
   }
 
+  if state.tool == "paint" && (last == 0 || last.path() != state.paint_path) {
+    box.command.commands.run("edit.paint_leave")
+  }
+
   state.selection = alive
   state.active = last
   reveal(last)

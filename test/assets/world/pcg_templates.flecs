@@ -1,0 +1,58 @@
+using box.world
+using box.geometry
+using box.transform
+
+Joint {}
+Group {}
+
+template Panel : pcg.Region {
+  prop height: f32 = 3
+  Shell: {footprint: footprint, height: height}
+}
+
+template Segment : pcg.Span {
+  prop height: f32 = 1
+}
+
+template Track : Segment {}
+
+template Marker : pcg.Crossing {
+  prop radius: f32 = 0.2
+  IcoSphere: {radius: radius}
+}
+
+template Pad : pcg.Socket {
+  Box: {width, height, 0.5}
+}
+
+template Reserve : pcg.Claimed {
+  Box: {width, height, 0.2}
+}
+
+template Clamp : pcg.Attached {
+  Box: {0.1, top, 0.1}
+}
+
+pcg.Rule Assembly {
+  intersection { pcg.Contact: {from: Track, to: Segment, meet: 1, emit: Marker(radius: 0.35)} }
+  pads { pcg.At: {kind: Joint, emit: Pad, orient: true} }
+}
+
+sheet {
+  box.terrain.Rectangle: {size: {40, 40}}
+  pcg.Area: {rule: Assembly}
+  Panel panel(footprint: pcg.rect(6, 4), height: 4) {
+    Position: {10, 0, 0}
+    pad { Position: {1, 2, 1}; pcg.SocketFrame: {kind: Joint, width: 0.7, height: 1.5} }
+  }
+  Track rail(width: 1) {
+    Path3D: {start: {-4, 0, 0}, segments: [{kind: Line, end: {4, 0, 0}}]}
+    PathPoints: {points: [{1, 2}, {3, 4}]}
+  }
+  Segment bar(width: 2) {
+    Path3D: {start: {0, 0, -2}, segments: [{kind: Line, end: {0, 0, 2}}]}
+  }
+  low { Position: {}; pcg.Claim: {group: Group, size: {1, 1, 1}, priority: 1, emit: Reserve} }
+  high { Position: {}; pcg.Claim: {group: Group, size: {2, 3, 1}, priority: 2, emit: Reserve} }
+  clamp { Position: {10, 1, 2.3}; pcg.Attach: {types: [Panel], reach: 1, emit: Clamp} }
+}

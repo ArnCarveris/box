@@ -112,8 +112,14 @@ box_render_packet_t* box_render_packet(
         result->delta = info->delta_time;
         result->game_time = box_game_time(real);
         result->game_delta = box_game_delta(real);
+        result->effect_time = box_effect_time(real);
+        result->effect_delta = box_effect_delta(real);
         result->fps = ecs_id(App) ? box_app_fps(real) : 0;
         result->headless = app && app->headless;
+        const LoadSamples *samples = ecs_id(LoadSamples)
+            ? ecs_singleton_get(real, LoadSamples) : NULL;
+        result->terrain_work = (box_terrain_work_t){0};
+        result->render_ms = samples ? box_frame_sample(&samples->render, 0) : 0;
         result->spread = !app || !app->headless || app->async_loads;
     }
 
@@ -335,6 +341,8 @@ void box_render_view_init(
         view->debug.wireframe != WireframeOnly;
     v->cull.min_dimension = view->culling.min_dimension_px;
     v->cull.bounds = view->culling.enabled && view->culling.bounds;
+    v->cull.receivers = view->culling.enabled && view->culling.receivers &&
+        view->debug.wireframe != WireframeOnly;
 done:
     return;
 }
@@ -372,7 +380,7 @@ bool box_render_frustum_sees(
     const box_render_frustum_t *f,
     const float *center,
     float radius,
-    const float (*axes)[4],
+    const float axes[][4],
     const float *extent)
 {
     bool result = true;
@@ -635,6 +643,7 @@ void BoxRenderImport(
     ECS_IMPORT(world, BoxView);
     ECS_IMPORT(world, BoxMaterial);
     ECS_IMPORT(world, BoxTerrain);
+    ECS_IMPORT(world, BoxTiles);
     ECS_IMPORT(world, BoxLight);
     ECS_IMPORT(world, BoxPortal);
     ECS_IMPORT(world, BoxEffects);
@@ -666,9 +675,14 @@ void BoxRenderImport(
     ecs_add_pair(world, RenderExtract, EcsDependsOn, EcsOnStore);
     ecs_id(RenderExtract) = RenderExtract;
 
+    RenderRedraw = ecs_entity(world, { .name = "Redraw" });
+    ecs_add_id(world, RenderRedraw, EcsPhase);
+    ecs_add_pair(world, RenderRedraw, EcsDependsOn, RenderExtract);
+    ecs_id(RenderRedraw) = RenderRedraw;
+
     RenderSubmit = ecs_entity(world, { .name = "Submit" });
     ecs_add_id(world, RenderSubmit, EcsPhase);
-    ecs_add_pair(world, RenderSubmit, EcsDependsOn, RenderExtract);
+    ecs_add_pair(world, RenderSubmit, EcsDependsOn, RenderRedraw);
     ecs_id(RenderSubmit) = RenderSubmit;
 
     ecs_singleton_set(world, RenderRing, { .ring = box_render_ring_new() });
@@ -719,9 +733,11 @@ void BoxRenderImport(
     box_render_water_ripples_init(world);
     box_render_water_spectrum_init(world);
     box_render_terrain_init(world);
+    box_render_pcg_init(world);
     box_render_bake_init(world);
     box_render_reflect_init(world);
     box_render_shadows_init(world);
+    box_render_redraw_init(world);
 
     ecs_vec_t *statuses = ecs_os_calloc_t(ecs_vec_t);
     ecs_vec_init_t(NULL, statuses, box_render_cull_status_t, 0);

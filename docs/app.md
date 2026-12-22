@@ -39,6 +39,7 @@ exits 1 when parsing, starting or the run fails.
 | `--async-loads` | `async_loads` | Headless frames don't wait for loads (timing like a window) |
 | `--fail-on-error` | `fail_on_error` | Exit 1 when any error was logged during the run |
 | `--no-audio` | `no_audio` | Open no audio output at all |
+| `--no-hot-reload` | `no_hot_reload` | Load files normally and ignore subsequent changes on disk |
 | `--gpu <value>` | - | Accepted and ignored |
 
 `App.unpaced` (ignore CPU budget) has no flag; set it from C.
@@ -156,6 +157,17 @@ python3 tools/publish etc/scenes/castle              # boxweb (release, embeds a
   watch run inline. No REST port: run commands with
   `Module.cwrap('box_command_web_run', 'string', ['string'])`. The fps cap skips animation
   frames instead of sleeping. No process CPU time, so CPU budget pacing does nothing.
+
+## Publishing a game
+
+Run `python3 tools/publish etc/scenes/medieval_town` from the Box root. The publisher
+checks that `../../SanderMertens.github.io` is clean, switches to its local `master`
+branch, rebuilds the shared engine and replaces the game's published assets. Use
+`--no-engine` to keep the site's engine or `--no-build` to reuse the last web build.
+
+The publisher omits caches for absent scripts and caches whose stored hash no longer
+matches the script. It leaves the source caches in Box untouched. It commits the game
+and any engine changes together, skips an empty commit and never pushes.
 
 ## Browser checks (`test/integration/web`)
 

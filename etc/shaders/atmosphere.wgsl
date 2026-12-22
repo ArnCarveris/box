@@ -7,6 +7,7 @@
 #include "include/atmosphere_common.wgsl"
 #include "include/cube.wgsl"
 #include "include/fullscreen_triangle.wgsl"
+#include "include/cloud_shape.wgsl"
 
 struct Atmosphere {
     // bottom radius, top radius, Rayleigh scale height, Mie scale height
@@ -48,6 +49,13 @@ struct Atmosphere {
     clouds: vec4f,
     // the cloud layers by ascending altitude, per view
     cloud_layers: array<CloudLayer, 4>,
+    // x: edge of the cloud dome in texels, 0 when the sky draw reads none, y: altitude of the
+    // camera the dome holds the cloud layers from, as view.x, z: first row of the dome a pass
+    // writes, w: rows it writes, per view
+    dome: vec4f,
+    // xy: texture coordinate of the camera in each cloud layer the dome holds it from, plus its
+    // weather tile, per view
+    dome_uv: array<vec4f, 4>,
 };
 
 // A cloud layer of the sky draw
@@ -59,6 +67,8 @@ struct CloudLayer {
     shape: vec4f,
     // rgb: linear tint
     tint: vec4f,
+    // xy: weather tile of the camera, zw: offset of the wind over the size
+    tile: vec4f,
 };
 
 @group(0) @binding(0) var<uniform> u: Atmosphere;
@@ -74,6 +84,10 @@ struct CloudLayer {
 @group(0) @binding(10) var cloud_1: texture_2d<f32>;
 @group(0) @binding(11) var cloud_2: texture_2d<f32>;
 @group(0) @binding(12) var cloud_3: texture_2d<f32>;
+@group(0) @binding(13) var cloud_dome: texture_2d_array<f32>;
+@group(0) @binding(14) var out_cloud: texture_storage_2d<rgba8unorm, write>;
+@group(0) @binding(15) var cloud_mip_src: texture_2d<f32>;
+@group(0) @binding(16) var sky_sampler: sampler;
 
 const TRANSMITTANCE_STEPS: i32 = BOX_ATMOS_TRANSMITTANCE_STEPS;
 const MULTI_DIRECTIONS: i32 = 8;
@@ -316,7 +330,7 @@ const FOG_ZENITH_MIX: f32 = 0.15;
 
 // The sky view in a direction, from the camera
 fn sky_sample(rd: vec3f) -> vec3f {
-    return sample_sky_lut(direction_to_sky_uv(rd, camera_radius()));
+    return sample_sky_lut(direction_to_sky_uv(rd, horizon_angle(camera_radius())));
 }
 
 // The sky view at the horizon toward the azimuth of a direction
@@ -452,23 +466,33 @@ fn aerial(@builtin(global_invocation_id) gid: vec3u) {
     textureStore(out_3d, vec3i(gid), result);
 }
 
-// The depth is compared with equal, so the position is invariant
+// The depth is compared with equal, so the position is invariant. The direction of a pixel is
+// interpolated as the world point at depth 0 less the camera, both homogeneous and scaled by the
+// weight of the other, which is affine across the image: the camera is the image of the depth
+// axis of clip space, a point for a perspective and a direction for an orthographic projection.
 struct SkyOut {
     @invariant @builtin(position) pos: vec4f,
-    @location(0) ndc: vec2f,
+    @location(0) ray: vec3f,
+    // x: radius of the camera, y: zenith angle of its horizon
+    @location(1) @interpolate(flat) radius: vec2f,
 };
 
 @vertex fn sky_vs(@builtin(vertex_index) i: u32) -> SkyOut {
     var o: SkyOut;
     o.pos = fullscreen(i).pos;
-    o.ndc = o.pos.xy;
+    let p = u.inv_view_proj * vec4f(o.pos.xy, 0.0, 1.0);
+    let eye = u.inv_view_proj[2];
+    let ray = p.xyz * eye.w - eye.xyz * p.w;
+    let toward = unproject(o.pos.xy, 0.5) - unproject(o.pos.xy, 1.0);
+    o.ray = select(-ray, ray, dot(ray, toward) >= 0.0);
+    let r = camera_radius();
+    o.radius = vec2f(r, horizon_angle(r));
     return o;
 }
 
-// Point of the sky view LUT of a world direction seen from a radius, the inverse of
-// sky_uv_to_direction.
-fn direction_to_sky_uv(rd: vec3f, r: f32) -> vec2f {
-    let horizon = horizon_angle(r);
+// Point of the sky view LUT of a world direction seen from a radius whose horizon is at a zenith
+// angle, the inverse of sky_uv_to_direction.
+fn direction_to_sky_uv(rd: vec3f, horizon: f32) -> vec2f {
     let zenith = acos(clamp(rd.y, -1.0, 1.0));
     var v = 0.5;
     if (zenith < horizon) {
@@ -480,17 +504,26 @@ fn direction_to_sky_uv(rd: vec3f, r: f32) -> vec2f {
     return vec2f(sky_azimuth_u(rd), clamp(v, 0.0, 1.0));
 }
 
-// Radiance of the sun disk in a direction seen from a radius, sun_cos and sin_sun the cosine and
-// sine of the angle between the direction and the sun, aa_w the width of the anti-aliased edge
-// in that cosine.
-fn sun_disk(rd: vec3f, r: f32, sun_cos: f32, sin_sun: f32, aa_w: f32) -> vec3f {
+// Width of the anti-aliased edge of a disk in the cosine of the angle from its center, from the
+// change of that cosine over a pixel and the sine of the angle: the cosine changes with the sine,
+// so outside the disk the width is scaled to the one at its edge.
+fn disk_edge(change: f32, sin_angle: f32, sin_r: f32) -> f32 {
+    return max(change * min(1.0, sin_r / max(sin_angle, 1e-6)), 1e-6);
+}
+
+// Radiance of the sun disk in a direction seen from a radius, sun_cos the cosine of the angle
+// between the direction and the sun and change its change over a pixel. The width of the edge
+// is at most the change, so the sine is only taken near the disk.
+fn sun_disk(rd: vec3f, r: f32, sun_cos: f32, change: f32) -> vec3f {
     let sun = u.sun.xyz;
     let disk_cos = u.sun_disk.x;
     let sin_r = u.sun_disk.y;
     var result = vec3f(0.0);
-    if (u.sun_disk.z > 0.0 && sun_cos > disk_cos - aa_w) {
+    if (u.sun_disk.z > 0.0 && sun_cos > disk_cos - max(change, 1e-6)) {
+        let sin_sun = length(cross(rd, sun));
+        let aa_w = disk_edge(change, sin_sun, sin_r);
         let ground = ray_sphere(vec3f(0.0, r, 0.0), rd, bottom_radius());
-        if (ground.y < 0.0) {
+        if (sun_cos > disk_cos - aa_w && ground.y < 0.0) {
             let t_sun = sample_transmittance(r, clamp(sun.y, -1.0, 1.0));
             // The sine of the angle from the center, exact near it where the cosine is not
             let s = min(sin_sun / max(sin_r, 1e-6), 1.0);
@@ -504,19 +537,21 @@ fn sun_disk(rd: vec3f, r: f32, sun_cos: f32, sin_sun: f32, aa_w: f32) -> vec3f {
     return result;
 }
 
-// Radiance of the moon disk in a direction seen from a radius, moon_cos and sin_moon the
-// cosine and sine of the angle between the direction and the moon, aa_w the width of the
-// anti-aliased edge in that cosine. The direction hits a unit sphere at the distance that makes
-// it subtend the moon radius; the normal at the hit, from the offset of the ray from the
-// center, is exact near it where the cosine is not.
-fn moon_disk(rd: vec3f, r: f32, moon_cos: f32, sin_moon: f32, aa_w: f32) -> vec3f {
+// Radiance of the moon disk in a direction seen from a radius, moon_cos the cosine of the angle
+// between the direction and the moon and change its change over a pixel, as for sun_disk. The
+// direction hits a unit sphere at the distance that makes it subtend the moon radius; the normal
+// at the hit, from the offset of the ray from the center, is exact near it where the cosine is
+// not.
+fn moon_disk(rd: vec3f, r: f32, moon_cos: f32, change: f32) -> vec3f {
     let moon = u.moon.xyz;
     let disk_cos = u.moon_disk.x;
     let sin_r = u.moon_disk.y;
     var result = vec3f(0.0);
-    if (u.moon_disk.z > 0.0 && u.moon.w > 0.0 && moon_cos > disk_cos - aa_w) {
+    if (u.moon_disk.z > 0.0 && u.moon.w > 0.0 && moon_cos > disk_cos - max(change, 1e-6)) {
+        let sin_moon = length(cross(rd, moon));
+        let aa_w = disk_edge(change, sin_moon, sin_r);
         let ground = ray_sphere(vec3f(0.0, r, 0.0), rd, bottom_radius());
-        if (ground.y < 0.0) {
+        if (moon_cos > disk_cos - aa_w && ground.y < 0.0) {
             let t_moon = sample_transmittance(r, clamp(moon.y, -1.0, 1.0));
             // Offset of the center from the ray, perpendicular to it, in moon radii
             var w = (moon_cos * rd - moon) / max(sin_r, 1e-6);
@@ -534,98 +569,83 @@ fn moon_disk(rd: vec3f, r: f32, moon_cos: f32, sin_moon: f32, aa_w: f32) -> vec3
     return result;
 }
 
-// Smallest ramp of the coverage remap, which makes a softness of 0 a step at the threshold,
-// BOX_RENDER_CLOUD_MIN_RAMP
-const CLOUD_MIN_RAMP: f32 = 1e-5;
-// Smallest |y| of a ray direction that hits a cloud layer, which keeps the distance and the
-// texture gradients finite at the horizon
-const CLOUD_MIN_GRAZING: f32 = 1e-4;
 // Fraction of the light a cloud scatters rather than absorbs
 const CLOUD_ALBEDO: f32 = 0.9;
 // Henyey-Greenstein asymmetry of the glow of the clouds toward the sun and moon
 const CLOUD_FORWARD_G: f32 = 0.6;
 // Weight of the forward glow in the phase of the clouds, the rest isotropic
 const CLOUD_FORWARD_WEIGHT: f32 = 0.5;
-// Optical depth of a fully opaque layer for the light that crosses it, seen from the side away
-// from the light
-const CLOUD_THICKNESS: f32 = 1.6;
 // Weight of the zenith in the sky light of the clouds, the rest from the horizon
 const CLOUD_ZENITH_MIX: f32 = 0.6;
-// Most taps of the coverage of a pixel along the long axis of its texture footprint. The remap
-// sharpens a filtered value, so toward the horizon, where a pixel covers a long strip of the
-// plane, one tap turns rows of pixels into hard stripes; the mean of the remapped taps is the
-// coverage of the strip.
-const CLOUD_TAPS: i32 = 4;
-// Ratio of the long to the short axis of the footprint per tap: a rounder footprint takes
-// fewer taps, one up to this ratio
+const CLOUD_TAPS: i32 = 2;
 const CLOUD_TAP_ANISOTROPY: f32 = 4.0;
+const CLOUD_LIT_DEPTH: f32 = 0.15;
+const CLOUD_AMBIENT_CORE: f32 = 0.5;
+const CLOUD_POWDER: f32 = 0.5;
+const CLOUD_BIAS: f32 = 0.1;
+const CLOUD_BAKE_STEPS: i32 = 16;
 
-fn hg_phase(c: f32, g: f32) -> f32 {
-    let d = 1.0 + g * g - 2.0 * g * c;
-    return (1.0 - g * g) / (4.0 * PI * pow(max(d, 1e-6), 1.5));
-}
-
-// Texture value of cloud layer i, sampled with explicit gradients, which need no uniform
-// control flow.
-fn cloud_texture(i: i32, uv: vec2f, dx: vec2f, dy: vec2f) -> f32 {
-    var result = 0.0;
+fn cloud_texel(i: i32, uv: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
+    var result = vec4f(0.0);
     switch (i) {
         case 0: {
-            result = textureSampleGrad(cloud_0, cloud_sampler, uv, dx, dy).r;
+            result = textureSampleGrad(cloud_0, cloud_sampler, uv, dx, dy);
         }
         case 1: {
-            result = textureSampleGrad(cloud_1, cloud_sampler, uv, dx, dy).r;
+            result = textureSampleGrad(cloud_1, cloud_sampler, uv, dx, dy);
         }
         case 2: {
-            result = textureSampleGrad(cloud_2, cloud_sampler, uv, dx, dy).r;
+            result = textureSampleGrad(cloud_2, cloud_sampler, uv, dx, dy);
         }
         default: {
-            result = textureSampleGrad(cloud_3, cloud_sampler, uv, dx, dy).r;
+            result = textureSampleGrad(cloud_3, cloud_sampler, uv, dx, dy);
         }
     }
 
     return result;
 }
 
-// Coverage of a texture value t, saturate((t - threshold) / (2 softness) + 0.5)
-fn cloud_coverage(t: f32, threshold: f32, softness: f32) -> f32 {
-    return saturate((t - threshold) / max(2.0 * softness, CLOUD_MIN_RAMP) + 0.5);
-}
-
-// Mean coverage of cloud layer i over the texture footprint of a pixel at uv, dx and dy the
-// change of uv over the pixel and shape its threshold and softness: up to CLOUD_TAPS remapped
-// taps spread over the long axis, each filtered over its part of it.
-fn cloud_footprint(i: i32, uv: vec2f, dx: vec2f, dy: vec2f, shape: vec2f) -> f32 {
-    let lx = dot(dx, dx);
-    let ly = dot(dy, dy);
-    let long_x = lx >= ly;
-    let ratio = sqrt(max(lx, ly) / max(min(lx, ly), 1e-30));
-    let taps = clamp(i32(ceil(ratio / CLOUD_TAP_ANISOTROPY)), 1, CLOUD_TAPS);
-    let major = select(dy, dx, long_x) / f32(taps);
-    let minor = select(dx, dy, long_x);
+fn cloud_bias(i: i32, uv: vec2f, dx: vec2f, dy: vec2f) -> f32 {
+    let w = uv + u.cloud_layers[i].tile.xy;
     var result = 0.0;
-    for (var k = 0; k < taps; k = k + 1) {
-        let p = uv + major * (f32(k) + 0.5 - 0.5 * f32(taps));
-        result += cloud_coverage(cloud_texture(i, p, major, minor), shape.x, shape.y);
+    switch (i) {
+        case 0: {
+            result = cloud_weather(cloud_0, cloud_sampler, w, dx, dy);
+        }
+        case 1: {
+            result = cloud_weather(cloud_1, cloud_sampler, w, dx, dy);
+        }
+        case 2: {
+            result = cloud_weather(cloud_2, cloud_sampler, w, dx, dy);
+        }
+        default: {
+            result = cloud_weather(cloud_3, cloud_sampler, w, dx, dy);
+        }
     }
 
-    return result / f32(taps);
+    return result;
 }
 
-// Radiance a light (the sun or the moon) of top of atmosphere irradiance color in direction l
-// scatters toward the camera along rd from a cloud at pos, relative to the planet center in km.
-// From the side of the layer away from the light the light first crosses the cloud.
-fn cloud_light(pos: vec3f, rd: vec3f, l: vec3f, color: vec3f, alpha: f32, lit_side: bool)
-    -> vec3f
-{
+fn schlick_phase(c: f32, g: f32) -> f32 {
+    let k = 1.55 * g - 0.55 * g * g * g;
+    let d = 1.0 - k * c;
+    return (1.0 - k * k) / (4.0 * PI * d * d);
+}
+
+fn cloud_light(pos: vec3f, rd: vec3f, l: vec3f, color: vec3f, sun_t: f32, tau: f32) -> vec3f {
     let r = length(pos);
     let mu = clamp(dot(pos / max(r, 1e-4), l), -1.0, 1.0);
     let t = sample_transmittance(r, mu) * earth_shadow(r, mu);
     let iso = 1.0 / (4.0 * PI);
-    // The layer sends the light it scatters into the two hemispheres, so twice the phase
-    let phase = 2.0 * mix(iso, hg_phase(dot(rd, l), CLOUD_FORWARD_G), CLOUD_FORWARD_WEIGHT);
-    let crossed = select(exp(-CLOUD_THICKNESS * alpha), 1.0, lit_side);
-    return color * t * (CLOUD_ALBEDO * phase * crossed);
+    let c = dot(rd, l);
+    let e2 = sqrt(sun_t);
+    let e1 = sqrt(e2);
+    let p0 = mix(iso, schlick_phase(c, CLOUD_FORWARD_G), CLOUD_FORWARD_WEIGHT);
+    let p1 = mix(iso, schlick_phase(c, CLOUD_FORWARD_G * 0.5), CLOUD_FORWARD_WEIGHT);
+    let p2 = mix(iso, schlick_phase(c, CLOUD_FORWARD_G * 0.25), CLOUD_FORWARD_WEIGHT);
+    let s = 2.0 * (p0 * sun_t + 0.5 * p1 * e2 + 0.25 * p2 * e1);
+    let powder = mix(1.0, 1.0 - exp(-2.0 * tau), CLOUD_POWDER * (1.0 - saturate(c)));
+    return color * t * (CLOUD_ALBEDO * s * powder / 1.75);
 }
 
 // Transmittance of the atmosphere between the camera at radius r0 and the point at radius r1
@@ -642,88 +662,278 @@ fn cloud_aerial_transmittance(r0: f32, mu0: f32, r1: f32, mu1: f32) -> vec3f {
     return clamp(t, vec3f(0.0), vec3f(1.0));
 }
 
-// The cloud layers along rd seen from a camera at radius r0, whose world X and Z the layers
-// hold as their texture coordinate and whose world Y as their height, composited from far to
-// near: above the camera from the highest, below from the lowest. haze is the sky in the
-// direction, which the clouds fade into with the aerial perspective; drd_x and drd_y the change
-// of rd over a pixel. The result is the premultiplied color and the alpha of the layers, over a
-// background b: b (1 - a) + rgb.
-fn cloud_layers(r0: f32, rd: vec3f, haze: vec3f, drd_x: vec3f, drd_y: vec3f) -> vec4f {
-    let count = min(i32(u.clouds.x), 4);
-    var color = vec3f(0.0);
-    var clear_sky = 1.0;
-    if (count == 0) {
-        return vec4f(0.0);
+// Distance along rd from a camera at radius r0 to the shell dh above it, negative for none.
+fn cloud_shell_distance(r0: f32, rd: vec3f, dh: f32) -> f32 {
+    let b = r0 * rd.y;
+    let c = -dh * (2.0 * r0 + dh);
+    let disc = b * b - c;
+    var t = -1.0;
+    if (dh > 0.0) {
+        if (rd.y > 0.0) {
+            t = -c / (b + sqrt(max(disc, 0.0)));
+        }
+    } else if (rd.y < 0.0 && disc >= 0.0) {
+        t = c / (-b + sqrt(disc));
     }
 
+    return t;
+}
+
+fn cloud_shell(r0: f32, rd: vec3f, dh: f32) -> vec3f {
+    let t = cloud_shell_distance(r0, rd, dh);
+    let p = vec3f(0.0, r0, 0.0) + rd * max(t, 0.0);
+    let arc = (r0 + dh) * atan2(length(p.xz), p.y);
+    let dir = rd.xz / max(length(rd.xz), 1e-6);
+    return vec3f(dir * arc, t);
+}
+
+fn cloud_layer_uv(r0: f32, rd: vec3f, i: i32) -> vec3f {
+    let layer = u.cloud_layers[i];
+    let km = u.clouds.y;
+    let m = cloud_shell(r0, rd, layer.plane.x * km);
+    return vec3f(layer.plane.zw + m.xy * (layer.plane.y / km), m.z);
+}
+
+fn cloud_sun_t(texel: vec4f, bias: f32) -> f32 {
+    let x = clamp(bias / CLOUD_BIAS, -1.0, 1.0);
+    return select(mix(texel.b, texel.a, x), mix(texel.b, texel.g, -x), x < 0.0);
+}
+
+// A cloud layer along rd seen from a camera at radius r0. haze is the sky in the direction,
+// which the layer fades into with the aerial perspective; drd_x and drd_y the change of rd over
+// a pixel. The result is the premultiplied color and the alpha of the layer, over a background
+// b: b (1 - a) + rgb.
+fn cloud_layer(i: i32, r0: f32, rd: vec3f, haze: vec3f, drd_x: vec3f, drd_y: vec3f) -> vec4f {
     let ro = vec3f(0.0, r0, 0.0);
     let ambient = CLOUD_ALBEDO * mix(sky_horizon(rd), sky_sample(vec3f(0.0, 1.0, 0.0)),
         CLOUD_ZENITH_MIX);
     let moon_color = u.moon_color.rgb * u.moon.w;
-    let y = select(-1.0, 1.0, rd.y >= 0.0) * max(abs(rd.y), CLOUD_MIN_GRAZING);
+    let rd_x = normalize(rd + drd_x);
+    let rd_y = normalize(rd + drd_y);
+    let layer = u.cloud_layers[i];
+    let below = layer.plane.x > 0.0;
+    let m = cloud_layer_uv(r0, rd, i);
+    if (layer.plane.x == 0.0 || m.z <= 0.0) {
+        return vec4f(0.0);
+    }
+
+    let mx = cloud_layer_uv(r0, rd_x, i);
+    let my = cloud_layer_uv(r0, rd_y, i);
+    var duv_x = mx.xy - m.xy;
+    var duv_y = my.xy - m.xy;
+    if (mx.z <= 0.0) {
+        duv_x = m.xy - cloud_layer_uv(r0, normalize(rd - drd_x), i).xy;
+    }
+    if (my.z <= 0.0) {
+        duv_y = m.xy - cloud_layer_uv(r0, normalize(rd - drd_y), i).xy;
+    }
+
+    let bias = cloud_bias(i, m.xy, duv_x, duv_y);
+    let shape = layer.shape.xyz;
+    let lx = dot(duv_x, duv_x);
+    let ly = dot(duv_y, duv_y);
+    let long_x = lx >= ly;
+    let ratio = sqrt(max(lx, ly) / max(min(lx, ly), 1e-30));
+    let taps = clamp(i32(ceil(ratio / CLOUD_TAP_ANISOTROPY)), 1, CLOUD_TAPS);
+    let major = select(duv_y, duv_x, long_x) / f32(taps);
+    let minor = select(duv_x, duv_y, long_x);
+    var tau = 0.0;
+    var sun_w = 0.0;
+    for (var j = 0; j < taps; j = j + 1) {
+        let p = m.xy + major * (f32(j) + 0.5 - 0.5 * f32(taps));
+        let texel = cloud_texel(i, p, major, minor);
+        let h = cloud_height(texel.r + bias, shape.x, shape.y);
+        let tau_c = CLOUD_TAU * shape.z * h * h;
+        tau += tau_c;
+        sun_w += tau_c * cloud_sun_t(texel, bias);
+    }
+
+    let sun_t = sun_w / max(tau, 1e-6);
+    tau = tau / f32(taps);
+    let pos = ro + rd * m.z;
+    let r1 = length(pos);
+    let mu1 = clamp(dot(pos / max(r1, 1e-4), rd), -1.0, 1.0);
+    let path = min(1.0 + CLOUD_SLAB * (1.0 / max(abs(mu1), 1e-3) - 1.0), 12.0);
+    let alpha = 1.0 - exp(-tau * path);
+    if (alpha <= 1e-4) {
+        return vec4f(0.0);
+    }
+
+    let sun_lit = below == (u.sun.y < 0.0);
+    var light = cloud_light(pos, rd, u.sun.xyz, u.sun_color.rgb,
+        select(sun_t, pow(sun_t, CLOUD_LIT_DEPTH), sun_lit), tau);
+    if (any(moon_color > vec3f(0.0))) {
+        light += cloud_light(pos, rd, u.moon.xyz, moon_color, sun_t, tau);
+    }
+
+    var amb = ambient;
+    if (below) {
+        amb = ambient * mix(CLOUD_AMBIENT_CORE, 1.0, exp(-0.5 * tau));
+    }
+
+    var t = vec3f(1.0);
+    if (u.view.w > 0.0) {
+        t = pow(cloud_aerial_transmittance(r0, clamp(rd.y, -1.0, 1.0), r1, mu1),
+            vec3f(u.view.w));
+    }
+
+    let seen = (light + amb) * layer.tint.rgb * t + haze * (1.0 - t);
+    return vec4f(seen * alpha, alpha);
+}
+
+// The cloud layers along rd seen from a camera at radius r0, composited from far to near: above
+// the camera from the highest, below from the lowest, as cloud_layer gives each.
+fn cloud_layers(r0: f32, rd: vec3f, haze: vec3f, drd_x: vec3f, drd_y: vec3f) -> vec4f {
+    let count = min(i32(u.clouds.x), 4);
+    var result = vec4f(0.0);
+    for (var k = 0; k < count; k = k + 1) {
+        let i = select(k, count - 1 - k, rd.y > 0.0);
+        let layer = cloud_layer(i, r0, rd, haze, drd_x, drd_y);
+        result = vec4f(result.rgb * (1.0 - layer.a) + layer.rgb,
+            1.0 - (1.0 - result.a) * (1.0 - layer.a));
+    }
+
+    return result;
+}
+
+// Weather tiles of the clouds, as BOX_RENDER_CLOUD_WEATHER_TILES.
+const CLOUD_WEATHER_TILES: f32 = 32.0;
+
+// Direction of a texture coordinate of a hemisphere of the cloud dome, folded octahedrally: the
+// upper hemisphere for a layer above the camera, the lower for one below.
+fn dome_direction(uv: vec2f, up: bool) -> vec3f {
+    let e = uv * 2.0 - 1.0;
+    let p = vec2f(e.x + e.y, e.x - e.y) * 0.5;
+    let y = max(1.0 - abs(p.x) - abs(p.y), 0.0);
+    return normalize(vec3f(p.x, select(-y, y, up), p.y));
+}
+
+// Texture coordinate of a direction in a hemisphere of the cloud dome, of any length.
+fn dome_uv(rd: vec3f) -> vec2f {
+    let p = rd.xz / (abs(rd.x) + abs(rd.y) + abs(rd.z));
+    return vec2f(p.x + p.y, p.x - p.y) * 0.5 + 0.5;
+}
+
+// The cloud layers along rd seen from a camera at radius r0, from the cloud dome: each layer
+// along the direction in which the camera the dome holds it from saw the point rd meets it at.
+// The wind moves a layer by less than BOX_GPU_CLOUD_DOME_DRIFT of its height from what the dome
+// holds, a step along the shell taken in the horizontal plane.
+fn cloud_dome_layers(r0: f32, rd: vec3f) -> vec4f {
+    let count = min(i32(u.clouds.x), 4);
+    let km = u.clouds.y;
+    let lift = vec3f(0.0, r0 - bottom_radius() - max(u.dome.y, BOX_ATMOS_PLANET_OFFSET), 0.0);
+    var result = vec4f(0.0);
     for (var k = 0; k < count; k = k + 1) {
         let i = select(k, count - 1 - k, rd.y > 0.0);
         let layer = u.cloud_layers[i];
-        let height = layer.plane.x;
-        let dist = height / y;
-        if (height == 0.0 || dist <= 0.0) {
+        let t = cloud_shell_distance(r0, rd, layer.plane.x * km);
+        if (layer.plane.x == 0.0 || t <= 0.0) {
             continue;
         }
 
-        // uv = origin + rd.xz height / (rd.y size) and its change over a pixel
-        let s = height * layer.plane.y;
-        let uv = layer.plane.zw + rd.xz * (s / y);
-        let duv_x = s * (drd_x.xz * y - rd.xz * drd_x.y) / (y * y);
-        let duv_y = s * (drd_y.xz * y - rd.xz * drd_y.y) / (y * y);
-        let alpha = saturate(cloud_footprint(i, uv, duv_x, duv_y, layer.shape.xy) *
-            layer.shape.z);
-        if (alpha <= 0.0) {
-            continue;
-        }
-
-        let pos = ro + rd * (dist * u.clouds.y);
-        let r1 = length(pos);
-        let mu1 = clamp(dot(pos / max(r1, 1e-4), rd), -1.0, 1.0);
-        let below = height > 0.0;
-        var light = cloud_light(pos, rd, u.sun.xyz, u.sun_color.rgb, alpha,
-            below == (u.sun.y < 0.0));
-        if (any(moon_color > vec3f(0.0))) {
-            light += cloud_light(pos, rd, u.moon.xyz, moon_color, alpha,
-                below == (u.moon.y < 0.0));
-        }
-
-        var t = vec3f(1.0);
-        if (u.view.w > 0.0) {
-            t = pow(cloud_aerial_transmittance(r0, clamp(rd.y, -1.0, 1.0), r1, mu1),
-                vec3f(u.view.w));
-        }
-
-        let seen = (light + ambient) * layer.tint.rgb * t + haze * (1.0 - t);
-        color = mix(color, seen, alpha);
-        clear_sky = clear_sky * (1.0 - alpha);
+        var d = layer.plane.zw + layer.tile.xy - u.dome_uv[i].xy;
+        d = (d - CLOUD_WEATHER_TILES * round(d / CLOUD_WEATHER_TILES)) * (km / layer.plane.y);
+        let p = lift + rd * t + vec3f(d.x, 0.0, d.y);
+        let c = textureSampleLevel(cloud_dome, lut_sampler, dome_uv(p), i, 0.0);
+        result = vec4f(result.rgb * (1.0 - c.a) + c.rgb, 1.0 - (1.0 - result.a) * (1.0 - c.a));
     }
 
-    return vec4f(color, 1.0 - clear_sky);
+    return result;
+}
+
+@compute @workgroup_size(8, 8, 1)
+fn cloud_bake(@builtin(global_invocation_id) gid: vec3u) {
+    let dims = textureDimensions(out_cloud);
+    if (gid.x >= dims.x || gid.y >= dims.y) {
+        return;
+    }
+
+    let layer = u.cloud_layers[0];
+    let shape = layer.shape.xyz;
+    let uv = (vec2f(gid.xy) + 0.5) / vec2f(dims);
+    let l = u.sun.xyz;
+    let ly = max(abs(l.y), 0.1);
+    var off = l.xz * (CLOUD_THICKNESS / ly) * layer.plane.y;
+    let max_off = 3.0 * CLOUD_THICKNESS * layer.plane.y;
+    let len = length(off);
+    if (len > max_off) {
+        off = off * (max_off / len);
+    }
+
+    let src = f32(textureDimensions(cloud_0).x);
+    let lod = log2(max(length(off) * src / f32(CLOUD_BAKE_STEPS), 1.0));
+    let t0 = textureSampleLevel(cloud_0, cloud_sampler, uv, 0.0).r;
+    var acc = vec3f(0.0);
+    for (var j = 0; j < CLOUD_BAKE_STEPS; j = j + 1) {
+        let p = uv + off * ((f32(j) + 0.5) / f32(CLOUD_BAKE_STEPS));
+        let t = textureSampleLevel(cloud_0, cloud_sampler, p, lod).r;
+        let h = vec3f(cloud_height(t - CLOUD_BIAS, shape.x, shape.y),
+            cloud_height(t, shape.x, shape.y), cloud_height(t + CLOUD_BIAS, shape.x, shape.y));
+        acc += h * h;
+    }
+
+    let tau = CLOUD_SUN_TAU * CLOUD_TAU * shape.z * acc / f32(CLOUD_BAKE_STEPS) / ly;
+    textureStore(out_cloud, vec2i(gid.xy), vec4f(t0, exp(-tau)));
+}
+
+@compute @workgroup_size(8, 8, 1)
+fn cloud_mip(@builtin(global_invocation_id) gid: vec3u) {
+    let dims = textureDimensions(out_cloud);
+    if (gid.x >= dims.x || gid.y >= dims.y) {
+        return;
+    }
+
+    let src = vec2i(textureDimensions(cloud_mip_src)) - 1;
+    let p = vec2i(gid.xy) * 2;
+    let v = textureLoad(cloud_mip_src, min(p, src), 0) +
+        textureLoad(cloud_mip_src, min(p + vec2i(1, 0), src), 0) +
+        textureLoad(cloud_mip_src, min(p + vec2i(0, 1), src), 0) +
+        textureLoad(cloud_mip_src, min(p + vec2i(1, 1), src), 0);
+    textureStore(out_cloud, vec2i(gid.xy), v * 0.25);
+}
+
+// Write rows of the cloud dome of a view, a layer per slice: each layer seen from the camera
+// along the directions of a hemisphere, the texel footprint from the next texels.
+@compute @workgroup_size(8, 8, 1)
+fn clouds(@builtin(global_invocation_id) gid: vec3u) {
+    let n = u32(u.dome.x);
+    let y = gid.y + u32(u.dome.z);
+    let i = i32(gid.z);
+    if (gid.x >= n || gid.y >= u32(u.dome.w) || y >= n || i >= min(i32(u.clouds.x), 4)) {
+        return;
+    }
+
+    let up = u.cloud_layers[i].plane.x > 0.0;
+    let texel = 1.0 / f32(n);
+    let uv = (vec2f(f32(gid.x), f32(y)) + 0.5) * texel;
+    let rd = dome_direction(uv, up);
+    let drd_x = dome_direction(uv + vec2f(0.5 * texel, 0.0), up) -
+        dome_direction(uv - vec2f(0.5 * texel, 0.0), up);
+    let drd_y = dome_direction(uv + vec2f(0.0, 0.5 * texel), up) -
+        dome_direction(uv - vec2f(0.0, 0.5 * texel), up);
+    let r = camera_radius();
+    var sky = direction_to_sky_uv(rd, horizon_angle(r));
+    sky.y = min(sky.y, 0.5);
+    textureStore(out_cube, vec2i(i32(gid.x), i32(y)), i,
+        cloud_layer(i, r, rd, sample_sky_lut(sky), drd_x, drd_y));
 }
 
 @fragment fn sky_fs(f: SkyOut) -> @location(0) vec4f {
-    let rd = normalize(unproject(f.ndc, 0.5) - unproject(f.ndc, 1.0));
-    let r = camera_radius();
+    let rd = normalize(f.ray);
+    let r = f.radius.x;
     let sun_cos = dot(rd, u.sun.xyz);
-    // Derivatives in uniform control flow, before any branch. The cosine changes with the sine
-    // of the angle from the sun, so outside the disk the width is scaled to the one at its edge.
-    let sin_sun = length(cross(rd, u.sun.xyz));
-    let aa_w = max(fwidth(sun_cos) * min(1.0, u.sun_disk.y / max(sin_sun, 1e-6)), 1e-6);
+    let sun_change = fwidth(sun_cos);
     let moon_cos = dot(rd, u.moon.xyz);
-    let sin_moon = length(cross(rd, u.moon.xyz));
-    let moon_aa_w = max(fwidth(moon_cos) * min(1.0, u.moon_disk.y / max(sin_moon, 1e-6)), 1e-6);
-    let drd_x = dpdx(rd);
-    let drd_y = dpdy(rd);
-    var uv = direction_to_sky_uv(rd, r);
+    let moon_change = fwidth(moon_cos);
+    var uv = direction_to_sky_uv(rd, f.radius.y);
     uv.y = min(uv.y, 0.5);
-    let sky = sample_sky_lut(uv);
-    let background = sky + sun_disk(rd, r, sun_cos, sin_sun, aa_w) +
-        moon_disk(rd, r, moon_cos, sin_moon, moon_aa_w);
-    let clouds = cloud_layers(r, rd, sky, drd_x, drd_y);
+    let sky = textureSampleLevel(sky_lut, sky_sampler, uv, 0.0).rgb;
+    let background = sky + sun_disk(rd, r, sun_cos, sun_change) +
+        moon_disk(rd, r, moon_cos, moon_change);
+    var clouds = vec4f(0.0);
+    if (u.dome.x > 0.0) {
+        clouds = cloud_dome_layers(r, rd);
+    }
+
     return vec4f(background * (1.0 - clouds.a) + clouds.rgb, 1.0);
 }

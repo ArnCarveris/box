@@ -31,11 +31,14 @@ island_grass_albedo {
   Graph: {output: tinted, width: 512}
 }
 
-// The world mapping repeats every 2.2222 m, the sand; the grass repeats every 16.6667 m
-island_sand_layer { PbrTextures: {albedo: island_sand_albedo} }
+island_sand_layer {
+  PbrTextures: {albedo: island_sand_albedo}
+  TerrainMaterial: {size: 2.2222, sharpness: 0, variation: {tiling: 0, macro: 0}}
+}
+
 island_grass_layer {
   PbrTextures: {albedo: island_grass_albedo}
-  texture.Transform: {scale_x: 0.13333, scale_y: 0.13333}
+  TerrainMaterial: {size: 16.6667, sharpness: 0, variation: {tiling: 0, macro: 0}}
 }
 
 island {
@@ -55,12 +58,16 @@ island {
     height { nodes.Add: {a: sum, b_value: {-14, -14, -14, -14}} }
 
     grass_w { nodes.Split: {input: map, channel: ChannelB} }
-    sand_w { nodes.Remap: {input: grass_w, from_min: 0, from_max: 1, to_min: 1, to_max: 0} }
-    masks { nodes.Combine: {r: sand_w, g: grass_w} }
+    biome {
+      Biome: {layers: [
+        {material: island_sand_layer},
+        {material: island_grass_layer, weight: grass_w}
+      ]}
+    }
 
     Terrain: {
       height: height,
-      masks: masks,
+      biome: biome,
       tile_size: 16,
       resolution: 65,
       levels: 5,
@@ -69,8 +76,6 @@ island {
       max_height: 3
     }
 
-    texture.Blend: {layers: [island_sand_layer, island_grass_layer]}
-    texture.Mapping: {mode: MappingWorld, size: 2.2222}
     Rgb: {255, 255, 255}
     PbrMaterial: {metallic: 0, roughness: 0.98}
   }

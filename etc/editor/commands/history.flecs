@@ -22,12 +22,14 @@ fn code(s: entity) -> string {
 // Show a line in the status bar
 fn say(text: string) -> bool {
   state.status = text
+  state.status_failed = false
   true
 }
 
-// Show a line in the status bar and fail the command with it
+// Show a line in the status bar as an error and fail the command with it
 fn fail(text: string) -> bool {
-  say(text)
+  state.status = text
+  state.status_failed = true
   core.error(text)
 }
 
@@ -116,12 +118,48 @@ fn restore(path: string, text: string) -> bool {
   ok
 }
 
+// Close a transaction and take back what it changed
+fn cancel() -> bool {
+  if state.txn_depth > 0 {
+    const t = state.txn
+
+    for j in 0..t.paths.count() {
+      const i = t.paths.count() - 1 - j
+      restore(t.paths[i], t.before[i])
+    }
+
+    for line in t.undo.reverse() {
+      run(line)
+    }
+
+    state.txn_depth = 0
+    state.txn = {}
+    changed()
+  }
+
+  true
+}
+
+// Take back the transaction a command that failed left open in an earlier frame, as a failed
+// command adds no step to the history. Returns whether there was one
+fn settle() -> bool {
+  const open = state.txn_depth > 0 && state.txn_frame != box.app.Status[box.app.Status].frame
+
+  if open {
+    cancel()
+  }
+
+  open
+}
+
 // Open a transaction, returns its depth. key merges the step with the last when both have it
 fn begin(label: string, key: string) -> i32 {
   expect_editing()
+  settle()
 
   if state.txn_depth == 0 {
     state.txn = {label: label, key: key}
+    state.txn_frame = box.app.Status[box.app.Status].frame
     remember()
   }
 
@@ -129,11 +167,21 @@ fn begin(label: string, key: string) -> i32 {
   state.txn_depth
 }
 
+// Fail the command when a script is one of the engine or of the editor, which no command edits
+fn expect_scene_script(s: entity, e: entity) -> bool {
+  if s != 0 && engine_script(s) {
+    fail("{e.path()} is declared by the editor script {s.path()}, not by a script of the scene")
+  }
+
+  true
+}
+
 // Record the code of a script before the transaction changes it
 fn touch(s: entity) -> bool {
   mut t = state.txn
 
   if state.txn_depth > 0 && !t.scripts.contains(s) {
+    expect_scene_script(s, s)
     t.scripts.push(s)
     t.paths.push(s.path())
     t.before.push(code(s))
@@ -209,31 +257,10 @@ fn commit() -> bool {
   added
 }
 
-// Close a transaction and take back what it changed
-fn cancel() -> bool {
-  if state.txn_depth > 0 {
-    const t = state.txn
-
-    for j in 0..t.paths.count() {
-      const i = t.paths.count() - 1 - j
-      restore(t.paths[i], t.before[i])
-    }
-
-    for line in t.undo.reverse() {
-      run(line)
-    }
-
-    state.txn_depth = 0
-    state.txn = {}
-    changed()
-  }
-
-  true
-}
-
 // Undo the last step, returns whether there was one
 fn undo() -> bool {
   expect_editing()
+  settle()
   mut steps = state.undo
   const any = steps.count() > 0 && state.txn_depth == 0
 
@@ -265,6 +292,7 @@ fn undo() -> bool {
 // Redo the step that was undone last, returns whether there was one
 fn redo() -> bool {
   expect_editing()
+  settle()
   mut steps = state.redo
   const any = steps.count() > 0 && state.txn_depth == 0
 

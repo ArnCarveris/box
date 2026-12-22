@@ -1,0 +1,126 @@
+include cfg/common
+include cfg/summer
+include cfg/editor
+
+using box.world
+using box.transform
+using box.geometry
+
+camera {
+  Position: {-27.43299, 33.73152, 45.2358}
+  Rotation: {-0.51, -0.48, 0}
+  box.camera.Camera: {ortho: true, ortho_height: 15.45, near_: 0.1, far_: 180}
+}
+
+ground {
+  village {
+    box.terrain.Rectangle: {size: {44, 32}}
+    pcg.Area: {rule: town, seed: 31}
+
+    Road road_3(width: 1.27, seed: 3) {
+      Path3D: {start: {-6, 0, 15.8}, segments: [
+        {kind: PathCentripetal, end: {-5, 0, 11.5}},
+        {kind: PathCentripetal, end: {-5.8, 0, 7.2}},
+        {kind: PathCentripetal, end: {-7.2, 0, 3.8}},
+        {kind: PathCentripetal, end: {-7.5, 0, 0.1}},
+        {kind: PathCentripetal, end: {-7.4, 0, -2.7}},
+        {kind: PathCentripetal, end: {-7.4, 0, -6.1}}
+      ]}
+      PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}]}
+    }
+
+    Road road_4(width: 1.09, seed: 4) {
+      Path3D: {start: {-7.4, 0, -1.25}, segments: [
+        {kind: PathCentripetal, end: {-2.7, 0, -0.4}},
+        {kind: PathCentripetal, end: {3.2, 0, -0.4}},
+        {kind: PathCentripetal, end: {8.1, 0, 0.15}},
+        {kind: PathCentripetal, end: {10.4, 0, -0.7}},
+        {kind: PathCentripetal, end: {11.55, 0, -3.8}}
+      ]}
+      PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}]}
+    }
+
+    Rampart wall_6(width: 0.44, height: 2.48, seed: 6) {
+      Path3D: {start: {-17.8, 0, -2.3}, segments: [
+        {kind: PathCentripetal, end: {-13.4, 0, -1.55}},
+        {kind: PathCentripetal, end: {-7.3, 0, -1.52}},
+        {kind: PathCentripetal, end: {-2.4, 0, -1.48}}
+      ]}
+      PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}, {0, 0}]}
+    }
+
+    Fence fence_7(width: 0.25, height: 0.98, seed: 7) {
+      Path3D: {start: {1.1, 0, 2.4}, segments: [
+        {kind: PathCentripetal, end: {3.8, 0, 1.4}},
+        {kind: PathCentripetal, end: {6.9, 0, -0.15}},
+        {kind: PathCentripetal, end: {8.15, 0, -2.6}},
+        {kind: PathCentripetal, end: {7.6, 0, -4.2}}
+      ]}
+      PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}]}
+    }
+
+    Gable house_8(footprint: pcg.rect(5.3, 4.1), width: 5.3, depth: 4.1, height: 3.42, rise: 2.18,
+      finish: brick, seed: 8) {
+      Position: {-7.3, 0, -8.05}
+      Window window_15(side: 0, u: 0.114, y: 1.92, id: 15)
+      Window window_16(side: 0, u: 0.265, y: 1.94, id: 16)
+      Window window_17(side: 0, u: 0.93, y: 1.8, id: 17)
+      Chimney chimney_22(u: 0.94, across: 0, id: 22)
+      Dormer dormer_38(x: 0.37, z: 0.68, id: 38)
+    }
+
+    Gable house_9(footprint: pcg.rect(3.3, 3.6), width: 3.3, depth: 3.6, height: 4.43, rise: 1.85,
+      bays: true, finish: slate, seed: 9) {
+      Position: {-3.48, 0, -9.16}
+      Window window_18(side: 1, u: 0.22, y: 1.9, id: 18)
+      Window window_42(side: 1, u: 0.39, y: 3.38, id: 42)
+    }
+
+    Gable house_10(footprint: pcg.rect(4.4, 4.4), width: 4.4, depth: 4.4, height: 4.81, rise: 2,
+      bays: true, finish: ochre, seed: 10) {
+      Position: {2.12, 0, -7.2}
+      Window window_19(side: 3, u: 0.36, y: 1.93, id: 19)
+      Window window_20(side: 0, u: 0.64, y: 0.43, id: 20)
+      EntryDoor door_23(side: 0, u: 0.26, id: 23)
+      EntryDoor door_40(side: 0, u: 0.45, story: 1, id: 40)
+      Window window_43(side: 3, u: 0.21, y: 3.45, id: 43)
+    }
+
+    Lantern lantern_24(seed: 24) { Position: {-10.3, 0, -1.38} }
+    Ivy ivy_25(seed: 25) { Position: {-14.2, 0, -1.45} }
+    Ivy ivy_26(seed: 26) { Position: {4.1, 0, -5.1} }
+    Gable tower_32(tower: true, footprint: pcg.rect(3.3, 3.3), masonry: true, form: RoofHip,
+      width: 3.3, depth: 3.3, height: 5.14, rise: 3.2, bays: true, round: true, finish: brick,
+      seed: 32) {
+      Position: {-9.71, 0, -9.55}
+      Window window_35(side: 0, u: 0.87, y: 2.38, id: 35)
+      Dormer dormer_39(x: 0.13, z: 0.56, id: 39)
+    }
+
+    Gable tower_44(tower: true, footprint: pcg.rect(1.88, 1.88), masonry: true, form: RoofHip,
+      width: 1.88, depth: 1.88, height: 2.14, rise: 1.45, round: true, finish: brick, seed: 44) {
+      Position: {-5.64, 2.22, -5.92}
+      Window window_45(side: 0, u: 0, y: 1.14, id: 45)
+    }
+
+    Rampart wall_47(width: 0.42, height: 0.85, seed: 47) {
+      Path3D: {start: {4, 0, -6}, segments: [
+        {kind: PathCentripetal, end: {5.54, 0, -4}},
+        {kind: PathCentripetal, end: {7.9, 0, -2.3}},
+        {kind: PathCentripetal, end: {10, 0, -1.72}}
+      ]}
+      PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}, {0, 0}]}
+    }
+
+    PlantingPlot north_wood(kind: Forest, width: 40, depth: 7.4,
+      seed: 501) { Position: {0, 0, -11.4} }
+    PlantingPlot west_copse(kind: Forest, width: 4.7, depth: 18,
+      seed: 502) { Position: {-19, 0, 2} }
+    PlantingPlot east_copse(kind: Forest, width: 5.1, depth: 17,
+      seed: 503) { Position: {18.7, 0, -1} }
+    PlantingPlot south_grove(kind: Forest, width: 8, depth: 4.6,
+      seed: 504) { Position: {7.4, 0, 12.9} }
+    PlantingPlot brook_brush(kind: Vegetation, width: 7.8, depth: 4.1,
+      seed: 505) { Position: {-12.1, 0, 9.7} }
+  }
+}

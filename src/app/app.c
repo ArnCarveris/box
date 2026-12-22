@@ -926,10 +926,8 @@ static void box_app_load_scene(
     if (app->scene && app->scene[0]) {
         char *scene = box_app_locate(app->scene);
         ecs_trace("loading scene '%s'", app->scene);
-        ecs_entity_t script = ecs_script(world, {
-            .entity = ecs_new_from_path_w_sep(world, 0, app->scene, "/", "/"),
-            .filename = scene
-        });
+        ecs_entity_t script = ecs_new_from_path_w_sep(world, 0, app->scene, "/", "/");
+        script = ecs_script(world, { .entity = script, .filename = scene });
         const EcsScript *loaded = script ? ecs_get(world, script, EcsScript) : NULL;
         box_app_clock(world)->scene = script;
         ecs_os_free(scene);
@@ -937,6 +935,10 @@ static void box_app_load_scene(
             ecs_err("failed to load scene '%s'", app->scene);
         } else {
             ecs_trace("loaded scene '%s'", app->scene);
+        }
+
+        if (script) {
+            ecs_add(world, script, HotReload);
         }
     } else {
         ecs_trace("no scene specified");
@@ -1019,6 +1021,14 @@ static int box_app_start(
     if (app->edit) {
         ecs_singleton_set(world, GameClock, {
             .paused = true, .scale = ecs_singleton_get(world, GameClock)->scale });
+    }
+
+    if (app->scene && app->scene[0]) {
+        App *named = ecs_singleton_get_mut(world, App);
+        char *scene = box_file_relative(named->scene);
+        ecs_os_free(named->scene);
+        named->scene = scene;
+        app = named;
     }
 
     box_app_load_scene(world, app);
@@ -1413,6 +1423,7 @@ void BoxAppImport(
     box_app_benchmark_init(world);
     ECS_IMPORT(world, BoxJobs);
     box_file_watch_init(world);
+    box_hot_reload_init(world);
 
     ecs_singleton_set(world, App, {
         .cpu_budget = 100,

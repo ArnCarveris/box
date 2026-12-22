@@ -72,7 +72,7 @@ leaf {
 
 | Component | Fields (defaults) | Notes |
 |---|---|---|
-| `Path2D` / `Path3D` | `start`, `segments` [{`kind` Line/CubicBezier/CatmullRom, `end`, `control1`, `control2`}], `closed` | Asset entity. Closed paths get a closing segment (CatmullRom if the last is) |
+| `Path2D` / `Path3D` | `start`, `segments` [{`kind` Line/CubicBezier/CatmullRom/PathCentripetal, `end`, `control1`, `control2`}], `closed`, `quadratic_ends` | Asset entity. Closed paths get a closing segment (CatmullRom if the last is) |
 | `Profile2D` | `outer` (closed Path2D entity), `holes` (closed Path2D entities) | Asset entity |
 | `Sweep` | `path` (Path3D), `profile` or `contour` (open Path2D, uncapped strip), `scale` {1,1}, `taper` 1, `roll`, `cap_start`/`cap_end` true, `segments` 16 (1..64), `rings` 24 (3..256) | Rotation minimizing frame; along a horizontal path profile y points down |
 | `Loft` | `sections` [{`profile`, `offset`, `rotation`, `scale` {1,1}}] (>= 2), `cap_start`, `cap_end`, `segments` 16, `rings` 24 | Sections need the same point/hole counts |
@@ -81,6 +81,8 @@ leaf {
 | `BeveledPrism` | `footprint` (3 or 4 strictly convex corners, x on X, y on Z), `depth`, `inset`, `offset`, `bevel` | Along Y, top shrinks by inset, shifts by offset |
 | `EllipsoidShell` | `radius` (vec3), `longitude_start/end`, `latitude_start/end` (rad), `thickness`, `rims`, `segments` 32, `rings` 24 | Partial ellipsoid |
 | `TorusShell` | `radius`, `tube`, `ring_start/end`, `tube_start/end`, `thickness`, `rims`, `segments` 32, `rings` 24 | Partial torus about Y |
+
+`box.geometry.path_fit(samples, tolerance)` fits a `Path3D` to an ordered list of `vec3` positions. The tolerance uses the same units as the samples. A straight stroke uses two endpoints. A quadratic bend adds one editable point on the curve. More complex strokes add anchors where the fitted spline deviates from the samples. On an open Catmull-Rom spline, `quadratic_ends` fits each end span to a parabola through its three nearest anchors.
 
 Curved profile segments sample in 16 steps (or the `segments` of the Sweep/Loft). The
 parametric shapes are inherited by prefab instances.

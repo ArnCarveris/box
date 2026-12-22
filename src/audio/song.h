@@ -9,8 +9,6 @@
 #include <box.h>
 #include "output.h"
 
-typedef struct box_audio_module_t box_audio_module_t;
-
 /** Seconds the voices and buses of a song fade out before it unloads, past the ramp of a stop
  * and a mute of the core */
 #define BOX_AUDIO_SONG_FADE_TIME (0.012)

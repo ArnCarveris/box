@@ -124,6 +124,7 @@
                     "tube_levels",
                     "reductions_off",
                     "detail_node",
+                    "equal_cost_levels",
                     "drop",
                     "leaf_coverage",
                     "shared_nodes",

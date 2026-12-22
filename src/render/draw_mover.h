@@ -16,12 +16,14 @@
  * @param d The state
  * @param b The batch
  * @param slot The slot
+ * @param change 1 when the slot appears, -1 when it goes, 0 when it changes in place
  */
 void box_draws_shadow_slot(
     const ecs_world_t *world,
     box_render_draws_t *d,
     box_draw_batch_t *b,
-    int32_t slot);
+    int32_t slot,
+    int32_t change);
 
 /** Write the frame record of a slot of a frame batch from the texture frame of its shape.
  *

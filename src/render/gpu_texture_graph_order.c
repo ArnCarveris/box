@@ -269,6 +269,22 @@ bool box_gpu_tg_sources_changed(
     return result;
 }
 
+int64_t box_gpu_tg_dispatch_texels(
+    const box_gpu_tg_graph_t *graph)
+{
+    const box_render_texture_graph_t *desc = &graph->desc;
+    const box_gpu_tg_program_t *program = graph->pending ? graph->pending : graph->current;
+    int64_t stages = program ? (int64_t)program->stage_count : (int64_t)desc->node_count;
+    int64_t texels = (int64_t)desc->width * desc->height;
+    if (stages > 1) {
+        uint32_t width, height;
+        box_gpu_tg_grid(desc, &width, &height);
+        texels += (stages - 1) * width * height;
+    }
+
+    return texels;
+}
+
 int32_t box_gpu_tg_eval_passes(
     box_gpu_texgraphs_t *tg,
     box_gpu_tg_eval_t *evals,

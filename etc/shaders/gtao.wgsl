@@ -1,7 +1,10 @@
 // Ground truth ambient occlusion, a port of XeGTAO (Intel, MIT) as Esoterica runs it, computed
 // from the reversed Z depth of the depth prepass before the forward pass, which multiplies the
-// indirect light by it (mesh.wgsl).
-#include "include/fullscreen.wgsl"
+// indirect light by it (mesh.wgsl). The main pass and the denoise passes keep the AO term of a
+// working pixel in the low 16 bits of a texel and its packed edges above it, which the denoise
+// gathers four texels at a time. The last denoise writes the AO term and the view depth of each
+// working pixel as two halfs, from which the forward pass reconstructs the AO of a fragment at
+// half resolution (view_occlusion in mesh_indirect.wgsl).
 #include "include/math.wgsl"
 
 struct Gtao {
@@ -28,15 +31,20 @@ struct Gtao {
 @group(0) @binding(6) var source_mip: texture_2d<f32>;
 @group(0) @binding(7) var out_depth4: texture_storage_2d<r32float, write>;
 @group(0) @binding(8) var depth_mips: texture_2d<f32>;
-@group(0) @binding(9) var out_term: texture_storage_2d<r32float, write>;
-@group(0) @binding(10) var out_edges: texture_storage_2d<r32float, write>;
-@group(0) @binding(11) var source_term: texture_2d<f32>;
-@group(0) @binding(12) var source_edges: texture_2d<f32>;
-@group(0) @binding(13) var out_ao: texture_storage_2d<r32float, write>;
+// AO term in the low 16 bits and packed edges in the 8 bits above them
+@group(0) @binding(9) var out_term: texture_storage_2d<r32uint, write>;
+@group(0) @binding(10) var term_sampler: sampler;
+@group(0) @binding(11) var source_term: texture_2d<u32>;
+@group(0) @binding(13) var out_denoised: texture_storage_2d<r32uint, write>;
+// AO term and view depth of every working pixel, packed as two halfs
+@group(0) @binding(14) var out_ao: texture_storage_2d<r32uint, write>;
 
 const PI_HALF: f32 = 1.5707963267948966;
 const DEPTH_MIP_LEVELS: f32 = 5.0;
 const OCCLUSION_TERM_SCALE: f32 = 1.5;
+const TERM_MAX: f32 = 65535.0;
+// Largest finite half, the view depth the AO image keeps at most
+const HALF_MAX: f32 = 65504.0;
 // View depth of a pixel without depth, far enough that it occludes nothing and small enough
 // that positions derived from it stay finite.
 const SKY_DEPTH: f32 = 1e6;
@@ -177,13 +185,14 @@ fn calculate_edges(center: f32, left: f32, right: f32, top: f32, bottom: f32) ->
     return clamp(1.25 - edges / (center * 0.011), vec4f(0.0), vec4f(1.0));
 }
 
-fn pack_edges(edges: vec4f) -> f32 {
-    let e = round(clamp(edges, vec4f(0.0), vec4f(1.0)) * 2.9);
-    return dot(e, vec4f(64.0 / 255.0, 16.0 / 255.0, 4.0 / 255.0, 1.0 / 255.0));
+fn pack_edges(edges: vec4f) -> u32 {
+    let e = vec4u(round(clamp(edges, vec4f(0.0), vec4f(1.0)) * 2.9));
+    return (e.x << 6u) | (e.y << 4u) | (e.z << 2u) | e.w;
 }
 
-fn unpack_edges(packed: f32) -> vec4f {
-    let v = u32(packed * 255.5);
+// The edges of a texel of the term and edges.
+fn unpack_edges(texel: u32) -> vec4f {
+    let v = texel >> 16u;
     let e = vec4f(f32((v >> 6u) & 3u), f32((v >> 4u) & 3u), f32((v >> 2u) & 3u),
         f32(v & 3u)) / 3.0;
     return clamp(e, vec4f(0.0), vec4f(1.0));
@@ -251,9 +260,17 @@ fn border_depth(center: f32, opposite: f32) -> f32 {
     return max(2.0 * center - opposite, 0.5 * center);
 }
 
-fn output_term(p: vec2i, visibility: f32) {
-    let v = clamp(visibility / OCCLUSION_TERM_SCALE, 0.0, 1.0);
-    textureStore(out_term, p, vec4f(v, 0.0, 0.0, 0.0));
+fn pack_term(term: f32) -> u32 {
+    return u32(round(clamp(term, 0.0, 1.0) * TERM_MAX));
+}
+
+fn unpack_term(texel: u32) -> f32 {
+    return f32(texel & 0xffffu) / TERM_MAX;
+}
+
+fn output_term(p: vec2i, visibility: f32, edges: u32) {
+    let term = pack_term(visibility / OCCLUSION_TERM_SCALE);
+    textureStore(out_term, p, vec4u(term | (edges << 16u), 0u, 0u, 0u));
 }
 
 // XeGTAO_MainPass with the normal generated in place, without bent normals.
@@ -286,11 +303,11 @@ fn output_term(p: vec2i, visibility: f32) {
         bottom_z = border_depth(z, top_z);
     }
     let edges = calculate_edges(z, left_z, right_z, top_z, bottom_z);
-    textureStore(out_edges, pix, vec4f(pack_edges(edges), 0.0, 0.0, 0.0));
+    let packed_edges = pack_edges(edges);
 
     let effect_radius = gtao.effect.x;
     if (z >= SKY_DEPTH || effect_radius <= 0.0) {
-        output_term(pix, 1.0);
+        output_term(pix, 1.0, packed_edges);
         return;
     }
 
@@ -385,29 +402,17 @@ fn output_term(p: vec2i, visibility: f32) {
     visibility /= slice_count;
     visibility = pow(max(visibility, 1e-6), gtao.effect.z);
     visibility = max(0.03, visibility);
-    output_term(pix, visibility);
+    output_term(pix, visibility, packed_edges);
 }
 
-fn term_at(p: vec2i) -> f32 {
-    let size = vec2i(textureDimensions(source_term));
-    return textureLoad(source_term, clamp(p, vec2i(0), size - 1), 0).r;
+// The 2x2 texels of the term and edges around the texel corner p, in the order of GatherRed:
+// (p.x - 1, p.y), p, (p.x, p.y - 1) and (p.x - 1, p.y - 1), clamped to the edges of the image.
+fn gather_texels(p: vec2i) -> vec4u {
+    return textureGather(0, source_term, term_sampler, vec2f(p) * gtao.viewport.zw);
 }
 
-fn edges_at(p: vec2i) -> f32 {
-    let size = vec2i(textureDimensions(source_edges));
-    return textureLoad(source_edges, clamp(p, vec2i(0), size - 1), 0).r;
-}
-
-// The 2x2 quad GatherRed returns at the texel corner p: (p.x - 1, p.y), p, (p.x, p.y - 1) and
-// (p.x - 1, p.y - 1).
-fn gather_term(p: vec2i) -> vec4f {
-    return vec4f(term_at(p + vec2i(-1, 0)), term_at(p), term_at(p + vec2i(0, -1)),
-        term_at(p + vec2i(-1, -1)));
-}
-
-fn gather_edges(p: vec2i) -> vec4f {
-    return vec4f(edges_at(p + vec2i(-1, 0)), edges_at(p), edges_at(p + vec2i(0, -1)),
-        edges_at(p + vec2i(-1, -1)));
+fn unpack_terms(texels: vec4u) -> vec4f {
+    return vec4f(texels & vec4u(0xffffu)) / TERM_MAX;
 }
 
 fn add_sample(value: f32, weight: f32, sum: ptr<function, f32>, sum_weight: ptr<function, f32>) {
@@ -415,21 +420,21 @@ fn add_sample(value: f32, weight: f32, sum: ptr<function, f32>, sum_weight: ptr<
     *sum_weight += weight;
 }
 
-// XeGTAO_Denoise of the two horizontal pixels of an invocation.
-fn denoise_pair(base: vec2i, final_apply: bool) {
+// XeGTAO_Denoise of the two horizontal pixels of an invocation, the denoised terms and the
+// packed edges of the two pixels.
+fn denoise_pair(base: vec2i, final_apply: bool) -> vec4f {
     let blur_amount = select(gtao.effect.w / 5.0, gtao.effect.w, final_apply);
     let diag_weight = 0.85 * 0.5;
-    let edges_q0 = gather_edges(base);
-    let edges_q1 = gather_edges(base + vec2i(2, 0));
-    let edges_q2 = gather_edges(base + vec2i(1, 2));
-    let vis_q0 = gather_term(base);
-    let vis_q1 = gather_term(base + vec2i(2, 0));
-    let vis_q2 = gather_term(base + vec2i(0, 2));
-    let vis_q3 = gather_term(base + vec2i(2, 2));
-    let size = vec2i(textureDimensions(out_ao));
+    let edges_q0 = gather_texels(base);
+    let edges_q1 = gather_texels(base + vec2i(2, 0));
+    let edges_q2 = gather_texels(base + vec2i(1, 2));
+    let vis_q0 = unpack_terms(edges_q0);
+    let vis_q1 = unpack_terms(edges_q1);
+    let vis_q2 = unpack_terms(gather_texels(base + vec2i(0, 2)));
+    let vis_q3 = unpack_terms(gather_texels(base + vec2i(2, 2)));
+    var result = vec4f(0.0, 0.0, f32(edges_q0.y >> 16u), f32(edges_q1.x >> 16u));
 
     for (var side = 0; side < 2; side ++) {
-        let pix = vec2i(base.x + side, base.y);
         let left_side = side == 0;
         let edges_l = unpack_edges(select(edges_q0.y, edges_q0.x, left_side));
         let edges_t = unpack_edges(select(edges_q1.w, edges_q0.z, left_side));
@@ -469,84 +474,35 @@ fn denoise_pair(base: vec2i, final_apply: bool) {
         add_sample(value_bl, weight_bl, &sum, &sum_weight);
         add_sample(value_br, weight_br, &sum, &sum_weight);
 
-        let ao = sum / sum_weight * select(1.0, OCCLUSION_TERM_SCALE, final_apply);
-        if (all(pix < size)) {
-            textureStore(out_ao, pix, vec4f(ao, 0.0, 0.0, 0.0));
-        }
+        result[side] = sum / sum_weight * select(1.0, OCCLUSION_TERM_SCALE, final_apply);
     }
+
+    return result;
 }
 
 @compute @workgroup_size(8, 8) fn denoise(@builtin(global_invocation_id) gid: vec3u) {
-    denoise_pair(vec2i(gid.xy) * vec2i(2, 1), false);
+    let base = vec2i(gid.xy) * vec2i(2, 1);
+    let ao = denoise_pair(base, false);
+    let size = vec2i(textureDimensions(out_denoised));
+    for (var side = 0; side < 2; side ++) {
+        let pix = vec2i(base.x + side, base.y);
+        if (all(pix < size)) {
+            let texel = pack_term(ao[side]) | (u32(ao[side + 2]) << 16u);
+            textureStore(out_denoised, pix, vec4u(texel, 0u, 0u, 0u));
+        }
+    }
 }
 
+// The last denoise, which writes the AO term with the view depth of the working pixel.
 @compute @workgroup_size(8, 8) fn denoise_final(@builtin(global_invocation_id) gid: vec3u) {
-    denoise_pair(vec2i(gid.xy) * vec2i(2, 1), true);
-}
-
-// Working AO term at a working position in texels, bilinear between the 4 nearest texels.
-fn term_bilinear(coord: vec2f) -> f32 {
-    let c = coord - 0.5;
-    let p = vec2i(floor(c));
-    let f = fract(c);
-    let top = mix(term_at(p), term_at(p + vec2i(1, 0)), f.x);
-    let bottom = mix(term_at(p + vec2i(0, 1)), term_at(p + vec2i(1, 1)), f.x);
-    return mix(top, bottom, f.y);
-}
-
-// Bilateral upsample of the half resolution AO (BilateralUpsample.esf of Esoterica): bilinear
-// where the 2x2 working depths around the pixel match its depth, else along the matching row
-// or column, else the working texel of the closest depth.
-@fragment fn upsample(f: FullscreenOut) -> @location(0) vec4f {
-    let pixel = vec2i(f.pos.xy);
-    let raw = textureLoad(depth_texture, pixel, 0);
-    if (raw <= 0.0) {
-        return vec4f(1.0);
+    let base = vec2i(gid.xy) * vec2i(2, 1);
+    let ao = denoise_pair(base, true);
+    let size = vec2i(textureDimensions(out_ao));
+    for (var side = 0; side < 2; side ++) {
+        let pix = vec2i(base.x + side, base.y);
+        if (all(pix < size)) {
+            let depth = min(depth_at(pix, 0), HALF_MAX);
+            textureStore(out_ao, pix, vec4u(pack2x16float(vec2f(ao[side], depth)), 0u, 0u, 0u));
+        }
     }
-
-    let full_depth = view_depth(raw);
-    // Working texel k holds the depth of render pixel 2k.
-    let coord = f.pos.xy * 0.5;
-    let base = vec2i(floor(coord - 0.5));
-    // GatherRed order: (0, 1), (1, 1), (1, 0), (0, 0)
-    let low = vec4f(depth_at(base + vec2i(0, 1), 0), depth_at(base + vec2i(1, 1), 0),
-        depth_at(base + vec2i(1, 0), 0), depth_at(base, 0));
-    let full_offsets = vec2f(select(-0.25, 0.25, (pixel.x & 1) != 0),
-        select(-0.25, 0.25, (pixel.y & 1) != 0));
-    let difference = abs(low - full_depth);
-    let normalized = difference / max(full_depth, 1e-6);
-    let threshold = normalized < vec4f(0.03);
-    var offsets = vec2f(0.0);
-    if (all(threshold)) {
-    } else if (all(threshold.wz)) {
-        offsets = vec2f(0.0, -0.5 + full_offsets.y);
-    } else if (all(threshold.xy)) {
-        offsets = vec2f(0.0, 0.5 + full_offsets.y);
-    } else if (all(threshold.wx)) {
-        offsets = vec2f(-0.5 + full_offsets.x, 0.0);
-    } else if (all(threshold.zy)) {
-        offsets = vec2f(0.5 + full_offsets.x, 0.0);
-    } else {
-        var smallest = 10000.0;
-        var closest = vec2f(0.0);
-        if (difference.x < smallest) {
-            smallest = difference.x;
-            closest = vec2f(-0.5, 0.5);
-        }
-        if (difference.y < smallest) {
-            smallest = difference.y;
-            closest = vec2f(0.5, 0.5);
-        }
-        if (difference.z < smallest) {
-            smallest = difference.z;
-            closest = vec2f(0.5, -0.5);
-        }
-        if (difference.w < smallest) {
-            smallest = difference.w;
-            closest = vec2f(-0.5, -0.5);
-        }
-        offsets = full_offsets + closest;
-    }
-
-    return vec4f(term_bilinear(coord + offsets), 0.0, 0.0, 1.0);
 }

@@ -26,6 +26,8 @@ typedef enum box_controller_action_id_t {
     BoxControllerTurnRight,  /**< Turn right while held */
     BoxControllerTurnUp,     /**< Look up while held */
     BoxControllerTurnDown,   /**< Look down while held */
+    BoxControllerCapture,    /**< Capture the cursor when pressed, with turn.capture */
+    BoxControllerRelease,    /**< Release a captured cursor when pressed */
     BoxControllerJump,       /**< Leave the ground when pressed */
     BoxControllerCrouch,     /**< Lower the eye and walk slower while held */
     BoxControllerFly,        /**< Toggle free flight when pressed */
@@ -62,6 +64,8 @@ typedef struct box_controller_map_t {
     ecs_entity_t actions[BoxControllerActionCount]; /**< The actions, by action id */
     ecs_entity_t alts[BoxControllerActionCount];   /**< Their child bindings, 0 for none */
     bool active;                                   /**< The actions are enabled */
+    bool capturing;                                /**< A controller of the kind with
+                                                    *   turn.capture manages Input.capture */
 } box_controller_map_t;
 
 /** The default actions of the controllers, a private singleton.
@@ -86,6 +90,8 @@ typedef struct box_controller_input_t {
     bool held[BoxControllerActionCount];    /**< Which actions are down */
     bool pressed[BoxControllerActionCount]; /**< Which actions went down this frame */
     vec2 look;                              /**< Cursor movement of the Look action */
+    vec2 motion;                            /**< Cursor movement of the frame */
+    bool captured;                          /**< The platform holds the cursor */
     float wheel;                            /**< Vertical wheel offset of the frame */
 } box_controller_input_t;
 
@@ -141,6 +147,9 @@ typedef struct box_collide_face_t {
 /** A shape of the scene as the narrow phase sees it: an oriented box, ball, cylinder or capsule
  * where that is the exact shape, else the faces of its mesh */
 typedef struct box_collider_t {
+    const ecs_world_t *world;   /**< World that owns the cutout table */
+    uint32_t cuts;              /**< Offset in the cutout table, 0 for no cuts */
+    dvec3 origin;               /**< World origin of the collider frame */
     ecs_entity_t entity;      /**< The entity of the shape */
     box_collider_kind_t kind; /**< Shape in its own frame */
     vec3 center;              /**< Center relative to the origin it was resolved for */

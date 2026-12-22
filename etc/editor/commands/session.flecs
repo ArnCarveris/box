@@ -15,12 +15,12 @@ using box.command.commands
 using box.std
 using box.editor
 
-// The script entity of a script file, 0 when the file is not loaded
-fn script_of(file: string) -> entity {
-  const root: entity = 0
-  const dir = fs.dir(file).replace("/", ".")
-  const name = fs.base(file).replace(".", "\\.")
-  root.lookup(dir != "" ? "{dir}.{name}" : name)
+// Whether the scene is loaded: its script is open in the editor, no scene is waiting to be
+// opened and no work the scene is shown with, such as a texture or a shader, is in flight.
+// edit.wait_loaded waits for it while the frames that finish the work run
+fn loaded() -> bool {
+  state.scene != 0 && state.pending_scene == "" &&
+    box.task.InProgressTask[box.task.InProgressTask].blocking == 0
 }
 
 // Take over the view of the game: the first view outside the engine that has a camera
@@ -46,6 +46,9 @@ fn attach() -> entity {
     if found != 0 {
       reflect.set(found, box.view.View, "camera", "0")
     }
+  } else if state.game_view.has(box.view.View) && state.game_view[box.view.View].camera != 0 {
+    state.game_camera = state.game_view[box.view.View].camera
+    reflect.set(state.game_view, box.view.View, "camera", "0")
   }
 
   state.game_view
@@ -60,6 +63,9 @@ fn stop() -> bool {
     remember()
     box.types.Play[box.types.Play] = {playing: false, scene: state.scene}
     reflect.set(box.types.GameClock, box.types.GameClock, "paused", "true")
+    box.particle.Preview[box.particle.Preview] = {enabled: true}
+    reflect.set(box.types.EffectClock, box.types.EffectClock, "paused",
+      state.effects ? "false" : "true")
     state.playing = false
     state.paused = false
     state.stopped = true
@@ -104,6 +110,8 @@ fn stopped() -> bool {
 fn detach() -> bool {
   release()
   reflect.set(box.types.GameClock, box.types.GameClock, "paused", "false")
+  box.particle.Preview[box.particle.Preview] = {enabled: false}
+  reflect.set(box.types.EffectClock, box.types.EffectClock, "paused", "false")
   true
 }
 
@@ -121,6 +129,8 @@ fn play() -> bool {
     state.game_camera_path = reflect.alive(state.game_camera) ? state.game_camera.path() : ""
     box.types.Play[box.types.Play] = {playing: true, scene: state.scene}
     reflect.set(box.types.GameClock, box.types.GameClock, "paused", "false")
+    box.particle.Preview[box.particle.Preview] = {enabled: false}
+    reflect.set(box.types.EffectClock, box.types.EffectClock, "paused", "false")
     state.playing = true
     state.paused = false
     say("Playing")
@@ -147,6 +157,9 @@ fn take_over() -> bool {
   stop()
   attach()
   reflect.set(box.types.GameClock, box.types.GameClock, "paused", "true")
+  box.particle.Preview[box.particle.Preview] = {enabled: true}
+  reflect.set(box.types.EffectClock, box.types.EffectClock, "paused",
+    state.effects ? "false" : "true")
   const cam = state.game_camera
 
   if cam != 0 && cam.has(box.transform.WorldTransform) {
@@ -196,17 +209,33 @@ fn start() -> bool {
 // Save every changed script of the scene, returns how many
 fn save() -> i32 {
   mut count = 0
+  mut kept: string[] = []
 
   for s in scripts(0) {
     const path = s.script.path()
 
     if s.unsaved && !path.starts_with("etc.editor.") && !path.starts_with("etc.commands.") {
-      script_save(s.script)
-      count += 1
+      if s.filename == "" {
+        kept.push("{s.script.name()} has no file")
+      } else if script_disk_changed(s.script) {
+        kept.push("{fs.base(s.filename)} changed on disk")
+      } else {
+        script_save(s.script)
+        count += 1
+      }
     }
   }
 
-  say(count == 0 ? "Nothing to save" : count == 1 ? "Saved 1 script" : "Saved {count} scripts")
+  const saved = count == 0 ? "Nothing to save" : count == 1 ? "Saved 1 script" :
+    "Saved {count} scripts"
+  const lead = count == 0 ? "Not saved" : "{saved}, not saved"
+  const reasons = str.join(kept, ", ")
+
+  if kept.count() > 0 {
+    fail("{lead}: {reasons}")
+  }
+
+  say(saved)
   count
 }
 
@@ -223,6 +252,8 @@ fn open_scene(file: string) -> bool {
     fail("No such file: {file}")
   }
 
+  const name = fs.relative(file)
+
   const none: Step[] = []
   release()
 
@@ -236,8 +267,8 @@ fn open_scene(file: string) -> bool {
   state.redo = none
   deselect()
   state.stopped = false
-  state.pending_scene = file
-  say("Opening {file}")
+  state.pending_scene = name
+  say("Opening {name}")
   true
 }
 
@@ -249,6 +280,11 @@ fn open_pending() -> bool {
     state.pending_scene = ""
     const loaded = script_load(file)
     ok = loaded != 0
+
+    if ok {
+      shell.commands.core.add(loaded, box.app.HotReload)
+    }
+
     state.scene = loaded
     state.scene_file = file
     say(ok ? "Editing {file}" : "Failed to open {file}")
@@ -257,11 +293,12 @@ fn open_pending() -> bool {
   ok
 }
 
-// Create a scene file with a camera, a light and a ground, and open it
+// Create a scene file with a window, a camera, a light and a ground, and open it
 fn new_scene(file: string) -> bool {
   const lines = [
     "using box.transform", "using box.geometry", "using box.material", "using box.camera",
-    "using box.view", "using box.light", "",
+    "using box.view", "using box.light", "using box.surface", "",
+    "window \{", "  Surface: \{width: 1280, height: 720, vsync: true}", "}", "",
     "camera \{", "  Position: \{0, 4, 10}", "  Rotation: \{-0.35, 0, 0}",
     "  Camera: \{fov: 50, near_: 0.1, far_: 1000}", "}", "",
     "sun \{", "  Rotation: \{0.9, 0.6, 0}", "  DirectionalLight: \{intensity: 3}", "}", "",
@@ -280,6 +317,27 @@ fn new_scene(file: string) -> bool {
   }
 
   open_scene(file)
+}
+
+fn script_unsaved(s: entity) -> bool {
+  scripts(0).any((i) -> { i.script == s && i.unsaved })
+}
+
+fn reload_changed() -> i32 {
+  const files = scene_files()
+  mut count = 0
+
+  for k in 0..files.count() {
+    const f = files[files.count() - 1 - k]
+    const s = script_of(f)
+
+    if s != 0 && fs.exists(f) && !script_unsaved(s) && fs.read(f) != code(s) {
+      script_reload(s)
+      count += 1
+    }
+  }
+
+  count
 }
 
 // Load the scene script from its file again, dropping the changes that are not saved
@@ -302,6 +360,16 @@ fn revert() -> bool {
   }
 
   begin("Revert", "")
+
+  for f in scene_files().filter((f) -> { f != file }) {
+    const s = script_of(f)
+
+    if s != 0 && fs.exists(f) && (script_unsaved(s) || fs.read(f) != code(s)) {
+      touch(s)
+      script_reset(s)
+    }
+  }
+
   touch(state.scene)
   script_reset(state.scene)
   commit()

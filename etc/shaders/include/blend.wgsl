@@ -9,11 +9,48 @@
 
 // The TextureTransform of each layer (scale in xy, offset in zw), the slices of the arrays, the
 // BLEND_MASKED, BLEND_SINGLE, BLEND_HEIGHT, BLEND_TILES and BLEND_TERRAIN flags, the contrast of
-// the height based transitions, 0 for the linear blend, and of a BLEND_TERRAIN blend with a mask
-// atlas the texels along an edge of the masks of a tile | the cells across the atlas << 16, and
-// the same of its bake atlas, 0 without one, and how far its albedo varies over the world
-// (TextureBlend.variation). The grass_* of a BLEND_TERRAIN blend are the far
-// field of the Grass on the terrain (box_render_grass_far_t), all zero without one.
+// the height based transitions, 0 for the linear blend, and of a BLEND_TERRAIN blend, the palette
+// of a Terrain with a biome, the cells of a tile, the texels of a cell and the cells across its
+// control atlas (terrain_control_place of terrain.wgsl), and the texels along an edge of the bake
+// of a tile | the cells across its bake atlas << 16, 0 without one. The grass of a BLEND_TERRAIN
+// blend are the far fields of the Grasses on the terrain (box_render_grass_far_t), zero past the
+// last, and materials the material of each slice of its palette.
+struct BlendMaterial {
+    scale: f32,
+    sharpness: f32,
+    height_bias: f32,
+    macro_scale: f32,
+    flags: u32,
+    variation: u32,
+    grass: u32,             // Share of the density of each Grass on the slice, unorm8 each
+    strata: u32,            // Fold of the strata in meters and their tint (pack2x16float)
+};
+
+struct BlendGrass {
+    base: vec4f,            // Linear color at the base of the blades, variation
+    tip: vec4f,             // Linear color at the tip, share of the ground covered from above
+    range: vec4f,           // Distances the far field starts to fade in and is full, the blades
+                            // end, tallest blade
+    wind_field: vec4f,      // GrassWind.field (grass_wind.wgsl)
+    wind_strength: vec4f,   // GrassWind.strength
+    wind_time: vec4f,       // GrassWind.time
+    config: vec4u,          // Mask channel + 1; 1 for a Grass; 1 when its density follows the
+                            // materials (BlendMaterial.grass); 0
+};
+
+// The material cache of a Terrain with a biome (box_gpu_terrain_cache_uniforms_t, terrain.wgsl):
+// origins the first page of the window of each level, two levels per vector; params the edge of
+// a texel of level 0 in meters, the bias of the level of the footprint, the anisotropy the level
+// follows and the levels; pool the border of a page in texels, the pages across the pages
+// texture and 1 when the cache has pages; wind the direction of the wind the gust bands were
+// made for and 1 when they were.
+struct TerrainCache {
+    origins: array<vec4i, 8>,
+    params: vec4f,
+    pool: vec4u,
+    wind: vec4f,
+};
+
 struct BlendUniforms {
     transforms: array<vec4f, 4>,
     count: u32,
@@ -21,18 +58,9 @@ struct BlendUniforms {
     contrast: f32,
     terrain: u32,
     bake: u32,
-    variation: f32,
-    strata: u32,
-    strata_fold: f32,
-    grass_base: vec4f,          // Linear color at the base of the blades, variation
-    grass_tip: vec4f,           // Linear color at the tip, share of the ground covered from
-                                // above
-    grass_range: vec4f,         // Distances the far field starts to fade in and is full, the
-                                // blades end, tallest blade
-    grass_wind_field: vec4f,    // GrassWind.field (grass_wind.wgsl)
-    grass_wind_strength: vec4f, // GrassWind.strength
-    grass_wind_time: vec4f,     // GrassWind.time
-    grass_config: vec4u,        // Mask channel plus one, 0 for none; 1 with a Grass
+    grass: array<BlendGrass, 4>,
+    materials: array<BlendMaterial, 64>,
+    cache: TerrainCache,
 };
 
 // The mask is loaded; without it layer 0 shows alone.
@@ -46,10 +74,16 @@ const BLEND_HEIGHT: u32 = 4u;
 
 const BLEND_TILES: u32 = 256u;
 
-// The tiles of a Terrain with masks (BOX_GPU_BLEND_TERRAIN): the mask is the mask atlas of their
-// grid mesh, read at the cell of the tile of a fragment (terrain_mask of mesh_blend.wgsl); the
-// fragment carries its grid uv in uv.xy and its mapping offset in flat4.w.
+const BLEND_NORMAL_LA: u32 = 1024u;
+
+// The tiles of a Terrain with a biome (BOX_GPU_BLEND_TERRAIN): the mask is the control atlas of
+// their grid mesh, read at the cells of the tile of a fragment (terrain_control of terrain.wgsl).
 const BLEND_TERRAIN: u32 = 512u;
+
+const MATERIAL_TRIPLANAR: u32 = 1u;
+const MATERIAL_ORM: u32 = 2u;
+const MATERIAL_NORMAL: u32 = 4u;
+const MATERIAL_HEIGHT: u32 = 8u;
 
 // Share of the shaped weights below which a layer of a blend with a contrast is dropped, under a
 // step of an 8 bit channel, so the fragments past a border sample the maps of one layer only.

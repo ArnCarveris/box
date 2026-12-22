@@ -39,11 +39,13 @@ void box_gpu_batches_begin(
 
     box_gpu_batch_t *records = ecs_vec_first(&s->records);
     for (i = 0; i < count; i ++) {
+        records[i].geometry = NULL;
         records[i].mesh = NULL;
         records[i].page = NULL;
         records[i].ready = false;
         records[i].data = false;
         records[i].reduced = 0;
+        records[i].distinct = 0;
         records[i].binding = NULL;
         ecs_os_memset_t(&records[i].pipelines, 0, box_gpu_batch_pipelines_t);
     }
@@ -71,6 +73,7 @@ static void box_gpu_batch_levels_resolve(
         goto done;
     }
 
+    r->lod_pixels = b->lod_pixels;
     r->levels[0] = b->mesh;
     r->level_meshes[0] = r->mesh;
     for (l = 1; l < BOX_LOD_LEVELS_MAX; l ++) {
@@ -81,6 +84,10 @@ static void box_gpu_batch_levels_resolve(
         r->level_meshes[l] = m ? m : r->level_meshes[l - 1];
         if (!r->reduced && r->levels[l] != b->mesh) {
             r->reduced = l;
+        }
+
+        if (r->levels[l] != r->levels[l - 1]) {
+            r->distinct = l + 1;
         }
     }
 
@@ -139,7 +146,9 @@ void box_gpu_batches_resolve(
             &gpu->buffers, box_gpu_buffer_t, b->instances);
         r->mesh = ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, b->mesh);
         r->page = page && (page->usage & BOX_RENDER_BUFFER_STORAGE) ? page : NULL;
-        r->ready = r->mesh && r->page;
+        r->geometry = b->terrain_grid
+            ? ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, b->terrain_grid) : r->mesh;
+        r->ready = r->mesh && r->geometry && r->page;
         r->data = r->mesh && r->mesh->data_size && box_render_is_mesh(b->pipeline);
         if (r->mesh) {
             box_gpu_batch_levels_resolve(gpu, b, r);
@@ -211,7 +220,13 @@ int32_t box_gpu_batch_levels(
     const box_gpu_batch_t *r,
     int32_t levels)
 {
-    return levels >= 2 && r->reduced && r->reduced < levels ? levels : 0;
+    if (levels == BOX_GPU_LOD_PROJECTED) {
+        levels = r->lod_pixels > 0.0f ? BOX_LOD_LEVELS_MAX : 0;
+    }
+
+    int32_t result = levels < r->distinct ? levels : r->distinct;
+
+    return levels >= 2 && r->reduced && r->reduced < levels ? result : 0;
 }
 
 void box_gpu_batches_fini(

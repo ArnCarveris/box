@@ -816,8 +816,10 @@ void box_mesh_graph_shape_init(
         .component = ecs_id(MeshGraph),
         .key = box_mesh_graph_key,
         .generate = box_mesh_graph_generate,
-        .lod = true
+        .lod = true,
+        .lod_pixels = 128.0f
     });
+    box_mesh_cache_shape(box_mesh_cache_of(world), ecs_id(MeshGraph))->authored_lods = true;
 
     ecs_entity_t sources[] = {
         ecs_id(ShapeMesh), ecs_id(Mesh3), ecs_id(Path3D), ecs_id(Path2D),
@@ -854,6 +856,7 @@ void BoxMeshImport(
     ecs_map_init(&g->cache, NULL);
     g->jobs = box_job_group_init(world, &(box_job_group_desc_t){
         .name = "mesh graph",
+        .task = BOX_TASK_MESHES,
         .headless_wait = BOX_MESH_HEADLESS_WAIT
     });
     ecs_singleton_set(world, MeshGraphRegistry, { .graphs = g });

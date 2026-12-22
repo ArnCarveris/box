@@ -1,0 +1,203 @@
+module box.toolkit
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.input
+using box.ui
+using box.types
+using box.std
+
+// A color swatch that opens a ColorPicker. Changing the color reports a change, letting go of it
+// a submit; origin holds the color the change started from until the next change starts. alpha
+// edits the alpha of value, mode names the first channels, a change of target closes the picker
+template ColorField : Hot {
+  prop value: rgba = {255, 255, 255, 255}
+  prop alpha: bool = false
+  prop mode: string = "HSB"
+  prop locked: bool = false
+  prop target: string = ""
+
+  mut current: rgba = value
+  mut seen: rgba = value
+  mut origin: rgba = value
+  mut bound: string = target
+  mut picked: Picked = rgba_picked(value)
+  mut space: string = mode
+  mut open = false
+  mut changing = false
+
+  const color = rgba_rgb(current)
+  const hex = box.std.color.hex(current, alpha)
+
+  Layout: {direction: Row, v: Middle, padding: {3, 3, 3, 7}, spacing: 7}
+  Item: {width: {mode: Grow, min: 36}, height: {mode: Fixed, value: skin.control}}
+  Rect: {1, 1}
+  Rgb: locked ? skin.panel : skin.field
+  Border: {width: 1, radius: skin.radius, color: solid(open ? skin.accent : hover && !locked ?
+    skin.edge : skin.line)}
+
+  if !locked {
+    Cursor: {CursorPointer}
+    Focusable
+  }
+
+  swatch {
+    Layout: {}
+    Item: {width: {mode: Fixed, value: 30}, height: {mode: Grow}}
+    Rect: {1, 1}
+    Border: {radius: 2}
+    ClipChildren
+
+    if alpha {
+      Image: {texture: images.checker}
+      ImageSlice: {scale: 0.5, center: SliceTile}
+
+      fill {
+        Item: {width: {mode: Grow}, height: {mode: Grow}}
+        Rect: {1, 1}
+        Rgb: color
+        Opacity: {picked.alpha}
+      }
+    } else {
+      Rgb: color
+    }
+  }
+
+  caption {
+    Text: {value: hex, size: skin.font, font: box.text.MonoFont}
+    Rgb: locked ? skin.faint : skin.text
+  }
+
+  ColorPicker picker(open: open, picked: picked, space: space, alpha: alpha, hex: hex)
+
+  async {
+    if !same_rgba(value, seen) {
+      seen = value
+
+      if !same_rgba(value, current) {
+        current = value
+        picked = pick_rgba(picked, value)
+      }
+    }
+  }
+
+  async {
+    if target != bound {
+      bound = target
+      seen = value
+      current = value
+      origin = value
+      picked = rgba_picked(value)
+      open = false
+      changing = false
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.activate(this)
+
+      if !locked && ui.activation(e) == this {
+        open = !open
+        origin = current
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.blur(this)
+
+      if !reflect.within(e.related, this) {
+        open = false
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.click(this)
+      const spaces = this.lookup("picker.modes.spaces")
+
+      if spaces != 0 && reflect.within(e.target, spaces) {
+        space = reflect.within(e.target, spaces.lookup("rgb")) ? "RGB" :
+          reflect.within(e.target, spaces.lookup("hsl")) ? "HSL" :
+          reflect.within(e.target, spaces.lookup("hsb")) ? "HSB" : space
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.change(this)
+      const w = reflect.alive(e.widget) ? e.widget : this
+      const channels = this.lookup("picker.channels")
+      const number = w != this && w.has(NumberField) && channels != 0 && w.parent() == channels
+      const plane = w != this && (w.has(SvPlane) || w.has(HueBar) || w.has(AlphaBar))
+
+      if (number || plane) && !changing {
+        origin = current
+        changing = true
+      }
+
+      if plane && w.has(SvPlane) {
+        picked = pick_hsv(picked, {h: picked.hsv.h, s: w[SvPlane.mut].cs, v: w[SvPlane.mut].cv})
+      } else if plane && w.has(HueBar) {
+        picked = pick_hsv(picked, {h: w[HueBar.mut].current, s: picked.hsv.s, v: picked.hsv.v})
+      } else if plane {
+        picked = pick_channel(picked, "HSB", 3, w[AlphaBar.mut].current * 100)
+      } else if number {
+        picked = pick_channel(picked, space, ["c0", "c1", "c2", "a"].index_of(w.name()),
+          w[NumberField.mut].current.to_number())
+      }
+
+      if number || plane {
+        current = picked_rgba(picked)
+        await ui.changed(this)
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.submit(this)
+      const w = reflect.alive(e.widget) ? e.widget : this
+      const channels = this.lookup("picker.channels")
+      const number = w != this && w.has(NumberField) && channels != 0 && w.parent() == channels
+      const plane = w != this && (w.has(SvPlane) || w.has(HueBar) || w.has(AlphaBar))
+      const typed = w != this && w.has(Field) && w == this.lookup("picker.values.hex_field")
+      const was = current
+
+      if number {
+        picked = pick_channel(picked, space, ["c0", "c1", "c2", "a"].index_of(w.name()),
+          w[NumberField.mut].current.to_number())
+        current = picked_rgba(picked)
+      } else if typed {
+        const next = box.std.color.parse(w[Field.mut].current, current)
+
+        if !same_rgba(next, current) {
+          picked = pick_rgba(picked, alpha ? next : {next.r, next.g, next.b, current.a})
+          current = picked_rgba(picked)
+        }
+      }
+
+      if (number || typed) && !changing {
+        origin = was
+      }
+
+      if number || plane || typed {
+        changing = false
+
+        if !same_rgba(current, origin) {
+          await ui.submit(this)
+        }
+      }
+    }
+  }
+}

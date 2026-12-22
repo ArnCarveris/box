@@ -53,6 +53,26 @@ bool box_gpu_particles_soft(
 void box_gpu_particles_cull_begin(
     box_gpu_t *gpu);
 
+/** Mark the texels of the receiver masks of a view that its lit particles in its frustum cover,
+ * after its particle cull was recorded.
+ *
+ * @param gpu The backend
+ * @param pass The compute pass
+ * @param slot Slot of the view in the view buffer
+ * @param uniforms The receiver uniforms
+ * @param offset Offset of those of the view
+ * @param masks The receiver masks
+ * @param masks_size Bytes of the masks
+ */
+void box_gpu_particles_receivers(
+    box_gpu_t *gpu,
+    WGPUComputePassEncoder pass,
+    int32_t slot,
+    WGPUBuffer uniforms,
+    uint32_t offset,
+    WGPUBuffer masks,
+    uint64_t masks_size);
+
 /** Add the cull of the particles of the scene of a view, or of a planar reflection of one, by
  * the camera it culls with. A view without CullSettings.enabled keeps every particle.
  *
@@ -100,10 +120,9 @@ bool box_gpu_particles_overlay(
     const box_gpu_t *gpu,
     int32_t slot);
 
-/** Record the draws of the particles of one layer the cull of a view kept into its forward pass,
- * one indirect draw per blend and sprite: the alpha ones first, their emitters back to front,
- * then the additive ones. Replaces the pipeline, the bind groups at 1 and 2 and the vertex buffer
- * at 0.
+/** Draw visible particles of a layer in the forward pass, once per blend and sprite. Draw alpha
+ * emitters back to front before additive emitters. Replace the pipeline, bind groups 1 and 2 and
+ * vertex buffer 0.
  *
  * @param gpu The backend
  * @param t The target that renders the view

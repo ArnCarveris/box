@@ -127,6 +127,25 @@ def test_open_scene_views_from_the_eye_of_the_player(app):
     view_from(app, (0, 1.6, 29), "the view from the eye of the player")
 
 
+def test_the_view_of_the_game_draws_nothing_after_an_edit(app):
+    drawn = 'eval "player.view[box.view.View].camera != 0"'
+    shown = 'eval "box.editor.prop_value(player.view, box.view.View, \\"camera\\")"'
+    app.check(app.exec(drawn) == "false", "the view of the game draws while editing")
+    app.check(value(app.exec(shown)) == "player",
+              "the inspector shows the camera of the view as %s" % app.exec(shown))
+    app.exec("edit.set ground box.transform.Position y 1")
+    app.check(value(app.exec("get ground box.transform.Position.y")) == 1,
+              "the edit did not apply")
+    app.check(app.exec(drawn) == "false", "the view of the game draws again after an edit")
+    app.check(value(app.exec(shown)) == "player",
+              "after an edit the inspector shows the camera of the view as %s" % app.exec(shown))
+    app.exec("edit.undo")
+    app.check(app.exec(drawn) == "false", "the view of the game draws again after undo")
+    play(app)
+    stop(app)
+    app.check(app.exec(drawn) == "false", "the view of the game draws again after stop")
+
+
 def test_stop_puts_back_what_the_game_moved(app):
     play(app)
     walk(app, 40)
@@ -319,6 +338,25 @@ def test_keys_go_to_the_game_after_a_click_in_the_view(app):
     app.wait_for("ls box.editor.vp_0.views",
                  lambda out: "box.editor.vp_0.views.gizmo_view" in parse_value(out),
                  what="the gizmos back after Stop")
+
+
+def test_keys_walk_the_player_and_not_the_editor_camera_while_playing(app):
+    x, y = viewport_center(app)
+    app.check(state(app, "selection") == [], "the editor starts with a selection")
+    cams = state(app, "cams")
+    play(app)
+    app.exec("mouse_move [%d, %d]" % (x, y))
+    app.wait_input()
+    for key in ["W", "E", "Q"]:
+        app.exec("key_press %s 30" % key)
+    app.wait_input()
+    p = position(app, "player")
+    app.check(p["z"] < -0.5, "W did not walk the player: %s" % p)
+    app.check(state(app, "cams") == cams, "the keys flew the camera of the editor while playing")
+    app.check(state(app, "fly_held") == [], "the keys were held for the editor while playing")
+    stop(app)
+    app.wait_frames(10)
+    app.check(state(app, "cams") == cams, "the camera of the editor moved after Stop")
 
 
 def test_the_player_walks_through_the_gate(app):

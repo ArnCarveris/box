@@ -406,7 +406,7 @@ fn scene_probe_radiance(p: ReflectionProbe, world: vec3f, spec: vec3f, mip: f32,
 // For a view that samples baked lighting it is normalized as probe_radiance normalizes a probe.
 fn environment_radiance(spec: vec3f, roughness: f32, grid: vec3f) -> vec3f {
     let mip = roughness * f32(textureNumLevels(environment_cube) - 1u);
-    let d = environment_direction(view, normalize(spec));
+    let d = environment_direction(normalize(spec));
     let radiance = textureSampleLevel(environment_cube, reflection_sampler, d, mip).rgb *
         view.environment.x;
 #ifdef BOX_BAKED
@@ -444,7 +444,7 @@ fn reflections(world: vec3f, spec: vec3f, roughness: f32, cluster: u32, fallback
     if (view.grid.w > 0u) {
         let count = clusters[2u + 2u * cluster];
         let listed = cluster_probes(count);
-        let first = 1u + 2u * cluster_count(view) + clusters[1u + 2u * cluster] +
+        let first = 1u + 2u * cluster_count() + clusters[1u + 2u * cluster] +
             cluster_lights(count);
         for (var i = 0u; i < listed && left > REFLECTION_EPSILON; i++) {
             let p = reflection_probes[clusters[first + i]];
@@ -522,15 +522,79 @@ fn fragment_cluster(world: vec3f) -> u32 {
     clustered = clustered || view.grid.w > 0u;
 #endif
     if (clustered) {
-        cluster = cluster_index(view, cluster_view_position(view, world));
+        cluster = cluster_index(cluster_view_position(world));
     }
 
     return cluster;
 }
 
-fn view_occlusion(pos: vec4f) -> f32 {
+// AO term and view depth of a working pixel.
+fn gtao_texel(p: vec2i) -> vec2f {
+    return unpack2x16float(textureLoad(gtao_image, p, 0).r);
+}
+
+// Ambient occlusion of the view at a fragment, from its pixel and world position. At the render
+// size the texel of its pixel; at half resolution the bilateral upsample of the working AO
+// (BilateralUpsample.esf of Esoterica): bilinear where the 2x2 working depths around the pixel
+// match the view depth of the fragment, else along the matching row or column, else the working
+// texel of the closest depth.
+fn view_occlusion(pos: vec4f, world: vec3f) -> f32 {
     let size = vec2i(textureDimensions(gtao_image));
-    return textureLoad(gtao_image, min(vec2i(pos.xy), size - 1), 0).r;
+    if (all(size == vec2i(1))) {
+        return gtao_texel(vec2i(0)).x;
+    }
+
+    let pixel = vec2i(pos.xy);
+    if (all(size == vec2i(view.viewport.xy))) {
+        return gtao_texel(pixel).x;
+    }
+
+    let depth = -(view.view * vec4f(world, 1.0)).z;
+    // Working texel k holds the depth of render pixel 2k.
+    let coord = pos.xy * 0.5 - 0.5;
+    let base = vec2i(floor(coord));
+    let last = size - 1;
+    let t00 = gtao_texel(clamp(base, vec2i(0), last));
+    let t10 = gtao_texel(clamp(base + vec2i(1, 0), vec2i(0), last));
+    let t01 = gtao_texel(clamp(base + vec2i(0, 1), vec2i(0), last));
+    let t11 = gtao_texel(clamp(base + vec2i(1, 1), vec2i(0), last));
+    let low = vec4f(t01.y, t11.y, t10.y, t00.y);
+    let full_offsets = select(vec2f(-0.25), vec2f(0.25), (pixel & vec2i(1)) != vec2i(0));
+    let difference = abs(low - depth);
+    let threshold = difference / max(depth, 1e-6) < vec4f(0.03);
+    var offsets = vec2f(0.0);
+    if (all(threshold)) {
+    } else if (all(threshold.wz)) {
+        offsets = vec2f(0.0, -0.5 + full_offsets.y);
+    } else if (all(threshold.xy)) {
+        offsets = vec2f(0.0, 0.5 + full_offsets.y);
+    } else if (all(threshold.wx)) {
+        offsets = vec2f(-0.5 + full_offsets.x, 0.0);
+    } else if (all(threshold.zy)) {
+        offsets = vec2f(0.5 + full_offsets.x, 0.0);
+    } else {
+        var smallest = 10000.0;
+        var closest = vec2f(0.0);
+        if (difference.x < smallest) {
+            smallest = difference.x;
+            closest = vec2f(-0.5, 0.5);
+        }
+        if (difference.y < smallest) {
+            smallest = difference.y;
+            closest = vec2f(0.5, 0.5);
+        }
+        if (difference.z < smallest) {
+            smallest = difference.z;
+            closest = vec2f(0.5, -0.5);
+        }
+        if (difference.w < smallest) {
+            closest = vec2f(-0.5, -0.5);
+        }
+        offsets = full_offsets + closest;
+    }
+
+    let f = clamp(fract(coord) + offsets, vec2f(0.0), vec2f(1.0));
+    return mix(mix(t00.x, t10.x, f.x), mix(t01.x, t11.x, f.x), f.y);
 }
 
 // Specular occlusion from the ambient occlusion (Lagarde, Moving Frostbite to PBR), with a the
@@ -646,7 +710,7 @@ fn reflections_lobes(world: vec3f, spec: vec3f, roughness: f32, fallback: vec3f,
     if (view.grid.w > 0u) {
         let count = clusters[2u + 2u * cluster];
         let listed = cluster_probes(count);
-        let first = 1u + 2u * cluster_count(view) + clusters[1u + 2u * cluster] +
+        let first = 1u + 2u * cluster_count() + clusters[1u + 2u * cluster] +
             cluster_lights(count);
         for (var i = 0u; i < listed && left > REFLECTION_EPSILON; i++) {
             let p = reflection_probes[clusters[first + i]];

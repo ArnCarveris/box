@@ -729,7 +729,8 @@ static void box_ripples_field(
     const ecs_vec_t *queue,
     bool *taken)
 {
-    double delta = isfinite(p->delta) && p->delta > 0.0f ? (double)p->delta : 0.0;
+    double delta = isfinite(p->effect_delta) && p->effect_delta > 0.0f ?
+        (double)p->effect_delta : 0.0;
     int32_t resolution = box_render_ripples_resolution(ripples->resolution), k;
     float cell = ripples->size / (float)resolution;
     if (f->seen != l->frame - 1) {
@@ -824,7 +825,8 @@ static void BoxRenderExtractRipples(
     int32_t queued = queue ? ecs_vec_count(queue) : 0, i;
     bool *taken = queued ? ecs_os_calloc_n(bool, queued) : NULL;
     bool *known = queued ? ecs_os_calloc_n(bool, queued) : NULL;
-    double delta = isfinite(p->delta) && p->delta > 0.0f ? (double)p->delta : 0.0;
+    double delta = isfinite(p->effect_delta) && p->effect_delta > 0.0f ?
+        (double)p->effect_delta : 0.0;
     l->frame ++;
     box_dvec3_copy(p->origin, l->origin);
     ecs_vec_clear(&l->scenes);

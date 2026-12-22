@@ -1,0 +1,13 @@
+using box.texture
+
+stone {
+  stones { nodes.Rubble: {courses: 7, per_course: 4, length_variation: 0.6, split: 0.3, gap: 0.006, radius: 0.012, seed: 3} }
+  rubble { nodes.Rubble: {courses: 7, per_course: 4, length_variation: 0.6, split: 0.3, gap: 0.006, radius: 0.012, seed: 3, output: RubbleLocal} }
+  id { nodes.Split: {input: stones, channel: ChannelG} }
+  edge { nodes.Split: {input: stones, channel: ChannelR} }
+  tint { nodes.Hash: {input: id, seed: 4} }
+  wear { nodes.Curvature: {height: edge, strength: 40} }
+  worn { nodes.Add: {a: tint, b: wear} }
+  sum { nodes.Add: {a: worn, b: rubble} }
+  albedo { Graph: {output: sum, width: 64} }
+}

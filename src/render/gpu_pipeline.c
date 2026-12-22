@@ -1363,7 +1363,9 @@ bool box_gpu_compute_set_update(
                 .layout = entries[i].layout,
                 .compute = {
                     .module = s->module,
-                    .entryPoint = { .data = entries[i].entry, .length = WGPU_STRLEN }
+                    .entryPoint = { .data = entries[i].entry, .length = WGPU_STRLEN },
+                    .constantCount = entries[i].constant_count,
+                    .constants = entries[i].constants
                 }
             }, entries[i].groups);
         }

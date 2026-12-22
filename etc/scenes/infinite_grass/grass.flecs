@@ -1,4 +1,5 @@
 using box.grass
+using assets
 using state
 
 // The meadow comes first, so the terrain carries on its blades as far field to the horizon
@@ -6,7 +7,7 @@ infinite_grass {
   meadow {
     Grass: {
       terrain: infinite_grass.land,
-      mask: 0,
+      materials: [{ground_meadow, 1}],
       density: 40,
       min_height: 0.45,
       max_height: 1.0,
@@ -25,7 +26,7 @@ infinite_grass {
   hilltop {
     Grass: {
       terrain: infinite_grass.land,
-      mask: 1,
+      materials: [{ground_short, 1}],
       density: 72,
       min_height: 0.12,
       max_height: 0.32,
@@ -45,7 +46,7 @@ infinite_grass {
   slope {
     Grass: {
       terrain: infinite_grass.land,
-      mask: 2,
+      materials: [{ground_sparse, 1}],
       density: 16,
       min_height: 0.15,
       max_height: 0.5,

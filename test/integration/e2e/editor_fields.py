@@ -87,9 +87,9 @@ def test_cross_follows_filter_command(app):
 
 def test_cross_empties_asset_search(app):
     app.exec("edit.asset_filter flecs")
-    rows = parse_value(app.exec("query box.editor.Field"))
+    rows = parse_value(app.exec("query box.toolkit.Field"))
     crosses = [r["entity"] + ".clear_text" for r in rows
-               if r["fields"][0]["value"]["box.editor.Field"]["placeholder"] ==
+               if r["fields"][0]["value"]["box.toolkit.Field"]["placeholder"] ==
                "Search all assets"]
     app.check(len(crosses) == 1, "there are %d asset searches" % len(crosses))
     app.wait_for('eval "box.editor.state.asset_filter"', '"flecs"', what="the asset filter")

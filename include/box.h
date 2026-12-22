@@ -18,6 +18,7 @@
 #include "box/texture.h"
 #include "box/material.h"
 #include "box/terrain.h"
+#include "box/tile_terrain.h"
 #include "box/mesh_graph.h"
 #include "box/surface.h"
 #include "box/scene.h"
@@ -50,6 +51,7 @@
 #include "box/portal.h"
 #include "box/interaction.h"
 #include "box/world.h"
+#include "box/pcg.h"
 #include "box/std.h"
 #include "box/asset.h"
 

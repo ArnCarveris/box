@@ -13,11 +13,153 @@
             "../../../src/render",
             "../../../src/spatial",
             "../../../src/texture",
-            "../../../src/terrain"
+            "../../../src/terrain",
+            "../../../src/pcg"
         ]
     },
     "test": {
         "testsuites": [
+            {
+                "id": "Pcg",
+                "testcases": [
+                    "same_seed_same_ids",
+                    "same_ids_by_name",
+                    "neighbors_join_without_doubles",
+                    "dense_scatter_chunks",
+                    "scatter_script_defaults",
+                    "grid_cells_join_without_doubles",
+                    "edit_changes_only_affected",
+                    "nested_production_membership",
+                    "model_variants",
+                    "variant_replacement",
+                    "resize_keeps_inner_instances",
+                    "overrides_survive",
+                    "script_declared_instance_kept",
+                    "cluster_and_choice",
+                    "when_filters",
+                    "remove_area_deletes_instances",
+                    "template_interfaces",
+                    "contact_reconcile",
+                    "independent_contact_rules",
+                    "claim_priority_and_attach",
+                    "clear_and_plumb",
+                    "moving_hidden_placement",
+                    "elliptical_cut_footprint",
+                    "rotated_claims",
+                    "runs_and_links",
+                    "socket_groups",
+                    "socket_reparent",
+                    "socket_parent_component",
+                    "socket_output_tables",
+                    "cutout_retarget",
+                    "cutout_hierarchy",
+                    "cutout_inputs",
+                    "cutout_descendants",
+                    "cutout_shared_mask",
+                    "local_model_edits",
+                    "claim_propagation",
+                    "claim_merge_replay",
+                    "local_link_pairing",
+                    "link_parent_move",
+                    "link_obstacle_move",
+                    "incremental_claim_equivalence",
+                    "reparent_and_retag",
+                    "crossing_water_changes",
+                    "nested_clear_changes",
+                    "projected_mesh",
+                    "divide_and_update",
+                    "divide_long_rotated_path",
+                    "divide_within_mask",
+                    "linear_station",
+                    "divide_closed_mask",
+                    "divide_rotated_parent",
+                    "nested_templates",
+                    "link_clearance",
+                    "link_pairing",
+                    "link_lost_claim",
+                    "claim_output_order",
+                    "link_keeps_owner",
+                    "harvest_square_link",
+                    "planting_overlap",
+                    "vegetation_impostors",
+                    "mixed_plot_impostors",
+                    "editor_cursor",
+                    "plot_preview",
+                    "editor_transforms",
+                    "editor_modes_and_edges",
+                    "editor_gable_finish",
+                    "subtract_plot",
+                    "fence_gate_and_bridge",
+                    "bridge_at_sample_boundary",
+                    "fence_contacts",
+                    "script_editor"
+                ]
+            },
+            {
+                "id": "PcgIds",
+                "testcases": [
+                    "mix",
+                    "hash",
+                    "random",
+                    "cell",
+                    "value"
+                ]
+            },
+            {
+                "id": "PcgProgram",
+                "testcases": [
+                    "rule_dependencies",
+                    "scatter_words",
+                    "root_seed",
+                    "choice_options",
+                    "nested_clusters",
+                    "strata_and_imports",
+                    "group_scatter_mask",
+                    "scatter_reach",
+                    "finer_reader_demoted",
+                    "unsupported",
+                    "conditions"
+                ]
+            },
+            {
+                "id": "PcgRelations",
+                "testcases": [
+                    "min_distance",
+                    "max_distance",
+                    "hand_placed",
+                    "cross_area",
+                    "same_in_any_load_order",
+                    "self_relation_thins",
+                    "two_groups_thin_apart",
+                    "cluster_self_relation",
+                    "min_cycle_thins_together",
+                    "max_cycle_fails",
+                    "moved_object_invalidates_reach",
+                    "moved_model_invalidates_reach",
+                    "unrelated_area_relink",
+                    "additional_producer",
+                    "place_kinds",
+                    "area_kind"
+                ]
+            },
+            {
+                "id": "PcgRegions",
+                "testcases": [
+                    "lots_no_overlap_face_road",
+                    "lots_chunk_independent",
+                    "mixed_stages_fail",
+                    "along_fence_and_fit",
+                    "road_edit_moves_lots"
+                ]
+            },
+            {
+                "id": "PcgLayout",
+                "testcases": [
+                    "regions_fixed_points",
+                    "grade_anchor_no_probe",
+                    "gates_attached"
+                ]
+            },
             {
                 "id": "Spatial",
                 "testcases": [
@@ -169,16 +311,15 @@
                     "deterministic",
                     "avoid",
                     "reevaluate_on_change",
+                    "reevaluate_on_avoid_change",
+                    "reevaluate_on_move",
+                    "reevaluate_on_parent_move",
+                    "reevaluate_on_avoid_move",
                     "bulk_instances",
-                    "filter_mask",
-                    "filter_slope",
-                    "filter_height",
-                    "terrain_waits_and_aligns",
                     "chunk_grid_script",
                     "set_same_keeps_instances",
                     "enable_evaluates",
                     "prefab_instance",
-                    "waiting_polls_until_ground",
                     "instances_are_roots",
                     "delete_deletes_instances"
                 ]
@@ -229,7 +370,91 @@
                     "preview_scene_of_loaded_prefab",
                     "preview_nothing_to_draw",
                     "preview_material_on_sphere",
-                    "preview_unknown_declaration"
+                    "preview_unknown_declaration",
+                    "preview_remaps_nested_refs",
+                    "preview_context_of_including_scene",
+                    "preview_shown_first",
+                    "preview_scrolled_out_waits",
+                    "preview_scrolled_out_render_stops",
+                    "preview_too_many_entities",
+                    "preview_failure_kept",
+                    "preview_meshes_of_own_world",
+                    "preview_errors_of_other_world_kept",
+                    "preview_job_group"
+                ]
+            },
+            {
+                "id": "PathPlace",
+                "testcases": [
+                    "spacing_open",
+                    "spacing_closed",
+                    "fit_segments",
+                    "corners",
+                    "closed_faces_outside",
+                    "at_points",
+                    "jitter_seeded",
+                    "path2d_xz",
+                    "follows_path_and_keeps_overrides",
+                    "follows_prefab_changes",
+                    "invalid_path"
+                ]
+            },
+            {
+                "id": "TerrainArea",
+                "testcases": [
+                    "shared_graph_updates",
+                    "shared_edit_across_seam",
+                    "independent_rules",
+                    "opacity_node",
+                    "stack_order",
+                    "path_dirty_extent",
+                    "path_extremum_edits",
+                    "dirty_rects",
+                    "remove_with_queued_edits",
+                    "idle_derives_nothing",
+                    "inputs_derive_again"
+                ]
+            },
+            {
+                "id": "TerrainModifier",
+                "testcases": [
+                    "bend_updates",
+                    "long_path_window",
+                    "uniform_section_window",
+                    "disjoint_section_windows",
+                    "diagonal_section_windows",
+                    "local_chain_support",
+                    "reuse_chain_nodes",
+                    "smooth_footprint",
+                    "level_path_target",
+                    "path_query_spacing",
+                    "path_parameter_windows",
+                    "direct_height_steps",
+                    "river_point_width",
+                    "river_strip",
+                    "river_straight_spans",
+                    "stack_order",
+                    "dirty_tiles",
+                    "target_resolution",
+                    "sculpt_save_load",
+                    "idle_updates_nothing",
+                    "inputs_update_again"
+                ]
+            },
+            {
+                "id": "TerrainPaint",
+                "testcases": [
+                    "stroke_and_erase",
+                    "save_load",
+                    "shapes_area",
+                    "partial_atlas"
+                ]
+            },
+            {
+                "id": "TerrainMaterial",
+                "testcases": [
+                    "query_equals_reference",
+                    "script_functions"
                 ]
             }
         ]

@@ -139,6 +139,18 @@ void FileWatch_disabled(void) {
     ecs_fini(world);
 }
 
+void FileWatch_no_hot_reload_option(void) {
+    ecs_world_t *world = world_new(0);
+    char *argv[] = {"boxrun", "--no-hot-reload"};
+    test_int(box_app_parse(world, 2, argv), 0);
+
+    ecs_singleton_set(world, FileWatch, {.interval = 0});
+    ecs_progress(world, 0);
+    test_int(ecs_singleton_get(world, FileWatchStatus)->polls, 0);
+
+    ecs_fini(world);
+}
+
 void FileWatch_shared_file_counts_once(void) {
     // engine/file_watch
     ecs_world_t *world = world_new(0);
@@ -742,6 +754,134 @@ void FileWatch_restored_between_passes_reloads_once(void) {
     run_pass(world, 0.05f, 10);
     test_int(ecs_get(world, tex, TextureStatus)->revision, 2);
     test_int(ecs_singleton_get(world, FileWatchStatus)->changes, 1);
+
+    ecs_os_free(file);
+    ecs_fini(world);
+}
+
+void FileWatch_hot_reload_script(void) {
+    // engine/file_watch
+    ecs_world_t *world = world_new(0);
+    char *file = tmp_file(world, "hot.flecs");
+    write_text(file, "using box.transform\nthing { Position: {1, 2, 3} }\n", 1000000000);
+
+    ecs_entity_t s = ecs_script(world, { .filename = file });
+    test_assert(s != 0);
+    ecs_add(world, s, HotReload);
+    ecs_progress(world, 0);
+    ecs_entity_t thing = ecs_lookup(world, "thing");
+    test_assert(thing != 0);
+    test_assert(ecs_get(world, thing, Position)->x == 1);
+
+    write_text(file, "using box.transform\nthing { Position: {5, 2, 3} }\n", 1000000100);
+    int32_t i;
+    for (i = 0; i < 3; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    test_assert(ecs_lookup(world, "thing") == thing);
+    test_assert(ecs_get(world, thing, Position)->x == 5);
+    test_str(ecs_get(world, s, EcsScript)->saved_code,
+        "using box.transform\nthing { Position: {5, 2, 3} }\n");
+
+    ecs_os_free(file);
+    ecs_fini(world);
+}
+
+void FileWatch_hot_reload_unsaved_script(void) {
+    // engine/file_watch
+    ecs_world_t *world = world_new(0);
+    char *file = tmp_file(world, "unsaved.flecs");
+    write_text(file, "using box.transform\nthing { Position: {1, 2, 3} }\n", 1000000000);
+
+    ecs_entity_t s = ecs_script(world, { .filename = file });
+    ecs_add(world, s, HotReload);
+    ecs_progress(world, 0);
+    test_int(ecs_script_update(world, s, 0,
+        "using box.transform\nthing { Position: {7, 2, 3} }\n"), 0);
+
+    write_text(file, "using box.transform\nthing { Position: {5, 2, 3} }\n", 1000000100);
+    int32_t i;
+    for (i = 0; i < 3; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    ecs_entity_t thing = ecs_lookup(world, "thing");
+    test_assert(ecs_get(world, thing, Position)->x == 7);
+    test_str(ecs_get(world, s, EcsScript)->code,
+        "using box.transform\nthing { Position: {7, 2, 3} }\n");
+
+    ecs_os_free(file);
+    ecs_fini(world);
+}
+
+void FileWatch_hot_reload_included_script(void) {
+    // engine/file_watch
+    ecs_world_t *world = world_new(0);
+    char *main = tmp_file(world, "includer.flecs");
+    char *inc = tmp_file(world, "included.flecs");
+    write_text(inc, "using box.transform\nlamp { Position: {0, 3, 0} }\n", 1000000000);
+    write_text(main, "include included\nusing box.transform\nthing { Position: {1, 2, 3} }\n",
+        1000000000);
+
+    ecs_entity_t s = ecs_script(world, { .filename = main });
+    ecs_add(world, s, HotReload);
+    ecs_progress(world, 0);
+    ecs_entity_t lamp = ecs_lookup(world, "lamp");
+    test_assert(lamp != 0);
+    test_assert(ecs_get(world, lamp, Position)->y == 3);
+
+    write_text(inc, "using box.transform\nlamp { Position: {0, 9, 0} }\n", 1000000100);
+    int32_t i;
+    for (i = 0; i < 3; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    test_assert(ecs_lookup(world, "lamp") == lamp);
+    test_assert(ecs_get(world, lamp, Position)->y == 9);
+    test_assert(ecs_get(world, ecs_lookup(world, "thing"), Position)->x == 1);
+
+    ecs_remove(world, s, HotReload);
+    write_text(inc, "using box.transform\nlamp { Position: {0, 4, 0} }\n", 1000000200);
+    for (i = 0; i < 3; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    test_assert(ecs_get(world, lamp, Position)->y == 9);
+
+    ecs_os_free(main);
+    ecs_os_free(inc);
+    ecs_fini(world);
+}
+
+void FileWatch_hot_reload_parse_error(void) {
+    // engine/file_watch
+    ecs_world_t *world = world_new(0);
+    char *file = tmp_file(world, "broken.flecs");
+    write_text(file, "using box.transform\nthing { Position: {1, 2, 3} }\n", 1000000000);
+
+    ecs_entity_t s = ecs_script(world, { .filename = file });
+    ecs_add(world, s, HotReload);
+    ecs_progress(world, 0);
+
+    write_text(file, "using box.transform\nthing {\n", 1000000100);
+    int32_t i;
+    for (i = 0; i < 3; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    ecs_entity_t thing = ecs_lookup(world, "thing");
+    test_assert(ecs_get(world, thing, Position)->x == 1);
+    const EcsScript *script = ecs_get(world, s, EcsScript);
+    test_assert(script->error == NULL);
+    test_str(script->saved_code, "using box.transform\nthing { Position: {1, 2, 3} }\n");
+
+    write_text(file, "using box.transform\nthing { Position: {6, 2, 3} }\n", 1000000200);
+    for (i = 0; i < 3; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    test_assert(ecs_get(world, thing, Position)->x == 6);
 
     ecs_os_free(file);
     ecs_fini(world);

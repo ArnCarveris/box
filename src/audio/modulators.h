@@ -11,8 +11,6 @@
 #include "output.h"
 #include "slots.h"
 
-typedef struct box_audio_module_t box_audio_module_t;
-
 /** Bytes of the largest effect component an automation copies */
 #define BOX_AUDIO_AUTOMATION_COMPONENT (256)
 

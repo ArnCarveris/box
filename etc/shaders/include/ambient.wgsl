@@ -11,7 +11,7 @@
 // Irradiance over pi in a world direction from the SH of the environment of the view, turned by
 // its yaw, times its intensity.
 fn environment_irradiance(dir: vec3f) -> vec3f {
-    let d = environment_direction(view, dir);
+    let d = environment_direction(dir);
     let e = sh_irradiance(environment_sh[0].rgb, environment_sh[1].rgb, environment_sh[2].rgb,
         environment_sh[3].rgb, environment_sh[4].rgb, environment_sh[5].rgb,
         environment_sh[6].rgb, environment_sh[7].rgb, environment_sh[8].rgb, d);

@@ -17,7 +17,7 @@ import os
 import shutil
 import tempfile
 
-from box_client import parse_value
+from box_client import Failure, parse_value
 
 APP = "apps/boxrun"
 SCENE = "test/assets/editor/scenes/houses.flecs"
@@ -31,6 +31,38 @@ CODE = 'eval "box.editor.script_code(box.editor.state.scene)"'
 UNDO = 'eval "box.editor.state.undo.count()"'
 HOUSES = ["house", "house_2", "house_3"]
 PARTS = ["walls", "roof"]
+
+PANES = """using box.transform
+using box.camera
+using box.view
+using box.surface
+using box.geometry
+using box.material
+
+window {
+  Surface: {width: 1280, height: 720, vsync: true}
+}
+
+camera {
+  Position: {0, 7, 20}
+  Rotation: {-0.3, 0, 0}
+  Camera: {fov: 60, aspect_ratio: 1.7777778}
+}
+
+view {
+  View: {
+    camera: camera,
+    clear: {enabled: true, color: {20, 20, 30, 255}}
+  }
+}
+
+@tree ChildOf
+prefab Pane {
+  Box: {1, 1, 0.1}
+  Rgb: {180, 200, 220}
+}
+"""
+CABIN = "Position: {2, 0, 0}\\nBox: {3, 2, 3}\\npane : Pane {\\n  Position: {0, 1, 1.5}\\n}"
 
 
 def value(out):
@@ -110,7 +142,7 @@ def to_window(app, path, offset):
 
 
 def button(app, label, within=".inspector."):
-    out = app.wait_for("query box.editor.Button", lambda out: any(
+    out = app.wait_for("query box.toolkit.Button", lambda out: any(
         inner(r)["label"] == label and within in r["entity"] for r in parse_value(out)),
         what="the button %s" % label)
     return [r["entity"] for r in parse_value(out)
@@ -119,7 +151,7 @@ def button(app, label, within=".inspector."):
 
 def make(app, selection, name="House"):
     app.exec("edit.select_list [%s]" % ", ".join(selection))
-    app.exec('edit.prefab_make %s %s ""' % (selection[0], name))
+    app.exec('edit.prefab_make_list [%s] %s ""' % (", ".join(selection), name))
     app.wait_for('eval "box.editor.prefab_users(%s)"' % name, str(len(selection)),
                  what="the instances of %s" % name)
 
@@ -243,13 +275,40 @@ def test_edit_prefab_in_instance(app):
     app.check("Rgb: {10, 20, 30}" in statement(app, "House.roof"),
               "the prefab has %s" % statement(app, "House.roof"))
 
-    app.exec('edit.create house_2 door "Box: {1, 2, 0.2}"')
+    active = ev(app, "box.editor.state.active.path()")
+    made = value(app.exec('edit.create house_2 door "Box: {1, 2, 0.2}"'))
     for h in HOUSES:
         app.check("%s.door" % h in ls(app, h), "%s has no door: %s" % (h, ls(app, h)))
-    app.check(ev(app, "box.editor.state.active.path()") == "house_2.door",
-              "the door of the edited instance is not selected")
+    app.check(made == "House.door", "edit.create made %s, not the part of House" % made)
+    app.check(ev(app, "box.editor.state.active.path()") == active,
+              "edit.create changed the selection")
     app.check({h: statement(app, h) for h in HOUSES} == instances,
               "editing the prefab changed the instances in the scene")
+
+    steps = undo_count(app)
+    app.check(value(app.exec("edit.delete_entity house_2.door")) == 1,
+              "edit.delete_entity did not delete the door")
+    for h in HOUSES:
+        app.check("%s.door" % h not in ls(app, h), "%s kept its door" % h)
+    app.check(undo_count(app) == steps + 1, "deleting the door took more than one step")
+    app.exec("edit.undo")
+    for h in HOUSES:
+        app.check("%s.door" % h in ls(app, h), "undo did not bring back the door of %s" % h)
+
+    tex = value(app.exec("edit.texture_new_graph house_2.walls albedo"))
+    app.exec("edit.texture_assign house_2.roof normal %s" % tex)
+    app.check("albedo: %s" % tex in statement(app, "House.walls"),
+              "the walls of House have %s" % statement(app, "House.walls"))
+    app.check("normal: %s" % tex in statement(app, "House.roof"),
+              "the roof of House has %s" % statement(app, "House.roof"))
+    app.check(ev(app, "house_3.roof[box.material.PbrTextures].normal.path()") == tex,
+              "the roof of house_3 does not have the texture of House")
+    app.check({h: statement(app, h) for h in HOUSES} == instances,
+              "a texture of the prefab changed the instances in the scene")
+    app.exec("edit.undo")
+    app.exec("edit.undo")
+    app.check("PbrTextures" not in statement(app, "House.walls"),
+              "undo left the texture of the walls of House")
 
     click(app, button(app, "Done", ".editing."))
     app.wait_for('eval "box.editor.state.prefab_edit"', '""', what="the end of editing House")
@@ -307,7 +366,7 @@ def test_unlink_instance(app):
     app.exec("edit.select house_3")
     click(app, button(app, "House"))
     app.wait_for('eval "box.editor.state.active.path()"', '"House"', what="the selected prefab")
-    app.wait_for("query box.editor.Label", lambda out: any(
+    app.wait_for("query box.toolkit.Label", lambda out: any(
         inner(r)["text"] == "Prefab, 3 instances" for r in parse_value(out)),
         what="the instances of the prefab")
 
@@ -335,7 +394,7 @@ def test_save_and_reload(app):
         app.exec("edit.select_list [house, house_2, house_3]")
         places_offered = ev(app, "box.editor.prefab_places(house)")
         app.check(file in places_offered, "%s is not offered: %s" % (file, places_offered))
-        app.exec("edit.prefab_make house House %s" % file)
+        app.exec("edit.prefab_make_list [house, house_2, house_3] House %s" % file)
         app.exec('edit.set house.roof box.material.Rgb "" "{90, 30, 30}"')
         app.exec("edit.undo")
         app.exec("edit.undo")
@@ -527,3 +586,346 @@ def test_color_of_edited_prefab_updates_instances_in_place(app):
         app.wait_for("ls %s" % h, lambda out, h=h: "%s.cube" % h in (parse_value(out) or []),
                      what="the new part of %s" % h)
     app.check(app.running(), "the app stopped after the part was added")
+
+
+def test_make_prefab_of_entity_leaves_the_selection(app):
+    app.exec("edit.select_list [house, house_2, house_3]")
+    app.exec('edit.prefab_make house House ""')
+    app.check(prefab_of(app, "house") == "House", "house is no instance of House")
+    for h in ["house_2", "house_3"]:
+        app.check(prefab_of(app, h) == "", "%s became an instance of House" % h)
+    app.check(ev(app, "box.editor.prefab_users(House)") == 1,
+              "House has %s instances" % ev(app, "box.editor.prefab_users(House)"))
+
+
+def test_make_prefab_dialog_makes_the_selection_instances(app):
+    app.exec("edit.select_list [house, house_3]")
+    app.exec("edit.prefab_make_ask house")
+    app.wait_for('eval "box.editor.state.make_prefab_name"', '"House"', what="the proposed name")
+    app.exec("edit.prefab_ask_done")
+    for h, p in [("house", "House"), ("house_2", ""), ("house_3", "House")]:
+        app.check(prefab_of(app, h) == p, "%s is an instance of %r" % (h, prefab_of(app, h)))
+
+
+def test_create_honours_the_bases_of_its_name(app):
+    app.exec('edit.prefab_make house House ""')
+    made = value(app.exec('edit.create 0 "hut : House" "Position: {20, 0, 0}"'))
+    app.check(made == "hut", "edit.create made %s, not hut" % made)
+    app.check(prefab_of(app, "hut") == "House", "hut is an instance of %r" % prefab_of(app, "hut"))
+    app.check("hut : House {" in code(app), "the scene does not declare hut: %s" % code(app))
+    again = value(app.exec('edit.create 0 "hut : House" "Position: {30, 0, 0}"'))
+    app.check(again == "hut_2" and prefab_of(app, "hut_2") == "House",
+              "the second edit.create made %s: %r" % (again, prefab_of(app, "hut_2")))
+    child = value(app.exec('edit.create house_2 "hut : House" "Position: {0, 0, 5}"'))
+    app.check(child == "house_2.hut" and prefab_of(app, "house_2.hut") == "House",
+              "the child edit.create made %s" % child)
+
+
+def panes_project(app):
+    out = os.path.join(REPO, "test", "integration", "out")
+    os.makedirs(out, exist_ok=True)
+    folder = os.path.relpath(tempfile.mkdtemp(prefix="editor_prefabs_", dir=out), REPO)
+    with open(os.path.join(REPO, folder, "town.flecs"), "w") as f:
+        f.write(PANES)
+    open_scene(app, folder + "/town.flecs")
+    return folder
+
+
+def test_make_prefab_declares_it_after_what_it_uses(app):
+    folder = panes_project(app)
+    try:
+        app.exec('edit.create 0 cabin "%s"' % CABIN)
+        app.exec('edit.prefab_make cabin Cabin ""')
+        app.check(prefab_of(app, "cabin") == "Cabin", "cabin is no instance of Cabin")
+        scene = code(app)
+        app.check(scene.index("prefab Pane") < scene.index("prefab Cabin") <
+                  scene.index("cabin : Cabin"), "the scene declares Cabin before Pane: %s" % scene)
+        app.exec("edit.save")
+        saved = text_of(folder + "/town.flecs")
+
+        app.exec("edit.select window")
+        open_scene(app, folder + "/town.flecs")
+        app.check(code(app).strip() == saved.strip(), "the loaded scene is %s" % code(app))
+        app.check(prefab_of(app, "cabin") == "Cabin", "the loaded cabin is no instance of Cabin")
+        app.check(prefab_of(app, "cabin.pane") == "Pane",
+                  "the loaded cabin.pane is no instance of Pane")
+    finally:
+        shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
+
+
+def test_make_prefab_in_file_included_before_what_it_uses_fails(app):
+    folder = panes_project(app)
+    try:
+        app.exec('edit.create 0 cabin "%s"' % CABIN)
+        before = code(app)
+        steps = undo_count(app)
+        file = folder + "/town/prefabs.flecs"
+        try:
+            out = app.exec("edit.prefab_make cabin Cabin %s" % file)
+        except Failure as e:
+            app.check("Pane" in (e.output or ""), "the failure does not name Pane: %s" % e.output)
+        else:
+            app.fail("making Cabin in %s did not fail: %s" % (file, out))
+        app.check(code(app) == before, "the failed command changed the scene: %s" % code(app))
+        app.check(not os.path.exists(os.path.join(REPO, file)), "the failed command wrote %s" %
+                  file)
+        app.check(undo_count(app) == steps, "the failed command added a step")
+    finally:
+        shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
+
+
+def test_instance_in_entity_declared_before_its_prefab_saves_and_loads(app):
+    folder = panes_project(app)
+    try:
+        app.exec("edit.instantiate Pane camera 0 1 0")
+        app.check(prefab_of(app, "camera.pane") == "Pane", "camera.pane is no instance of Pane")
+        scene = code(app)
+        app.check(scene.index("prefab Pane") < scene.index("pane : Pane"),
+                  "the scene uses Pane before it declares it: %s" % scene)
+        app.exec("edit.save")
+        saved = text_of(folder + "/town.flecs")
+
+        app.exec("edit.select window")
+        open_scene(app, folder + "/town.flecs")
+        app.check(code(app).strip() == saved.strip(), "the loaded scene is %s" % code(app))
+        app.check(prefab_of(app, "camera.pane") == "Pane",
+                  "the loaded camera.pane is no instance of Pane")
+    finally:
+        shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
+
+
+STALLS = "test/assets/editor/scenes/stalls.flecs"
+STALL_2 = ("stall_2 : Stall {\n  Position: {0, 0, 0}\n\n  awning {\n    valance {\n"
+           "      Rgb: {200, 40, 40}\n    }\n\n    canopy {\n      Rgb: {200, 200, 255}\n    }\n"
+           "  }\n\n  counter {\n    Box: {2, 1, 1}\n    Rgb: {90, 60, 30}\n  }\n\n  sign {\n"
+           "    pane {\n      Rgb: {10, 200, 10}\n    }\n  }\n}")
+STALL_3 = ("stall_3 : Stall {\n  Position: {5, 0, 0}\n\n  awning {\n    valance {\n"
+           "      Rgb: {200, 40, 40}\n    }\n  }\n}")
+RED = {"r": 200, "g": 40, "b": 40}
+GREEN = {"r": 40, "g": 120, "b": 60}
+
+
+def stalls(app):
+    out = os.path.join(REPO, "test", "integration", "out")
+    os.makedirs(out, exist_ok=True)
+    folder = os.path.relpath(tempfile.mkdtemp(prefix="editor_prefabs_", dir=out), REPO)
+    shutil.copy(os.path.join(REPO, STALLS), os.path.join(REPO, folder, "stalls.flecs"))
+    shutil.copytree(os.path.join(REPO, STALLS[:-len(".flecs")]), os.path.join(REPO, folder,
+                                                                                "stalls"))
+    open_scene(app, folder + "/stalls.flecs")
+    app.check(statement(app, "stall_2") == STALL_2 and statement(app, "stall_3") == STALL_3,
+              "the stalls are %r and %r" % (statement(app, "stall_2"), statement(app, "stall_3")))
+    return folder
+
+
+def test_delete_part_of_edited_prefab_deletes_its_overrides(app):
+    folder = stalls(app)
+    try:
+        app.exec("edit.prefab_edit stall_2")
+        app.exec("edit.select stall_2.awning.valance")
+        steps = undo_count(app)
+        app.exec("edit.delete")
+
+        app.check(ls(app, "Stall.awning") == ["Stall.awning.canopy"],
+                  "the awning of Stall has %s" % ls(app, "Stall.awning"))
+        for s in ["stall", "stall_2", "stall_3"]:
+            app.check(ls(app, s + ".awning") == [s + ".awning.canopy"],
+                      "the awning of %s has %s" % (s, ls(app, s + ".awning")))
+        app.check(statement(app, "stall_2") == STALL_2.replace(
+            "    valance {\n      Rgb: {200, 40, 40}\n    }\n\n", ""),
+            "the statement of stall_2 is %r" % statement(app, "stall_2"))
+        app.check(statement(app, "stall_3") == "stall_3 : Stall {\n  Position: {5, 0, 0}\n}",
+                  "the statement of stall_3 is %r" % statement(app, "stall_3"))
+        app.check(undo_count(app) == steps + 1, "deleting took %d steps" %
+                  (undo_count(app) - steps))
+
+        app.exec("edit.save")
+        for f in ["stalls.flecs", "stalls/row.flecs", "stalls/prefabs.flecs"]:
+            app.check("valance" not in text_of(folder + "/" + f),
+                      "%s keeps the valance: %s" % (f, text_of(folder + "/" + f)))
+
+        app.exec("edit.undo")
+        app.check(statement(app, "stall_2") == STALL_2,
+                  "undo left %r" % statement(app, "stall_2"))
+        app.check(statement(app, "stall_3") == STALL_3,
+                  "undo left %r" % statement(app, "stall_3"))
+        for s, c in [("stall", GREEN), ("stall_2", RED), ("stall_3", RED)]:
+            app.check(color(app, s + ".awning.valance") == c,
+                      "the valance of %s is %s after undo" % (s, color(app, s + ".awning.valance")))
+
+        app.exec("edit.redo")
+        for s in ["stall", "stall_2", "stall_3"]:
+            app.check(ls(app, s + ".awning") == [s + ".awning.canopy"],
+                      "the awning of %s has %s after redo" % (s, ls(app, s + ".awning")))
+        app.check(statement(app, "stall_3") == "stall_3 : Stall {\n  Position: {5, 0, 0}\n}",
+                  "redo left %r" % statement(app, "stall_3"))
+    finally:
+        shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
+
+
+def test_rename_part_of_edited_prefab_renames_its_overrides(app):
+    folder = stalls(app)
+    try:
+        app.exec("edit.prefab_edit stall_2")
+        app.exec("edit.rename stall_2.awning.valance fringe")
+
+        for s, c in [("stall", GREEN), ("stall_2", RED), ("stall_3", RED)]:
+            app.check(sorted(ls(app, s + ".awning")) == [s + ".awning.canopy",
+                                                        s + ".awning.fringe"],
+                      "the awning of %s has %s" % (s, ls(app, s + ".awning")))
+            app.check(color(app, s + ".awning.fringe") == c,
+                      "the fringe of %s is %s" % (s, color(app, s + ".awning.fringe")))
+        for s in ["stall_2", "stall_3"]:
+            app.check("valance" not in statement(app, s) and "fringe {" in statement(app, s),
+                      "the statement of %s is %r" % (s, statement(app, s)))
+
+        app.exec("edit.undo")
+        app.check(statement(app, "stall_2") == STALL_2,
+                  "undo left %r" % statement(app, "stall_2"))
+        app.check(statement(app, "stall_3") == STALL_3,
+                  "undo left %r" % statement(app, "stall_3"))
+        for s, c in [("stall", GREEN), ("stall_2", RED), ("stall_3", RED)]:
+            app.check(color(app, s + ".awning.valance") == c,
+                      "the valance of %s is %s after undo" % (s, color(app, s + ".awning.valance")))
+
+        app.exec("edit.redo")
+        for s, c in [("stall", GREEN), ("stall_2", RED), ("stall_3", RED)]:
+            app.check(color(app, s + ".awning.fringe") == c,
+                      "the fringe of %s is %s after redo" % (s, color(app, s + ".awning.fringe")))
+    finally:
+        shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
+
+
+def test_move_part_of_edited_prefab_moves_its_overrides(app):
+    folder = stalls(app)
+    try:
+        app.exec("edit.prefab_edit stall_2")
+        app.exec("edit.reparent stall_2.awning.valance stall_2")
+
+        for s, c in [("stall", GREEN), ("stall_2", RED), ("stall_3", RED)]:
+            app.check(ls(app, s + ".awning") == [s + ".awning.canopy"],
+                      "the awning of %s has %s" % (s, ls(app, s + ".awning")))
+            app.check(color(app, s + ".valance") == c,
+                      "the valance of %s is %s" % (s, color(app, s + ".valance")))
+        app.check(statement(app, "stall_3") ==
+                  "stall_3 : Stall {\n  Position: {5, 0, 0}\n  valance {\n"
+                  "    Rgb: {200, 40, 40}\n  }\n}",
+                  "the statement of stall_3 is %r" % statement(app, "stall_3"))
+
+        app.exec("edit.select stall_2")
+        app.exec("edit.undo")
+        app.check(statement(app, "stall_2") == STALL_2,
+                  "undo left %r" % statement(app, "stall_2"))
+        app.check(statement(app, "stall_3") == STALL_3,
+                  "undo left %r" % statement(app, "stall_3"))
+        for s, c in [("stall", GREEN), ("stall_2", RED), ("stall_3", RED)]:
+            app.check(color(app, s + ".awning.valance") == c,
+                      "the valance of %s is %s after undo" % (s, color(app, s + ".awning.valance")))
+
+        app.exec("edit.redo")
+        for s, c in [("stall", GREEN), ("stall_2", RED), ("stall_3", RED)]:
+            app.check(color(app, s + ".valance") == c,
+                      "the valance of %s is %s after redo" % (s, color(app, s + ".valance")))
+    finally:
+        shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
+
+
+def test_remove_component_of_edited_prefab_removes_its_overrides(app):
+    folder = stalls(app)
+    try:
+        app.exec("edit.prefab_edit stall_2")
+        app.exec("edit.remove stall_2.counter box.material.Rgb")
+
+        for s in ["stall", "stall_2", "stall_3"]:
+            app.check(not ev(app, "%s.counter.has(box.material.Rgb)" % s),
+                      "the counter of %s has a color" % s)
+        app.check(statement(app, "stall_2") == STALL_2.replace("    Rgb: {90, 60, 30}\n", ""),
+                  "the statement of stall_2 is %r" % statement(app, "stall_2"))
+        app.check(value(app.exec("get stall_2.counter box.geometry.Box")) ==
+                  {"x": 2, "y": 1, "z": 1}, "the counter of stall_2 lost its size")
+
+        app.exec("edit.undo")
+        app.check(statement(app, "stall_2") == STALL_2,
+                  "undo left %r" % statement(app, "stall_2"))
+        app.check(color(app, "stall_2.counter") == {"r": 90, "g": 60, "b": 30},
+                  "the counter of stall_2 is %s after undo" % color(app, "stall_2.counter"))
+        app.check(color(app, "stall.counter") == {"r": 150, "g": 110, "b": 70},
+                  "the counter of stall is %s after undo" % color(app, "stall.counter"))
+
+        app.exec("edit.redo")
+        app.check(not ev(app, "stall_2.counter.has(box.material.Rgb)"),
+                  "the counter of stall_2 has a color after redo")
+        app.check("Rgb: {90, 60, 30}" not in statement(app, "stall_2"),
+                  "redo left %r" % statement(app, "stall_2"))
+    finally:
+        shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
+
+
+def test_delete_part_of_prefab_deletes_overrides_of_nested_instances(app):
+    folder = stalls(app)
+    try:
+        app.exec("edit.prefab_edit window_1")
+        app.exec("edit.select window_1.pane")
+        app.exec("edit.delete")
+
+        for w in ["window_1", "Stall.sign", "stall.sign", "stall_2.sign", "stall_3.sign"]:
+            app.check(ls(app, w) == [w + ".frame"], "%s has %s" % (w, ls(app, w)))
+        app.check(statement(app, "window_1") == "window_1 : Window {\n  Position: {0, 1, 4}\n}",
+                  "the statement of window_1 is %r" % statement(app, "window_1"))
+        app.check(statement(app, "Stall.sign") ==
+                  "sign : Window {\n  Position: {0, 1.5, -0.5}\n}",
+                  "the statement of Stall.sign is %r" % statement(app, "Stall.sign"))
+        app.check(statement(app, "stall_2") == STALL_2.replace(
+            "\n\n  sign {\n    pane {\n      Rgb: {10, 200, 10}\n    }\n  }", ""),
+            "the statement of stall_2 is %r" % statement(app, "stall_2"))
+
+        app.exec("edit.undo")
+        app.check(statement(app, "stall_2") == STALL_2,
+                  "undo left %r" % statement(app, "stall_2"))
+        for w, c in [("window_1", {"r": 255, "g": 0, "b": 0}),
+                     ("stall.sign", {"r": 250, "g": 220, "b": 120}),
+                     ("stall_2.sign", {"r": 10, "g": 200, "b": 10})]:
+            app.check(color(app, w + ".pane") == c,
+                      "the pane of %s is %s after undo" % (w, color(app, w + ".pane")))
+
+        app.exec("edit.redo")
+        for w in ["window_1", "Stall.sign", "stall_2.sign"]:
+            app.check(ls(app, w) == [w + ".frame"], "%s has %s after redo" % (w, ls(app, w)))
+        app.check("pane" not in statement(app, "stall_2"),
+                  "redo left %r" % statement(app, "stall_2"))
+    finally:
+        shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
+
+
+def test_rename_part_of_prefab_renames_overrides_of_nested_instances(app):
+    folder = stalls(app)
+    try:
+        app.exec("edit.prefab_edit window_1")
+        app.exec("edit.rename window_1.pane glass")
+
+        for w, c in [("window_1", {"r": 255, "g": 0, "b": 0}),
+                     ("stall.sign", {"r": 250, "g": 220, "b": 120}),
+                     ("stall_2.sign", {"r": 10, "g": 200, "b": 10}),
+                     ("stall_3.sign", {"r": 250, "g": 220, "b": 120})]:
+            app.check(sorted(ls(app, w)) == [w + ".frame", w + ".glass"],
+                      "%s has %s" % (w, ls(app, w)))
+            app.check(color(app, w + ".glass") == c,
+                      "the glass of %s is %s" % (w, color(app, w + ".glass")))
+        for s in ["window_1", "Stall.sign", "stall_2"]:
+            app.check("pane" not in statement(app, s) and "glass {" in statement(app, s),
+                      "the statement of %s is %r" % (s, statement(app, s)))
+
+        app.exec("edit.undo")
+        app.check(statement(app, "stall_2") == STALL_2,
+                  "undo left %r" % statement(app, "stall_2"))
+        for w, c in [("window_1", {"r": 255, "g": 0, "b": 0}),
+                     ("stall.sign", {"r": 250, "g": 220, "b": 120}),
+                     ("stall_2.sign", {"r": 10, "g": 200, "b": 10})]:
+            app.check(color(app, w + ".pane") == c,
+                      "the pane of %s is %s after undo" % (w, color(app, w + ".pane")))
+
+        app.exec("edit.redo")
+        app.check(color(app, "stall_2.sign.glass") == {"r": 10, "g": 200, "b": 10},
+                  "the glass of stall_2.sign is %s after redo" % color(app, "stall_2.sign.glass"))
+    finally:
+        shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)

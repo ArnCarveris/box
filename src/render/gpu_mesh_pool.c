@@ -237,6 +237,38 @@ void box_gpu_mesh_vertex_layout(
     };
 }
 
+/** Attributes of the visible entries of a pooled draw: the slot of the instance, the header of
+ * its mesh, the surface asset base of the mesh and the owner code of its batch (PooledIn) */
+static const WGPUVertexAttribute box_gpu_pool_attrs[4] = {
+    { .format = WGPUVertexFormat_Uint32, .offset = 0, .shaderLocation = 3 },
+    {
+        .format = WGPUVertexFormat_Uint32,
+        .offset = offsetof(box_gpu_visible_t, asset_base),
+        .shaderLocation = 9
+    },
+    {
+        .format = WGPUVertexFormat_Uint32,
+        .offset = offsetof(box_gpu_visible_t, base_vertex),
+        .shaderLocation = 10
+    },
+    {
+        .format = WGPUVertexFormat_Uint32,
+        .offset = offsetof(box_gpu_visible_t, owner),
+        .shaderLocation = 11
+    }
+};
+
+void box_gpu_pool_vertex_layout(
+    WGPUVertexBufferLayout *out)
+{
+    *out = (WGPUVertexBufferLayout){
+        .stepMode = WGPUVertexStepMode_Instance,
+        .arrayStride = sizeof(box_gpu_visible_t),
+        .attributeCount = 4,
+        .attributes = box_gpu_pool_attrs
+    };
+}
+
 size_t box_gpu_shadow_vertex_constants(
     bool wind,
     bool range,

@@ -90,25 +90,25 @@ ECS_STRUCT(ShadowSettings, {
                           *   that blends into the next cascade, 0 for hard seams, the last one
                           *   fades instead; default 0.1, 0 to 0.5 */
     float min_caster_texels; /**< Projected size in texels of a cascade below which a caster is
-                          *   not drawn into that cascade; needs CullSettings.enabled, default 0
-                          *   for none */
-    int32_t interval[4]; /**< Frames each cascade uses one render for: 1 (or 0) every frame, 2
-                          *   every other frame, and so on, offset by index; moved, added or
-                          *   removed casters show up to interval - 1 frames late. Default 1
-                          *
-                          *   Every cascade renders at once on the first frame and when the
-                          *   light direction, camera projection, resolution, cascades,
-                          *   max_distance, split_lambda or min_caster_texels change */
+                          *   not drawn into that cascade; needs CullSettings.enabled, 0 for none,
+                          *   default 4 */
+    int32_t refresh_budget; /**< Cascades a frame renders again whole for a new light
+                          *   direction at most, the others keep theirs; 0 for every cascade,
+                          *   default 2 */
 });
 
 /** Culling settings of a view, applied as specified: all zero draws every instance.
  *
  * Occlusion tests against what the view drew first in the same frame, so an instance that comes
- * into view is drawn at once however fast the camera moves. Cascades cull by frustum only.
+ * into view is drawn at once however fast the camera moves. Cascades cull by frustum, and their
+ * dynamic casters with receivers by the surfaces the view draws in the same frame.
  */
 ECS_STRUCT(CullSettings, {
     bool enabled;           /**< Cull by frustum and size, false draws every instance */
     bool occlusion;         /**< Also cull instances hidden behind what the view drew */
+    bool receivers;         /**< Also leave out of a cascade the dynamic casters it draws
+                             *   every frame whose shadow falls on no surface the view draws;
+                             *   needs a depth prepass, default true */
     float min_dimension_px; /**< Projected size in pixels below which an instance is culled */
     bool bounds;            /**< Skip whole batches in a frustum (the view, a cascade) whose
                              *   instance box is outside it or too small there, before GPU

@@ -1,0 +1,43 @@
+module box.toolkit
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.input
+using box.ui
+using box.types
+using box.std
+
+// The header of a section that folds: an arrow, an icon, a title and the controls in its
+// scope on the right
+template Foldout : Hot {
+  prop title: string = ""
+  prop icon: string = ""
+  prop tint: Rgb = skin.muted
+  prop open: bool = true
+  prop height: f32 = 28
+
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 4, 6}, spacing: 6}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: height}}
+  Rect: {1, 1}
+  Rgb: hover ? skin.hover : skin.header
+  Cursor: {CursorPointer}
+
+  Icon arrow(name: open ? "chevron_down" : "chevron_right", size: 12, color: skin.faint)
+
+  if icon != "" {
+    Icon glyph(name: icon, size: 15, color: tint)
+  }
+
+  caption {
+    Text: {value: title, size: skin.font}
+    Rgb: skin.text
+  }
+
+  Spring gap()
+}

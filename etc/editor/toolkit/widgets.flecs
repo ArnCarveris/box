@@ -1,0 +1,35 @@
+// The widgets of the toolkit, one file each. They read their look from box.toolkit.skin, which
+// must exist before this script is included (theme/theme.flecs and a skin, see toolkit.flecs).
+//
+// A widget with a value reports a change while the value is being changed and a submit when
+// the change is done; the parent reads current.
+
+module box.toolkit
+
+include widgets/base
+include widgets/label
+include widgets/code
+include widgets/icon
+include widgets/spring
+include widgets/gap
+include widgets/divider
+include widgets/separator
+include widgets/tip
+include widgets/button
+include widgets/icon_button
+include widgets/segment
+include widgets/close_button
+include widgets/checkbox
+include widgets/field
+include widgets/number_field
+include widgets/choice
+include widgets/color
+include widgets/sv_plane
+include widgets/hue_bar
+include widgets/alpha_bar
+include widgets/color_picker
+include widgets/color_field
+include widgets/foldout
+include widgets/scroll_area
+include widgets/splitter
+include widgets/key_cap

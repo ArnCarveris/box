@@ -417,6 +417,7 @@ static void box_transitions_sweep(
 
         if (box_transitions_runs(node, p->time)) {
             *ecs_vec_append_t(NULL, &s->running, int32_t) = (int32_t)id;
+            box_render_redraw_live(p, box_view_scene_of(world, node->entity));
         } else if (!box_transitions_node_leaves(node)) {
             box_transitions_node_activate(s, node, id, false);
         }

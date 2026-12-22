@@ -11,6 +11,43 @@
 #include "packet_material.h"
 #include "packet_texture_graph.h"
 
+/** Fit texture repeats to the transformed bounds of a mesh.
+ *
+ * @param world The world
+ * @param e Entity to inspect
+ * @param transform World transform
+ * @param out Receives the texture fit
+ * @return Whether a fit was computed
+ */
+bool box_draws_texture_fit(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    const WorldTransform *transform,
+    TextureFit *out);
+
+/** Retain or update a shared material slot.
+ *
+ * @param d Draw extraction state
+ * @param e Material source
+ * @param old Previously retained slot
+ * @param record Packed material
+ * @return Material identifier
+ */
+uint32_t box_draws_material_shared(
+    box_render_draws_t *d,
+    ecs_entity_t e,
+    uint32_t old,
+    const box_render_material_t *record);
+
+/** Release a reference to a material slot.
+ *
+ * @param m Material table
+ * @param slot Slot index
+ */
+void box_materials_drop(
+    box_draw_materials_t *m,
+    uint32_t slot);
+
 /** Fill the conversion tables of the instance data, once per process.
  */
 void box_draws_tables_init(void);
@@ -48,6 +85,20 @@ bool box_draws_distorted(
 bool box_draws_terrain(
     const ecs_world_t *world,
     ecs_entity_t e);
+
+/** Get the parallax feature a 3D shape needs of its mesh shader: BOX_RENDER_FEATURE_PARALLAX
+ * for a ParallaxOcclusion with a PbrTextures.height map, unless the shape is transmissive or has
+ * a TextureBlend, which ignore it.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param request The other features the shape needs
+ * @return The feature, 0 for none
+ */
+uint32_t box_draws_parallax_request(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    uint32_t request);
 
 /** Get the shading features a 3D shape needs of its mesh shader.
  *
@@ -345,19 +396,41 @@ float box_draws_alpha(
  * nearest ChildOf ancestor that has one. A near or far that is not positive is none, and so is
  * the fade without either.
  *
- * At an instance with a card (box_draws_card_range) the range ends where the card starts.
+ * At an instance with a card (box_draws_card_range) the range ends where the card starts, as
+ * it does for a placed part of a prefab with cards (box_render_draws_t.placed_impostor).
  *
  * @param world The world
  * @param d The state, NULL without the draw extract
  * @param e The entity
  * @param out Receives near, far and fade, all 0 without a DrawRange
+ * @param key Receives the range settings used by the batch
  * @return Whether the shape has a near or a far distance
  */
-bool box_draws_range(
+bool box_draws_resolve_range(
     const ecs_world_t *world,
     const box_render_draws_t *d,
     ecs_entity_t e,
-    float *out);
+    float *out,
+    box_draw_key_t *key);
+
+/** Resolve the drawing range of an entity.
+ *
+ * @param world The world
+ * @param d Draw extraction state
+ * @param e Entity to inspect
+ * @param out Destination
+ * @return Whether a range applies
+ */
+static inline bool box_draws_range(
+    const ecs_world_t *world,
+    const box_render_draws_t *d,
+    ecs_entity_t e,
+    float *out)
+{
+    box_draw_key_t key;
+
+    return box_draws_resolve_range(world, d, e, out, &key);
+}
 
 /** Initialize the material table with its default slot 0.
  *
@@ -513,7 +586,7 @@ void box_draws_materials_resolve(
     box_render_draws_t *d);
 
 /** Add a slot of the material table to shadow_materials while recording shadow regions: its
- * cutoff or UV transform, which alpha tested casters read, changed.
+ * cutoff, VertexReveal or UV transform, which alpha tested casters read, changed.
  *
  * @param d The state
  * @param slot The slot
@@ -605,6 +678,39 @@ void box_draws_batch_tiles(
     const TileTerrain *terrain,
     box_render_texture_blend_t *r);
 
+/** Pack a TerrainMaterial as the terrain shader reads it.
+ *
+ * @param material The material, NULL for the defaults
+ * @param textures The PbrTextures of the material entity, NULL for none
+ * @param out Receives the record
+ */
+void box_render_terrain_material_pack(
+    const TerrainMaterial *material,
+    const PbrTextures *textures,
+    box_render_terrain_material_t *out);
+
+/** Write the palette of a Terrain with a biome into the blend record of its batch: the albedo,
+ * ORM, normal and height of the material of each slice and its record.
+ *
+ * @param d The state
+ * @param e The terrain entity
+ * @param r The record, zeroed with default transforms
+ */
+void box_draws_batch_palette(
+    const box_render_draws_t *d,
+    ecs_entity_t e,
+    box_render_texture_blend_t *r);
+
+/** Hash the materials used to render terrain.
+ *
+ * @param world The world
+ * @param terrain Terrain entity
+ * @return Material hash
+ */
+uint64_t box_render_terrain_materials(
+    const ecs_world_t *world,
+    ecs_entity_t terrain);
+
 /** Check whether a batch key has TextureLayers: a layer entity in some slot.
  *
  * @param key The key
@@ -627,16 +733,6 @@ void box_draws_layers_pack(
     const box_render_draws_t *d,
     const ecs_entity_t *layers,
     box_render_texture_layers_t *r);
-
-/** Resolve the variation and the strata of a TextureBlend, which vary its layers over the
- * world on a Terrain.
- *
- * @param blend The TextureBlend
- * @param out Receives the variation, strata, strata_fold and strata_tint, clamped
- */
-void box_draws_blend_world(
-    const TextureBlend *blend,
-    box_render_texture_blend_t *out);
 
 /** Pack the values of a TextureLayer entity as the mesh shaders read them.
  *

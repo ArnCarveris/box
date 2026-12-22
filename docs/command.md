@@ -71,7 +71,7 @@ most 1000 steps.
 | `action_press <action> [dur]`, `action_down`, `action_up` | Hold an `Action` by path or name |
 | `action_drag <action> <from> <to> [steps] [dur]` | Hold an action while walking |
 | `action_list` | Actions: path, `(down)` when held, description |
-| `input_wait` | Frames until the queue drains; poll until `0` |
+| `input_wait [timeout] [frames]` | Frames until the queue drains. With a timeout it waits: `0` once drained, the frames left once both the timeout seconds and the frames passed |
 | `input_reset` | Empty the queue, release keys, buttons, actions, cursor |
 | `input_focus <bool>` | Gain/lose focus; platform input is ignored without it |
 | `clipboard_set <text>` / `clipboard_get` | Clipboard the paste shortcut reads |

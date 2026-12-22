@@ -35,7 +35,7 @@
 #ifndef BOX_DRAW_RANGE
 #define BOX_NO_DRAW_RANGE
 #endif
-#ifndef BOX_ALPHA_CUTOUT
+#ifndef BOX_CUTOUT
 #define BOX_NO_REVEAL
 #endif
 #ifndef BOX_VERTEX_DATA
@@ -118,6 +118,7 @@
 #include "aerial.wgsl"
 #include "fog_blend.wgsl"
 #endif
+#include "height_fog.wgsl"
 #ifdef BOX_PLANET_LIGHT
 #include "planet_light.wgsl"
 #endif
@@ -161,15 +162,32 @@ const MIN_ROUGHNESS: f32 = 0.045;
 @group(0) @binding(12) var environment_cube: texture_cube<f32>;
 #endif
 
-// Ambient occlusion of the view (Gtao) at the render size, read at the pixel of a fragment; a
-// view without Gtao, and the probe and reflection captures, bind a 1x1 white image.
-@group(0) @binding(14) var gtao_image: texture_2d<f32>;
+// Ambient occlusion of the view (Gtao) at its working resolution: the AO term and the view depth
+// of each working pixel as two halfs, upsampled by view_occlusion; a view without Gtao, and the
+// probe and reflection captures, bind one texel with an AO of 1.
+@group(0) @binding(14) var gtao_image: texture_2d<u32>;
 #endif
 
+#ifdef BOX_CUTOUT
+@group(0) @binding(11) var<storage, read> cut_data: array<vec4f>;
+#include "cutout.wgsl"
+#endif
 @group(2) @binding(0) var<storage, read> transforms: array<InstanceTransform>;
 #ifndef BOX_NO_SURFACES
 @group(2) @binding(1) var<storage, read> surface_assets: array<vec4f>;
+
+fn mesh_vec(i: u32) -> vec4u {
+    return bitcast<vec4u>(surface_assets[i]);
+}
+#else
+// The page of the mesh pool, which a pooled draw pulls its vertices from (pool_vertex.wgsl).
+@group(2) @binding(1) var<storage, read> mesh_vecs: array<vec4u>;
+
+fn mesh_vec(i: u32) -> vec4u {
+    return mesh_vecs[i];
+}
 #endif
+#include "pool_vertex.wgsl"
 @group(2) @binding(2) var<storage, read> shadings: array<MeshShading>;
 #ifndef BOX_NO_SURFACES
 @group(2) @binding(3) var<storage, read> surfaces: array<SurfaceData>;
@@ -234,6 +252,14 @@ struct VertexOut {
     // Wrapped TextureScroll.normal_velocity offset of the material, added to the UVs of the
     // normal map only (normal_uv), 0 without BOX_TEXTURE_SCROLL
     @location(15) @interpolate(flat) normal_offset: vec2f,
+#endif
+#ifdef BOX_PARALLAX
+    // ParallaxOcclusion depth (0 without one), steps and fade distance of the material
+    @location(10) @interpolate(flat) parallax: vec4f,
+#else
+#ifdef BOX_CUTOUT
+    @location(10) @interpolate(flat) cut: u32,
+#endif
 #endif
 #ifdef BOX_VO_FRESNEL
     // Fresnel strength, power, bias and opacity of the material, 0 without one or without
@@ -508,10 +534,10 @@ fn vo_rotation(f: VertexOut) -> vec4f {
 #endif
 #endif
 
-// A MappingObject or MappingWorld material on a plain mesh, or a MappingFrame material on any
-// mesh, sets mapped to 1 plus its blend, uv to the offset of its projection and object and
-// object_normal to what mapping_uv projects in the fragment stage. A parametric surface keeps
-// its own UVs otherwise.
+// A MappingObject or MappingWorld material on a plain mesh or a BeveledPrism, or a MappingFrame
+// material on any mesh, sets mapped to 1 plus its blend, uv to the offset of its projection and
+// object and object_normal to what mapping_uv projects in the fragment stage. A parametric
+// surface keeps its own UVs otherwise.
 struct VertexShading {
     color: vec4f,
     material: vec2f,
@@ -640,7 +666,8 @@ fn vertex_shading_surface(v: VertexIn, shading: MeshShading, material: Material,
         o.uv = mapping_fit_faces(material, v.position, v.normal, v.uv,
             object_scale(slot_of(v.slot), p.model, scale));
     } else if (material_mapped(material) && (surface_data.p[0].x == 0.0 ||
-        surface_data.p[0].x == TERRAIN_SURFACE || material_frame(material))) {
+        surface_data.p[0].x == 6.0 || surface_data.p[0].x == TERRAIN_SURFACE ||
+        material_frame(material))) {
         vertex_mapping(&o, v, material, p, scale, normal);
     }
     if (material_mapped(material) && !material_world(material) && !material_frame(material) &&
@@ -763,6 +790,9 @@ fn vertex_out(p: Placed, material: Material, frame: ModelFrame, s: VertexShading
 #ifdef BOX_TEXTURE_SCROLL
     o.normal_offset = material.normal_offset;
 #endif
+#ifdef BOX_PARALLAX
+    o.parallax = vec4f(material.parallax.xyz, 0.0);
+#endif
 #ifdef BOX_VO_FRESNEL
     o.fresnel = vec4f(0.0);
     o.fresnel_color = vec2u(0u);
@@ -827,7 +857,7 @@ struct DepthOut {
     @location(0) @interpolate(flat) range: u32,
 };
 
-#ifdef BOX_ALPHA_CUTOUT
+#ifdef BOX_CUTOUT
 struct CutoutOut {
     @builtin(position) @invariant pos: vec4f,
     @location(0) uv: vec2f,
@@ -839,11 +869,14 @@ struct CutoutOut {
     // Reveal edge of a VertexReveal material (reveal_edge), REVEAL_NONE without one or without
     // per vertex data
     @location(6) reveal: f32,
+    @location(7) cut_world_position: vec3f,
+    @location(8) @interpolate(flat) cut: u32,
 };
 
-fn cutout_out(p: Placed, material: Material, s: VertexShading, range: u32) -> CutoutOut {
+fn cutout_out(p: Placed, material: Material, s: VertexShading, range: u32, slot: u32) -> CutoutOut {
     return CutoutOut(p.pos, s.uv, s.color.a,
-        vertex_scalars(material, s.mapped), s.object, s.object_normal, range, REVEAL_NONE);
+        vertex_scalars(material, s.mapped), s.object, s.object_normal, range, REVEAL_NONE,
+        p.world.xyz, u32(transforms[slot].cell.w) >> 1u);
 }
 #endif
 
@@ -863,20 +896,28 @@ fn range_discard(range: u32, pos: vec4f) {
 #endif
 
 #ifndef BOX_DEPTH_ONLY
-#ifdef BOX_ALPHA_CUTOUT
+#ifdef BOX_CUTOUT
 // Whether the alpha test of the cutout entry points of the forward pass discards a fragment of
 // an alpha: below the cutoff of its material or hidden by its VertexReveal.
+fn vertex_cut(f: VertexOut) -> u32 {
+#ifdef BOX_PARALLAX
+    return bitcast<u32>(f.parallax.w);
+#else
+    return f.cut;
+#endif
+}
+
 fn cut_out(f: VertexOut, alpha: f32) -> bool {
-    return alpha < vo_scalars(f).x || !revealed(f.object_normal.w, f.pos.xy);
+    return cut_discard(vertex_cut(f),cut_world(f.world,view.origin)) || alpha < vo_scalars(f).x || !revealed(f.object_normal.w, f.pos.xy);
 }
 #endif
 #endif
 
 #ifdef BOX_DEPTH_PASS
-#ifdef BOX_ALPHA_CUTOUT
+#ifdef BOX_CUTOUT
 // Whether the alpha test of the depth prepass discards a fragment of an alpha, as cut_out.
 fn cut_out_depth(f: CutoutOut, alpha: f32) -> bool {
-    return alpha < cutout_scalars(f).x || !revealed(f.reveal, f.pos.xy);
+    return cut_discard(f.cut,cut_world(f.cut_world_position,view.origin)) || alpha < cutout_scalars(f).x || !revealed(f.reveal, f.pos.xy);
 }
 
 fn cutout_scalars(f: CutoutOut) -> vec4f {
@@ -945,6 +986,13 @@ fn mesh_vertex(v: VertexIn) -> VertexOut {
 #ifdef BOX_PLANET_LIGHT
     o.planar |= shading_planet(shading) << 2u;
 #endif
+#ifdef BOX_CUTOUT
+#ifdef BOX_PARALLAX
+    o.parallax.w = bitcast<f32>(u32(transforms[slot_of(v.slot)].cell.w) >> 1u);
+#else
+    o.cut = u32(transforms[slot_of(v.slot)].cell.w) >> 1u;
+#endif
+#endif
     vertex_range_out(&o, v);
     vertex_owner_out(&o, v);
     return o;
@@ -983,16 +1031,23 @@ fn vertex_skin_shade(o: ptr<function, VertexOut>, d: VertexData) {
 // passed on in VertexOut.object_normal.w, the occlusion in object.w.
 #ifdef BOX_VERTEX_DATA
 @vertex fn vs(v: VertexIn, d: VertexData) -> VertexOut {
+    return mesh_vertex_data(v, d);
+}
+
+fn mesh_vertex_data(v: VertexIn, d: VertexData) -> VertexOut {
     vertex_data(d);
     var o = mesh_vertex(v);
 #ifdef BOX_SURFACES
     vertex_skin_shade(&o, d);
 #endif
     let material = material_fetch(shading_material(shadings[slot_of(v.slot)]));
-#ifdef BOX_ALPHA_CUTOUT
+#ifdef BOX_CUTOUT
     o.object_normal.w = reveal_edge(material, d.data0, d.data1);
 #endif
     vertex_occlusion_out(&o, material, d);
+#ifdef BOX_VERTEX_COLORS
+    o.color = vec4f(d.data0.rgb * d.data0.rgb, o.color.a);
+#endif
     return o;
 }
 #else
@@ -1000,6 +1055,16 @@ fn vertex_skin_shade(o: ptr<function, VertexOut>, d: VertexData) {
     return mesh_vertex(v);
 }
 #endif
+
+// The vertex stage of a pooled draw of the forward pass (pool_vertex.wgsl).
+@vertex fn vs_pool(p: PooledIn) -> VertexOut {
+    let index = pooled_index(p);
+#ifdef BOX_VERTEX_DATA
+    return mesh_vertex_data(pooled_vertex(p, index), pooled_data(p, index));
+#else
+    return mesh_vertex(pooled_vertex(p, index));
+#endif
+}
 #endif
 #endif
 #endif
@@ -1024,7 +1089,7 @@ fn vertex_data(d: VertexData) {
 #ifdef BOX_DEPTH_ONLY
 #ifndef BOX_TERRAIN
 #ifndef BOX_IMPOSTORS
-#ifdef BOX_ALPHA_CUTOUT
+#ifdef BOX_CUTOUT
 // The vertex of the alpha tested depth prepass, with what the alpha test reads.
 fn cutout_vertex(v: VertexIn) -> CutoutOut {
     let shading = shadings[slot_of(v.slot)];
@@ -1034,18 +1099,22 @@ fn cutout_vertex(v: VertexIn) -> CutoutOut {
     let frame = model_frame(p);
     return cutout_out(p, material,
         vertex_shading_surface(v, shading, material, p, frame.scale, frame.normal),
-        vertex_range(v.slot));
+        vertex_range(v.slot), slot_of(v.slot));
 #else
     let p = placed_wind(v, place_mesh(v));
     let frame = model_frame(p);
     return cutout_out(p, material,
         vertex_shading(v, shading, material, p, frame.scale, frame.normal),
-        vertex_range(v.slot));
+        vertex_range(v.slot), slot_of(v.slot));
 #endif
 }
 
 #ifdef BOX_VERTEX_DATA
 @vertex fn vs_depth(v: VertexIn, d: VertexData) -> CutoutOut {
+    return cutout_vertex_data(v, d);
+}
+
+fn cutout_vertex_data(v: VertexIn, d: VertexData) -> CutoutOut {
     vertex_data(d);
     var o = cutout_vertex(v);
     let material = material_fetch(shading_material(shadings[slot_of(v.slot)]));
@@ -1057,6 +1126,57 @@ fn cutout_vertex(v: VertexIn) -> CutoutOut {
     return cutout_vertex(v);
 }
 #endif
+
+// The vertex of a pooled draw of the alpha tested depth prepass (pool_vertex.wgsl).
+@vertex fn vs_depth_pool(p: PooledIn) -> CutoutOut {
+    let index = pooled_index(p);
+#ifdef BOX_VERTEX_DATA
+    return cutout_vertex_data(pooled_vertex(p, index), pooled_data(p, index));
+#else
+    return cutout_vertex(pooled_vertex(p, index));
+#endif
+}
+
+struct ClipOut {
+    @builtin(position) @invariant pos: vec4f,
+    @location(0) world: vec3f,
+    @location(1) @interpolate(flat) cut: u32,
+    @location(2) @interpolate(flat) range: u32,
+};
+
+fn clip_vertex(v: VertexIn) -> ClipOut {
+#ifdef BOX_SURFACES
+    let p = placed_wind(v, place(v));
+#else
+    let p = placed_wind(v, place_mesh(v));
+#endif
+    let cut = u32(transforms[slot_of(v.slot)].cell.w) >> 1u;
+    return ClipOut(p.pos, p.world.xyz, cut, vertex_range(v.slot));
+}
+
+#ifdef BOX_VERTEX_DATA
+@vertex fn vs_clip(v: VertexIn, d: VertexData) -> ClipOut {
+    vertex_data(d);
+#else
+@vertex fn vs_clip(v: VertexIn) -> ClipOut {
+#endif
+    return clip_vertex(v);
+}
+
+@vertex fn vs_clip_pool(p: PooledIn) -> ClipOut {
+    let index = pooled_index(p);
+#ifdef BOX_VERTEX_DATA
+    vertex_data(pooled_data(p, index));
+#endif
+    return clip_vertex(pooled_vertex(p, index));
+}
+
+@fragment fn fs_clip(f: ClipOut) {
+    range_discard(f.range, f.pos);
+    if (cut_discard(f.cut, cut_world(f.world, view.origin))) {
+        discard;
+    }
+}
 #else
 // The vertex of the depth prepass of a module without an alpha test: per vertex data is read
 // for a WindSway with pivots and for a Skin.
@@ -1065,6 +1185,20 @@ fn cutout_vertex(v: VertexIn) -> CutoutOut {
     vertex_data(d);
 #else
 @vertex fn vs_depth(v: VertexIn) -> DepthOut {
+#endif
+#ifdef BOX_SURFACES
+    return depth_out(v.slot, placed_wind(v, place(v)));
+#else
+    return depth_out(v.slot, placed_wind(v, place_mesh(v)));
+#endif
+}
+
+// The vertex of a pooled draw of the depth prepass (pool_vertex.wgsl).
+@vertex fn vs_depth_pool(p: PooledIn) -> DepthOut {
+    let index = pooled_index(p);
+    let v = pooled_vertex(p, index);
+#ifdef BOX_VERTEX_DATA
+    vertex_data(pooled_data(p, index));
 #endif
 #ifdef BOX_SURFACES
     return depth_out(v.slot, placed_wind(v, place(v)));
@@ -1087,36 +1221,20 @@ struct DrawKind {
 
 @group(1) @binding(11) var<uniform> kind: DrawKind;
 
+// The light scattered toward the camera (rgb) and the transmittance (a) of the aerial
+// perspective of the view between a fragment and the camera, none without it or inside a sector
+// that keeps it out (sector_aerial), which also keeps the height fog out.
+fn aerial_medium(pos: vec4f, world: vec3f) -> vec4f {
 #ifdef BOX_AERIAL
-// Color of a fragment seen through the atmosphere between it and the camera, shaped for the
-// blend equation: a fragment that covers the target is attenuated and adds the in scattered
-// light weighted by its coverage, light added to or taken from the target is only attenuated,
-// and a filter of the target is left as it is.
-fn aerial_perspective(color: vec3f, alpha: f32, pos: vec4f, world: vec3f) -> vec3f {
-    let ap = aerial_sample(pos, world);
-#ifdef BOX_BLENDED
-    switch kind.blend_mode {
-        case 0u, 1u: {
-            return color * ap.a + ap.rgb;
-        }
-        case 2u: {
-            return color * ap.a + ap.rgb * alpha;
-        }
-        case 4u, 7u: {
-            return color;
-        }
-        default: {
-            return color * ap.a;
-        }
+    if (view.aerial.w > 0.0 && sector_aerial()) {
+        return aerial_sample(pos, world);
     }
-#else
-    return color * ap.a + ap.rgb;
 #endif
+    return vec4f(0.0, 0.0, 0.0, 1.0);
 }
-#endif
 
 // Color of a fragment seen through the fog of the sectors between it and the eye (sector_fog),
-// shaped for the blend equation as aerial_perspective.
+// shaped for the blend equation as fogged.
 fn sector_fogged(color: vec3f, alpha: f32, world: vec3f) -> vec3f {
     if (fragment_sector < 0) {
         return color;
@@ -1139,29 +1257,63 @@ fn sector_fogged(color: vec3f, alpha: f32, world: vec3f) -> vec3f {
     }
 }
 
+// The aerial perspective and the height fog in front of it between a fragment and the camera,
+// as aerial_medium; opaque for a fragment of the opaque image (height_fog_medium).
+fn surface_medium(pos: vec4f, world: vec3f, opaque: bool) -> vec4f {
+    let m = aerial_medium(pos, world);
+    if (!sector_aerial()) {
+        return m;
+    }
+
+    return height_fog_medium(m, pos, world, opaque);
+}
+
+// Color of a fragment seen through the aerial perspective, the fog volumes and the height fog
+// between it and the camera, shaped for the blend equation: a fragment that covers the target
+// is attenuated and adds the in scattered light weighted by its coverage, light added to or
+// taken from the target is only attenuated, and a filter of the target is left as it is. A
+// fragment of the opaque image takes no fog volumes, the apply draw fogs it.
+fn fogged(color: vec3f, alpha: f32, pos: vec4f, world: vec3f) -> vec3f {
 #ifdef BOX_BLENDED
-// Color of a blended fragment seen through the fog volumes between it and the camera, shaped
-// for the blend equation as aerial_perspective. Opaque fragments are left as they are, the fog
-// apply draw fogs them.
-fn fog_blended(color: vec3f, alpha: f32, pos: vec4f, world: vec3f) -> vec3f {
-    if (kind.blend_mode == 0u || kind.blend_mode == 4u || kind.blend_mode == 7u) {
+    let mode = kind.blend_mode;
+    if (mode == 4u || mode == 7u) {
         return color;
     }
 
-    let fog = fog_froxels(pos, world);
-    switch kind.blend_mode {
-        case 1u: {
-            return color * fog.a + fog.rgb;
+    let opaque = mode == 0u;
+    var m = aerial_medium(pos, world);
+    if (!opaque && view.fog_grid.w > 0.0) {
+        let fog = fog_froxels(pos, world);
+        m = vec4f(m.rgb * fog.a + fog.rgb, m.a * fog.a);
+    }
+
+    if (sector_aerial()) {
+        m = height_fog_medium(m, pos, world, opaque);
+    }
+    switch mode {
+        case 0u, 1u: {
+            return color * m.a + m.rgb;
         }
         case 2u: {
-            return color * fog.a + fog.rgb * alpha;
+            return color * m.a + m.rgb * alpha;
         }
         default: {
-            return color * fog.a;
+            return color * m.a;
         }
     }
-}
+#else
+    let m = surface_medium(pos, world, true);
+    return color * m.a + m.rgb;
 #endif
+}
+
+// Color of a surface that lets a share (passed) of the opaque snapshot behind it through, seen
+// through the medium m in front of it (surface_medium): its own light is attenuated by m, and
+// the snapshot already holds the light behind seen through m, so the surface passes it without
+// the in scattered light of m, which covers the rest of the surface untinted.
+fn seen_through(own: vec3f, passed: vec3f, snapshot: vec3f, m: vec4f) -> vec3f {
+    return own * m.a + m.rgb + passed * max(snapshot - m.rgb, vec3f(0.0));
+}
 
 fn output(color: vec3f, alpha: f32) -> vec4f {
 #ifdef BOX_BLENDED
@@ -1187,7 +1339,7 @@ fn output(color: vec3f, alpha: f32) -> vec4f {
 
 #ifdef BOX_DEPTH_PASS
 #ifndef BOX_IMPOSTORS
-#ifdef BOX_ALPHA_CUTOUT
+#ifdef BOX_CUTOUT
 // Discard a fragment of the depth prepass that the DrawRange or the alpha test of its instance
 // drops, as the forward pass does.
 fn depth_cutout(f: CutoutOut) {

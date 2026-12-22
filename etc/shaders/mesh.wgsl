@@ -81,11 +81,11 @@ const WATER_WAVE_SETS: u32 = 128u;
 // the captures, bind a 1x1 white image.
 @group(0) @binding(19) var opaque_snapshot: texture_2d<f32>;
 
-// Depth of the target copied with the first snapshot of the view, reversed Z with 0 for the sky.
-// Blended and transmissive draws write no depth, so a blended shape in the snapshot blurs like
-// whatever lies behind it. A view without transmissive draws, and the captures, bind a 1x1
-// placeholder.
-@group(0) @binding(20) var opaque_snapshot_depth: texture_depth_2d;
+// Depth of the target copied with the first snapshot of the view, reversed Z with 0 for the sky,
+// in the red channel. Blended and transmissive draws write no depth, so a blended shape in the
+// snapshot blurs like whatever lies behind it. A view without transmissive draws, and the
+// captures, bind a 1x1 placeholder of 0.
+@group(0) @binding(20) var opaque_snapshot_depth: texture_2d<f32>;
 #endif
 
 #ifdef BOX_PLANAR
@@ -234,9 +234,14 @@ fn surface(f: VertexOut, front: bool) -> Surface {
     var layers: Layers;
 #ifdef BOX_TRIPLANAR
     if (vo_scalars(f).w > 1.0) {
+#ifdef BOX_PARALLAX
+        let shifts = parallax_planes(f, geometric);
+#else
+        let shifts = mat3x2f();
+#endif
         layers = triplanar_layers(f.object, f.object_normal.xyz, f.uv.xy,
             vo_normal_offset(f), vo_scalars(f).w - 1.0,
-            vo_rotation(f), geometric);
+            vo_rotation(f), geometric, shifts);
     } else {
         layers = hard_layers(f, geometric);
     }
@@ -246,6 +251,9 @@ fn surface(f: VertexOut, front: bool) -> Surface {
     return surface_of(f, front, geometric, layers);
 }
 
+#ifdef BOX_CUTOUT
+#include "include/courses.wgsl"
+#endif
 fn surface_of(f: VertexOut, front: bool, geometric: vec3f, layers: Layers) -> Surface {
     let mapped = layers.normal;
     let albedo = layers.albedo;
@@ -282,7 +290,7 @@ fn surface_of(f: VertexOut, front: bool, geometric: vec3f, layers: Layers) -> Su
         s.normal = mapped;
         s.geometric = geometric;
     }
-#ifdef BOX_ALPHA_CUTOUT
+#ifdef BOX_CUTOUT
     if (!front && kind.alpha_cutout != 0u) {
         s.alpha *= albedo.a;
     }
@@ -316,6 +324,9 @@ fn surface_of(f: VertexOut, front: bool, geometric: vec3f, layers: Layers) -> Su
             s.bitangent = cross(s.normal, s.tangent);
         }
     }
+#endif
+#ifdef BOX_CUTOUT
+    s.albedo = course_shade(vertex_cut(f), cut_world(f.world,view.origin), geometric, f.uv.xy, s.albedo);
 #endif
     return s;
 }
@@ -675,7 +686,7 @@ fn transmission_blur_lod(world: vec3f, screen_uv: vec2f, blur: f32, rough_lod: f
 {
     let size = vec2i(textureDimensions(opaque_snapshot_depth));
     let depth = textureLoad(opaque_snapshot_depth, min(vec2i(screen_uv * vec2f(size)), size - 1),
-        0);
+        0).r;
     var blur_lod = max_mip;
     if (depth > 0.0) {
         let h = view.inv_view_proj * vec4f(screen_uv.x * 2.0 - 1.0, 1.0 - screen_uv.y * 2.0,
@@ -781,12 +792,7 @@ fn distortion_sharp(f: VertexOut) -> bool {
 // the image. Without Transmission (distortion_sharp) the snapshot shows at its sharp level,
 // without Fresnel, the albedo or absorption.
 fn transmission(f: VertexOut, s: Surface, v: vec3f, reflected: Lit) -> vec4f {
-    var ap = vec4f(0.0, 0.0, 0.0, 1.0);
-#ifdef BOX_AERIAL
-    if (view.aerial.w > 0.0 && sector_aerial()) {
-        ap = aerial_sample(f.pos, f.world);
-    }
-#endif
+    let ap = surface_medium(f.pos, f.world, false);
 
     let factor = vo_transmission(f).x;
     let ior = vo_transmission(f).y;
@@ -830,13 +836,10 @@ fn transmission(f: VertexOut, s: Surface, v: vec3f, reflected: Lit) -> vec4f {
     let att_ratio = thickness / max(att_distance, 0.001);
     let transmittance = pow(att_color, vec3f(att_ratio));
     let albedo = select(s.albedo, vec3f(1.0), sharp);
-    let transmitted = (1.0 - fresnel) * background * transmittance * albedo;
-
     let tf = saturate(factor);
+    let passed = (1.0 - fresnel) * transmittance * albedo * tf;
     let own = reflected.diffuse * (1.0 - tf) + reflected.specular;
-    let seen = mix(background * (1.0 - fresnel), transmitted, ap.a);
-    let final_color = own * ap.a + ap.rgb * (1.0 - tf) + seen * tf;
-    return vec4f(final_color, 1.0);
+    return vec4f(seen_through(own, passed, background, ap), 1.0);
 }
 #endif
 
@@ -1102,24 +1105,24 @@ fn water_layers(f: VertexOut, geometric: vec3f, m: Material) -> WaterLayers {
     return o;
 }
 
-// The normal of a Water fragment under the travelling waves of a set of the wave table: the
-// analytic normal of the sum of its Gerstner waves at the world XZ of the fragment, with the
-// normal map normal blended over it (whiteout), its tilt scaled by detail. The surface is taken
-// to face +Y, as Water is seen from above. Each wave fades out as its wavelength shrinks from 4
-// to 2 pixels along the screen axes (dx and dy, the world XZ derivatives of the fragment), so
-// distant water does not alias; the steepness lifts by Q / count of the waves (Gerstner).
-// water_waves_variance gives the slope variance the fading takes away.
-fn water_waves_normal(index: u32, xz: vec2f, dx: vec2f, dy: vec2f, mapped: vec3f) -> vec3f {
-    let s = water_wave_sets[min(index, WATER_WAVE_SETS - 1u)];
-    return water_slope_normal(water_waves_slope(index, xz, dx, dy), mapped, s.detail);
+fn water_waves_height(height: f32, total: f32) -> f32 {
+    return select(0.0, clamp(height / total, -1.0, 1.0), total > 0.0);
 }
 
-// The slope of the travelling waves of a set of the wave table at the world XZ of a fragment
-// (xy, faded like water_waves_normal) and the lift of their Gerstner steepness (z).
-fn water_waves_slope(index: u32, xz: vec2f, dx: vec2f, dy: vec2f) -> vec3f {
+struct WaterWaveSample {
+    slope: vec3f,
+    height: f32,
+    variance: f32,
+    detail: f32,
+};
+
+fn water_waves_sample(index: u32, xz: vec2f, dx: vec2f, dy: vec2f) -> WaterWaveSample {
     let s = water_wave_sets[min(index, WATER_WAVE_SETS - 1u)];
     let count = f32(max(s.count, 1u));
     var slope = vec2f(0.0);
+    var height = 0.0;
+    var total = 0.0;
+    var variance = 0.0;
     var lift = 0.0;
     for (var i = 0u; i < 4u; i++) {
         let w = s.waves[i];
@@ -1130,9 +1133,15 @@ fn water_waves_slope(index: u32, xz: vec2f, dx: vec2f, dy: vec2f) -> vec3f {
         let fade = water_wave_fade(w, dx, dy);
         let theta = k * dot(w.a.xy, xz) - w.a.w;
         slope += w.a.xy * (w.b.x * fade * cos(theta));
-        lift += w.b.y * fade * sin(theta) / count;
+        let amplitude = w.b.x / k;
+        let wave = fade * sin(theta);
+        lift += w.b.y * wave / count;
+        height += amplitude * wave;
+        total += amplitude;
+        variance += 0.5 * w.b.x * w.b.x * (1.0 - fade);
     }
-    return vec3f(slope, lift);
+    let h = water_waves_height(height, total);
+    return WaterWaveSample(vec3f(slope, lift), h, variance, s.detail);
 }
 
 // The normal of waves of a slope along world X and Z (slope.xy) and a Gerstner lift (slope.z)
@@ -1164,7 +1173,7 @@ fn water_spectrum_sample(xz: vec2f, dx: vec2f, dy: vec2f) -> WaterSpectrumSample
     let footprint = max(length(dx), length(dy)) * texels;
     for (var c = 0u; c < cascades; c++) {
         let inv = view.spectrum_b[c];
-        let t = textureSampleGrad(water_spectrum, cookie_sampler, p * inv, c, dx * inv,
+        let t = textureSampleGrad(water_spectrum, repeat_sampler, p * inv, c, dx * inv,
             dy * inv);
         o.slope += t.xy;
         o.height += t.z;
@@ -1174,58 +1183,11 @@ fn water_spectrum_sample(xz: vec2f, dx: vec2f, dy: vec2f) -> WaterSpectrumSample
     return o;
 }
 
-// Height of the travelling waves of a set of the wave table at the world XZ of a fragment over
-// the sum of their amplitudes, -1 in the troughs to 1 on the crests: the sum of the heights
-// (amplitude times sin theta, whose slope water_waves_normal follows) of the waves faded like
-// their normals (water_wave_fade), so distant water flattens toward 0. 0 without waves.
-fn water_waves_height(index: u32, xz: vec2f, dx: vec2f, dy: vec2f) -> f32 {
-    let s = water_wave_sets[min(index, WATER_WAVE_SETS - 1u)];
-    var height = 0.0;
-    var total = 0.0;
-    for (var i = 0u; i < 4u; i++) {
-        let w = s.waves[i];
-        let k = w.a.z;
-        if (k <= 0.0 || w.b.x <= 0.0) {
-            continue;
-        }
-        let amplitude = w.b.x / k;
-        let theta = k * dot(w.a.xy, xz) - w.a.w;
-        height += amplitude * water_wave_fade(w, dx, dy) * sin(theta);
-        total += amplitude;
-    }
-    return select(0.0, clamp(height / total, -1.0, 1.0), total > 0.0);
-}
-
 // Weight of a wave of the wave table at a fragment of world XZ derivatives dx and dy: 1 where its
 // wavelength is at least 4 pixels along the screen axes, fading to 0 at 2 pixels.
 fn water_wave_fade(w: WaterWave, dx: vec2f, dy: vec2f) -> f32 {
     let per_pixel = w.a.z * max(abs(dot(w.a.xy, dx)), abs(dot(w.a.xy, dy)));
     return smoothstep(2.0, 4.0, 6.2831853 / max(per_pixel, 1e-6));
-}
-
-// Slope variance of a Water fragment under the travelling waves of a set of the wave table that
-// filtering took away: for every wave the variance of its slope, (amplitude times k)^2 / 2,
-// times how much it faded (water_wave_fade), plus the variance the normal map lost (mapped),
-// scaled by the square of the detail that scales its slopes. Close water, whose waves are all
-// resolved, adds nothing for the waves.
-fn water_waves_variance(index: u32, dx: vec2f, dy: vec2f, mapped: f32) -> f32 {
-    let s = water_wave_sets[min(index, WATER_WAVE_SETS - 1u)];
-    return mapped * s.detail * s.detail + water_waves_faded(index, dx, dy);
-}
-
-// Slope variance the fading of the travelling waves of a set of the wave table took away, the
-// part of water_waves_variance without the normal map.
-fn water_waves_faded(index: u32, dx: vec2f, dy: vec2f) -> f32 {
-    let s = water_wave_sets[min(index, WATER_WAVE_SETS - 1u)];
-    var variance = 0.0;
-    for (var i = 0u; i < 4u; i++) {
-        let w = s.waves[i];
-        if (w.a.z <= 0.0 || w.b.x <= 0.0) {
-            continue;
-        }
-        variance += 0.5 * w.b.x * w.b.x * (1.0 - water_wave_fade(w, dx, dy));
-    }
-    return variance;
 }
 
 // Height of a cell of the window of the field of WaterRipples, 0 outside the window.
@@ -1374,7 +1336,7 @@ struct WaterBehind {
 fn water_depth(screen_uv: vec2f) -> f32 {
     let size = vec2i(textureDimensions(opaque_snapshot_depth));
     return textureLoad(opaque_snapshot_depth, clamp(vec2i(screen_uv * vec2f(size)), vec2i(0),
-        size - 1), 0);
+        size - 1), 0).r;
 }
 
 fn water_behind(screen_uv: vec2f) -> WaterBehind {
@@ -1429,8 +1391,8 @@ const CAUSTICS_IOR: vec3f = vec3f(1.329, 1.333, 1.338);
 // a whole number of times (2 to 5, either way) per phase, so the layer repeats when the phase
 // or the offset of its frame wraps.
 fn caustics_point(cell: vec2i, period: i32, phase: f32) -> vec2f {
-    let c = ((cell % vec2i(period)) + vec2i(period)) % vec2i(period);
-    let h = distortion_hash(vec3i(c, period));
+    let c = select(cell, cell + period, cell < vec2i(0));
+    let h = distortion_hash(vec3i(select(c, c - period, c >= vec2i(period)), period));
     let r = distortion_rehash(h);
     let a = unpack4x8unorm(h);
     let turns = f32(2u + (r & 3u)) * select(1.0, -1.0, (r & 4u) != 0u);
@@ -1452,23 +1414,35 @@ fn caustics_warp(p: vec2f, period: i32, phase: f32) -> vec2f {
 // Bright lines of a layer of WaterCaustics at a point in cells: the edges between the cells of
 // its moving feature points (the distance to the second nearest minus that to the nearest), 1 on
 // an edge falling to 0 at width, squared.
-fn caustics_layer(p: vec2f, period: i32, phase: f32, width: f32) -> f32 {
-    let w = caustics_warp(p, period, phase);
-    let base = floor(w);
-    let x = w - base;
-    let cell = vec2i(base);
-    var f1 = 64.0;
-    var f2 = 64.0;
+fn caustics_layer(r: vec2f, g: vec2f, b: vec2f, period: i32, phase: f32, width: f32)
+    -> vec3f
+{
+    let wr = caustics_warp(r, period, phase);
+    let wg = caustics_warp(g, period, phase);
+    let wb = caustics_warp(b, period, phase);
+    let red = vec2i(floor(wr)) % vec2i(period);
+    let green = vec2i(floor(wg)) % vec2i(period);
+    let blue = vec2i(floor(wb)) % vec2i(period);
+    let p = transpose(mat3x2f(fract(wr), fract(wg), fract(wb)));
+    var f1 = vec3f(64.0);
+    var f2 = vec3f(64.0);
     for (var k = 0; k < 9; k++) {
         let o = vec2i(k % 3 - 1, k / 3 - 1);
-        let q = vec2f(o) + caustics_point(cell + o, period, phase) - x;
-        let dd = dot(q, q);
-        if (dd < f1) {
-            f2 = f1;
-            f1 = dd;
-        } else if (dd < f2) {
-            f2 = dd;
+        let yg = caustics_point(green + o, period, phase);
+        var yr = yg;
+        var yb = yg;
+        if (any(red != green)) {
+            yr = caustics_point(red + o, period, phase);
         }
+        if (any(blue != green)) {
+            yb = caustics_point(blue + o, period, phase);
+        }
+        let point = transpose(mat3x2f(yr, yg, yb));
+        let dx = f32(o.x) + point[0] - p[0];
+        let dy = f32(o.y) + point[1] - p[1];
+        let dd = dx * dx + dy * dy;
+        f2 = min(f2, max(f1, dd));
+        f1 = min(f1, dd);
     }
     let line = saturate(1.0 - (sqrt(f2) - sqrt(f1)) / width);
     return line * line;
@@ -1477,11 +1451,13 @@ fn caustics_layer(p: vec2f, period: i32, phase: f32, width: f32) -> f32 {
 // Pattern of WaterCaustics at a point in cells, a mean of about 1: the lines of two layers of
 // different scales over a floor darkened by their mean (about 0.65 width each). Wider lines dim
 // by CAUSTICS_WIDTH / width, so the light they gather stays the same as they blur.
-fn caustics_pattern(p: vec2f, phase: f32, width: f32) -> f32 {
-    let a = caustics_layer(p, CAUSTICS_PERIOD, phase, width);
-    let b = caustics_layer(p * CAUSTICS_RATIO + vec2f(17.3, 41.7), CAUSTICS_PERIOD_FINE, phase,
-        width);
-    return max(1.0 + CAUSTICS_GAIN * CAUSTICS_WIDTH / width * (a + b - 1.3 * width), 0.0);
+fn caustics_pattern(r: vec2f, g: vec2f, b: vec2f, phase: f32, width: f32) -> vec3f {
+    let offset = vec2f(17.3, 41.7);
+    let coarse = caustics_layer(r, g, b, CAUSTICS_PERIOD, phase, width);
+    let fine = caustics_layer(r * CAUSTICS_RATIO + offset, g * CAUSTICS_RATIO + offset,
+        b * CAUSTICS_RATIO + offset, CAUSTICS_PERIOD_FINE, phase, width);
+    let lines = coarse + fine - 1.3 * width;
+    return max(1.0 + CAUSTICS_GAIN * CAUSTICS_WIDTH / width * lines, vec3f(0.0));
 }
 
 // Point in the cells of the frame of WaterCaustics whose sunlight reaches a world position at a
@@ -1502,7 +1478,7 @@ fn caustics_entry(world: vec3f, d: f32, n: vec3f, l: vec3f, ior: f32, c: WaterCa
 // and k the shadow (and cookie) of the first directional light there times how far it is above
 // the horizon. The lines also widen to 1.5 pixels and fade where a cell is smaller than about a
 // pixel. 1 without caustics, a directional light, at the depth or deeper.
-fn water_caustics(f: VertexOut, world: vec3f, d: f32, n: vec3f) -> vec3f {
+fn water_caustics(f: VertexOut, world: vec3f, d: f32, n: vec3f, transmitted: vec3f) -> vec3f {
     let c = vo_water_caustics(f);
     if (c.strength <= 0.0 || view.lights.x == 0u || d >= c.depth) {
         return vec3f(1.0);
@@ -1511,14 +1487,6 @@ fn water_caustics(f: VertexOut, world: vec3f, d: f32, n: vec3f) -> vec3f {
     let l = normalize(lights[0].position);
     let above = smoothstep(0.0, 0.2, dot(l, n));
     if (above <= 0.0) {
-        return vec3f(1.0);
-    }
-
-    var k = above * shadow_factor(world, n);
-#ifdef BOX_COOKIES
-    k *= light_cookie(world, l, n);
-#endif
-    if (k <= 0.0) {
         return vec3f(1.0);
     }
 
@@ -1532,21 +1500,30 @@ fn water_caustics(f: VertexOut, world: vec3f, d: f32, n: vec3f) -> vec3f {
     let pixel = eye * view.cluster.y * 2.0 * view.viewport.w / grazing * c.frequency;
     let width = CAUSTICS_WIDTH * (1.0 + CAUSTICS_SPREAD * t) + 1.5 * pixel;
     let fade = (1.0 - smoothstep(0.0, 1.0, t)) * saturate(2.0 - 2.0 * pixel);
-    if (fade <= 0.0) {
+    let contrast = CAUSTICS_GAIN * CAUSTICS_WIDTH * max(1.3, 2.0 / width - 1.3);
+    let brightest = max(transmitted.r, max(transmitted.g, transmitted.b));
+    let change = c.strength * fade * above * contrast * brightest;
+    let detail = smoothstep(1.0 / 2048.0, 1.0 / 512.0, change);
+    if (detail <= 0.0) {
+        return vec3f(1.0);
+    }
+
+    var k = above * shadow_factor(world, n);
+#ifdef BOX_COOKIES
+    k *= light_cookie(world, l);
+#endif
+    if (k <= 0.0) {
         return vec3f(1.0);
     }
 
     let g = caustics_entry(world, d, n, l, CAUSTICS_IOR.y, c);
-    let green = caustics_pattern(g, c.phase, width);
-    var pattern = vec3f(green);
     let r = caustics_entry(world, d, n, l, CAUSTICS_IOR.x, c);
     let b = caustics_entry(world, d, n, l, CAUSTICS_IOR.z, c);
-    if (length(r - b) > 0.02 * width) {
-        pattern = vec3f(caustics_pattern(r, c.phase, width), green,
-            caustics_pattern(b, c.phase, width));
-    }
+    let split = length(r - b) > 0.02 * width;
+    let pattern = caustics_pattern(select(g, r, split), g, select(g, b, split), c.phase, width);
 
-    return max(vec3f(1.0) + c.strength * (pattern - vec3f(1.0)) * (fade * k), vec3f(0.0));
+    let gain = c.strength * (fade * k) * detail;
+    return max(vec3f(1.0) + gain * (pattern - vec3f(1.0)), vec3f(0.0));
 }
 
 // Color of a Water fragment seen from above. The scene behind, the opaque snapshot at the screen
@@ -1572,13 +1549,7 @@ fn water_lit(f: VertexOut, shaded: Surface, height: f32) -> vec4f {
     s.albedo = vec3f(1.0);
     let v = normalize(view.camera.xyz - f.world);
     let reflected = shade_split(s, v, f.world, planar_lookup(f));
-
-    var ap = vec4f(0.0, 0.0, 0.0, 1.0);
-#ifdef BOX_AERIAL
-    if (view.aerial.w > 0.0) {
-        ap = aerial_sample(f.pos, f.world);
-    }
-#endif
+    let ap = surface_medium(f.pos, f.world, false);
 
     // The tilt of the normal map in view space moves the screen point, by a fraction of the
     // image height on both axes.
@@ -1603,11 +1574,8 @@ fn water_lit(f: VertexOut, shaded: Surface, height: f32) -> vec4f {
         ray = length(behind.world - f.world);
     }
 
-    var background = textureSampleLevel(opaque_snapshot, reflection_sampler, screen_uv,
+    let background = textureSampleLevel(opaque_snapshot, reflection_sampler, screen_uv,
         lod).rgb;
-    if (!deep) {
-        background *= water_caustics(f, behind.world, d, s.geometric);
-    }
 
     let shallow = srgb_decode(unpack4x8unorm(m.water_shallow).rgb);
     let deep_color = srgb_decode(unpack4x8unorm(m.water_deep).rgb);
@@ -1622,7 +1590,11 @@ fn water_lit(f: VertexOut, shaded: Surface, height: f32) -> vec4f {
     let ndv = saturate(dot(s.normal, v));
     let fresnel = fresnel_schlick(ndv, vec3f(WATER_F0)).x;
     let tint = water_absorbed(water_absorption(m), ray, m.water_visibility, deep);
-    let seen = background * tint * (1.0 - fresnel) * through * (1.0 - foam);
+    var passed = tint * (1.0 - fresnel) * through * (1.0 - foam);
+    if (!deep) {
+        let transmitted = passed * max(background - ap.rgb, vec3f(0.0));
+        passed *= water_caustics(f, behind.world, d, s.geometric, transmitted);
+    }
     var glow = body;
     let scatter = water_scatter(m);
     if (scatter > 0.0 && view.lights.z != 0u) {
@@ -1632,8 +1604,7 @@ fn water_lit(f: VertexOut, shaded: Surface, height: f32) -> vec4f {
     }
     let own = glow * (1.0 - through) * (1.0 - foam) + foam_color * reflected.diffuse * foam +
         reflected.specular;
-    let veil = 1.0 - through * (1.0 - foam);
-    return vec4f(own * ap.a + ap.rgb * veil + seen, 1.0);
+    return vec4f(seen_through(own, passed, background, ap), 1.0);
 }
 
 // Weights of the scatter of a Water (water_scatter_light): the crests seen against the sun, the
@@ -1661,7 +1632,7 @@ fn water_scatter_light(world: vec3f, s: Surface, v: vec3f, height: f32, ambient:
     let l = normalize(lights[0].position);
     var visible = shadow_factor(world, s.geometric);
 #ifdef BOX_COOKIES
-    visible *= light_cookie(world, l, s.geometric);
+    visible *= fragment_cookie();
 #endif
     let toward = pow(saturate(dot(v, -l)), 4.0);
     let away = pow(saturate(0.5 - 0.5 * dot(l, s.normal)), 3.0);
@@ -1701,7 +1672,7 @@ fn lit(f: VertexOut, shaded: Surface) -> vec4f {
     sector_fragment(f.world, s.geometric, f.planar >> 19u);
     s.occlusion *= vo_occlusion(f);
 #ifndef BOX_BLENDED
-    s.occlusion = min(s.occlusion, view_occlusion(f.pos));
+    s.occlusion = min(s.occlusion, view_occlusion(f.pos, f.world));
 #endif
 
     let v = normalize(view.camera.xyz - f.world);
@@ -1713,19 +1684,8 @@ fn lit(f: VertexOut, shaded: Surface) -> vec4f {
     return transmission(f, s, v, reflected);
 #else
 
-    var color = sector_fogged(reflected.diffuse + reflected.specular, s.alpha, f.world);
-#ifdef BOX_AERIAL
-    if (view.aerial.w > 0.0 && sector_aerial()) {
-        color = aerial_perspective(color, s.alpha, f.pos, f.world);
-    }
-#endif
-
-#ifdef BOX_BLENDED
-    if (view.fog_grid.w > 0.0) {
-        color = fog_blended(color, s.alpha, f.pos, f.world);
-    }
-#endif
-
+    let own = sector_fogged(reflected.diffuse + reflected.specular, s.alpha, f.world);
+    let color = fogged(own, s.alpha, f.pos, f.world);
     return output(color, s.alpha);
 #endif
 }
@@ -1787,44 +1747,35 @@ fn water_fragment(f: VertexOut, front: bool) -> vec4f {
     var layers = w.layers;
     var variance = w.variance;
     let waves = vo_water_waves(f);
-    var height = 0.0;
+    var wave: WaterWaveSample;
+    if (waves != 0u) {
+        wave = water_waves_sample(waves, f.world.xz, dx, dy);
+    }
 #ifdef BOX_TEXTURE_LAYERS
     let l = apply_layers(layer_maps, 0u, f, LayerSurface(layers.albedo.rgb, 0.0, layers.orm.g,
         1.0, layers.normal, geometric, 0.0));
     if (front) {
         layers.normal = l.normal;
     }
-    if (waves != 0u) {
-        variance = water_waves_variance(waves, dx, dy, variance);
-        layers.normal = water_waves_normal(waves, f.world.xz, dx, dy, layers.normal);
-        height = water_waves_height(waves, f.world.xz, dx, dy);
-    }
+    let spectrum_on = false;
 #else
-    if (vo_water_spectrum(f) && view.spectrum_c.x != 0u) {
-        // The slopes of the spectrum add to those of the waves, the normal map blends over
-        // both by the detail of the spectrum
-        let detail = view.spectrum_a.z;
+    let spectrum_on = vo_water_spectrum(f) && view.spectrum_c.x != 0u;
+    if (spectrum_on) {
         let spectrum = water_spectrum_sample(f.world.xz, dx, dy);
-        var slope = vec3f(spectrum.slope, 0.0);
-        variance = variance * detail * detail + spectrum.variance;
-        height = spectrum.height;
-        if (waves != 0u) {
-            slope += water_waves_slope(waves, f.world.xz, dx, dy);
-            variance += water_waves_faded(waves, dx, dy);
-            height += water_waves_height(waves, f.world.xz, dx, dy);
-        }
-        layers.normal = water_slope_normal(slope, layers.normal, detail);
-        height = clamp(height, -1.0, 1.0);
-    } else if (waves != 0u) {
-        variance = water_waves_variance(waves, dx, dy, variance);
-        layers.normal = water_waves_normal(waves, f.world.xz, dx, dy, layers.normal);
-        height = water_waves_height(waves, f.world.xz, dx, dy);
+        wave.slope += vec3f(spectrum.slope, 0.0);
+        wave.height = clamp(wave.height + spectrum.height, -1.0, 1.0);
+        wave.variance += spectrum.variance;
+        wave.detail = view.spectrum_a.z;
     }
 #endif
+    if (spectrum_on || waves != 0u) {
+        layers.normal = water_slope_normal(wave.slope, layers.normal, wave.detail);
+        variance = variance * wave.detail * wave.detail + wave.variance;
+    }
     layers.normal = water_ripples_normal(f.world, layers.normal);
     var s = surface_of(f, front, geometric, layers);
     s.roughness = water_roughness(s.roughness, variance);
-    return water_lit(f, s, height);
+    return water_lit(f, s, wave.height);
 }
 #endif
 
@@ -1845,7 +1796,7 @@ fn blend_surface(f: VertexOut, front: bool) -> Surface {
         if (front || kind.alpha_cutout != 0u) {
             albedo = blend_fragment_albedo(b);
         }
-#ifdef BOX_ALPHA_CUTOUT
+#ifdef BOX_CUTOUT
         if (kind.alpha_cutout != 0u && cut_out(f, f.color.a * albedo.a)) {
             discard;
         }
@@ -1869,6 +1820,9 @@ fn blend_surface(f: VertexOut, front: bool) -> Surface {
 // The fragment stage of the mesh shader: the module is compiled for one MeshShader, whose
 // features choose its code.
 @fragment fn fs(f: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+#ifdef BOX_COOKIES
+    cookie_fragment(f.world);
+#endif
 #ifdef BOX_WATER
     return water_fragment(f, front);
 #else
@@ -1877,7 +1831,7 @@ fn blend_surface(f: VertexOut, front: bool) -> Surface {
 #else
     var s = surface(f, front);
 #endif
-#ifdef BOX_ALPHA_CUTOUT
+#ifdef BOX_CUTOUT
     if (kind.alpha_cutout != 0u && cut_out(f, s.alpha)) {
         discard;
     }

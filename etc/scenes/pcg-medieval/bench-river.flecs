@@ -1,0 +1,26 @@
+include cfg/common
+include cfg/autumn
+include cfg/editor
+
+using box.world
+using box.transform
+using box.geometry
+
+worldSettings { WorldSettings: {dof: false, season: 0.75} }
+camera {
+  Position: {0, 60, 25}
+  Rotation: {-1.18, 0, 0}
+  box.camera.Camera: {ortho: true, ortho_height: 110, near_: 0.1, far_: 180}
+}
+
+ground { village {
+  box.terrain.Rectangle: {size: {44, 32}}
+  pcg.Area: {rule: town, seed: 31}
+  River river_1(depth: 0.775, width: 3.25, seed: 1) {
+    Path3D: {start: {-19, 0, -8}, segments: [{kind: PathCentripetal, end: {1, 0, 7}}]}
+    PathPoints: {points: [{0, 0}, {0, 0}]}
+  }
+} }
+async {
+  adjust(tools.terrainSize, 128, false)
+}

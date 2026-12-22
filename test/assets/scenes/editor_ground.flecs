@@ -1,0 +1,74 @@
+// Scene of the editor_ground e2e tests: crates above, below and far beyond the query radius of
+// a terrain of hills, and a table with a cup above it, seen by a camera.
+
+using box.transform
+using box.geometry
+using box.material
+using box.texture
+using box.terrain
+using box.camera
+using box.view
+using box.surface
+using box.light
+
+window {
+  Surface: {width: 1280, height: 720, vsync: true}
+}
+
+camera {
+  Position: {0, 14, 24}
+  Rotation: {-0.45, 0, 0}
+  Camera: {fov: 70, aspect_ratio: 1.7777778}
+}
+
+view {
+  View: {
+    camera: camera,
+    clear: {enabled: true, color: {20, 20, 30, 255}}
+  }
+}
+
+sun {
+  Rotation: {-0.9, 0.6, 0}
+  DirectionalLight: {intensity: 2}
+}
+
+hills {
+  bumps  { nodes.Noise: {frequency: 0.05, octaves: 2, seed: 4} }
+  height { nodes.Multiply: {a: bumps, b_value: {6, 6, 6, 6}} }
+  Terrain: {height: height, tile_size: 32, resolution: 33, levels: 4, lod_distance: 64,
+    min_height: -8, max_height: 8, budget: 64, query_spacing: 0.25, query_radius: 40,
+    query_hold: 10}
+  Rgb: {120, 140, 90}
+  PbrMaterial: {roughness: 1}
+}
+
+crate {
+  Position: {5, 20, 3}
+  Box: {1, 1, 1}
+  Rgb: {180, 120, 60}
+}
+
+buried {
+  Position: {-4, -12, 6}
+  Box: {2, 1, 1}
+  Rgb: {180, 120, 60}
+}
+
+far {
+  Position: {400, 30, -300}
+  Box: {1, 2, 1}
+  Rgb: {180, 120, 60}
+}
+
+table {
+  Position: {-8, 1, -6}
+  Box: {4, 0.5, 4}
+  Rgb: {150, 100, 50}
+}
+
+cup {
+  Position: {-8, 10, -6}
+  Box: {0.3, 0.4, 0.3}
+  Rgb: {220, 220, 220}
+}

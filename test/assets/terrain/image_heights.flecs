@@ -1,0 +1,53 @@
+// Terrains whose heights are a channel of a PNG of test/assets/textures/graph/channels, stretched
+// over 64 x 64 m around the origin and read as stored: 0 to 1 is 0 to 10 m. A texel of the 4 x 2
+// images covers 16 x 32 m, so the centers of the texels are at x -24, -8, 8, 24 and z -16, 16.
+// terrain_rgb8_r has masks of another image, terrain_linear_g samples a linear image.
+
+using box.transform
+using box.texture
+using box.terrain
+using box.world
+
+image_focus {
+  Position: {0, 20, 0}
+  WorldFocus
+}
+
+image_grey8 { Path: {path: "test/assets/textures/graph/channels/grey8.png"} }
+image_rgb8 { Path: {path: "test/assets/textures/graph/channels/rgb8.png"} }
+image_rgba8 { Path: {path: "test/assets/textures/graph/channels/rgba8.png"} }
+image_grey16 { Path: {path: "test/assets/textures/graph/channels/grey16.png"} }
+image_rgba8_linear { Path: {path: "test/assets/textures/graph/channels/rgba8.png", linear: true} }
+
+template ImageTerrain {
+  prop image: entity = 0
+  prop channel: nodes.Channel = ChannelR
+
+  center { nodes.Center: {x: -32, z: -32} }
+  uv { nodes.Multiply: {a: center, b_value: {0.015625, 0.015625, 1, 1}} }
+  sampled { nodes.Image: {texture: image, coords: uv, address: AddressClamp, linear: true} }
+  value { nodes.Split: {input: sampled, channel: channel} }
+  height { nodes.Remap: {input: value, from_min: 0, from_max: 1, to_min: 0, to_max: 10} }
+  Terrain: {height: height, tile_size: 32, resolution: 33, levels: 2,
+    extent: 32, min_height: -1, max_height: 11, budget: 64, query_spacing: 0.5,
+    query_radius: 64}
+}
+
+terrain_rgb8_r {
+  center { nodes.Center: {x: -32, z: -32} }
+  uv { nodes.Multiply: {a: center, b_value: {0.015625, 0.015625, 1, 1}} }
+  sampled { nodes.Image: {texture: image_rgb8, coords: uv, address: AddressClamp, linear: true} }
+  value { nodes.Split: {input: sampled, channel: ChannelR} }
+  height { nodes.Remap: {input: value, from_min: 0, from_max: 1, to_min: 0, to_max: 10} }
+  masked { nodes.Image: {texture: image_rgba8, coords: uv, address: AddressClamp, linear: true} }
+  Terrain: {height: height, masks: masked, tile_size: 32, resolution: 33, levels: 2, extent: 32,
+    min_height: -1, max_height: 11, budget: 64, query_spacing: 0.5, query_radius: 64}
+}
+
+terrain_rgb8_g { ImageTerrain: {image: image_rgb8, channel: ChannelG} }
+terrain_rgba8_r { ImageTerrain: {image: image_rgba8, channel: ChannelR} }
+terrain_rgba8_b { ImageTerrain: {image: image_rgba8, channel: ChannelB} }
+terrain_rgba8_a { ImageTerrain: {image: image_rgba8, channel: ChannelA} }
+terrain_grey8_r { ImageTerrain: {image: image_grey8, channel: ChannelR} }
+terrain_grey16_r { ImageTerrain: {image: image_grey16, channel: ChannelR} }
+terrain_linear_g { ImageTerrain: {image: image_rgba8_linear, channel: ChannelG} }

@@ -26,7 +26,8 @@ fn compose(m: InstanceTransform, l: InstanceTransform) -> InstanceTransform {
         out.rows[r] = a.x * l.rows[0] + a.y * l.rows[1] + a.z * l.rows[2] +
             vec4f(0.0, 0.0, 0.0, a.w);
     }
-    out.cell = select(l.cell, m.cell, m.cell.w != 0);
+    out.cell = select(l.cell, m.cell, (m.cell.w & 1) != 0);
+    out.cell.w |= m.cell.w & ~1;
     return out;
 }
 

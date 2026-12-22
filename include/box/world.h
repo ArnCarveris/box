@@ -44,7 +44,7 @@ extern ECS_TAG_DECLARE(WorldFocus);
  * budget; a cell moves past a radius by hysteresis before it changes level or unloads.
  */
 ECS_STRUCT(ChunkGrid, {
-    ecs_entity_t template; /**< Script template set on every cell */
+    ecs_entity_t template; /**< Script template on every cell, 0 for bare cells of a pcg.Area */
     vec3 cell_size;      /**< Size of a cell in meters, Y 0 for a 2D grid in XZ, default 32 0 32 */
     float levels[8];     /**< Increasing ring radii in meters, the first 0 ends them; beyond the
                           *   last a cell unloads, default 128 */
@@ -119,12 +119,16 @@ extern ECS_COMPONENT_DECLARE(ChunkGridGate);
 /** Scatter entities a Scatter keeps clear of at most */
 #define BOX_WORLD_SCATTER_AVOID (4)
 
+/** Kinds a Scatter includes and excludes at most, each */
+#define BOX_WORLD_SCATTER_KINDS (8)
+
 /** How a Scatter spreads its candidates */
 ECS_ENUM(ScatterMode, {
     ScatterJittered,     /**< One candidate per cell of a grid as large as the density asks,
                           *   jittered within it but spacing from the edges of the cell */
-    ScatterPoisson       /**< Poisson disk: candidates on a grid of spacing / sqrt(2), each
+    ScatterPoisson,      /**< Poisson disk: candidates on a grid of spacing / sqrt(2), each
                           *   kept when no candidate within spacing has a higher priority */
+    ScatterRandom        /**< Place points independently at random */
 });
 
 /** A prefab of a Scatter and how often it is picked. In script {tree, 3}. */
@@ -140,19 +144,41 @@ ECS_STRUCT(ScatterItem, {
  * along X and Z from the entity. Placement is a function of absolute positions and the seed, so
  * adjacent cells join without seams or duplicates and a revisited cell is the same.
  *
- * Candidates are thinned by density, then filtered by a mask channel of the ground (its soft
- * edge thins them gradually), height and slope, and kept clear of the instances the avoid
- * entities would place. Instances get Position, Rotation and Scale and are created in bulk.
+ * Thin by density and filter by ground mask, tile kind, biome materials, height and slope. Mask
+ * and tile edges can fade density. Avoid placements of the listed avoid entities. Create instances
+ * in bulk with Position, Rotation and Scale.
  *
  * @par Ground
- * A ground Terrain places them on its heights through its CPU queries and holds the scatter
- * until they are resident under the region, asking the terrain for them; without one they
- * stand on the plane Y 0 of the parent of the entity, flat. Positions assume that the entity
- * and its ancestors up to the cell are neither rotated nor scaled.
+ * On a ground Terrain the GPU places them on its heights through an implicit pcg.Area below the
+ * entity, which waits until the terrain tiles under the region are resident; the Scatters of the
+ * template of a ChunkGrid lower to one pcg.Area below the grid, and the grid makes no cells for
+ * a template that holds nothing else. Without a ground they stand on the plane Y 0 of the parent
+ * of the entity, flat, placed on the GPU with gpu, else on the CPU. A Scatter on the GPU avoids
+ * only Scatters that place on the GPU on the same ground. Positions assume that the entity and
+ * its ancestors up to the cell are neither rotated nor scaled.
+ *
+ * @par Kinds
+ * With tiles, an entity with a TileTerrain, kinds and exclude_kinds filter by the kind of the
+ * tile under a candidate, named by the textures entity of its TileKind, through the position of
+ * the TileTerrain entity. A candidate stays when its tile is of one of kinds, or kinds is empty,
+ * and of none of exclude_kinds. Outside the grid there is no kind: such a candidate stays unless
+ * kinds names some. A named entity that no kind of the TileTerrain has matches no tile. A kind
+ * in both lists is excluded. The kinds are read from the TileTerrain itself. Without tiles the
+ * filter is ignored.
+ * kind_edge fades density over neighboring kinds but never places a candidate on a tile listed in
+ * exclude_kinds.
+ *
+ * @par Materials
+ * When the ground Terrain has a biome, a candidate stays where the weights of the listed
+ * materials under it (box_terrain_material) sum to at least material_min. The scatter waits for
+ * the materials to be resident under its region as for the heights.
  *
  * @code
  * Scatter: {items: [{oak, 2}, {birch, 1}], density: 2, spacing: 4, ground: hills,
  *           mask_channel: 1, mask_min: 0.5, mask_max: 1, mask_edge: 0.2, slope_max: 30}
+ * Scatter: {items: [{reed, 1}], density: 4, tiles: island, kinds: [bank, mud],
+ *           exclude_kinds: [road], kind_edge: 1.5}
+ * Scatter: {items: [{boulder, 1}], density: 1, ground: hills, materials: [rock, scree]}
  * @endcode
  */
 ECS_STRUCT(Scatter, {
@@ -170,6 +196,17 @@ ECS_STRUCT(Scatter, {
     float mask_max;      /**< Greatest value of the mask channel, default 1 */
     float mask_edge;     /**< Width of the band outside min and max over which the density
                           *   fades to 0, default 0 */
+    ecs_entity_t tiles;  /**< Entity with the TileTerrain whose kinds filter, 0 for none */
+    ecs_entity_t kinds[8]; /**< Textures entities of the TileKinds of tiles a candidate must
+                          *   stand on, unused slots 0, none to allow every kind */
+    ecs_entity_t exclude_kinds[8]; /**< Textures entities of the TileKinds it must not stand on,
+                          *   with a hard edge, kind_edge does not reach them */
+    float kind_edge;     /**< Width in meters of the band outside the tiles that pass the kind
+                          *   filter over which the density fades to 0, at most 32 tiles,
+                          *   default 0 */
+    ecs_entity_t materials[8]; /**< TerrainMaterials of the biome of the ground Terrain a
+                          *   candidate must stand on, unused slots 0, none for any ground */
+    float material_min;  /**< Least summed weight of materials under a candidate, default 0.5 */
     float height_min;    /**< Least height of the ground, applies when below height_max */
     float height_max;    /**< Greatest height of the ground, default 0 for no height filter */
     float slope_min;     /**< Least slope of the ground in degrees, default 0 */
@@ -183,6 +220,8 @@ ECS_STRUCT(Scatter, {
                           *   placement is evaluated where it would be, across cells */
     float avoid_radius;  /**< Least distance from the instances of avoid in meters */
     bool spatial_ignore; /**< Add box.spatial.SpatialIgnore to the instances */
+    bool gpu;            /**< Place on the plane on the GPU when a GPU backend runs; a Scatter
+                          *   on a ground Terrain always places on the GPU */
 });
 
 /** What the last evaluation of a Scatter placed, written by the engine next to it */
@@ -190,7 +229,7 @@ ECS_STRUCT(ScatterStatus, {
     int32_t instances;   /**< Instances placed */
     int32_t candidates;  /**< Candidates in the region */
     int32_t thinned;     /**< Candidates removed by the density or the Poisson spacing */
-    int32_t filtered;    /**< Candidates removed by the mask, height or slope filters, or
+    int32_t filtered;    /**< Candidates removed by the mask, kind, height or slope filters, or
                           *   where the ground is not known */
     int32_t avoided;     /**< Candidates removed by avoid */
     int32_t evaluations; /**< Evaluations since the Scatter was added */
@@ -200,6 +239,128 @@ ECS_STRUCT(ScatterStatus, {
     float delete_ms;     /**< Of time_ms, the deletion of the instances before */
     float per_ms;        /**< Instances placed per millisecond of time_ms */
 });
+
+/** Items a PathPlace places at most */
+#define BOX_WORLD_PATH_ITEMS (8)
+
+/** Points of a PathPlace that get a prefab of their own at most */
+#define BOX_WORLD_PATH_AT (16)
+
+/** How a PathPlace puts its items along the path */
+ECS_ENUM(PathPlaceMode, {
+    PathPlaceSpacing,    /**< An item every spacing meters along the path, picked by weight */
+    PathPlaceFit,        /**< Items end to end along every segment by their lengths, longest
+                          *   first, stretched to fill the segment exactly */
+    PathPlacePoints      /**< No items, only the joints and the prefabs at the points */
+});
+
+/** Which side of the path the +Z of the instances faces */
+ECS_ENUM(PathPlaceSide, {
+    PathSideOutside,     /**< Away from the inside of a closed path, right of an open one */
+    PathSideInside,      /**< Toward the inside of a closed path, left of an open one */
+    PathSideRight,       /**< Right of the direction of the path, seen from above */
+    PathSideLeft         /**< Left of the direction of the path */
+});
+
+/** How a PathPlace puts its instances on the ground */
+ECS_ENUM(PathPlaceGround, {
+    PathGroundNone,      /**< At the height of the path */
+    PathGroundEach,      /**< Every instance on the ground under its origin */
+    PathGroundStepped    /**< Every item level at the highest ground under its length, a
+                          *   skirt filling down to the lowest; points on the ground */
+});
+
+/** An item of a PathPlace. In script {wall_6, 6} or {lamp, 0, 2}. */
+ECS_STRUCT(PathPrefab, {
+    ecs_entity_t prefab; /**< The prefab, 0 for an unused slot */
+    float length;        /**< Length along the path in meters, from -length / 2 to length / 2
+                          *   along the X of the prefab, needed by PathPlaceFit */
+    float weight;        /**< Weight among the items of the same length, 0 for 1 */
+});
+
+/** A prefab at a point of the path. In script {0, tower}. */
+ECS_STRUCT(PathPlacePoint, {
+    int32_t point;       /**< Index of the point: 0 the start, i the end of segment i - 1,
+                          *   negative from the end, -1 the last point */
+    ecs_entity_t prefab; /**< The prefab, in place of the joint; 0 for an unused slot */
+});
+
+/** Places instances of prefabs along the Path3D or Path2D of an entity, the line counterpart of
+ * Scatter, as children of the PathPlace entity.
+ *
+ * In PathPlace space, Path2D maps y to Z. Items follow the path along +X with +Z to the side and Y
+ * 0 at ground level. Joints bisect segments at interior points and every closed-path point. The at
+ * list replaces selected joints.
+ *
+ * Slots are item_<segment>_<k> for fit, item_<k> for spacing, point_<i>, skirt_<segment>_<k> or
+ * skirt_<k>. Changes to the path, PathPlace or entity placement reevaluate these slots.
+ *
+ * @par Overrides
+ * The engine owns IsA, Position, Rotation and Scale. Other components stay with their slot across
+ * saves when declared in the script. Missing slots are deleted unless declared, in which case
+ * their overrides wait for the slot to return.
+ *
+ * @par Ground
+ * With a ground_mode, a ground Terrain places instances on its heights on the GPU, through an
+ * implicit pcg.Area below the entity that waits until they are resident under the path; without
+ * one they stand on the meshes below them. Ground placement assumes that the PathPlace entity is
+ * not tilted.
+ *
+ * @code
+ * PathPlace: {mode: PathPlaceFit, items: [{wall_12, 12}, {wall_6, 6}, {wall_3, 3}],
+ *             joint: joint, at: [{0, tower}], ground: hills, ground_mode: PathGroundStepped,
+ *             skirt: footing}
+ * @endcode
+ */
+ECS_STRUCT(PathPlace, {
+    ecs_entity_t path;   /**< Entity with a Path3D or a Path2D, 0 for this entity */
+    PathPlaceMode mode;  /**< How items go along the path, default PathPlaceSpacing */
+    PathPrefab items[8]; /**< Items, unused slots 0 */
+    ecs_entity_t joint;  /**< Prefab at the points between segments, 0 for none */
+    PathPlacePoint at[16]; /**< Prefabs at chosen points, unused slots 0 */
+    float spacing;       /**< Meters between items of PathPlaceSpacing, default 1; on a
+                          *   closed path the nearest spacing that divides its length */
+    float start;         /**< Meters along an open path before the first item of
+                          *   PathPlaceSpacing */
+    float clearance;     /**< Meters items keep from a point with an at prefab; joints
+                          *   overlap the items, which run from point to point */
+    bool stretch;        /**< Stretch the items of PathPlaceFit along X to fill a segment,
+                          *   else center them, default true */
+    PathPlaceSide side;  /**< Side the +Z of the instances faces, default PathSideOutside */
+    vec3 offset;         /**< Offset of the instances in their own frame: X along the path, Y
+                          *   up and Z to the side */
+    float yaw;           /**< Turn of the instances about Y in degrees */
+    float jitter_yaw;    /**< Random turn about Y up to this many degrees either way */
+    float jitter_offset; /**< Random offset along X and Z up to this many meters either way */
+    float scale_min;     /**< Least random uniform scale, default 1 */
+    float scale_max;     /**< Greatest random uniform scale, default 1 */
+    int32_t seed;        /**< Seed of the picks and the jitter */
+    PathPlaceGround ground_mode; /**< How instances meet the ground, default PathGroundNone */
+    ecs_entity_t ground; /**< Terrain to place on, 0 for the meshes below the path */
+    float sink;          /**< Meters an instance is lowered into the ground */
+    bool level;          /**< Keep instances level, else tilt them along the slope of the
+                          *   path or the ground, default true */
+    ecs_entity_t skirt;  /**< Prefab under the items of PathGroundStepped: 1 meter along X and
+                          *   1 meter down from its origin, scaled to the item and the depth */
+    bool gpu;            /**< Ignored: instances on a ground Terrain with a ground_mode are
+                          *   always grounded on the GPU through an implicit pcg.Area below
+                          *   the entity */
+});
+
+/** What the last evaluation of a PathPlace placed, written by the engine next to it */
+ECS_STRUCT(PathPlaceStatus, {
+    int32_t instances;   /**< Instances placed */
+    int32_t items;       /**< Of the instances, items */
+    int32_t points;      /**< Of the instances, joints and at prefabs */
+    int32_t skirts;      /**< Of the instances, skirts */
+    float length;        /**< Length of the path in meters */
+    int32_t evaluations; /**< Evaluations since the PathPlace was added */
+    bool waiting;        /**< Waits for the heights of the ground under the path */
+    bool invalid;        /**< The path is missing or invalid */
+});
+
+/** Marks an instance a PathPlace placed, a child of the PathPlace entity */
+extern ECS_TAG_DECLARE(PathPlaced);
 
 /** A focus of the streaming systems: a WorldFocus entity or the camera of the first View */
 typedef struct box_world_focus_t {
@@ -245,6 +406,19 @@ ecs_entity_t box_chunk_grid_cell(
  * @return The instances, NULL when it has none
  */
 const ecs_entity_t* box_scatter_instances(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    int32_t *count);
+
+/** Get the instances a PathPlace placed in its last finished evaluation. The pointer is valid
+ * until the PathPlace is evaluated again or its state is removed.
+ *
+ * @param world The world
+ * @param e The PathPlace entity
+ * @param count Receives the number of instances
+ * @return The instances, NULL when it has none
+ */
+const ecs_entity_t* box_path_place_instances(
     const ecs_world_t *world,
     ecs_entity_t e,
     int32_t *count);

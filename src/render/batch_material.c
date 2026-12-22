@@ -7,6 +7,7 @@
  */
 
 #include "draw.h"
+#include "draw_batch.h"
 #include "draw_material.h"
 #include "draw_store.h"
 #include "draw_text.h"
@@ -21,6 +22,7 @@
 #include "packet_water.h"
 #include "wind.h"
 #include "../terrain/terrain.h"
+#include "../tile_terrain/tile_terrain.h"
 #include <math.h>
 #include <float.h>
 
@@ -741,6 +743,48 @@ done:
     return;
 }
 
+/** Pack a ParallaxOcclusion into the parallax words of a material record.
+ *
+ * @param out The record
+ * @param parallax The ParallaxOcclusion, NULL for none
+ */
+static void box_draws_parallax_pack(
+    box_render_material_t *out,
+    const ParallaxOcclusion *parallax)
+{
+    out->parallax_depth = 0.0f;
+    out->parallax_steps = 0.0f;
+    out->parallax_distance = 0.0f;
+    out->parallax_pad = 0.0f;
+    if (!parallax || !isfinite(parallax->depth) || parallax->depth <= 0.0f) {
+        goto done;
+    }
+
+    out->parallax_depth = parallax->depth;
+    out->parallax_steps = (float)(parallax->steps < BOX_RENDER_PARALLAX_STEPS_MIN
+        ? BOX_RENDER_PARALLAX_STEPS_MIN : parallax->steps > BOX_RENDER_PARALLAX_STEPS_MAX
+        ? BOX_RENDER_PARALLAX_STEPS_MAX : parallax->steps);
+    out->parallax_distance = isfinite(parallax->distance) && parallax->distance > 0.0f
+        ? parallax->distance : 0.0f;
+done:
+    return;
+}
+
+uint32_t box_draws_parallax_request(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    uint32_t request)
+{
+    const PbrTextures *textures = NULL;
+    if (!(request & (BOX_RENDER_FEATURE_TRANSMISSIVE | BOX_RENDER_FEATURE_TEXTURE_BLEND)) &&
+        ecs_get(world, e, ParallaxOcclusion))
+    {
+        textures = ecs_get(world, e, PbrTextures);
+    }
+
+    return textures && textures->height ? BOX_RENDER_FEATURE_PARALLAX : 0u;
+}
+
 /** Get a rate of the motion words of a record.
  *
  * @param rate The rate
@@ -822,6 +866,7 @@ void box_draws_material_pack(
     }
 
     box_draws_material_pack_wind(out, material);
+    box_draws_parallax_pack(out, material->parallax);
     out->transmission_factor = transmission ? transmission->transmission_factor : 0.0f;
     out->ior = transmission ? transmission->ior : BOX_MATERIAL_IOR;
     out->thickness_factor = transmission ? glm_max(transmission->thickness_factor, 0.0f) : 0.0f;
@@ -870,6 +915,12 @@ void box_draws_material_pack(
         out->mapping = (uint32_t)material->mapping->mode |
             (box_draws_unorm16(isfinite(blend) ? blend : 0.0f) << 16);
         out->mapping_size = isfinite(size) && size > 0.0f ? size : 1.0f;
+        if (material->lengths) {
+            out->mapping = (uint32_t)MappingUv;
+            out->uv[0] /= out->mapping_size;
+            out->uv[1] /= out->mapping_size;
+            out->mapping_size = 0.0f;
+        }
     }
 
     if (material->mapping && material->mapping->mode == MappingScreen) {
@@ -947,6 +998,7 @@ void box_draws_transform(
     const ShapeMesh *shape)
 {
     box_render_transform_world(out, transform, shape->scale);
+    out->cell[3] |= (int32_t)(shape->cuts << 1);
 }
 
 box_render_transform_t* box_draws_slot_frame(
@@ -1127,6 +1179,23 @@ uint32_t box_draws_texture_handle(
     return result;
 }
 
+/** Clamp a float to a range, a value that is not finite to a fallback.
+ *
+ * @param v The value
+ * @param lo Lower bound
+ * @param hi Upper bound
+ * @param fallback Value of a v that is not finite
+ * @return The clamped value
+ */
+static float box_draws_layer_clamp(
+    float v,
+    float lo,
+    float hi,
+    float fallback)
+{
+    return isfinite(v) ? glm_clamp(v, lo, hi) : fallback;
+}
+
 void box_draws_batch_tiles(
     const box_render_draws_t *d,
     ecs_entity_t e,
@@ -1136,18 +1205,113 @@ void box_draws_batch_tiles(
     const TileTerrainGrid *grid = ecs_get(d->world, e, TileTerrainGrid);
     const TileKind *kinds = ecs_vec_first(&terrain->kinds);
     int32_t k, count = ecs_vec_count(&terrain->kinds);
-    count = count < BOX_RENDER_BLEND_SLICES ? count : BOX_RENDER_BLEND_SLICES;
+    count = count < BOX_TILE_TERRAIN_KINDS ? count : BOX_TILE_TERRAIN_KINDS;
     r->tiles = 1;
     r->mask = grid ? box_draws_texture_handle(d, grid->texture) : 0;
     r->count = count > 0 ? (uint32_t)count : 1;
     for (k = 0; k < count; k ++) {
         ecs_entity_t kind = kinds[k].textures;
-        const PbrTextures *textures = kind && ecs_is_alive(d->world, kind)
-            ? ecs_get(d->world, kind, PbrTextures) : NULL;
+        bool alive = kind && ecs_is_alive(d->world, kind);
+        const PbrTextures *textures = alive ? ecs_get(d->world, kind, PbrTextures) : NULL;
         if (textures) {
             r->layers[k][BOX_RENDER_BLEND_ALBEDO] = box_draws_texture_handle(d, textures->albedo);
             r->layers[k][BOX_RENDER_BLEND_ORM] = box_draws_texture_handle(d, textures->orm);
             r->layers[k][BOX_RENDER_BLEND_NORMAL] = box_draws_texture_handle(d, textures->normal);
+        }
+    }
+}
+
+/** Clamp a value of a material to a range, a value that is not finite to a fallback.
+ *
+ * @param v The value
+ * @param lo The lowest value
+ * @param hi The highest value
+ * @param fallback The value of a value that is not finite
+ * @return The value
+ */
+static float box_render_material_clamp(
+    float v,
+    float lo,
+    float hi,
+    float fallback)
+{
+    float result = isfinite(v) ? v : fallback;
+    result = result < lo ? lo : result > hi ? hi : result;
+
+    return result;
+}
+
+void box_render_terrain_material_pack(
+    const TerrainMaterial *material,
+    const PbrTextures *textures,
+    box_render_terrain_material_t *out)
+{
+    TerrainMaterial m = {
+        .size = 2.0f,
+        .sharpness = 4.0f,
+        .variation = {
+            .tiling = BOX_MATERIAL_VARIATION_TILING,
+            .rotation = BOX_MATERIAL_VARIATION_ROTATION,
+            .macro = BOX_MATERIAL_VARIATION_MACRO,
+            .macro_scale = BOX_MATERIAL_VARIATION_MACRO_SCALE
+        }
+    };
+    if (material) {
+        m = *material;
+    }
+
+    float size = isfinite(m.size) && m.size > 0.0f ? m.size : 2.0f;
+    float scale = isfinite(m.variation.macro_scale) && m.variation.macro_scale > 0.0f
+        ? m.variation.macro_scale : BOX_MATERIAL_VARIATION_MACRO_SCALE;
+    float tiling = box_render_material_clamp(m.variation.tiling, 0.0f, 1.0f, 0.0f);
+    float rotation = box_render_material_clamp(m.variation.rotation, 0.0f, 1.0f, 0.0f);
+    float macro = box_render_material_clamp(m.variation.macro, 0.0f, 1.0f, 0.0f);
+    ecs_os_memset_t(out, 0, box_render_terrain_material_t);
+    out->scale = 1.0f / size;
+    out->sharpness = box_render_material_clamp(m.sharpness, 0.0f, FLT_MAX, 0.0f);
+    out->height_bias = box_render_material_clamp(m.height_bias, -1.0f, 1.0f, 0.0f);
+    out->macro = 1.0f / scale;
+    out->flags = (m.triplanar ? BOX_RENDER_MATERIAL_TRIPLANAR : 0u) |
+        (textures && textures->orm ? BOX_RENDER_MATERIAL_ORM : 0u) |
+        (textures && textures->normal ? BOX_RENDER_MATERIAL_NORMAL : 0u) |
+        (textures && textures->height ? BOX_RENDER_MATERIAL_HEIGHT : 0u);
+    out->variation = (uint32_t)(tiling * 255.0f + 0.5f) |
+        ((uint32_t)(rotation * 255.0f + 0.5f) << 8) |
+        ((uint32_t)(macro * 255.0f + 0.5f) << 16);
+    if (m.triplanar) {
+        float fold = box_render_material_clamp(m.strata_fold, 0.0f, 60000.0f, 0.0f);
+        float tint = box_render_material_clamp(m.strata_tint, 0.0f, 1.0f, 0.0f);
+        out->strata = (uint32_t)box_float_to_half(fold) |
+            ((uint32_t)box_float_to_half(tint) << 16);
+    }
+}
+
+void box_draws_batch_palette(
+    const box_render_draws_t *d,
+    ecs_entity_t e,
+    box_render_texture_blend_t *r)
+{
+    const TerrainPalette *palette = ecs_get(d->world, e, TerrainPalette);
+    int32_t s, count = palette ? palette->count : 0;
+    uint64_t materials = box_render_terrain_materials(d->world, e);
+    r->palette = 1;
+    r->count = 1;
+    for (s = 0; s < count; s ++) {
+        if (!((materials >> s) & 1u)) {
+            continue;
+        }
+
+        r->count = (uint32_t)s + 1u;
+        ecs_entity_t m = palette->materials[s];
+        bool alive = m && ecs_is_alive(d->world, m);
+        const PbrTextures *textures = alive ? ecs_get(d->world, m, PbrTextures) : NULL;
+        box_render_terrain_material_pack(alive ? ecs_get(d->world, m, TerrainMaterial) : NULL,
+            textures, &r->materials[s]);
+        if (textures) {
+            r->layers[s][BOX_RENDER_BLEND_ALBEDO] = box_draws_texture_handle(d, textures->albedo);
+            r->layers[s][BOX_RENDER_BLEND_ORM] = box_draws_texture_handle(d, textures->orm);
+            r->layers[s][BOX_RENDER_BLEND_NORMAL] = box_draws_texture_handle(d, textures->normal);
+            r->layers[s][BOX_RENDER_BLEND_HEIGHT] = box_draws_texture_handle(d, textures->height);
         }
     }
 }
@@ -1225,36 +1389,6 @@ bool box_draws_terrain(
     ecs_entity_t e)
 {
     return ecs_id(Terrain) && ecs_has(world, e, Terrain);
-}
-
-/** Clamp a float to a range, a value that is not finite to a fallback.
- *
- * @param v The value
- * @param lo Lower bound
- * @param hi Upper bound
- * @param fallback Value of a v that is not finite
- * @return The clamped value
- */
-static float box_draws_layer_clamp(
-    float v,
-    float lo,
-    float hi,
-    float fallback)
-{
-    return isfinite(v) ? glm_clamp(v, lo, hi) : fallback;
-}
-
-void box_draws_blend_world(
-    const TextureBlend *blend,
-    box_render_texture_blend_t *out)
-{
-    out->variation = box_draws_layer_clamp(blend->variation, 0.0f, 1.0f, 0.0f);
-    out->strata = blend->strata > 0 && blend->strata <= BOX_RENDER_BLEND_LAYERS
-        ? (uint32_t)blend->strata : 0u;
-    out->strata_fold = out->strata
-        ? box_draws_layer_clamp(blend->strata_fold, 0.0f, FLT_MAX, 0.0f) : 0.0f;
-    out->strata_tint = out->strata
-        ? box_draws_layer_clamp(blend->strata_tint, 0.0f, 1.0f, 0.0f) : 0.0f;
 }
 
 /** Pack the window of the mask of a layer that is a TextureGraph on DomainWorld: the factors and
@@ -1440,6 +1574,7 @@ void box_draws_batch_record(
     out->blend = b->key.blend;
     out->back_face = b->key.back_face;
     out->cutout = b->key.cutout;
+    out->clip_only = b->key.clip_only && b->key.cutout;
     out->transmissive = b->key.transmissive;
     out->water = b->key.water;
     out->shadow = b->key.shadow;
@@ -1452,7 +1587,11 @@ void box_draws_batch_record(
     out->polygon = b->key.polygon;
     out->wind = b->key.wind || b->key.skin;
     out->wind_reach = b->key.wind ? b->wind_reach : 0.0f;
+    out->moving = box_draws_moving(b);
     ecs_os_memcpy_n(out->range, b->key.range, float, 3);
+    out->view_height = b->key.view_height;
+    out->range_limit = b->key.range_limit;
+    out->placed = b->key.placed;
     out->mesh = b->key.mesh;
     box_draws_batch_textures(d, b, out);
 }
@@ -1479,23 +1618,31 @@ void box_draws_batch_textures(
     }
 
     out->foam = box_draws_texture_handle(d, b->key.foam);
+    out->height = box_draws_texture_handle(d, b->key.height);
 
     out->wrap = b->key.wrap;
 }
 
-bool box_draws_range(
+bool box_draws_resolve_range(
     const ecs_world_t *world,
     const box_render_draws_t *d,
     ecs_entity_t e,
-    float *out)
+    float *out,
+    box_draw_key_t *key)
 {
     const DrawRange *range = NULL;
-    DrawRange card;
+    DrawRange card, placed;
+    key->view_height = 0.0f;
+    key->range_limit = 0.0f;
     ecs_entity_t cur = e;
     out[0] = out[1] = out[2] = 0.0f;
     while (cur && !range) {
-        range = box_draws_card_range(d, cur, ecs_get(world, cur, DrawRange), &card);
+        range = box_draws_card_range(d, cur, ecs_get(world, cur, DrawRange), &card, key);
         cur = ecs_get_parent(world, cur);
+    }
+
+    if (d && d->placed_impostor) {
+        range = box_draws_impostor_range(d, d->placed_impostor, range, &placed, key);
     }
 
     if (range) {

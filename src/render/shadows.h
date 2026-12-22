@@ -13,8 +13,13 @@
 /** A cascade fitted to a slice of the view frustum */
 typedef struct box_render_cascade_t {
     mat4 matrix;            /**< World to shadow clip space, reversed Z: 1 nearest the light */
+    float ortho_height;         /**< Vertical span of the orthographic projection */
     float texel;            /**< World size of a texel of the cascade */
     float depth_range;      /**< World distance the depth of the cascade spans */
+    int32_t center[2];      /**< Center of the cascade along the light space x and y axes in
+                             *   texels, which a camera that moves shifts it by */
+    float far_;             /**< Light space depth of the far plane, farthest from the light,
+                             *   along the direction the light travels */
 } box_render_cascade_t;
 
 /** A light that asks for a tile of a shadow atlas */
@@ -41,12 +46,30 @@ typedef struct box_render_shadow_place_t {
 
 /** A region a shadow caster covered or covers after a change: it moved, was added or removed,
  * changed mesh, scale or surface, started or stopped casting, or, alpha tested, changed what its
- * alpha test reads: its alpha, the cutoff or UV transform of its material or its albedo image */
+ * alpha test reads: alpha, cutoff, VertexReveal, UV transform or albedo image of its material */
 typedef struct box_render_shadow_region_t {
     ecs_entity_t scene;     /**< Scene root of the caster, 0 for the default scene */
     float min[3];           /**< Minimum corner of its world bounds */
     float max[3];           /**< Maximum corner of its world bounds */
+    bool dynamic;           /**< The caster is a dynamic caster (box_draws_dynamic_caster), or
+                             *   the region is where its wind moves it, which the cascades
+                             *   draw in every frame instead of caching */
+    float reach[2];         /**< Calm reaches of the cascades that cache the change, from [0]
+                             *   up to [1] (box_gpu_shadow_dynamic): from the wind reach of the
+                             *   caster, or between its old and new one when that changed */
+    int8_t change;          /**< 1 when the caster appeared in the region, -1 when it left it,
+                             *   0 when it changed there */
+    uint64_t caster;        /**< Hash of the shadow the caster casts in the region, 0 when no
+                             *   other change cancels it (box_render_shadow_regions_cancel) */
 } box_render_shadow_region_t;
+
+/** Drop the pairs of regions where a caster left and an identical caster appeared, as when a
+ * placed record becomes an entity: the shadow is the same.
+ *
+ * @param regions box_render_shadow_region_t, the regions of the changes of an extract
+ */
+void box_render_shadow_regions_cancel(
+    ecs_vec_t *regions);
 
 /** Get the regions the shadow casters of a world covered before and after their changes since
  * the light extract last took them, recorded on the main thread by the draw extract.
@@ -54,20 +77,24 @@ typedef struct box_render_shadow_region_t {
  * The caller clears the vector once it tested the regions against the tiles.
  *
  * @param world The world
- * @return box_render_shadow_region_t, NULL without the draw extract
+ * @return box_render_shadow_region_t, NULL without the draw extract or while it does not record
+ * them (box_render_draws_shadow_record)
  */
 ecs_vec_t* box_render_draws_shadow_regions(
     const ecs_world_t *world);
 
 /** Set whether the draw extract of a world records the regions of changed shadow casters: while
- * a scene has a shadow atlas tile to keep. A tile that appears renders anyway.
+ * a scene has a shadow atlas tile to keep or a view renders shadows, whose cascades keep their
+ * static casters. A tile or a cascade that appears renders anyway.
  *
  * @param world The world
  * @param record Whether to record them
+ * @param dynamic Whether to also record those of the dynamic casters, which only the tiles read
  */
 void box_render_draws_shadow_record(
     const ecs_world_t *world,
-    bool record);
+    bool record,
+    bool dynamic);
 
 /** Get the offset a LightCookie moves its pattern by at a time: its offset plus its velocity
  * times the time, computed in double precision and wrapped to [0, size) on each axis.
@@ -81,11 +108,36 @@ void box_render_cookie_offset(
     double time,
     float *out);
 
+/** Get the offset a LightCookie moves its pattern by at a time as box_render_cookie_offset
+ * does, wrapped to [0, BOX_RENDER_CLOUD_WEATHER_TILES size) and kept in double precision.
+ *
+ * @param cookie The cookie
+ * @param time Seconds the world has advanced in total
+ * @param out Receives the two components in world units
+ */
+void box_render_cookie_drift(
+    const LightCookie *cookie,
+    double time,
+    double *out);
+
+/** Get the tile of a texture coordinate among the BOX_RENDER_CLOUD_WEATHER_TILES the weather
+ * of clouds repeats over, the one its wrapped fraction lies in.
+ *
+ * @param coord The texture coordinate, in tiles
+ * @param frac The coordinate wrapped to [0, 1) as the backend reads it
+ * @return The tile, 0 to BOX_RENDER_CLOUD_WEATHER_TILES - 1
+ */
+uint32_t box_render_cloud_tile(
+    double coord,
+    float frac);
+
 /** Resolve the LightCookie of the first directional light of a view for the backend.
  *
  * @param world The world
  * @param light The entity of the light
  * @param time Seconds the game has advanced in total, GameTime.time, in double precision
+ * @param cloud_time Seconds the clouds have advanced in total, the effect time, which moves
+ *                   the CloudLayer of a cookie with clouds as it moves in the sky
  * @param out Receives the cookie, texture 0 when the light has none or it has no effect: no
  *            texture, a texture without an image yet, a size at or below 0 or a strength of 0
  */
@@ -93,6 +145,7 @@ void box_render_cookie_resolve(
     const ecs_world_t *world,
     ecs_entity_t light,
     double time,
+    double cloud_time,
     box_render_view_cookie_t *out);
 
 /** Register the system that resolves the shadow settings of every view of the packet.
@@ -106,15 +159,15 @@ void box_render_cookie_resolve(
 void box_render_shadows_init(
     ecs_world_t *world);
 
-/** Get the cascades of a view the last shadow extract scheduled to render.
+/** Get the frames the cascades of a view take to all render again after the light direction
+ * changed: one with a budget of 0 or of every cascade; else the first cascade renders in every
+ * frame while the budget allows another and the rest of the budget goes to the others in turn.
  *
- * @param world The world
- * @param view The view entity
- * @return Mask of the cascades, bit i for cascade i, 0 for a view without cascades
+ * @param shadows The resolved shadows of the view
+ * @return The frames, 0 for a view without cascades
  */
-uint32_t box_render_shadow_rendered(
-    const ecs_world_t *world,
-    ecs_entity_t view);
+int32_t box_render_shadow_refresh_frames(
+    const box_render_view_shadows_t *shadows);
 
 /** Resolve shadow settings: every field is clamped to its valid range and an even
  * filter_size rounds up to the next odd one, other values apply as set.
@@ -143,6 +196,18 @@ void box_render_shadow_splits(
     float lambda,
     int32_t cascades,
     float *out);
+
+/** Group compatible shadow projections.
+ *
+ * @param proj Cascade projection matrices
+ * @param s Shadow state of the view
+ * @param first Receives the starting index of each group
+ * @return Number of groups
+ */
+int32_t box_render_shadow_groups(
+    mat4 proj,
+    const box_render_view_shadows_t *s,
+    int32_t *first);
 
 /** Fit a cascade around the bounding sphere of a slice of the view frustum.
  *

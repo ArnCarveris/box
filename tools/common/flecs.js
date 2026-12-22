@@ -1162,8 +1162,8 @@ const flecs = {
                 return undefined;
               }
 
-              const features = adapter.features.has("timestamp-query") ?
-                ["timestamp-query"] : [];
+              const features = ["timestamp-query", "texture-compression-bc",
+                "texture-compression-astc"].filter((f) => adapter.features.has(f));
               return adapter.requestDevice({
                 requiredFeatures: features,
                 requiredLimits: {

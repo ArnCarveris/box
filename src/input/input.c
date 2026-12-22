@@ -166,6 +166,7 @@ void BoxInputImport(
     Input *in = ecs_singleton_ensure(world, Input);
     in->focused = true;
     in->text = ecs_os_strdup("");
+    in->mac = box_input_platform_mac();
     ecs_singleton_modified(world, Input);
 
     ecs_system(world, {

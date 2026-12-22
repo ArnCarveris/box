@@ -109,6 +109,7 @@ shaders {
       surfaces: true
     }
   }
+
   opaque_double_sided {
     MeshShader: {
       alpha_cutout: true,
@@ -119,6 +120,7 @@ shaders {
       surfaces: true
     }
   }
+
   glass { MeshShader: {transmission: true} }
 }
 
@@ -146,7 +148,6 @@ view {
       enabled: hud.screen.options.body.shadows[Checkbox.mut].current,
       cascades: 3,
       resolution: 2048,
-      interval: [1, 2, 2],
       max_distance: 120
     },
     effects: [

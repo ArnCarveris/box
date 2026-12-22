@@ -444,7 +444,7 @@ static void effects_rgb9e5_decode(
     out[2] = (float)((texel >> 18) & 0x1FFu) * scale;
 }
 
-/** Map a linear color with Tony McMapface, as etc/shaders/tonemap.wgsl does without its dither:
+/** Map a linear color with Tony McMapface, as etc/shaders/include/post.wgsl does without dither:
  * the LUT sampled with trilinear filtering at c / (c + 1), with half texel insets.
  *
  * @param lut The texels of the LUT, as box_render_tony_load returns them
@@ -1851,6 +1851,47 @@ void Effects_smaa_softens_diagonal_edge(void) {
     ecs_fini(world);
 }
 
+void Effects_smaa_partial_groups(void) {
+    ecs_entity_t camera;
+    ecs_world_t *world = effects_world(&camera);
+    ecs_entity_t tonemap = ecs_new(world), smaa = ecs_new(world);
+    ecs_add(world, tonemap, Tonemap);
+    ecs_add(world, smaa, Smaa);
+    ecs_entity_t chain[2] = {tonemap, smaa};
+    smaa_view_set(world, ecs_new(world), camera, true, chain, 2);
+    smaa_quad(world, 4.8f);
+    ecs_set(world, ecs_new(world), Surface, {.width = 63, .height = 61,
+        .write_to_file = "smaa_partial.png", .resolution_scale = 1});
+    ecs_progress(world, 1.0f / 60);
+    ecs_progress(world, 1.0f / 60);
+    box_render_sync(world);
+    char *path = flecs_asprintf("%s/smaa_partial.png",
+        ecs_singleton_get(world, AppStatus)->tmp_dir);
+    int w, h, n;
+    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
+    test_assert(px != NULL);
+    test_int(w, 63);
+    test_int(h, 61);
+    int x, y, right = 0, bottom = 0;
+    for (y = 0; y < h; y ++) {
+        for (x = 0; x < w; x ++) {
+            int c = px[4 * (y * w + x)];
+            if (c > 8 && c < 247) {
+                right += x >= 48;
+                bottom += y >= 48;
+            }
+        }
+    }
+
+    test_assert(right >= 8);
+    test_assert(bottom >= 8);
+    test_assert(px[(30 * w + 31) * 4] > 250);
+    test_assert(px[(60 * w + 62) * 4] < 4);
+    stbi_image_free(px);
+    ecs_os_free(path);
+    ecs_fini(world);
+}
+
 void Effects_smaa_keeps_flat_areas(void) {
     // lighting/effects
     ecs_entity_t camera;
@@ -2524,7 +2565,7 @@ static void grading_saturate(
     }
 }
 
-/** Grade a linear color as etc/shaders/grading.wgsl does.
+/** Grade a linear color as etc/shaders/include/grading.wgsl does.
  *
  * @param g The resolved settings
  * @param display The input is in display range, after a Tonemap
@@ -3072,6 +3113,121 @@ void Effects_vignette_zero_disabled_same_entity(void) {
     ecs_os_free(a);
     ecs_os_free(px);
     ecs_os_free(base);
+    ecs_fini(world);
+}
+
+void Effects_chain_same_effect_twice_applies_twice(void) {
+    // lighting/effects
+    ecs_entity_t camera, view;
+    ecs_world_t *world = vignette_world(&camera, &view, 64, 64, "vignette_twice.png");
+    Vignette value = vignette_defaults();
+    value.radius = 0.4f;
+    value.smoothness = 0.3f;
+    value.intensity = 0.3f;
+    ecs_entity_t first = vignette_effect(world, &value);
+    ecs_entity_t second = vignette_effect(world, &value);
+    ecs_entity_t both[2] = { first, second };
+    unsigned char *once = vignette_frame(world, view, camera, both, 1, 64, 64,
+        "vignette_twice.png");
+    unsigned char *twice = vignette_frame(world, view, camera, both, 2, 64, 64,
+        "vignette_twice.png");
+    box_render_gpu_stats_t before, after;
+    test_bool(box_render_gpu_stats(world, &before), true);
+    ecs_progress(world, 1.0f / 60);
+    box_render_sync(world);
+    test_bool(box_render_gpu_stats(world, &after), true);
+    int32_t passes_twice = after.count.api.render_passes - before.count.api.render_passes;
+    ecs_os_free(vignette_frame(world, view, camera, both, 1, 64, 64, "vignette_twice.png"));
+    test_bool(box_render_gpu_stats(world, &before), true);
+    ecs_progress(world, 1.0f / 60);
+    box_render_sync(world);
+    test_bool(box_render_gpu_stats(world, &after), true);
+    int32_t passes_once = after.count.api.render_passes - before.count.api.render_passes;
+    const int32_t corners[4][2] = {{0, 0}, {63, 0}, {0, 63}, {63, 63}};
+    int32_t i, c;
+    for (i = 0; i < 4; i ++) {
+        const unsigned char *po = vignette_px(once, 64, corners[i][0], corners[i][1]);
+        const unsigned char *pt = vignette_px(twice, 64, corners[i][0], corners[i][1]);
+        for (c = 0; c < 3; c ++) {
+            test_assert(abs((int)po[c] - effects_srgb8(0.7f)) <= 2);
+            test_assert(abs((int)pt[c] - effects_srgb8(0.49f)) <= 2);
+        }
+    }
+
+    test_assert(vignette_px(twice, 64, 32, 32)[0] >= 254);
+    test_int(passes_twice, passes_once + 1);
+
+    ecs_os_free(once);
+    ecs_os_free(twice);
+    ecs_fini(world);
+}
+
+void Effects_chain_reuses_resolve(void) {
+    ecs_entity_t camera, view;
+    const char *file = "chain_resolve.png";
+    ecs_world_t *world = vignette_world(&camera, &view, 64, 64, file);
+    Vignette value = vignette_defaults();
+    value.intensity = 0.7f;
+    value.radius = 0.4f;
+    value.smoothness = 0.3f;
+    ecs_entity_t vignette = vignette_effect(world, &value);
+    ecs_entity_t tonemap = ecs_new(world), aa = ecs_new(world);
+    ecs_add(world, tonemap, Tonemap);
+    ecs_add(world, aa, Smaa);
+    ecs_entity_t first[] = {tonemap, vignette, aa};
+    ecs_entity_t second[] = {vignette, tonemap};
+    unsigned char *a = vignette_frame(world, view, camera, first, 3, 64, 64, file);
+    box_render_gpu_stats_t before, after;
+    test_bool(box_render_gpu_stats(world, &before), true);
+    unsigned char *b = vignette_frame(world, view, camera, second, 2, 64, 64, file);
+    test_bool(box_render_gpu_stats(world, &after), true);
+    test_int(after.count.pipelines, before.count.pipelines);
+    test_int(after.count.compiles, before.count.compiles);
+    test_int(after.count.errors, 0);
+    test_assert(vignette_diff(a, b, 64 * 64) > 1);
+    test_assert(abs(vignette_px(a, 64, 32, 32)[0] - vignette_px(b, 64, 32, 32)[0]) <= 2);
+    ecs_os_free(b);
+    ecs_os_free(a);
+    ecs_fini(world);
+}
+
+void Effects_chain_pointwise_effects_one_pass(void) {
+    // lighting/effects
+    ecs_entity_t camera, view;
+    ecs_world_t *world = vignette_world(&camera, &view, 64, 64, "pointwise.png");
+    ecs_entity_t cube = effects_cube(world, 0, 1, 8, (Rgb){255, 255, 255});
+    Vignette value = vignette_defaults();
+    ecs_entity_t effects[5] = {
+        ecs_new(world), ecs_new(world), ecs_new(world), ecs_new(world),
+        vignette_effect(world, &value)
+    };
+    ecs_set(world, effects[0], HeightFog, {.density = 0.1f, .falloff = 0, .max_opacity = 1,
+        .color = {255, 160, 80}, .ambient_inscatter = 1});
+    ecs_set(world, effects[1], Bloom, {.intensity = 0.5f, .threshold = 1,
+        .high_pass_frequency = 1, .max_mip_dimension = 512});
+    ecs_add(world, effects[2], Tonemap);
+    ecs_set_ptr(world, effects[3], ColorGrading, (&(ColorGrading){.exposure = 0.5f,
+        .contrast = 1, .saturation = 1, .gamma = {1, 1, 1}, .gain = {1, 1, 1},
+        .lut_strength = 1}));
+    const ecs_entity_t *chains[3] = { &effects[2], &effects[1], effects };
+    int32_t counts[3] = { 1, 4, 5 };
+    int32_t passes[3], k;
+    for (k = 0; k < 3; k ++) {
+        box_render_gpu_stats_t before, after;
+        ecs_os_free(vignette_frame(world, view, camera, chains[k], counts[k], 64, 64,
+            "pointwise.png"));
+        test_bool(box_render_gpu_stats(world, &before), true);
+        ecs_progress(world, 1.0f / 60);
+        box_render_sync(world);
+        test_bool(box_render_gpu_stats(world, &after), true);
+        test_int(after.count.errors, before.count.errors);
+        passes[k] = after.count.api.render_passes - before.count.api.render_passes;
+    }
+
+    test_int(passes[0], passes[1]);
+    test_int(passes[0], passes[2]);
+
+    ecs_delete(world, cube);
     ecs_fini(world);
 }
 
@@ -3629,6 +3785,57 @@ void Effects_depth_of_field_blurs_near_and_far(void) {
     test_int(stats.count.errors, 0);
     ecs_os_free(base);
     ecs_os_free(px);
+    ecs_fini(world);
+}
+
+void Effects_depth_of_field_clear_tiles(void) {
+    ecs_entity_t camera, view;
+    ecs_world_t *world = dof_world(&camera, &view, "dof_tiles.png");
+    DepthOfField value = dof_wide();
+    ecs_entity_t dof = dof_effect(world, &value);
+    unsigned char *base = dof_frame(world, view, camera, NULL, 0, true, "dof_tiles.png");
+    unsigned char *blur = dof_frame(world, view, camera, &dof, 1, true, "dof_tiles.png");
+    test_assert(dof_edge(blur, 0) < dof_edge(base, 0) / 2);
+    test_assert(dof_edge(blur, 2) < dof_edge(base, 2) / 2);
+
+    value.mode = DofTiltShift;
+    value.tilt_center = 0.5f;
+    value.tilt_band = 1;
+    ecs_set_ptr(world, dof, DepthOfField, &value);
+    unsigned char *sharp = dof_frame(world, view, camera, &dof, 1, true, "dof_tiles.png");
+    test_assert(dof_diff(base, sharp) <= 1);
+    value = dof_wide();
+    ecs_set_ptr(world, dof, DepthOfField, &value);
+    unsigned char *again = dof_frame(world, view, camera, &dof, 1, true, "dof_tiles.png");
+    test_assert(dof_diff(blur, again) <= 1);
+
+    ecs_os_free(base);
+    ecs_os_free(blur);
+    ecs_os_free(sharp);
+    ecs_os_free(again);
+    ecs_fini(world);
+}
+
+void Effects_depth_of_field_layered(void) {
+    ecs_entity_t camera, view;
+    ecs_world_t *world = dof_world(&camera, &view, "dof_layered.png");
+    DepthOfField value = dof_wide();
+    DepthOfField sharp = dof_wide();
+    sharp.mode = DofTiltShift;
+    sharp.tilt_center = 0.5f;
+    sharp.tilt_band = 1;
+    ecs_entity_t chain[] = {dof_effect(world, &value), dof_effect(world, &sharp)};
+    int32_t i;
+    for (i = 0; i < 2; i ++) {
+        value.near_blur = i == 0;
+        ecs_set_ptr(world, chain[0], DepthOfField, &value);
+        unsigned char *a = dof_frame(world, view, camera, chain, 1, true, "dof_layered.png");
+        unsigned char *b = dof_frame(world, view, camera, chain, 2, true, "dof_layered.png");
+        test_assert(dof_diff(a, b) <= 1);
+        ecs_os_free(a);
+        ecs_os_free(b);
+    }
+
     ecs_fini(world);
 }
 

@@ -970,6 +970,75 @@ void Material_texture_mapping_fit_arch(void) {
     box_render_null_free(null);
 }
 
+/** An IcoSphere that inherits a MappingFit fits whole repeats to its UVs like a Sphere, which run
+ * around the axis and from pole to pole. */
+void Material_texture_mapping_fit_icosphere(void) {
+    // materials/texture_mapping
+    box_render_null_t *null;
+    ecs_world_t *world = mapping_world(&null);
+    ecs_entity_t prefab = ecs_new_w_id(world, EcsPrefab);
+    ecs_set(world, prefab, Rgb, {200, 100, 50});
+    ecs_set(world, prefab, TextureMapping, {.mode = MappingFit, .size = 1});
+
+    ecs_entity_t ico = ecs_new_w_pair(world, EcsIsA, prefab);
+    ecs_set(world, ico, Position, {0, 0, 0});
+    ecs_set(world, ico, IcoSphere, {.segments = 2, .smooth = true, .radius = 0.5f});
+    mapping_frame(world);
+    mapping_frame(world);
+
+    const TextureFit *fit = ecs_get(world, ico, TextureFit);
+    test_assert(fit != NULL);
+    test_flt(fit->wall_u, 3);
+    test_flt(fit->wall_v, 2);
+    test_uint(fit->caps, 0);
+    test_uint(fit->bounds, 0);
+    test_uint(mapping_record(world, ico)->mapping & 0xff, BOX_RENDER_MAPPING_FIT_UV);
+    test_flt(mapping_record(world, ico)->uv[0], 3);
+    test_flt(mapping_record(world, ico)->uv[1], 2);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+/** A Lathe, whose UVs follow its profile, that inherits a MappingFit keeps its own UVs instead of
+ * projecting the bounds of a unit mesh it does not have. */
+void Material_texture_mapping_fit_lathe(void) {
+    // materials/texture_mapping
+    box_render_null_t *null;
+    ecs_world_t *world = mapping_world(&null);
+    ecs_entity_t prefab = ecs_new_w_id(world, EcsPrefab);
+    ecs_set(world, prefab, Rgb, {200, 100, 50});
+    ecs_set(world, prefab, TextureMapping, {.mode = MappingFit, .size = 1});
+
+    ecs_entity_t profile = ecs_new(world);
+    Path2D path = { .start = {1, -1} };
+    ecs_vec_init_t(NULL, &path.segments, PathSegment2D, 1);
+    ecs_vec_set_count_t(NULL, &path.segments, PathSegment2D, 1);
+    *ecs_vec_first_t(&path.segments, PathSegment2D) =
+        (PathSegment2D){ .kind = PathLine, .end = {1, 1} };
+    ecs_set_ptr(world, profile, Path2D, &path);
+    ecs_vec_fini_t(NULL, &path.segments, PathSegment2D);
+
+    ecs_entity_t lathe = ecs_new_w_pair(world, EcsIsA, prefab);
+    ecs_set(world, lathe, Position, {0, 0, 0});
+    ecs_set(world, lathe, Lathe, {.profile = profile, .cap_start = true, .cap_end = true});
+    mapping_frame(world);
+    mapping_frame(world);
+
+    const TextureFit *fit = ecs_get(world, lathe, TextureFit);
+    test_assert(fit != NULL);
+    test_flt(fit->wall_u, 1);
+    test_flt(fit->wall_v, 1);
+    test_uint(fit->caps, 0);
+    test_uint(fit->bounds, 0);
+    test_uint(mapping_record(world, lathe)->mapping & 0xff, BOX_RENDER_MAPPING_FIT_UV);
+    test_flt(mapping_record(world, lathe)->uv[0], 1);
+    test_flt(mapping_record(world, lathe)->uv[1], 1);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
 /** The TextureFit follows the scale, the shape and the size of the mapping, and goes with the
  * MappingFit. */
 void Material_texture_mapping_fit_updates(void) {
@@ -1015,6 +1084,270 @@ void Material_texture_mapping_fit_updates(void) {
     test_uint(mapping_record(world, e)->mapping, MappingObject);
     test_flt(mapping_record(world, e)->mapping_size, 2);
     test_flt(mapping_record(world, e)->uv[0], 1);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+/** A frame in which no input of a TextureFit changed fits no shape, however many have one. */
+void Material_texture_mapping_fit_idle(void) {
+    // materials/texture_mapping
+    box_render_null_t *null;
+    ecs_world_t *world = mapping_world(&null);
+    ecs_entity_t prefab = ecs_new_w_id(world, EcsPrefab);
+    ecs_set(world, prefab, Rgb, {200, 100, 50});
+    ecs_set(world, prefab, TextureMapping, {.mode = MappingFit, .size = 1});
+    int32_t i;
+    for (i = 0; i < 100; i ++) {
+        ecs_entity_t e = ecs_new_w_pair(world, EcsIsA, prefab);
+        ecs_set(world, e, Position, {(float)i, 0, 0});
+        ecs_set(world, e, Cylinder, {.length = 2, .radius = 0.5f, .smooth = true});
+    }
+
+    mapping_frame(world);
+    mapping_frame(world);
+    mapping_frame(world);
+    box_render_draws_stats_t stats;
+    box_render_draws_stats(world, &stats);
+    test_int(stats.fitted, 0);
+    mapping_frame(world);
+    box_render_draws_stats(world, &stats);
+    test_int(stats.fitted, 0);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+/** A shape refits when the Scale of an ancestor changes its world scale, and only that shape. */
+void Material_texture_mapping_fit_parent_scale(void) {
+    // materials/texture_mapping
+    box_render_null_t *null;
+    ecs_world_t *world = mapping_world(&null);
+    ecs_entity_t parent = ecs_new(world);
+    ecs_set(world, parent, Position, {0, 0, 0});
+    ecs_entity_t e = ecs_new_w_pair(world, EcsChildOf, parent);
+    ecs_set(world, e, Position, {0, 0, 0});
+    ecs_set(world, e, Cylinder, {.length = 2, .radius = 0.5f, .smooth = true});
+    ecs_set(world, e, Rgb, {200, 100, 50});
+    ecs_set(world, e, TextureMapping, {.mode = MappingFit, .size = 1});
+    ecs_entity_t other = ecs_new(world);
+    ecs_set(world, other, Position, {4, 0, 0});
+    ecs_set(world, other, Cylinder, {.length = 2, .radius = 0.5f, .smooth = true});
+    ecs_set(world, other, TextureMapping, {.mode = MappingFit, .size = 1});
+    mapping_frame(world);
+    mapping_frame(world);
+    test_flt(ecs_get(world, e, TextureFit)->wall_u, 3);
+    test_flt(ecs_get(world, e, TextureFit)->wall_v, 2);
+
+    ecs_set(world, parent, Scale, {2, 3, 2});
+    mapping_frame(world);
+    box_render_draws_stats_t stats;
+    box_render_draws_stats(world, &stats);
+    test_int(stats.fitted, 1);
+    const TextureFit *fit = ecs_get(world, e, TextureFit);
+    test_flt(fit->wall_u, 6);
+    test_flt(fit->wall_v, 6);
+    test_flt(mapping_record(world, e)->uv[0], 6);
+    test_flt(mapping_record(world, e)->uv[1], 6);
+    test_flt(ecs_get(world, other, TextureFit)->wall_u, 3);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+/** A shape with DynamicTransform refits every frame, as its world scale follows its Scale. */
+void Material_texture_mapping_fit_dynamic(void) {
+    // materials/texture_mapping
+    box_render_null_t *null;
+    ecs_world_t *world = mapping_world(&null);
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Position, {0, 0, 0});
+    ecs_add(world, e, DynamicTransform);
+    ecs_set(world, e, Cylinder, {.length = 2, .radius = 0.5f, .smooth = true});
+    ecs_set(world, e, Rgb, {200, 100, 50});
+    ecs_set(world, e, TextureMapping, {.mode = MappingFit, .size = 1});
+    mapping_frame(world);
+    mapping_frame(world);
+    test_flt(ecs_get(world, e, TextureFit)->wall_v, 2);
+
+    Scale *s = ecs_ensure(world, e, Scale);
+    s->x = 1;
+    s->y = 4;
+    s->z = 1;
+    mapping_frame(world);
+    mapping_frame(world);
+    test_flt(ecs_get(world, e, TextureFit)->wall_v, 8);
+    test_flt(ecs_get(world, e, TextureFit)->wall_u, 3);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+/** The instances of a prefab refit when the size of the MappingFit they inherit changes. */
+void Material_texture_mapping_fit_prefab_mapping(void) {
+    // materials/texture_mapping
+    box_render_null_t *null;
+    ecs_world_t *world = mapping_world(&null);
+    ecs_entity_t prefab = ecs_new_w_id(world, EcsPrefab);
+    ecs_set(world, prefab, Rgb, {200, 100, 50});
+    ecs_set(world, prefab, TextureMapping, {.mode = MappingFit, .size = 1});
+    ecs_entity_t a = ecs_new_w_pair(world, EcsIsA, prefab);
+    ecs_set(world, a, Position, {0, 0, 0});
+    ecs_set(world, a, Cylinder, {.length = 4, .radius = 0.5f, .smooth = true});
+    ecs_entity_t b = ecs_new_w_pair(world, EcsIsA, prefab);
+    ecs_set(world, b, Position, {4, 0, 0});
+    ecs_set(world, b, Cylinder, {.length = 8, .radius = 0.5f, .smooth = true});
+    mapping_frame(world);
+    mapping_frame(world);
+    test_flt(ecs_get(world, a, TextureFit)->wall_v, 4);
+    test_flt(ecs_get(world, b, TextureFit)->wall_v, 8);
+
+    ecs_set(world, prefab, TextureMapping, {.mode = MappingFit, .size = 2});
+    mapping_frame(world);
+    test_flt(ecs_get(world, a, TextureFit)->wall_v, 2);
+    test_flt(ecs_get(world, b, TextureFit)->wall_v, 4);
+    test_flt(mapping_record(world, b)->uv[1], 4);
+
+    ecs_set(world, prefab, TextureMapping, {.mode = MappingObject, .size = 2});
+    mapping_frame(world);
+    test_assert(!ecs_has(world, a, TextureFit));
+    test_assert(!ecs_has(world, b, TextureFit));
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+/** A shape that loses its round shape for a Box loses its TextureFit, as the shader then fits
+ * its bounds. */
+void Material_texture_mapping_fit_shape_removed(void) {
+    // materials/texture_mapping
+    box_render_null_t *null;
+    ecs_world_t *world = mapping_world(&null);
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Position, {0, 0, 0});
+    ecs_set(world, e, Cylinder, {.length = 2, .radius = 0.5f, .smooth = true});
+    ecs_set(world, e, Rgb, {200, 100, 50});
+    ecs_set(world, e, TextureMapping, {.mode = MappingFit, .size = 1});
+    mapping_frame(world);
+    mapping_frame(world);
+    test_assert(ecs_has(world, e, TextureFit));
+
+    ecs_remove(world, e, Cylinder);
+    ecs_set(world, e, Box, {1, 1, 1});
+    mapping_frame(world);
+    mapping_frame(world);
+    test_assert(!ecs_has(world, e, TextureFit));
+    test_uint(mapping_record(world, e)->mapping, BOX_RENDER_MAPPING_FIT);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+/** With TextureLengths a MappingObject packs as MappingUv with the UV scale over its size, so
+ * UVs that are lengths repeat every size units; without one it packs as before. */
+void Material_texture_mapping_lengths_pack(void) {
+    // materials/texture_mapping
+    box_render_material_t record, plain;
+    box_draws_material_pack(&plain, &(box_draw_material_t){ .fade = 1 });
+
+    TextureMapping object = { .mode = MappingObject, .size = 2.5f, .blend = 0.5f };
+    box_draws_material_pack(&record, &(box_draw_material_t){
+        .mapping = &object, .lengths = true, .fade = 1 });
+    test_uint(record.mapping, MappingUv);
+    test_flt(record.mapping_size, 0);
+    test_flt(record.uv[0], 0.4f);
+    test_flt(record.uv[1], 0.4f);
+    record.uv[0] = 1;
+    record.uv[1] = 1;
+    test_assert(!ecs_os_memcmp_t(&record, &plain, box_render_material_t));
+
+    TextureTransform tt = { .scale_x = 2, .scale_y = 4, .offset_x = 0.5f, .offset_y = 0.25f };
+    TextureMapping zero = { .mode = MappingObject, .size = 0 };
+    box_draws_material_pack(&record, &(box_draw_material_t){
+        .mapping = &zero, .uv = &tt, .lengths = true, .fade = 1 });
+    test_uint(record.mapping, MappingUv);
+    test_flt(record.uv[0], 2);
+    test_flt(record.uv[1], 4);
+    test_flt(record.uv[2], 0.5f);
+    test_flt(record.uv[3], 0.25f);
+
+    box_draws_material_pack(&record, &(box_draw_material_t){
+        .mapping = &object, .uv = &tt, .lengths = true, .fade = 1 });
+    test_flt(record.uv[0], 0.8f);
+    test_flt(record.uv[1], 1.6f);
+    test_flt(record.uv[2], 0.5f);
+    test_flt(record.uv[3], 0.25f);
+
+    box_draws_material_pack(&record, &(box_draw_material_t){ .mapping = &object, .fade = 1 });
+    test_uint(record.mapping & 0xff, MappingObject);
+    test_flt(record.mapping_size, 2.5f);
+    test_flt(record.uv[0], 1);
+}
+
+/** A Roof that inherits a MappingObject gets TextureLengths and a material slot of its own whose
+ * record maps its UVs over the size, a Box and a BeveledPrism share the slot of their prefab;
+ * the Roof loses it with another mapping and gets it again with a MappingObject. */
+void Material_texture_mapping_lengths_shapes(void) {
+    // materials/texture_mapping
+    box_render_null_t *null;
+    ecs_world_t *world = mapping_world(&null);
+    test_assert(ecs_script_run(world, "lengths",
+        "using box.transform\n"
+        "using box.geometry\n"
+        "using box.material\n"
+        "prefab base {\n"
+        "  Rgb: {200, 100, 50}\n"
+        "  texture.Mapping: {mode: MappingObject, size: 2}\n"
+        "}\n"
+        "box : base { Box: {3, 2, 1} }\n"
+        "prism : base {\n"
+        "  Position: {4, 0, 0}\n"
+        "  BeveledPrism: {footprint: [{-1, -1}, {1, -1}, {0, 1}], depth: 2}\n"
+        "}\n"
+        "roof : base {\n"
+        "  Position: {8, 0, 0}\n"
+        "  Roof: {footprint: [{-2, 2}, {2, 2}, {2, -2}, {-2, -2}]}\n"
+        "}\n", NULL) == 0);
+    ecs_entity_t prefab = ecs_lookup(world, "base");
+    ecs_entity_t box = ecs_lookup(world, "box");
+    ecs_entity_t prism = ecs_lookup(world, "prism");
+    ecs_entity_t roof = ecs_lookup(world, "roof");
+    mapping_frame(world);
+    mapping_frame(world);
+
+    test_assert(!ecs_has_id(world, prefab, TextureLengths));
+    test_assert(!ecs_has_id(world, box, TextureLengths));
+    test_assert(!ecs_has_id(world, prism, TextureLengths));
+    test_uint(ecs_get(world, box, MaterialId)->value, ecs_get(world, prefab, MaterialId)->value);
+    test_uint(ecs_get(world, prism, MaterialId)->value,
+        ecs_get(world, prefab, MaterialId)->value);
+    test_uint(mapping_record(world, prism)->mapping, MappingObject);
+
+    test_assert(ecs_owns_id(world, roof, TextureLengths));
+    test_assert(ecs_get(world, roof, MaterialId)->value !=
+        ecs_get(world, prefab, MaterialId)->value);
+    const box_render_material_t *record = mapping_record(world, roof);
+    test_uint(record->mapping, MappingUv);
+    test_flt(record->uv[0], 0.5f);
+    test_flt(record->uv[1], 0.5f);
+    test_uint(record->color, 200u | (100u << 8) | (50u << 16));
+
+    ecs_set(world, prefab, TextureMapping, {.mode = MappingWorld, .size = 2});
+    mapping_frame(world);
+    mapping_frame(world);
+    test_assert(!ecs_has_id(world, roof, TextureLengths));
+    record = mapping_record(world, roof);
+    test_uint(record->mapping & 0xff, MappingWorld);
+    test_flt(record->uv[0], 1);
+
+    ecs_set(world, prefab, TextureMapping, {.mode = MappingObject, .size = 4});
+    mapping_frame(world);
+    mapping_frame(world);
+    test_assert(ecs_owns_id(world, roof, TextureLengths));
+    record = mapping_record(world, roof);
+    test_uint(record->mapping, MappingUv);
+    test_flt(record->uv[0], 0.25f);
+    test_flt(record->uv[1], 0.25f);
 
     ecs_fini(world);
     box_render_null_free(null);
@@ -2569,4 +2902,101 @@ void Material_water_shore_wrap(void) {
             test_assert(fabsf(d - 1.0f / (60.0f * period)) < 1e-4f);
         }
     }
+}
+
+static char material_error[1024];
+
+static void material_capture_error(
+    int32_t level,
+    const char *file,
+    int32_t line,
+    const char *msg)
+{
+    (void)file;
+    (void)line;
+    int32_t n = 0;
+    if (level > -3 || material_error[0]) {
+        return;
+    }
+
+    for (; *msg && n < ECS_SIZEOF(material_error) - 1; msg ++) {
+        if (*msg == '\033') {
+            while (*msg && *msg != 'm') {
+                msg ++;
+            }
+        } else {
+            material_error[n ++] = *msg;
+        }
+    }
+
+    material_error[n] = '\0';
+}
+
+/** A texture name that does not resolve in a PbrTextures of a prefab child fails the update of
+ * its script with an error at its line, and the child and its instances keep the PbrTextures and
+ * the texture Mapping of the last good evaluation. */
+void Material_unresolved_texture_keeps_last_good(void) {
+    // materials/textures
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_script(world, {
+        .entity = ecs_entity(world, { .name = "textures" }),
+        .code = "wood {}\n"
+    });
+    ecs_entity_t lib = ecs_script(world, {
+        .entity = ecs_entity(world, { .name = "lib" }),
+        .code =
+            "using box.material\n"
+            "@tree ChildOf\n"
+            "prefab Thing {\n"
+            "  child {\n"
+            "    PbrTextures: {albedo: wood}\n"
+            "    box.material.texture.Mapping: {mode: MappingFit, size: 2}\n"
+            "  }\n"
+            "}\n"
+    });
+    ecs_script(world, {
+        .entity = ecs_entity(world, { .name = "scene" }),
+        .code = "thing : Thing {}\n"
+    });
+    ecs_entity_t wood = ecs_lookup(world, "wood");
+    ecs_entity_t child = ecs_lookup(world, "Thing.child");
+    ecs_entity_t inst = ecs_lookup(world, "thing.child");
+    test_assert(wood != 0);
+    test_assert(child != 0);
+    test_assert(inst != 0);
+
+    material_error[0] = '\0';
+    ecs_os_api_log_t log = ecs_os_api.log_;
+    ecs_os_api.log_ = material_capture_error;
+    int r = ecs_script_update(world, lib, 0,
+        "using box.material\n"
+        "@tree ChildOf\n"
+        "prefab Thing {\n"
+        "  child {\n"
+        "    PbrTextures: {albedo: undeclared_tex}\n"
+        "    box.material.texture.Mapping: {mode: MappingFit, size: 3}\n"
+        "  }\n"
+        "}\n");
+    ecs_os_api.log_ = log;
+    test_assert(r != 0);
+    test_assert(strstr(material_error, "lib: 5: unresolved reference 'undeclared_tex'") != NULL);
+    const EcsScript *s = ecs_get(world, lib, EcsScript);
+    test_assert(s->error != NULL);
+
+    ecs_progress(world, 0);
+    test_uint(ecs_lookup(world, "Thing.child"), child);
+    test_uint(ecs_lookup(world, "thing.child"), inst);
+    ecs_entity_t e[2] = {child, inst};
+    int32_t i;
+    for (i = 0; i < 2; i ++) {
+        const PbrTextures *t = ecs_get(world, e[i], PbrTextures);
+        test_assert(t != NULL);
+        test_uint(t->albedo, wood);
+        const TextureMapping *m = ecs_get(world, e[i], TextureMapping);
+        test_assert(m != NULL);
+        test_flt(m->size, 2);
+    }
+
+    ecs_fini(world);
 }

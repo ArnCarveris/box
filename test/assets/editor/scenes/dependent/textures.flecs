@@ -1,0 +1,6 @@
+using box.texture
+
+stone {
+  uv { nodes.Coords: {} }
+  Graph: {output: uv, width: 64}
+}

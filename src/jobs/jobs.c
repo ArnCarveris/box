@@ -35,6 +35,7 @@ typedef struct box_jobs_group_t {
     int32_t task_done;              /**< Jobs completed since the group was last idle, main
                                      *   thread */
     int32_t task_total;             /**< Jobs submitted since the group was last idle */
+    ecs_entity_t task_group;        /**< JobGroup of the task, 0 without a task */
 } box_jobs_group_t;
 
 typedef struct box_jobs_t box_jobs_t;
@@ -62,6 +63,8 @@ struct box_jobs_t {
     box_job_t *free_list;         /**< Jobs that can be reused */
     int32_t count;                /**< Jobs that did not complete */
     int32_t running;              /**< Jobs taken for work whose done flag is not set */
+    bool completing;              /**< A completion runs, main thread */
+    char *failure;                /**< Why the job whose completion runs failed, main thread */
 };
 
 /** Private singleton that holds the pool of a world */
@@ -240,6 +243,7 @@ static void box_jobs_fini(
         ecs_os_free(job);
     }
 
+    ecs_os_free(jobs->failure);
     ecs_os_free(jobs->groups);
     ecs_os_free(jobs->threads);
     ecs_os_free(jobs->workers_of);
@@ -463,10 +467,19 @@ static void box_jobs_complete(
     }
 
     if (job->desc.complete) {
+        jobs->completing = true;
         job->desc.complete(world, job->desc.ctx);
+        jobs->completing = false;
     }
 
 done:
+    if (group->task_group) {
+        box_task_finish(world, group->task_group,
+            job->desc.target ? job->desc.target : job->desc.entity, jobs->failure);
+    }
+
+    ecs_os_free(jobs->failure);
+    jobs->failure = NULL;
     if (job->desc.ctx_free) {
         job->desc.ctx_free(job->desc.ctx);
     }
@@ -644,6 +657,11 @@ int box_job_submit(
     jobs->count ++;
     ecs_os_cond_signal(jobs->wake);
     ecs_os_mutex_unlock(jobs->lock);
+    if (group->task_group) {
+        box_task_submit(world, group->task_group, desc->target ? desc->target : desc->entity,
+            1);
+    }
+
     result = 0;
 done:
     return result;
@@ -708,6 +726,10 @@ box_job_group_t box_job_group_init(
 
     ecs_map_init(&jobs->groups[result].requests, NULL);
     ecs_os_mutex_unlock(jobs->lock);
+    if (desc->task) {
+        jobs->groups[result].task_group = box_task_group(world, desc->task, desc->blocking);
+    }
+
 done:
     return result;
 }
@@ -733,6 +755,17 @@ void box_job_cancel(
 
 done:
     return;
+}
+
+void box_job_fail(
+    ecs_world_t *world,
+    const char *error)
+{
+    box_jobs_t *jobs = box_jobs_get(world);
+    if (jobs && jobs->completing) {
+        ecs_os_free(jobs->failure);
+        jobs->failure = ecs_os_strdup(error ? error : "failed");
+    }
 }
 
 int32_t box_job_group_working(

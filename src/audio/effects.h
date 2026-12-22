@@ -12,8 +12,6 @@
 #include "members.h"
 #include "slots.h"
 
-typedef struct box_audio_module_t box_audio_module_t;
-
 /** Type of the member an effect parameter is copied from */
 typedef enum box_audio_effect_value_t {
     BOX_AUDIO_EFFECT_FLOAT = 0,  /**< A float */

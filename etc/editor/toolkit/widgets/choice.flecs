@@ -1,0 +1,190 @@
+module box.toolkit
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.input
+using box.ui
+using box.types
+using box.std
+
+// A list to choose one option from. Choosing reports a change, the parent reads current.
+// target names what the list edits: when it changes, the list closes. A long option clips:
+// the list takes the width its parent gives it
+template Choice : Hot {
+  prop options: string[] = []
+  prop value: string = ""
+  prop locked: bool = false
+  prop icon: string = ""
+  prop target: string = ""
+
+  mut current: string = value
+  mut seen: string = value
+  mut bound: string = target
+  mut open = false
+  mut over: i32 = -1
+
+  const count = options.count()
+
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 7, 4}, spacing: 5}
+  Item: {width: {mode: Grow, min: 24, content_min: false},
+    height: {mode: Fixed, value: skin.control}}
+  Rect: {1, 1}
+  Rgb: locked ? skin.panel : hover || open ? skin.hover : skin.field
+  Border: {width: 1, radius: skin.radius, color: solid(open ? skin.accent : skin.line)}
+
+  if !locked {
+    Cursor: {CursorPointer}
+  }
+
+  if icon != "" {
+    Icon glyph(name: icon, size: 14)
+  }
+
+  shown {
+    Layout: {direction: Row, v: Middle}
+    Item: {width: {mode: Grow, content_min: false}}
+    ClipChildren
+
+    caption {
+      Text: {value: current, size: skin.font}
+      Rgb: locked ? skin.faint : skin.text
+    }
+  }
+
+  if !locked {
+    Icon arrow(name: "chevron_down", size: 12, color: skin.faint)
+  }
+
+  list {
+    Position: {0, 0, 6}
+    Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Bottom, y: -3, flip: true}
+
+    if open {
+      Layout: {direction: Column, padding: {4, 4, 4, 4}}
+      Item: {width: {mode: Grow}}
+      Rect: {1, 1}
+      Rgb: skin.popup
+      Border: {width: 1, radius: skin.radius + 1, color: solid(skin.edge)}
+      BoxShadow: {offset_y: -6, blur: 18, color: {0, 0, 0, 150}}
+      InputBlocker
+
+      for i in 0..count {
+        "option_{i}" {
+          Layout: {direction: Row, v: Middle, padding: {0, 0, 4, 8}, spacing: 4}
+          Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.row}}
+
+          if i == over {
+            Rect: {1, 1}
+            Rgb: skin.select
+            Border: {radius: 3}
+          }
+
+          Icon mark(name: options[i] == current ? "check" : "", size: 13, color: skin.accent)
+          caption {
+            Text: {value: options[i], size: skin.font}
+            Rgb: skin.text
+          }
+        }
+      }
+    }
+  }
+
+  async {
+    if value != seen {
+      seen = value
+      current = value
+    }
+  }
+
+  async {
+    if target != bound {
+      bound = target
+      seen = value
+      current = value
+      open = false
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.move(list)
+      const h = count * skin.row + 8
+      const i = flecs.script.math.floor((h / 2 - e.local_y - 4) / skin.row)
+      over = i >= 0 && i < count ? i : -1
+    }
+  }
+
+  async {
+    while true {
+      await on.leave(list)
+      over = -1
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.blur(this)
+
+      if e.target == this {
+        open = false
+      }
+    }
+  }
+
+  async {
+    while true {
+      const ev = await on.click(this)
+
+      if !locked {
+        if open && over >= 0 && reflect.within(ev.target, list) && options[over] != current {
+          current = options[over]
+          open = false
+          await ui.changed(this)
+        } else {
+          open = !open
+          over = open ? options.index_of(current) : -1
+        }
+      }
+    }
+  }
+
+  async {
+    while true {
+      const ev = await on.key_down(this)
+      const k = ev.key
+      const nav = k == "ArrowDown" || k == "ArrowUp" || k == "Escape" || k == "Enter"
+
+      if open && count > 0 && nav {
+        await ev.stop_propagation()
+
+        if ev.key == "ArrowDown" {
+          over = over < 0 ? 0 : (over + 1) % count
+        } else if ev.key == "ArrowUp" {
+          over = over < 0 ? count - 1 : (over + count - 1) % count
+        } else if ev.key == "Escape" {
+          open = false
+          over = -1
+        } else if ev.key == "Enter" {
+          const pick = over >= 0 ? options[over] : current
+          open = false
+          over = -1
+
+          if pick != current {
+            current = pick
+            await ui.changed(this)
+          }
+        }
+      }
+    }
+  }
+
+  if !locked {
+    Focusable
+  }
+}

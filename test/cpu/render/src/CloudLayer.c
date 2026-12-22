@@ -321,3 +321,64 @@ void CloudLayer_layers_of_other_scene_ignored(void) {
 
     ecs_fini(world);
 }
+
+void CloudLayer_cookie_casts_layer(void) {
+    // atmosphere/clouds
+    box_render_null_t *null;
+    ecs_entity_t scene, camera;
+    double time = 0;
+    ecs_world_t *world = cloud_world(&null, &scene, &camera);
+    ecs_entity_t tex = cloud_texture(world, null, &time);
+    ecs_entity_t e = cloud_layer(world, scene, tex, 1200);
+    CloudLayer *c = ecs_get_mut(world, e, CloudLayer);
+    c->size = 500;
+    c->threshold = 0.4f;
+    c->softness = 0.1f;
+    c->density = 0.8f;
+    c->velocity[0] = 3;
+    ecs_modified(world, e, CloudLayer);
+
+    ecs_entity_t sun = ecs_new_w_pair(world, EcsChildOf, scene);
+    ecs_set(world, sun, DirectionalLight, {.intensity = 1});
+    ecs_set(world, sun, Rotation, {glm_rad(60), 0, 0});
+    ecs_set(world, sun, LightCookie, {.clouds = e, .strength = 0.5f, .size = 9000,
+        .height = 100, .threshold = 0.9f, .softness = 0.5f});
+
+    const box_render_view_t *v = cloud_frame(world, null, &time);
+    v = cloud_frame(world, null, &time);
+    const box_render_view_cookie_t *k = &v->lights.cookie;
+    test_uint(k->texture, box_textures_handle(box_textures_get(world), tex));
+    test_uint(k->projection, BOX_RENDER_COOKIE_CLOUDS);
+    test_flt(k->inv_size, 1.0f / 500.0f);
+    test_flt(k->height, 1200.0f);
+    test_flt(k->threshold, 0.4f);
+    test_flt(k->softness, 0.1f);
+    test_flt(k->density, 0.8f);
+    test_flt(k->strength, 0.5f);
+    test_int(v->atmos.cloud_count, 1);
+    test_flt(k->offset[0], v->atmos.clouds[0].offset[0]);
+    test_flt(k->offset[1], v->atmos.clouds[0].offset[1]);
+
+    ecs_fini(world);
+}
+
+void CloudLayer_cookie_without_layer_casts_none(void) {
+    // atmosphere/clouds
+    box_render_null_t *null;
+    ecs_entity_t scene, camera;
+    double time = 0;
+    ecs_world_t *world = cloud_world(&null, &scene, &camera);
+    ecs_entity_t tex = cloud_texture(world, null, &time);
+    ecs_entity_t other = ecs_new_w_pair(world, EcsChildOf, scene);
+
+    ecs_entity_t sun = ecs_new_w_pair(world, EcsChildOf, scene);
+    ecs_set(world, sun, DirectionalLight, {.intensity = 1});
+    ecs_set(world, sun, Rotation, {glm_rad(60), 0, 0});
+    ecs_set(world, sun, LightCookie, {.clouds = other, .texture = tex, .strength = 1,
+        .size = 500, .height = 1500, .threshold = 0.5f, .softness = 0.5f});
+
+    const box_render_view_t *v = cloud_frame(world, null, &time);
+    test_uint(v->lights.cookie.texture, 0);
+
+    ecs_fini(world);
+}

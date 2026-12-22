@@ -23,7 +23,9 @@ bool box_controller_turn(
     float len = sqrtf(tx * tx + ty * ty);
     float rate = len > 0 ? turn->acceleration : turn->deceleration;
     float alpha = 1.0f - expf(-rate * dt);
-    float dy = turn->invert_y ? -in->look[1] : in->look[1];
+    const float *look = held[BoxControllerLook] ? in->look
+        : (turn->capture && in->captured ? in->motion : NULL);
+    float dy = look ? (turn->invert_y ? -look[1] : look[1]) : 0;
     float pitch = r->x, yaw = r->y;
     bool result = false;
     if (len > 0) {
@@ -35,8 +37,8 @@ bool box_controller_turn(
     angular_velocity[1] += (ty - angular_velocity[1]) * alpha;
     yaw += angular_velocity[1] * dt;
     pitch += angular_velocity[0] * dt;
-    if (held[BoxControllerLook]) {
-        yaw -= in->look[0] * turn->sensitivity * yaw_scale;
+    if (look) {
+        yaw -= look[0] * turn->sensitivity * yaw_scale;
         pitch -= dy * turn->sensitivity;
     }
 

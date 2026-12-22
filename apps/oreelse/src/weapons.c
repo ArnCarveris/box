@@ -6,7 +6,7 @@
  * Damage only lowers the critters' hit points; OreCritterDeath kills the ones at 0 in the next
  * frame. The systems run while playing after OreCrowd, which rebuilt the spatial index.
  *
- * Their order: OrePistol, OreTurrets, OreProjectileFly; ore_weapons_hide hides the beams when play ends.
+ * OrePistol runs before OreTurrets and OreProjectileFly. ore_weapons_hide hides beams after play.
  * The effects of combat play where a shot is fired, a beam burns or a projectile ends.
  */
 
@@ -324,10 +324,9 @@ static ecs_entity_t ore_turret_part(
     return result;
 }
 
-/** Find the parts of a turret, its OreTurretHead, the head's OreTurretFx and its
- * OreTurretHitFx, and give a laser turret its beam: an instance of the beam prefab under the
- * turret, hidden, with SpatialIgnore. The head gets DynamicTransform, as it turns, and so does
- * hit_fx, which moves to where it hits.
+/** Find OreTurretHead, its OreTurretFx and the turret's OreTurretHitFx. Give a laser turret a
+ * hidden beam prefab with SpatialIgnore. Add DynamicTransform to the turning head and the moving
+ * hit effect.
  *
  * @param ctx The context of the system run
  * @param turret The turret's state, receives the head and the beam
@@ -681,10 +680,9 @@ static void ore_turret_shot_fx(
     }
 }
 
-/** Play the effects of the end of a projectile, the original's: one with splash explodes
- * (BoomBurst OreCombatConfig.splash_blast_lift above it, scaled clamp(splash /
- * OreCombatConfig.splash_blast_per, OreCombatConfig.splash_blast_min,
- * OreCombatConfig.splash_blast_max)).
+/** Play effects when a projectile ends. Splash triggers BoomBurst at
+ * OreCombatConfig.splash_blast_lift above the impact. Divide splash by splash_blast_per and clamp
+ * the scale between splash_blast_min and splash_blast_max.
  *
  * One that hit a critter bursts into a SparkBurst and a HitPuff; one at OreCombatConfig.impact_y
  * or below throws up ImpactDust and a SparkBurst at that height.
@@ -826,10 +824,9 @@ static void OreTurrets(
     }
 }
 
-/** Steer a homing projectile: when its target is gone it takes the nearest live critter within
- * OreCombatConfig.missile_reacquire, then it turns toward the target by at most
- * OreCombatConfig.missile_turn_rate * dt, or
- * straight at it within speed / turn rate. Its speed stays, its rotation follows its velocity.
+/** Reacquire the nearest live critter within OreCombatConfig.missile_reacquire if the target is
+ * gone. Turn up to OreCombatConfig.missile_turn_rate * dt or aim directly within speed / turn
+ * rate. Keep speed constant and face along the velocity.
  *
  * @param ctx The context of the system run
  * @param shot The projectile, receives its velocity

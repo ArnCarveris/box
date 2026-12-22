@@ -506,8 +506,24 @@ void CatmullRom_invalid_kind(void)
     catmull_segment2(&path, PathCatmullRom, 1, 1);
     vec2 p;
     test_bool(box_path2_evaluate(&path, 0.5f, p), true);
-    ecs_vec_first_t(&path.segments, PathSegment2D)->kind = (PathSegmentKind)3;
+    ecs_vec_first_t(&path.segments, PathSegment2D)->kind = PathCentripetal;
+    test_bool(box_path2_evaluate(&path, 0.5f, p), true);
+    ecs_vec_first_t(&path.segments, PathSegment2D)->kind = (PathSegmentKind)4;
     test_bool(box_path2_evaluate(&path, 0.5f, p), false);
     ecs_vec_fini_t(NULL, &path.segments, PathSegment2D);
+    ecs_fini(world);
+}
+
+void CatmullRom_closing_kind(void) {
+    ecs_world_t *world = catmull_world();
+    Path3D path = {.closed = true};
+    catmull_segment3(&path, PathLine, 3, 0, 0);
+    catmull_segment3(&path, PathCentripetal, 3, 0, 2);
+    vec3 points[4];
+    test_int(box_path3_cubic(&path, 2, points), PathCentripetal);
+    path.closing = PathCloseLine;
+    test_int(box_path3_cubic(&path, 2, points), PathLine);
+    test_int(box_path3_cubic(&path, 1, points), PathCentripetal);
+    ecs_vec_fini_t(NULL, &path.segments, PathSegment3D);
     ecs_fini(world);
 }

@@ -1,0 +1,104 @@
+using box.transform
+using box.material
+using box.texture
+using box.camera
+using box.view
+using box.light
+using box.terrain
+
+// A meadow crossed by a winding path on two flat terrains with a biome seen from above: the left
+// one with materials without a TextureVariation, their images repeating every 2 m, the right one
+// with the default stochastic tiling and macro variation, which break up the repeats.
+//
+// frames: 40
+$ {
+  Scene: {terrain: {texture_blend: true, triplanar: true}}
+}
+
+camera {
+  Position: {0, 96, 0}
+  Rotation: {-1.5707964, 0, 0}
+  Camera: {fov: 60}
+}
+
+main_view {
+  View: {camera: camera, clear: {enabled: true, color: {150, 170, 200, 255}},
+    shadows: {enabled: true}}
+}
+
+$ {
+  AmbientLight: {sky: {150, 170, 200}, ground: {70, 64, 56}, intensity: 0.6}
+}
+
+sun {
+  Rotation: {-1.1, 0.6, 0}
+  DirectionalLight: {intensity: 1.4 * flecs.script.math.PI}
+  Rgb: {255, 245, 230}
+}
+
+// A material: a mottled color around r, g, b with bumps, repeating every 2 m
+template Ground {
+  prop seed: i32 = 1
+  prop r: f32 = 128
+  prop g: f32 = 128
+  prop b: f32 = 128
+  prop tiling: f32 = 1
+  prop macro: f32 = 0.3
+
+  uv { nodes.Coords: {} }
+  grid { nodes.Multiply: {a: uv, b_value: {4, 4, 1, 1}} }
+  growth { nodes.Noise: {coords: grid, frequency: 6, octaves: 4, seed: seed + 100} }
+  color {
+    nodes.Ramp: {
+      input: growth, keys: [
+        {0.3, {r * 0.6, g * 0.6, b * 0.6}}, {0.7, {r, g, b}}
+      ]
+    }
+  }
+  bumps { nodes.Normal: {height: growth, strength: 1.5} }
+  albedo { Graph: {output: color, width: 256} }
+  normal { Graph: {output: bumps, width: 256, format: GraphLinear} }
+  height { Graph: {output: growth, width: 256, format: GraphLinear} }
+  PbrTextures: {albedo: albedo, normal: normal, height: height}
+  TerrainMaterial: {size: 2, sharpness: 6, variation: {tiling: tiling, macro: macro}}
+}
+
+Ground plain_meadow(seed: 31, r: 96, g: 132, b: 52, tiling: 0, macro: 0)
+Ground plain_path(seed: 32, r: 150, g: 118, b: 82, tiling: 0, macro: 0)
+Ground varied_meadow(seed: 31, r: 96, g: 132, b: 52)
+Ground varied_path(seed: 32, r: 150, g: 118, b: 82)
+
+template Land {
+  prop meadow: entity = 0
+  prop path: entity = 0
+
+  flat { nodes.Constant: {value: {0, 0, 0, 0}} }
+  local { nodes.Center: {x: 0, z: 0} }
+  x { nodes.Split: {input: local, channel: ChannelR} }
+  bend_n { nodes.Noise: {frequency: 0.03, octaves: 2, seed: 7} }
+  bend { nodes.Remap: {input: bend_n, from_min: 0, from_max: 1, to_min: -14, to_max: 14} }
+  across { nodes.Add: {a: x, b: bend} }
+  apart { nodes.Abs: {input: across} }
+  trail {
+    nodes.Smoothstep: {input: apart, edge0_value: {4.5, 0, 0, 0}, edge1_value: {3, 0, 0, 0}}
+  }
+
+  ground {
+    Biome: {layers: [{material: meadow}, {material: path, weight: trail}]}
+  }
+
+  Terrain: {height: flat, biome: ground, tile_size: 16, resolution: 33, levels: 4,
+    lod_distance: 48, extent: 48, min_height: -1, max_height: 1, budget: 128}
+  Rgb: {255, 255, 255}
+  PbrMaterial: {roughness: 0.95}
+}
+
+plain {
+  Position: {-50, 0, 0}
+  Land: {meadow: plain_meadow, path: plain_path}
+}
+
+varied {
+  Position: {50, 0, 0}
+  Land: {meadow: varied_meadow, path: varied_path}
+}

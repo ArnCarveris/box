@@ -18,6 +18,7 @@ using box.material
 using box.text
 using box.picking
 using box.ui
+using box.toolkit
 
 // The line numbers next to the code, which scroll with it. Only the numbers that can be seen
 // are made
@@ -56,7 +57,7 @@ template Gutter {
         }
       }
 
-      Code number(text: "{n + 1}", color: n == caret ? skin.text : n + 1 == error ?
+      box.toolkit.Code number(text: "{n + 1}", color: n == caret ? skin.text : n + 1 == error ?
         skin.danger : skin.faint)
     }
   }
@@ -123,7 +124,7 @@ template CodeArea {
 }
 
 // The button that shows the script the editor shows, and opens the list of scripts
-template ScriptPicker : Hot {
+template ScriptPicker : box.toolkit.Hot {
   prop s: entity = 0
   prop file: string = ""
 
@@ -131,13 +132,13 @@ template ScriptPicker : Hot {
   Item: {height: {mode: Fixed, value: skin.control - 2}}
   Rect: {1, 1}
   Rgb: hover ? skin.hover : skin.field
-  Border: {width: 1, radius: skin.radius, color: solid(skin.line)}
+  Border: {width: 1, radius: skin.radius, color: box.toolkit.solid(skin.line)}
   Cursor: {CursorPointer}
 
-  Icon glyph(name: "script", size: 13, color: skin.accent_soft)
-  Label caption(text: reflect.alive(s) ? s.name() : file != "" ? fs.base(file) : "No script",
-    color: skin.text)
-  Icon arrow(name: "chevron_down", size: 11, color: skin.faint)
+  box.toolkit.Icon glyph(name: "script", size: 13, color: skin.accent_soft)
+  box.toolkit.Label caption(text: reflect.alive(s) ? s.name() : file != "" ? fs.base(file) :
+    "No script", color: skin.text)
+  box.toolkit.Icon arrow(name: "chevron_down", size: 11, color: skin.faint)
 
   async {
     while true {
@@ -152,7 +153,7 @@ template ScriptEditor {
   const file = state.source_file
   const alive = reflect.alive(s)
   const open = alive || file != ""
-  const error = script_error(s)
+  const error = state.script_rejected != "" ? state.script_rejected : script_error(s)
   const line = error_line(error)
   const code = script_shown()
   const dirty = code != (alive ? script_code(s) : state.file_text)
@@ -169,21 +170,22 @@ template ScriptEditor {
       Layout: {direction: Row, v: Middle, padding: {0, 0, 8, 0}, spacing: 4}
 
       if line > 0 {
-        Icon fail(name: "error", size: 13, color: skin.danger)
-        Label at(text: "Error on line {line}", size: skin.small, color: skin.danger)
+        box.toolkit.Icon fail(name: "error", size: 13, color: skin.danger)
+        box.toolkit.Label at(text: "Error on line {line}", size: skin.small, color: skin.danger)
       }
     }
 
-    Spring gap()
-    Button revert(label: "Revert", icon: "undo", enabled: open && dirty, height: 24,
+    box.toolkit.Spring gap()
+    box.toolkit.Button revert(label: "Revert", icon: "undo", enabled: open && dirty, height: 24,
       tip: "Show the code of the script again", command: "edit.script_revert")
-    Button apply(label: alive || !open ? "Apply" : "Save", icon: "check", primary: open && dirty,
+    box.toolkit.Button apply(label: alive || !open ? "Apply" : "Save", icon: "check",
+      primary: open && dirty,
       enabled: open && dirty, height: 24,
       tip: alive || !open ? "Apply the code to the script" : "Write the code to the file",
       keys: "Ctrl+Enter", command: "edit.script_apply_editor")
   }
 
-  Divider line_top()
+  box.toolkit.Divider line_top()
 
   if open {
     CodeArea area(code: code, error: line)
@@ -191,8 +193,8 @@ template ScriptEditor {
     empty {
       Layout: {direction: Column, h: Center, padding: {40, 0, 12, 12}, spacing: 10}
       Item: {width: {mode: Grow}, height: {mode: Grow}}
-      Icon glyph(name: "script", size: 32, color: skin.edge)
-      Label hint(text: "Open a script from the assets, or the script of an entity",
+      box.toolkit.Icon glyph(name: "script", size: 32, color: skin.edge)
+      box.toolkit.Label hint(text: "Open a script from the assets, or the script of an entity",
         color: skin.faint)
     }
   }
@@ -210,17 +212,18 @@ template ScriptEditor {
       ClipChildren
 
       if error != "" {
-        Icon fail(name: "error", size: 13, color: skin.danger)
-        Label message(text: error, size: skin.small, color: {255, 190, 190})
+        box.toolkit.Icon fail(name: "error", size: 13, color: skin.danger)
+        box.toolkit.Label message(text: error, size: skin.small, color: {255, 190, 190})
       } else {
-        Icon ok_mark(name: open ? "check" : "info", size: 13,
+        box.toolkit.Icon ok_mark(name: open ? "check" : "info", size: 13,
           color: open ? skin.ok : skin.faint)
-        Label message_ok(text: !open ? "" : dirty ? "Modified, Ctrl+Enter applies" :
+        box.toolkit.Label message_ok(text: !open ? "" : dirty ? "Modified, Ctrl+Enter applies" :
           alive ? "No errors" : "Not loaded in the scene", size: skin.small, color: skin.faint)
       }
     }
 
-    Label position(text: alive ? s.name() : fs.base(file), size: skin.small, color: skin.faint)
+    box.toolkit.Label position(text: alive ? s.name() : fs.base(file), size: skin.small,
+      color: skin.faint)
   }
 
   async {

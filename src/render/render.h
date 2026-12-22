@@ -30,10 +30,84 @@
 void box_render_draws_init(
     ecs_world_t *world);
 
-/** Get the clip area of a ClipChildren element: its LayoutBounds, else its Rect, shrunk by its
- * Border.width on each side and with the corners rounded by its Border.radius less the width,
- * the inner edge of the border as the 2D shader draws it. A Polygon2D without LayoutBounds clips
- * by its outline instead, which this area does not describe.
+/** What a change appended to a packet counts for before box_render_redraw_push changed it */
+typedef struct box_render_redraw_scope_t {
+    box_render_redraw_mode_t mode;  /**< The mode */
+    ecs_entity_t scene;             /**< The scene of BOX_RENDER_REDRAW_SCENE */
+} box_render_redraw_scope_t;
+
+/** Register the phase system that decides which targets that redraw on change draw their views
+ * in a frame (redraw.c).
+ *
+ * @param world The world
+ */
+void box_render_redraw_init(
+    ecs_world_t *world);
+
+/** Count a change appended to a packet for the scenes of its redraw mode: every scene, the scene
+ * of the mode, or none.
+ *
+ * @param p The packet
+ */
+void box_render_redraw_changed(
+    box_render_packet_t *p);
+
+/** Tell that the content of a scene changed in the frame of a packet, so the views of the scene
+ * that redraw on change draw.
+ *
+ * @param p The packet
+ * @param scene The scene, 0 for the default scene
+ */
+void box_render_redraw_scene(
+    box_render_packet_t *p,
+    ecs_entity_t scene);
+
+/** Tell that content of a scene moves with time in the frame of a packet, so the views of the
+ * scene that redraw on change draw.
+ *
+ * @param p The packet
+ * @param scene The scene, 0 for the default scene
+ */
+void box_render_redraw_live(
+    box_render_packet_t *p,
+    ecs_entity_t scene);
+
+/** Set what the changes appended to a packet next count for.
+ *
+ * @param p The packet
+ * @param mode Every scene, one scene or none
+ * @param scene The scene of BOX_RENDER_REDRAW_SCENE
+ * @return What they counted for before, for box_render_redraw_pop
+ */
+box_render_redraw_scope_t box_render_redraw_push(
+    box_render_packet_t *p,
+    box_render_redraw_mode_t mode,
+    ecs_entity_t scene);
+
+/** Restore what the changes appended to a packet count for.
+ *
+ * @param p The packet
+ * @param scope What box_render_redraw_push returned
+ */
+void box_render_redraw_pop(
+    box_render_packet_t *p,
+    box_render_redraw_scope_t scope);
+
+/** Hash bytes eight at a time, for the comparisons of the redraw.
+ *
+ * @param hash The running hash, BOX_HASH_SEED to start
+ * @param data The bytes
+ * @param size Number of bytes
+ * @return The hash
+ */
+uint64_t box_render_redraw_hash(
+    uint64_t hash,
+    const void *data,
+    ecs_size_t size);
+
+/** Get the inner edge of the ClipChildren border. Inset LayoutBounds or Rect by Border.width and
+ * reduce Border.radius by that width. A Polygon2D without LayoutBounds uses its own outline,
+ * outside this area.
  *
  * Reads the target Border on the game thread: while a Border transition runs, the clipped
  * children keep the target width and corner radius, not the ones the border renders with.
@@ -295,7 +369,7 @@ bool box_render_frustum_sees(
     const box_render_frustum_t *f,
     const float *center,
     float radius,
-    const float (*axes)[4],
+    const float axes[][4],
     const float *extent);
 
 /** Check whether a sphere may reach into the frustum of a view (box_render_view_frustum).
@@ -309,6 +383,14 @@ bool box_render_view_sees(
     const box_render_view_t *v,
     const float *center,
     float radius);
+
+/** Register the system that moves the batches of GPU placement of the pcg.Area entities into the
+ * packet and hands the results the backend read back to the areas (pcg.c).
+ *
+ * @param world The world
+ */
+void box_render_pcg_init(
+    ecs_world_t *world);
 
 /** Register the system that appends the heights of the terrain tiles that draw to the packet,
  * which the backend copies into the surface assets of their grid mesh (gpu_draw.c).
@@ -331,6 +413,29 @@ bool box_render_draws_instance(
     ecs_entity_t e,
     uint32_t *page,
     uint32_t *slot);
+
+/** What the placed batches of GPU placement hold: the slots of the records that draw without
+ * entities */
+typedef struct box_render_placed_stats_t {
+    int32_t batches;        /**< Placed batches with slots */
+    int32_t slots;          /**< Slots of the placed batches */
+    int32_t casters;        /**< Placed batches whose instances cast shadows */
+    int32_t leveled;        /**< Placed batches with a mesh for a coarser level of detail */
+    int32_t ranged;         /**< Placed batches with the far end of a DrawRange */
+    int32_t blended;        /**< Placed batches that blend */
+    int32_t tinted;         /**< Slots of the placed batches with a tint */
+    int32_t cards;          /**< Slots of the placed batches of the cards of impostors */
+} box_render_placed_stats_t;
+
+/** Get what the placed batches of GPU placement hold.
+ *
+ * @param world The world
+ * @param out Receives the counts
+ * @return Whether the world has the draw extract
+ */
+bool box_render_draws_placed(
+    const ecs_world_t *world,
+    box_render_placed_stats_t *out);
 
 /** Get the transform of the instance of the shape of an entity as its instance page holds it.
  *

@@ -36,6 +36,7 @@ typedef struct box_pick_surface_t {
 
 /** What a pick at a cursor found */
 typedef struct box_pick_t {
+    ecs_entity_t cursor_view;   /**< View under the cursor for the current pick */
     ecs_entity_t target;   /**< Hit of the first view that handles events, 0 when none does */
     ecs_entity_t handler;  /**< Interactive entity on the path of target */
     ecs_entity_t view;     /**< View of target */
@@ -252,6 +253,48 @@ void box_pick_at(
     const vec2 cursor,
     box_pick_t *out);
 
+/** Where a ray hits the triangle of a plain mesh, in the frame of its mesh */
+typedef struct box_pick_mesh_hit_t {
+    vec3 position;  /**< The position times the ShapeMesh scale */
+    vec3 normal;    /**< The normal of the unit mesh, interpolated */
+    bool plain;     /**< The hit is on a triangle that a projected TextureMapping maps: of a
+                     *   mesh without a parametric surface, or of a BeveledPrism */
+    int32_t region; /**< The region of the hit triangle of a parametric surface, from the
+                     *   position.z of its first vertex: 0 and 1 the walls of a Sweep, 8 and 9
+                     *   its caps */
+} box_pick_mesh_hit_t;
+
+/** Get the world transform of an entity as a matrix (pick.c).
+ *
+ * @param world The world
+ * @param e The entity
+ * @param out Receives the transform, the identity without one
+ */
+void box_pick_transform(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    mat4 out);
+
+/** Intersect a ray with the triangles of the mesh of a shape (pick.c).
+ *
+ * @param world The world
+ * @param st The module state
+ * @param e The entity with a ShapeMesh
+ * @param ray Ray to test against the mesh
+ * @param t Receives the distance of the nearest hit
+ * @param uv Receives the texture coordinate of the mesh at the hit
+ * @param point Receives the position and normal of the hit, NULL for none
+ * @return Whether the ray hits a triangle
+ */
+bool box_pick_mesh(
+    const ecs_world_t *world,
+    box_pick_state_t *st,
+    ecs_entity_t e,
+    const box_pick_ray_t *ray,
+    float *t,
+    vec2 uv,
+    box_pick_mesh_hit_t *point);
+
 /** Cast a ray into its scene and describe what it hits first.
  *
  * @param world The world
@@ -358,6 +401,7 @@ bool box_pick_cursor_ray(
  * @param st The module state
  * @param view The view
  * @param point The point in points of the surface of the view, origin at the top left
+ * @param ignore Entity to skip when picking
  * @param out Receives the ray and what it hits
  */
 void box_pick_view_at(
@@ -365,6 +409,7 @@ void box_pick_view_at(
     box_pick_state_t *st,
     ecs_entity_t view,
     const vec2 point,
+    ecs_entity_t ignore,
     PickHit *out);
 
 /** Project a point of the scene of a view to its surface.

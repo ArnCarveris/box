@@ -1,0 +1,23 @@
+module box.toolkit
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.input
+using box.ui
+using box.types
+using box.std
+
+// A short upright line between the groups of a toolbar
+template Separator {
+  prop height: f32 = 18
+
+  Item: {width: {mode: Fixed, value: 1}, height: {mode: Fixed, value: height}}
+  Rect: {1, 1}
+  Rgb: skin.edge
+}

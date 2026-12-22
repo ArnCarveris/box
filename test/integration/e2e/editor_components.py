@@ -1,15 +1,28 @@
 """The list of components the inspector adds from, over the shell endpoints: it lists the
 components under their modules with the modules of box first, its search matches the names of
-components, and it closes like a menu.
+components and of the tags of flecs, of modules and of the scene, and it closes like a menu.
 
 Every case runs in a fresh apps/boxrun process that opens the editor (--edit) on
 test/assets/scenes/editor_tree.flecs (named from the repository root), which declares its own
 1280x720 window Surface and the entity world with the children a (with a1, and a2 with a21) and b.
+Cases that add tags open a copy of test/assets/scenes/editor_tags.flecs in a folder of their own
+under test/integration/out and remove it again: it declares the tag Enemy, the entity hero and
+the group town with the tag Marked and the entity house.
 """
+import json
+import os
+import shutil
+import tempfile
+
 from box_client import parse_value
 
 APP = "apps/boxrun"
 ARGS = ["--edit", "test/assets/scenes/editor_tree.flecs"]
+TAGS = "test/assets/scenes/editor_tags.flecs"
+CODE = 'eval "box.editor.script_code(box.editor.state.scene)"'
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(
+    __file__)))))
 
 ADDER = "box.editor.ui.screen.body.right.dock.body.inspector.list.add"
 PICKER = ADDER + ".picker"
@@ -37,7 +50,8 @@ def click(app, entity, button="left"):
 def shown(app, template, member):
     """The entities of a template in the picker by the value of a member, top to bottom."""
     found = []
-    for r in parse_value(app.exec("query box.editor.%s" % template)):
+    name = template if "." in template else "editor." + template
+    for r in parse_value(app.exec("query box.%s" % name)):
         if r["entity"].startswith(PICKER + "."):
             v = list(r["fields"][0]["value"].values())[0][member]
             found.append((center(app, r["entity"])[1], r["entity"], v))
@@ -46,7 +60,7 @@ def shown(app, template, member):
 
 def open_picker(app, select="world.a"):
     app.exec("edit.select %s" % select)
-    app.wait_for("query box.editor.Button", lambda out: any(
+    app.wait_for("query box.toolkit.Button", lambda out: any(
         list(r["fields"][0]["value"].values())[0]["label"] == "Add Component"
         for r in parse_value(out)), what="the Add Component button")
     click(app, ADDER + ".add")
@@ -57,6 +71,30 @@ def open_picker(app, select="world.a"):
 
 def has(app, entity, component):
     return app.exec('eval "%s.has(%s)"' % (entity, component)) == "true"
+
+
+def project(app):
+    out = os.path.join(REPO, "test", "integration", "out")
+    os.makedirs(out, exist_ok=True)
+    folder = os.path.relpath(tempfile.mkdtemp(prefix="editor_components_", dir=out), REPO)
+    shutil.copy(os.path.join(REPO, TAGS), os.path.join(REPO, folder, "scene.flecs"))
+    open_scene(app, folder + "/scene.flecs")
+    return folder
+
+
+def open_scene(app, path):
+    app.exec("edit.open_scene %s" % path)
+    app.wait_for('eval "box.editor.state.scene_file"', json.dumps(path), what="the open %s" % path)
+    app.wait_for('eval "box.editor.state.scene != 0"', "true", what="the loaded scene")
+
+
+def code(app):
+    return value(app.exec(CODE))
+
+
+def sections(app):
+    return [list(r["fields"][0]["value"].values())[0]["component"][0]
+            for r in parse_value(app.exec("query box.editor.ComponentSection"))]
 
 
 def test_modules_list_box_first(app):
@@ -202,3 +240,125 @@ def test_selection_change_closes_context_menu(app):
               "the context menu did not select its entity")
     app.exec("edit.select world.b")
     app.wait_for('eval "box.editor.state.popup.count()"', "0", what="a menu closed by selecting")
+
+
+def test_profile_shapes_add_with_profile(app):
+    code = 'eval "box.editor.script_code(box.editor.state.scene)"'
+    for shape in ["Lathe", "Sweep", "Loft", "ProfileExtrusion"]:
+        steps = value(app.exec('eval "box.editor.state.undo.count()"'))
+        app.exec("edit.add world.b box.geometry.%s" % shape)
+        app.check(has(app, "world.b", "box.geometry.%s" % shape), "world.b has no %s" % shape)
+        app.check(value(app.exec('eval "box.editor.state.undo.count()"')) == steps + 1,
+                  "adding %s took more than one step" % shape)
+        app.check("profile" in value(app.exec(code)),
+                  "the scene declares no profile for %s: %s" % (shape, value(app.exec(code))))
+        app.wait_for('eval "world.b.has(box.geometry.ShapeMesh)"', "true",
+                     what="the mesh of the %s" % shape)
+        app.check(value(app.exec("logs error")) == "", "adding %s logged %s" %
+                  (shape, app.exec("logs error")))
+        app.exec("edit.undo")
+        app.check(not has(app, "world.b", "box.geometry.%s" % shape),
+                  "undo left the %s" % shape)
+        app.check("profile" not in value(app.exec(code)), "undo left the profile of %s" % shape)
+
+
+def test_search_lists_tags(app):
+    app.check(value(app.exec('eval "box.editor.entity_catalog(\\"\\")"')) == [],
+              "an empty search lists entities")
+    app.check(value(app.exec('eval "box.editor.add_catalog(world.a, \\"\\")"')) ==
+              value(app.exec('eval "box.editor.component_catalog(\\"\\")"')),
+              "an empty search does not list the components only")
+    for name in ["Prefab", "Disabled", "Final"]:
+        catalog = value(app.exec('eval "box.editor.entity_catalog(\\"%s\\")"' % name))
+        app.check({"group": "flecs.core", "path": name, "tag": True} in catalog,
+                  "a search for %s does not list it: %s" % (name, catalog))
+
+    catalog = value(app.exec('eval "box.editor.entity_catalog(\\"e\\")"'))
+    paths = [c["path"] for c in catalog if c["path"] != ""]
+    groups = [c["group"] for c in catalog if c["path"] == ""]
+    app.check(not any(g.split(".")[:2] in (["box", "editor"], ["box", "render"]) for g in groups),
+              "the search lists entities of the editor: %s" % groups)
+    app.check(not any(p == "etc" or p.startswith("etc.") for p in paths),
+              "the search lists scripts or their folders: %s" % paths)
+    app.check("OnSet" not in paths and "box.render.PointLights" not in paths,
+              "the search lists events or queries: %s" % paths)
+
+    open_picker(app)
+    app.exec("key_type Prefab")
+    app.wait_input()
+    app.wait_for("query box.editor.CatalogRow",
+                 lambda out: [v for _, v in shown(app, "CatalogRow", "path")] == ["Prefab"],
+                 what="only Prefab")
+    app.check([v for _, v in shown(app, "CatalogHeader", "group")] == ["flecs.core"],
+              "the search shows the modules %s" % shown(app, "CatalogHeader", "group"))
+    app.capture("prefab", "box.editor.ui.camera")
+
+
+def test_add_prefab_tag(app):
+    folder = project(app)
+    try:
+        before = code(app)
+        open_picker(app, "hero")
+        app.exec("key_type Prefab")
+        app.wait_input()
+        app.wait_for("query box.editor.CatalogRow",
+                     lambda out: [v for _, v in shown(app, "CatalogRow", "path")] == ["Prefab"],
+                     what="only Prefab")
+        app.exec("key_press Enter")
+        app.wait_input()
+        app.wait_for('eval "hero.has(flecs.core.Prefab)"', "true", what="the added Prefab")
+        statement = value(app.exec("script_source hero"))
+        app.check(statement == "hero {\n  Position: {0, 0, 0}\n  Prefab\n}",
+                  "adding Prefab wrote %s" % statement)
+        app.wait_for("query box.editor.ComponentSection",
+                     lambda out: "flecs.core.Prefab" in sections(app),
+                     what="the section of Prefab")
+
+        app.exec("edit.undo")
+        app.wait_for('eval "hero.has(flecs.core.Prefab)"', "false", what="the undone Prefab")
+        app.check(code(app) == before, "undo left the scene %s" % code(app))
+        app.exec("edit.redo")
+        app.wait_for('eval "hero.has(flecs.core.Prefab)"', "true", what="the redone Prefab")
+
+        app.exec("edit.save")
+        with open(os.path.join(REPO, folder, "scene.flecs")) as f:
+            saved = f.read()
+        app.check("hero {\n  Position: {0, 0, 0}\n  Prefab\n}" in saved,
+                  "the saved scene is %s" % saved)
+
+        app.exec("edit.select camera")
+        open_scene(app, folder + "/scene.flecs")
+        app.wait_for('eval "hero.has(flecs.core.Prefab)"', "true", what="the loaded prefab")
+        app.check(code(app).strip() == saved.strip(), "the loaded scene is %s" % code(app))
+    finally:
+        shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
+
+
+def test_add_scene_tag(app):
+    folder = project(app)
+    try:
+        before = code(app)
+        catalog = value(app.exec('eval "box.editor.entity_catalog(\\"enemy\\")"'))
+        app.check(catalog == [{"group": "", "path": "", "tag": True},
+                              {"group": "", "path": "Enemy", "tag": True}],
+                  "a search for Enemy lists %s" % catalog)
+
+        open_picker(app, "town.house")
+        app.exec("key_type mark")
+        app.wait_input()
+        app.wait_for("query box.editor.CatalogRow",
+                     lambda out: [v for _, v in shown(app, "CatalogRow", "path")] ==
+                     ["town.Marked"], what="only Marked")
+        click(app, shown(app, "CatalogRow", "path")[0][0])
+        app.wait_for('eval "town.house.has(town.Marked)"', "true", what="the added Marked")
+        statement = value(app.exec("script_source town.house"))
+        app.check(statement == "house {\n  Position: {1, 0, 0}\n  Marked\n}",
+                  "adding Marked wrote %s" % statement)
+        app.wait_for("query box.editor.ComponentSection",
+                     lambda out: "town.Marked" in sections(app), what="the section of Marked")
+
+        app.exec("edit.undo")
+        app.wait_for('eval "town.house.has(town.Marked)"', "false", what="the undone Marked")
+        app.check(code(app) == before, "undo left the scene %s" % code(app))
+    finally:
+        shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)

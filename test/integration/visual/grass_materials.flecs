@@ -1,0 +1,107 @@
+using box.transform
+using box.material
+using box.texture
+using box.terrain
+using box.camera
+using box.view
+using box.light
+using box.world
+using box.geometry
+using box.grass
+
+// Two Grass entities on the hills of a Terrain with a biome, seen from above at an angle: tall
+// green blades on the grass and shorter, sparser ones on the dry grass patches, where a second
+// Grass of short straw colored stubble grows too, none on the rock of the steep slopes, and a
+// paved square whose blades grow only in the grass between the paving. The far field beyond the
+// blades follows the same materials.
+//
+// frames: 20
+$ {
+  Scene: {terrain: {texture_blend: true}}
+}
+
+camera {
+  Position: {0, 14, 26}
+  Rotation: {-0.42, 0, 0}
+  Camera: {fov: 60, near_: 0.05, far_: 4000}
+  WorldFocus
+}
+
+main_view {
+  View: {camera: camera, clear: {enabled: true, color: {120, 160, 210, 255}},
+    shadows: {enabled: true}}
+}
+
+sun {
+  Rotation: {-0.9, 2.4, 0}
+  DirectionalLight: {intensity: 3 * flecs.script.math.PI}
+  Rgb: {255, 245, 225}
+}
+
+$ {
+  AmbientLight: {sky: {150, 175, 210}, ground: {70, 64, 56}, intensity: 0.6}
+}
+
+template Ground {
+  prop seed: i32 = 1
+  prop r: f32 = 128
+  prop g: f32 = 128
+  prop b: f32 = 128
+
+  n { nodes.Noise: {frequency: 8, octaves: 4, seed: seed} }
+  color {
+    nodes.Ramp: {input: n, keys: [{0.25, {r * 0.6, g * 0.6, b * 0.6}}, {0.75, {r, g, b}}]}
+  }
+  albedo_map { Graph: {output: color, width: 128} }
+  PbrTextures: {albedo: albedo_map}
+  TerrainMaterial: {size: 3}
+}
+
+grass { Ground: {seed: 1, r: 70, g: 110, b: 40} }
+dry_grass { Ground: {seed: 2, r: 150, g: 135, b: 80} }
+rock { Ground: {seed: 3, r: 130, g: 126, b: 120} }
+paving { Ground: {seed: 4, r: 170, g: 160, b: 150} }
+
+wilds {
+  Biome: {layers: [
+    {material: grass},
+    {material: dry_grass, noise: {scale: 14, threshold: 0.55, fade: 0.15, seed: 5}},
+    {material: rock, slope: {min: 24, max: 90, fade: 6}}
+  ]}
+}
+
+square {
+  Biome: {layers: [
+    {material: paving},
+    {material: grass, noise: {scale: 3, threshold: 0.6, fade: 0.1, seed: 6}}
+  ]}
+}
+
+hills {
+  broad  { nodes.Noise: {frequency: 0.02, octaves: 3, seed: 3} }
+  height { nodes.Multiply: {a: broad, b_value: {26, 26, 26, 26}} }
+  Position: {0, -13, 0}
+  Terrain: {height: height, biome: wilds, tile_size: 32, resolution: 65, levels: 6,
+    lod_distance: 128, min_height: -10, max_height: 50, budget: 96}
+  Rgb: {255, 255, 255}
+  PbrMaterial: {roughness: 0.95}
+
+  plaza {
+    Position: {-6, 0, 6}
+    Rectangle: {size: {14, 10}}
+    TerrainArea: {biome: square, falloff: 1}
+  }
+}
+
+meadow {
+  Grass: {terrain: hills, density: 40, min_height: 0.3, max_height: 0.7,
+    lod: [20, 60, 160], variation: 0.6,
+    materials: [{grass, 1}, {dry_grass, 0.35, height: 0.6}],
+    slope: {max: 30, fade: 6}}
+}
+
+stubble {
+  Grass: {terrain: hills, density: 60, min_height: 0.08, max_height: 0.2, lod: [15, 30, 60],
+    seed: 9, base_color: {110, 90, 45}, tip_color: {200, 180, 110},
+    materials: [{dry_grass, 1}]}
+}

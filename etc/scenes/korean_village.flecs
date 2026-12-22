@@ -95,6 +95,9 @@ $ {
 
 shaders {
   opaque { MeshShader: {sheen: true, surfaces: true} }
+  glaze { MeshShader: {clear_coat: true, surfaces: true} }
+  paper { MeshShader: {diffuse_transmission: true} }
+  water { MeshShader: {transmission: true} }
   terrain_blend { MeshShader: {texture_blend: true} }
 }
 
@@ -270,7 +273,6 @@ view {
       enabled: hud.screen.options.body.shadows[Checkbox.mut].current,
       cascades: 3,
       resolution: 2048,
-      interval: [1, 2, 2],
       max_distance: 110
     },
     effects: [

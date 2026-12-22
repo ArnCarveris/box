@@ -1,0 +1,33 @@
+// Prefabs and rules for the Pcg tests of test/cpu/scene/src/Pcg.c
+
+using box.transform
+using box.world
+
+prefab PcgTree {}
+prefab PcgBush {}
+prefab PcgRock {}
+
+// Trees at 1 per 100 m², at least 3 m apart
+Forest {
+  pcg.Rule
+  trees { pcg.Scatter: {density: 1, spacing: 3, seed: 5, emit: PcgTree} }
+}
+
+// A bush of a random yaw and scale
+GroveBush {
+  pcg.Rule
+  bush { pcg.Place: {items: [{PcgBush, 1}], placement: {yaw: {0, 90}, scale: {0.5, 1.5}}} }
+}
+
+// A cluster of bushes around a point, and a rock or a tree on the point
+GroveSet {
+  pcg.Rule
+  bushes { pcg.Cluster: {count: {2, 4}, radius: 3, emit: GroveBush} }
+  center { pcg.Choice: {options: [{PcgRock, 1}, {PcgTree, 3}]} }
+}
+
+// Groves at 0.5 per 100 m²
+Grove {
+  pcg.Rule
+  points { pcg.Scatter: {density: 0.5, spacing: 4, emit: GroveSet} }
+}

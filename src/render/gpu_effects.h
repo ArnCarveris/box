@@ -18,11 +18,25 @@
 /** Color format of the blending weights of SMAA */
 #define BOX_GPU_SMAA_WEIGHTS_FORMAT (WGPUTextureFormat_RGBA8Unorm)
 
+
+/** Format of the images of a chain in display range, after its tone map, which the passes read
+ * sRGB encoded through a view of BOX_GPU_FX_LDR_VIEW_FORMAT */
+#define BOX_GPU_FX_LDR_FORMAT (WGPUTextureFormat_RGBA8Unorm)
+
+/** Format of the view the passes render and sample the images in display range through */
+#define BOX_GPU_FX_LDR_VIEW_FORMAT (WGPUTextureFormat_RGBA8UnormSrgb)
+
 /** Half resolution images of the depth of field passes */
 #define BOX_GPU_DOF_IMAGES (4)
 
 /** Bytes of the uniforms of an effect pass */
-#define BOX_GPU_FX_UNIFORMS (256)
+#define BOX_GPU_FX_UNIFORMS (512)
+
+/** Steps of a resolve pass at most, one of each box_gpu_post_step_t */
+#define BOX_GPU_POST_STEPS (8)
+
+/** Bindings of the steps of a chain in the shaders that apply them, 16 to 21 (post.wgsl) */
+#define BOX_GPU_FX_POST_BINDINGS (6)
 
 /** Bloom mips at most */
 #define BOX_GPU_BLOOM_MIPS (12)
@@ -35,6 +49,9 @@
 
 /** Invocations along each axis of a workgroup of the bloom shader */
 #define BOX_GPU_BLOOM_GROUP (8)
+
+/** Invocations along each axis of a workgroup of the SMAA weights */
+#define BOX_GPU_SMAA_GROUP (16)
 
 /** Bytes between the blends of the upsample steps, the uniform offset alignment */
 #define BOX_GPU_BLOOM_STEP (256)
@@ -59,8 +76,9 @@
 /** Kind of state that holds the measured exposure, next to box_render_effect_kind_t */
 #define BOX_GPU_FX_MEASURE (100)
 
-/** Kind of state of the pass that copies an HDR image into its target */
-#define BOX_GPU_FX_COPY (101)
+/** Kind of state of the uniforms of a resolve pass, keyed by its place among the resolve passes
+ * of the chain */
+#define BOX_GPU_FX_RESOLVE (101)
 
 /** Packets the effect states and Gtao images of a view and the HDR images of a target are kept
  * unused before the purge of the view states releases them */
@@ -69,12 +87,25 @@
 /** How a pass writes its output */
 typedef enum box_gpu_fx_blend_t {
     BOX_GPU_FX_REPLACE,     /**< Replace the output */
-    BOX_GPU_FX_OVER,        /**< Premultiplied alpha over the output */
-    BOX_GPU_FX_ADD          /**< Add the output times the blend constant */
+    BOX_GPU_FX_OVER_RGB,        /**< Blend RGB while retaining destination alpha */
+    BOX_GPU_FX_OVER         /**< Premultiplied alpha over the output */
 } box_gpu_fx_blend_t;
 
-/** Shaders of the fullscreen effect passes, each with a bind group layout of its own */
-#define BOX_GPU_FX_LAYOUTS (9)
+
+/** A pointwise step of the effect chain, a code of the steps of etc/shaders/include/post.wgsl */
+typedef enum box_gpu_post_step_t {
+    BOX_GPU_POST_NONE,              /**< Past the last step */
+    BOX_GPU_POST_BLOOM,             /**< The composite of a bloom */
+    BOX_GPU_POST_EXPOSURE,          /**< Scale by an adapted exposure */
+    BOX_GPU_POST_PBR_NEUTRAL,       /**< Tone map with PBR Neutral */
+    BOX_GPU_POST_TONY,              /**< Tone map with Tony McMapface */
+    BOX_GPU_POST_GRADING,           /**< Color grading */
+    BOX_GPU_POST_VIGNETTE           /**< Vignette */
+} box_gpu_post_step_t;
+
+/** Shaders of the fullscreen effect passes besides the resolve pass, each with a bind group
+ * layout of its own */
+#define BOX_GPU_FX_LAYOUTS (5)
 
 /** Bindings past the input, sampler and uniforms of an effect shader that a pass fills from
  * its chain: the depth of the view at binding 3 */
@@ -95,8 +126,9 @@ typedef struct box_gpu_fx_layout_t {
     WGPUPipelineLayout pipeline_layout; /**< Pipeline layout of the passes */
 } box_gpu_fx_layout_t;
 
-/** A render pipeline of an effect shader entry point, format and blend */
+/** A render pipeline of an effect shader entry point, format, blend and steps */
 typedef struct box_gpu_fx_pipeline_t {
+    const char *vertex;         /**< Name of the vertex entry point */
     uint32_t shader;                /**< Shader handle */
     const char *entry;              /**< Fragment entry point */
     WGPUTextureFormat format;       /**< Format of the output */
@@ -131,18 +163,35 @@ typedef struct box_gpu_fx_state_t {
                                      *   dispatches of a bloom */
 } box_gpu_fx_state_t;
 
-/** HDR images of a target, the size it renders at, kept until no view of the target ran
- * effects for BOX_GPU_FX_IDLE packets */
+/** Images of a chain, in box_gpu_fx_target_t.images: two HDR images, the first of which the
+ * forward pass renders into, and two in display range, created on first use */
+typedef enum box_gpu_fx_image_t {
+    BOX_GPU_FX_HDR,                 /**< The image the forward pass renders into */
+    BOX_GPU_FX_HDR_NEXT,            /**< The other HDR image */
+    BOX_GPU_FX_LDR,                 /**< An image in display range */
+    BOX_GPU_FX_LDR_NEXT,            /**< The other image in display range */
+    BOX_GPU_FX_IMAGES               /**< Number of images */
+} box_gpu_fx_image_t;
+
+/** Images of the chains of the views of a target, the size it renders at, kept until no view of
+ * the target ran effects for BOX_GPU_FX_IDLE packets */
 typedef struct box_gpu_fx_target_t {
     int64_t frame;                  /**< Frame of the last packet that used the images */
     int32_t width;                  /**< Render width */
     int32_t height;                 /**< Render height */
-    WGPUTexture hdr[2];             /**< The images a chain alternates between */
-    WGPUTextureView hdr_views[2];   /**< Views of the images */
+    WGPUTexture images[BOX_GPU_FX_IMAGES]; /**< The images the passes of a chain alternate
+                                     *   between, box_gpu_fx_image_t */
+    WGPUTextureView views[BOX_GPU_FX_IMAGES]; /**< Views of the images, sRGB for those in
+                                     *   display range */
+    WGPUTextureView encoded[BOX_GPU_FX_IMAGES]; /**< Views of the images in display range that
+                                     *   read their sRGB encoded values, NULL for the others */
     WGPUTexture smaa_edges;         /**< Edges of SMAA, created on first use */
     WGPUTextureView smaa_edges_view; /**< View of the edges */
     WGPUTexture smaa_weights;       /**< Blending weights of SMAA, created on first use */
     WGPUTextureView smaa_weights_view; /**< View of the blending weights */
+    WGPUTexture dof_mask[2];    /**< Tile masks for depth of field */
+    WGPUTextureView dof_mask_views[2]; /**< Views of the depth of field masks */
+    uint32_t dof_tiles;         /**< Number of tiles covering the image */
     WGPUTexture dof[BOX_GPU_DOF_IMAGES]; /**< Half resolution images of the depth of field,
                                      *   created on first use */
     WGPUTextureView dof_views[BOX_GPU_DOF_IMAGES]; /**< Views of the depth of field images */
@@ -153,13 +202,19 @@ typedef struct box_gpu_fx_target_t {
 struct box_gpu_effects_t {
     box_gpu_fx_layout_t layouts[BOX_GPU_FX_LAYOUTS]; /**< Bindings of the passes of each
                                      *   effect shader */
-    WGPUBindGroupLayout measure_layout; /**< Bindings of the exposure compute passes */
+    WGPUBindGroupLayout resolve_layout; /**< Bindings of the resolve pass: the image and the
+                                     *   bindings of its steps */
+    WGPUPipelineLayout resolve_pipeline_layout; /**< Pipeline layout of the resolve pass */
+    WGPUBindGroupLayout measure_layout; /**< Bindings of the exposure compute passes and of
+                                     *   the steps of the chain before them */
     WGPUPipelineLayout measure_pipeline_layout; /**< Pipeline layout of the compute passes */
-    box_gpu_compute_set_t measure;  /**< Pipelines that fill the luminance histogram and adapt
-                                     *   the exposure */
+    box_gpu_compute_set_t measure;  /**< Pipeline that adapts the exposure */
     WGPUBindGroupLayout bloom_layout; /**< Bindings of the bloom compute passes */
     WGPUPipelineLayout bloom_pipeline_layout; /**< Pipeline layout of the bloom passes */
     box_gpu_compute_set_t bloom;    /**< Pipeline of each bloom entry point */
+    WGPUBindGroupLayout smaa_layout; /**< Bindings of the SMAA weights compute pass */
+    WGPUPipelineLayout smaa_pipeline_layout; /**< Pipeline layout of the SMAA weights */
+    box_gpu_compute_set_t smaa;     /**< Pipeline of the SMAA weights */
     WGPUTextureView placeholder_view; /**< Image bound where a pass reads no second image */
     WGPUTextureView placeholder_3d_view; /**< Volume a tone map without the Tony McMapface
                                      *   LUT binds */
@@ -170,14 +225,55 @@ struct box_gpu_effects_t {
     WGPUTexture tony;               /**< The Tony McMapface LUT, loaded on first use */
     WGPUTextureView tony_view;      /**< View of the LUT */
     bool tony_failed;               /**< The LUT could not be loaded, which was logged once */
-    WGPUBuffer unit_exposure;       /**< Exposure of 0 stops, which a tone map without a
-                                     *   measured exposure binds */
+    WGPUBuffer unit_exposure;       /**< Exposure of 0 stops, which steps without a measured
+                                     *   exposure bind */
     ecs_vec_t pipelines;            /**< box_gpu_fx_pipeline_t */
-    box_gpu_fx_target_t *current;   /**< HDR images of the view being rendered */
+    box_gpu_fx_target_t *current;   /**< Images of the view being rendered */
 };
+
+/** Uniforms of a color grading step, matching Grading in etc/shaders/include/grading.wgsl */
+typedef struct box_gpu_grading_uniforms_t {
+    float balance[3][4];            /**< Rows of the white balance matrix times the exposure */
+    float params[4];                /**< Contrast, saturation, vibrance, 1 for display range */
+    float lift[4];                  /**< Lift, LUT strength */
+    float gain[4];                  /**< Gain, slices of the LUT or 0 for none */
+    float inv_gamma[4];             /**< 1 / gamma, 1 when lift or gamma change the color */
+} box_gpu_grading_uniforms_t;
+
+/** Uniforms of a vignette step, matching Vignette in etc/shaders/include/vignette.wgsl */
+typedef struct box_gpu_vignette_uniforms_t {
+    float params[4];                /**< Intensity, radius, smoothness, roundness */
+    float shape[4];                 /**< Center x and y, width over height of the image, unused */
+    float color[4];                 /**< Linear color of the vignette, unused */
+} box_gpu_vignette_uniforms_t;
+
+/** Uniforms of the steps of a resolve pass, matching Post in etc/shaders/include/post.wgsl */
+typedef struct box_gpu_post_uniforms_t {
+    float bloom;                /**< Bloom strength */
+    uint32_t steps;             /**< Enabled postprocessing operations */
+    uint32_t measure_steps;     /**< Operations used to measure exposure */
+    uint32_t pad;               /**< Padding for uniform alignment */
+    box_gpu_grading_uniforms_t grading; /**< The grading of a BOX_GPU_POST_GRADING step */
+    box_gpu_vignette_uniforms_t vignette; /**< The vignette of a BOX_GPU_POST_VIGNETTE step */
+} box_gpu_post_uniforms_t;
+
+/** The pointwise steps of a chain since its last resolve pass, which the next one applies to
+ * the image: at most one step of each kind, so a step of a kind it holds resolves it first */
+typedef struct box_gpu_fx_program_t {
+    box_gpu_post_uniforms_t u;      /**< Uniforms of the steps */
+    int32_t count;                  /**< Steps */
+    uint32_t kinds;                 /**< Bit 1 << box_gpu_post_step_t of each step, both tone
+                                     *   maps at the bit of BOX_GPU_POST_PBR_NEUTRAL */
+    WGPUTextureView glow;           /**< First mip of the bloom step, NULL without one */
+    WGPUTextureView lut;            /**< LUT of the grading step, NULL for none */
+    WGPUTextureView tony;           /**< The Tony McMapface LUT of its tone map, NULL for none */
+    WGPUBuffer exposure;            /**< Adapted exposure of the exposure step, NULL for none */
+} box_gpu_fx_program_t;
 
 /** One fullscreen effect pass: its pipeline, inputs and output */
 typedef struct box_gpu_fx_pass_t {
+    const struct box_gpu_fx_pass_t *overlay; /**< Optional second pass over the same output */
+    uint32_t quads;             /**< Number of quads for a tiled draw */
     uint32_t shader;                /**< Shader handle */
     const char *vertex;             /**< Vertex entry point, NULL for vs */
     const char *entry;              /**< Fragment entry point */
@@ -190,19 +286,24 @@ typedef struct box_gpu_fx_pass_t {
     WGPUTextureView output;         /**< Image the pass writes */
     WGPUTextureFormat format;       /**< Format of the output */
     box_gpu_fx_blend_t blend;       /**< How the output is written */
-    float constant;                 /**< Blend constant of BOX_GPU_FX_ADD */
 } box_gpu_fx_pass_t;
 
 /** Where the effect of a chain writes and what it reads */
 typedef struct box_gpu_fx_ctx_t {
+    box_gpu_fullscreen_t *finish; /**< Optional final draw on the effect output */
     box_gpu_target_t *t;            /**< The target */
-    box_gpu_fx_target_t *ft;        /**< HDR images of the target */
+    box_gpu_fx_target_t *ft;        /**< Images of the target */
     box_gpu_view_state_t *state;    /**< State of the view in the target */
     WGPUCommandEncoder encoder;     /**< The encoder of the frame */
     const box_render_packet_t *packet; /**< The packet */
     const box_render_view_t *v;     /**< The view */
     uint64_t view_offset;           /**< Offset of the uniforms of the view in the view buffer */
+    box_gpu_fx_program_t *program;  /**< Steps since the last resolve pass */
+    int32_t resolves;               /**< Resolve passes recorded, which keys the state of the
+                                     *   next one */
     WGPUTextureView input;          /**< Image so far */
+    WGPUTextureView input_encoded;  /**< The image read sRGB encoded when it is in display
+                                     *   range, else NULL */
     WGPUTextureView output;         /**< Image the effect writes */
     WGPUTextureFormat format;       /**< Format of the output */
     box_gpu_fx_blend_t blend;       /**< How the effect writes its output */
@@ -213,7 +314,8 @@ typedef struct box_gpu_measure_uniforms_t {
     float range[4];                 /**< Min log luminance, its range, low and high percentile */
     float adapt[4];                 /**< Speed up, speed down, log2 min and max brightness */
     float target[4];                /**< Log2 target, compensation, log2 min and max exposure */
-    float frame[4];                 /**< Frame delta, 1 with a target brightness, two unused */
+    float frame[4];                 /**< Frame delta, 1 with a target brightness, stride between
+                                     *   the pixels it measures, unused */
 } box_gpu_measure_uniforms_t;
 
 /** Uniforms of the bloom passes, matching Bloom in etc/shaders/bloom.wgsl */
@@ -228,43 +330,14 @@ typedef struct box_gpu_smaa_uniforms_t {
     float metrics[4];               /**< 1 / width, 1 / height, width, height */
     float params[4];                /**< Threshold, search steps, diagonal search steps,
                                      *   corner rounding 0..1 */
+    float encoded[4];               /**< 1 when the image is read sRGB encoded, three unused */
 } box_gpu_smaa_uniforms_t;
-
-/** Uniforms of the color grading pass, matching Grading in etc/shaders/grading.wgsl */
-typedef struct box_gpu_grading_uniforms_t {
-    float balance[3][4];            /**< Rows of the white balance matrix times the exposure */
-    float params[4];                /**< Contrast, saturation, vibrance, 1 for display range */
-    float lift[4];                  /**< Lift, LUT strength */
-    float gain[4];                  /**< Gain, slices of the LUT or 0 for none */
-    float inv_gamma[4];             /**< 1 / gamma, 1 when lift or gamma change the color */
-} box_gpu_grading_uniforms_t;
-
-/** Uniforms of the vignette pass, matching Vignette in etc/shaders/vignette.wgsl */
-typedef struct box_gpu_vignette_uniforms_t {
-    float params[4];                /**< Intensity, radius, smoothness, roundness */
-    float shape[4];                 /**< Center x and y, width over height of the image, unused */
-    float color[4];                 /**< Linear color of the vignette, unused */
-} box_gpu_vignette_uniforms_t;
 
 /** Uniforms of the FXAA pass, matching Fxaa in etc/shaders/fxaa.wgsl */
 typedef struct box_gpu_fxaa_uniforms_t {
     float params[4];                /**< Edge threshold, least threshold, subpixel blend, unused */
     float texel[4];                 /**< 1 / width, 1 / height of the image, two unused */
 } box_gpu_fxaa_uniforms_t;
-
-/** Flag of the tone map uniforms: the pass applies the color grading that follows it */
-#define BOX_GPU_TONEMAP_GRADING (1u)
-
-/** Flag of the tone map uniforms: the pass applies the vignette that follows it */
-#define BOX_GPU_TONEMAP_VIGNETTE (2u)
-
-/** Uniforms of the tone map pass, matching Tonemap in etc/shaders/tonemap.wgsl */
-typedef struct box_gpu_tonemap_uniforms_t {
-    uint32_t flags[4];              /**< Scale by the exposure, operator (0 none, 1 PBR Neutral,
-                                     *   2 Tony McMapface), BOX_GPU_TONEMAP_* flags, unused */
-    box_gpu_grading_uniforms_t grading; /**< The grading, with BOX_GPU_TONEMAP_GRADING */
-    box_gpu_vignette_uniforms_t vignette; /**< The vignette, with BOX_GPU_TONEMAP_VIGNETTE */
-} box_gpu_tonemap_uniforms_t;
 
 /** Uniforms of the chromatic aberration pass, matching ChromaticAberration in
  * etc/shaders/chromatic_aberration.wgsl */
@@ -276,6 +349,7 @@ typedef struct box_gpu_chromatic_aberration_uniforms_t {
 
 /** Uniforms of the depth of field passes, matching Dof in etc/shaders/depth_of_field.wgsl */
 typedef struct box_gpu_dof_uniforms_t {
+    float grid[4];              /**< Half resolution dimensions, tile size and block size */
     float depth[4];                 /**< View depth of a reversed Z depth d:
                                      *   (x + y * d) / (z * d + w) */
     float focus[4];                 /**< Focus distance, focus range, near and far transition */
@@ -350,15 +424,25 @@ void box_gpu_fx_uniforms(
 void box_gpu_fx_dof_release(
     box_gpu_fx_target_t *ft);
 
-/** Record a height fog pass, lit by the sun and ambient light of the scene of the view, or
- * colored by the sky of a view that renders the atmosphere the fog refers to.
+/** Append a step to the steps of a chain.
+ *
+ * @param p The steps, without a step of its kind
+ * @param step The step
+ */
+void box_gpu_fx_step_add(
+    box_gpu_fx_program_t *p,
+    box_gpu_post_step_t step);
+
+/** Record the passes of SMAA 1x: the color edges of the image into the edge image and the
+ * stencil, the blending weights of the pixels with edges into the weight image, then the image
+ * blended with its neighbors by the weights into the output.
  *
  * @param gpu The backend
  * @param ctx The chain
  * @param e The pass
  * @return Whether the image was written to the output
  */
-bool box_gpu_fx_fog(
+bool box_gpu_fx_smaa(
     box_gpu_t *gpu,
     const box_gpu_fx_ctx_t *ctx,
     const box_render_effect_t *e);
@@ -437,26 +521,6 @@ WGPUTextureView box_gpu_effects_begin(
 WGPUTexture box_gpu_effects_image(
     box_gpu_t *gpu);
 
-/** Get the height fog the apply draw of the fog volumes of a view applies in place of its fog
- * pass: its first effect when that is a HeightFog and the view clears its image, whose alpha
- * the apply draw keeps.
- *
- * @param gpu The backend
- * @param t The target
- * @param packet The packet
- * @param v The view
- * @param u Receives the uniforms of the fog
- * @param sky Receives the color of the sky the fog takes, a placeholder when it has none
- * @return Whether the view has a height fog to apply
- */
-bool box_gpu_effects_height_fog(
-    box_gpu_t *gpu,
-    const box_gpu_target_t *t,
-    const box_render_packet_t *packet,
-    const box_render_view_t *v,
-    box_gpu_height_fog_t *u,
-    WGPUTextureView *sky);
-
 /** Record the effect passes of a view over its HDR image, the last one writing the target.
  *
  * @param gpu The backend
@@ -466,6 +530,7 @@ bool box_gpu_effects_height_fog(
  * @param v The view, whose forward pass rendered into the image box_gpu_effects_begin returned
  * @param slot Slot of the uniforms of the view in the view buffer
  * @param color The texture view of the target the views render into
+ * @param finish Optional draw to append to the final pass
  */
 void box_gpu_effects_run(
     box_gpu_t *gpu,
@@ -474,7 +539,8 @@ void box_gpu_effects_run(
     const box_render_packet_t *packet,
     const box_render_view_t *v,
     int32_t slot,
-    WGPUTextureView color);
+    WGPUTextureView color,
+    box_gpu_fullscreen_t *finish);
 
 /** Release the effect states of a view that went unused for BOX_GPU_FX_IDLE packets.
  *
@@ -513,7 +579,7 @@ void box_gpu_gtao_init(
 void box_gpu_gtao_fini(
     box_gpu_t *gpu);
 
-/** Get the 1x1 white R32Float image bound as the ambient occlusion of a view without Gtao.
+/** Get the 1x1 image of an AO of 1 bound as the ambient occlusion of a view without Gtao.
  *
  * @param gpu The backend
  * @return The view of the image
@@ -521,8 +587,9 @@ void box_gpu_gtao_fini(
 WGPUTextureView box_gpu_gtao_white(
     box_gpu_t *gpu);
 
-/** Get the ambient occlusion image a view binds for its forward pass, created or resized to the
- * render size, when the view applies Gtao (box_render_view_gtao_t) and its shader is ready.
+/** Get or resize the working image when the view uses Gtao and its shader is ready. It stores
+ * occlusion and view depth per working pixel for the forward pass to upsample when using half
+ * resolution.
  *
  * Call it only for a view that draws its depth prepass; box_gpu_gtao_record then fills the image
  * between the last prepass and the forward pass.
@@ -540,8 +607,8 @@ WGPUTextureView box_gpu_gtao_begin(
     const box_render_view_t *v);
 
 /** Record the Gtao passes of a view from the depth of its prepass: the prefilter into the depth
- * mips, the main pass, the denoise passes and at half resolution the bilateral upsample into the
- * image box_gpu_gtao_begin returned.
+ * mips, the main pass and the denoise passes, the last of which writes the image
+ * box_gpu_gtao_begin returned.
  *
  * @param gpu The backend
  * @param t The target
@@ -564,22 +631,6 @@ void box_gpu_gtao_purge(
     box_gpu_t *gpu,
     box_gpu_view_state_t *s,
     bool all);
-
-/** Create the area texture of SMAA from the data of the reference: 160 x 560 RG8Unorm.
- *
- * @param gpu The backend
- * @return The texture, released by the caller
- */
-WGPUTexture box_gpu_smaa_area(
-    box_gpu_t *gpu);
-
-/** Create the search texture of SMAA from the data of the reference: 64 x 16 R8Unorm.
- *
- * @param gpu The backend
- * @return The texture, released by the caller
- */
-WGPUTexture box_gpu_smaa_search(
-    box_gpu_t *gpu);
 
 #endif
 

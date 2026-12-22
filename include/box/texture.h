@@ -344,6 +344,10 @@ ECS_STRUCT(TextureGraph, {
     float priority;            /**< Order in which a frame that spreads its evaluations over the
                                 *   next frames evaluates out of date graphs: higher first, in
                                 *   creation order among equal ones, default 0 */
+    ecs_entity_t substitute;   /**< Node the graph reads as substitute_with wherever it reaches
+                                *   it, except inside substitute_with: graphs of shared nodes read
+                                *   a node of their own in its place, 0 for none */
+    ecs_entity_t substitute_with; /**< Node read in place of substitute */
 });
 
 /** Settings of the cache of the values the texture graphs materialize, a singleton.
@@ -365,9 +369,9 @@ ECS_STRUCT(TextureGraphCache, {
  * The image of a graph a script file declares is written after its first evaluation to the folder
  * texture_cache/<file> next to the file, and later loads read it instead of evaluating the graph.
  *
- * The folder keeps the hash of the code of the file, whose change removes its images. An image is
- * named by the hash of what the graph computes it from, so instances of a template share it.
- * Graphs that depend on time or sample a texture, and those of the CPU backend, are not kept.
+ * Changing a script's code hash clears its cached images. Hashing inputs lets template instances
+ * share images. TextureGens use the same cache. CPU graphs and graphs that depend on time or
+ * sample textures bypass it.
  */
 ECS_STRUCT(TextureGraphFiles, {
     bool enabled; /**< Keep the images in any world, such as one that tests it; a run of
@@ -399,9 +403,10 @@ ECS_STRUCT(TexCenter, {
     double z; /**< Absolute world z of the point in meters */
 });
 
-/** Node of a TextureGraph whose scalar value is the world time: the seconds of the world clock
- * times scale plus offset, so a paused world shows the same image. Unless its scale is 0, it
- * makes the nodes after it and their graph animated, see TextureGraph.rate */
+/** Scalar node returning EffectClock seconds times scale plus offset. Pausing the world or
+ * EffectClock freezes the image. A nonzero scale animates downstream nodes and the graph.
+ * See TextureGraph.rate.
+ */
 ECS_STRUCT(TexTime, {
     float scale;  /**< Factor of the seconds, 1 when the component is added; 0 for a constant
                    *   offset */
@@ -800,6 +805,63 @@ ECS_STRUCT(TexBlocks, {
     int32_t layer_seed;     /**< Seed mixed with seed, as TextureGenLayer.seed */
 });
 
+/** What the value of a TexRubble node holds */
+ECS_ENUM(TextureRubbleOutput, {
+    RubbleStone = 0, /**< (edge, id, mask, random) of the stone of the texel, the default */
+    RubbleLocal = 1  /**< (u, v, width, height): the texel in the rectangle of its stone and the
+                      *   size of the stone */
+});
+
+/** Node of a TextureGraph of a rubble or ashlar wall: courses of stones of random heights and
+ * lengths, some split into small stacked stones or merged into long ones, with rounded outlines.
+ *
+ * RubbleStone returns signed edge distance (positive inside, inset half the gap), a random stone
+ * id in 0..1, a one-texel antialiased stone mask and a second random value per stone. RubbleLocal
+ * returns local u and v in 0..1 plus stone width and height.
+ *
+ * Lengths are fractions of the width of the image. Each course gets its own height, the heights
+ * adding up to 1 down v, and its own random cuts that wrap along u, so it tiles over 0..1. Two
+ * nodes of the same parameters but output describe the same stones. DomainPlane only.
+ *
+ * @code
+ * stones { nodes.Rubble: {courses: 7, per_course: 4, length_variation: 0.6, split: 0.3,
+ *                         gap: 0.006, radius: 0.012, seed: 3} }
+ * @endcode
+ */
+ECS_STRUCT(TexRubble, {
+    ecs_entity_t coords;    /**< Vector input node of the (u, v) the stones are evaluated at, 0
+                             *   for the coordinates of the domain */
+    int32_t courses;        /**< Courses down the texture, 6 when the component is added, 1 to
+                             *   BOX_TEX_RUBBLE_MAX */
+    int32_t per_course;     /**< Mean stones along a course, 4 when the component is added, 1 to
+                             *   BOX_TEX_RUBBLE_MAX */
+    float course_variation; /**< Random spread of the course heights, 0 to 1 of the mean */
+    float length_variation; /**< Random spread of the stone lengths, 0 to 1 */
+    float split;            /**< Chance a stone is split into two stacked stones near its middle,
+                             *   and that each of those is cut once more along u */
+    float merge;            /**< Chance a joint between two stones of a course is left out,
+                             *   making a long stone */
+    float gap;              /**< Width of the mortar joints as a fraction of the width */
+    float radius;           /**< Rounding of the corners and edges of the outline of a stone as a
+                             *   fraction of the width */
+    int32_t seed;           /**< Seed */
+    TextureRubbleOutput output; /**< What the value holds, default RubbleStone */
+});
+
+/** Node of a TextureGraph whose Vector value is four independent uniform random values in 0..1,
+ * a hash of the bits of the channels of its input as f32 (one channel for a Scalar): the same
+ * input gives the same values, on the CPU and the GPU. For values per stone or cell from its id.
+ *
+ * @code
+ * tint { nodes.Hash: {input: stone_id, seed: 4} }
+ * @endcode
+ */
+ECS_STRUCT(TexHash, {
+    ecs_entity_t input; /**< Node to hash, a Scalar or a Vector, 0 for input_value */
+    vec4 input_value;   /**< Value of input without a node */
+    int32_t seed;       /**< Seed */
+});
+
 /** What the x of a TexCells node measures */
 ECS_ENUM(TextureCellsDistance, {
     CellsNearest = 0, /**< Distance to the nearest point (F1) in cell sizes: 0 at the point, the
@@ -1011,9 +1073,9 @@ ECS_STRUCT(TexImage, {
     ecs_entity_t coords;    /**< Vector input node of where to sample, 0 for the coordinates
                              *   of the texel in the domain of the graph */
     TextureAddress address; /**< Texels outside the image, default AddressWrap */
-    bool linear;            /**< Read the color channels as stored, default off: RGBA8 is
-                             *   decoded from display encoding as color layers do, so a
-                             *   GraphColor image reads as its output; R8 and HDR as stored */
+    bool linear;            /**< Read raw channels. By default RGBA8 is decoded from display
+                             *   encoding. R8, HDR and TexturePath.linear images always read as
+                             *   stored */
 });
 
 /** Node of a TextureGraph that looks up a texture entity as a 2D table by two scalars, such as
@@ -1086,6 +1148,29 @@ ECS_STRUCT(TexGradient, {
     float height_value;  /**< Value of height without a node */
     float strength;      /**< Factor of the differences, 1 when the component is added, 0 for
                           *   a zero vector, as TexSlope.strength */
+});
+
+/** Compute the Laplacian of a Scalar height as four times the difference between ring mean and
+ * center height divided by radius squared. Pits are positive, ridges negative. Units are texels at
+ * 512 pixels wide or meters on DomainWorld.
+ *
+ * For c equal to curvature times strength, the Vector output is (saturate(-c), saturate(c), 0.5 +
+ * 0.5 * clamp(c, -1, 1), 1). Use these channels for edge wear and dirt in joints.
+ *
+ * The ring is read between texels at least a texel away. DomainPlane wraps, DomainSphere
+ * follows great circles as TexNormal does.
+ *
+ * @code
+ * wear { nodes.Curvature: {height: height, strength: 40, radius: 2} }
+ * @endcode
+ */
+ECS_STRUCT(TexCurvature, {
+    ecs_entity_t height; /**< Scalar height node, 0 for height_value: flat */
+    float height_value;  /**< Value of height without a node */
+    float strength;      /**< Factor of the curvature, 1 when the component is added */
+    float radius;        /**< Radius of the ring in texels of a 512 pixel wide image, scaled
+                          *   with the width (meters on DomainWorld), 1 when the component is
+                          *   added */
 });
 
 /** Node of a TextureGraph whose Scalar value is the relief that running water wears into a slope,
@@ -1254,6 +1339,71 @@ ECS_STRUCT(TexFootprint, {
     ecs_vec(TexFootprintShape) shapes; /**< Shapes, written by the engine with a filter */
 });
 
+/** Outline of a TexAreaDistance */
+ECS_ENUM(TextureShapeKind, {
+    ShapePolygon = 0,    /**< A closed outline through the points, filled by the even-odd rule */
+    ShapePolyline = 1,   /**< An open line through the points */
+    ShapeEllipse = 2,    /**< An ellipse of half sizes half around center, turned by angle */
+    ShapeRectangle = 3   /**< A rectangle of half sizes half around center, turned by angle */
+});
+
+/** Most segments of the outline of a TexAreaDistance a window of a graph holds */
+#define BOX_TEX_AREA_SEGMENTS (336)
+
+/** Node of a TextureGraph on DomainWorld whose Scalar value is the signed distance in meters to a
+ * shape on the ground, negative inside: polygons, open lines, ellipses and rectangles, exact at
+ * every texel, so diagonal and curved outlines have no staircase.
+ *
+ * With a width the shape is a band that wide along its outline: a road along an open line, a
+ * moat around a polygon. An open line without a width is a line of no width, never negative.
+ *
+ * Each window of a graph holds the segments within range of it; beyond range from the outline the
+ * distance is range, or -range inside. Curves are given as points close enough to look round.
+ *
+ * @code
+ * lot  { nodes.AreaDistance: {kind: ShapePolygon, points: [{0, 0}, {20, 0}, {20, 12}]} }
+ * road { nodes.AreaDistance: {kind: ShapePolyline, width: 4, points: [{-50, 3}, {50, -7}]} }
+ * @endcode
+ */
+ECS_STRUCT(TexAreaDistance, {
+    TextureShapeKind kind; /**< Outline */
+    float width;         /**< Meters across the band along the outline, 0 for the shape itself */
+    float range;         /**< Meters from the outline the distance is exact within, 64 when the
+                          *   component is added */
+    float angle;         /**< Degrees of the x axis of an ellipse or rectangle toward +z */
+    vec2 half;           /**< Half sizes of an ellipse or rectangle along its axes */
+    vec2 center;         /**< Middle of an ellipse or rectangle less the origin */
+    double x;            /**< World x of the origin of the points and the center */
+    double z;            /**< World z of the origin of the points and the center */
+    ecs_vec(vec2) points; /**< Points of a polygon or line, x and z less the origin */
+    ecs_vec(float) scales; /**< Width multipliers along the path */
+});
+
+/** Most segments of the line of a TexPathValue a window of a graph holds */
+#define BOX_TEX_PATH_SEGMENTS (336)
+
+/** Node of a TextureGraph on DomainWorld whose Scalar value is a value given at the points of an
+ * open line on the ground, interpolated at the point of the line nearest each texel: the height
+ * of a ramp across a road.
+ *
+ * The values of segments whose distances differ by less than blend meters blend, so the value is
+ * continuous inside a bend. Each window holds the segments within range of it; beyond range the
+ * value is that of the nearest segment it holds, 0 without one.
+ *
+ * @code
+ * ramp { nodes.PathValue: {points: [{0, 0, 2}, {20, 0, 6}, {30, 10, 6}], blend: 1} }
+ * @endcode
+ */
+ECS_STRUCT(TexPathValue, {
+    float range;         /**< Meters from the line the value is exact within, 64 when the
+                          *   component is added */
+    float blend;         /**< Meters of difference of distance over which the values of two
+                          *   segments blend, 0 for the nearest alone */
+    double x;            /**< World x of the origin of the points */
+    double z;            /**< World z of the origin of the points */
+    ecs_vec(vec3) points; /**< X and z of each point less the origin, then its value */
+});
+
 /** Node of a TextureGraph whose Scalar value is where wind drops sand around obstacles: in their
  * wind shadow and against their windward side, 0 to 1 (Desertscapes, Paris et al. 2019).
  *
@@ -1302,6 +1452,9 @@ ECS_STRUCT(TexWindShadow, {
 /** Most taps on each side of the streak of a TexFlow node */
 #define BOX_TEX_FLOW_TAPS (32)
 
+/** Most courses and most stones along a course of a TexRubble node */
+#define BOX_TEX_RUBBLE_MAX (256)
+
 /** Most inputs of a node kind */
 #define BOX_TEXTURE_NODE_INPUTS (4)
 
@@ -1312,7 +1465,7 @@ ECS_STRUCT(TexWindShadow, {
 #define BOX_TEXTURE_NODE_PARAM_BYTES (64)
 
 /** Most vec4s of the array parameter of a node kind */
-#define BOX_TEXTURE_NODE_ARRAY_MAX (256)
+#define BOX_TEXTURE_NODE_ARRAY_MAX (1024)
 
 /** Flag of a node kind that reads its inputs at other texels, so they are materialized */
 #define BOX_TEXTURE_NODE_NEIGHBOURHOOD (1u << 0)

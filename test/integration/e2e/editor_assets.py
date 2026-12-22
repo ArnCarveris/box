@@ -17,8 +17,12 @@ ARGS = ["--edit", "test/assets/editor/scenes/scripted.flecs"]
 ROOT = "test/assets/editor"
 IMAGES = ROOT + "/images"
 COUNT = 60
-TILE_PITCH = 100
+THUMB = 96
+PAD = 4
+CAPTION = 16
+GAP = 4
 ROW_PITCH = 23
+STEP = 44
 
 
 def value(out):
@@ -69,12 +73,19 @@ def content(app):
     return value(app.exec("get %s box.layout.Content" % area(app)))
 
 
+def geometry(app):
+    """The columns of the browser, the width of the picture of a tile and the rows' pitch."""
+    if inner(grid(app))["row"]:
+        return 1, 0, ROW_PITCH
+    width = value(app.exec("get %s box.layout.Bounds.width" % area(app))) - 16
+    columns = max(int((width + GAP) // (THUMB + PAD * 2 + GAP)), 1)
+    size = max(math.floor((width - (columns - 1) * GAP) / columns) - PAD * 2, 24)
+    return columns, size, size + CAPTION + PAD * 2 + 2 + GAP
+
+
 def in_view(app):
     """The numbers of the images in the rows that the offset of the browser shows."""
-    g = inner(grid(app))
-    width = value(app.exec("get %s box.layout.Bounds.width" % area(app)))
-    columns = 1 if g["row"] else max(int((width - 16) // 96), 1)
-    pitch = ROW_PITCH if g["row"] else TILE_PITCH
+    columns, _, pitch = geometry(app)
     rows = math.ceil(COUNT / columns)
     height = value(app.exec("get %s box.layout.Bounds.height" % area(app)))
     first = min(int(content(app)["y"] // pitch), rows - 1)
@@ -138,7 +149,7 @@ def test_grid_fits_panel(app):
     columns = lambda: len([n for n in tiles(app) if n < COUNT and
                            tiles(app)[n].rsplit(".", 2)[1] == "line_0"])
     before = columns()
-    app.check(before == max(int((width - 16) // 96), 1),
+    app.check(before == geometry(app)[0],
               "the first row has %d tiles in a browser %g wide" % (before, width))
     app.exec("edit.resize right -200")
     app.wait_for("get %s box.layout.Bounds.width" % area(app),
@@ -154,18 +165,123 @@ def test_grid_fits_panel(app):
     app.check(columns() > before, "the wider browser shows as many columns: %d" % columns())
 
 
+def box_of(app, entity):
+    """The left, top, right and bottom edges of an entity, y up."""
+    p = parse_value(app.exec("get %s box.transform.WorldTransform.position" % entity))
+    b = value(app.exec("get %s box.layout.Bounds" % entity))
+    return (p["x"] - b["width"] / 2, p["y"] + b["height"] / 2,
+            p["x"] + b["width"] / 2, p["y"] - b["height"] / 2)
+
+
+def test_tiles_fill_rows(app):
+    open_images(app)
+    columns, size, pitch = geometry(app)
+    shown = tiles(app)
+    line = sorted(n for n in shown if shown[n].rsplit(".", 2)[1] == "line_0")
+    app.check(columns > 1 and len(line) == columns,
+              "the first row has %d tiles, not %d" % (len(line), columns))
+    app.check(THUMB <= size <= THUMB + 32, "the pictures are %g wide" % size)
+
+    boxes = [box_of(app, shown[n]) for n in line]
+    for n, b in zip(line, boxes):
+        pic = box_of(app, shown[n] + ".tile_picture")
+        width = pic[2] - pic[0]
+        app.check(abs(width - size) < 0.5 and abs(pic[1] - pic[3] - size) < 0.5,
+                  "the picture of image %d is %g by %g, not %g" % (n, width, pic[1] - pic[3], size))
+        app.check(width >= (b[2] - b[0]) * 0.9,
+                  "the picture of image %d fills %g of its tile %g wide" % (n, width, b[2] - b[0]))
+        caption = box_of(app, shown[n] + ".caption")
+        app.check(0 <= pic[3] - caption[1] <= 3,
+                  "the caption of image %d is %g below its picture" % (n, pic[3] - caption[1]))
+        app.check(caption[3] >= b[3] - 0.5, "the caption of image %d leaves its tile" % n)
+
+    for a, b in zip(boxes, boxes[1:]):
+        app.check(abs(b[0] - a[2] - GAP) < 0.5, "the tiles are %g apart" % (b[0] - a[2]))
+
+    g = box_of(app, grid(app)["entity"])
+    app.check(abs(boxes[0][0] - g[0] - 8) < 0.5, "the first tile starts %g into the grid" %
+              (boxes[0][0] - g[0]))
+    app.check(0 <= g[2] - 8 - boxes[-1][2] < columns,
+              "the row ends %g before the end of the grid" % (g[2] - 8 - boxes[-1][2]))
+    check_rows_in_order(app, pitch)
+
+
 def test_list_fits_panel(app):
     open_images(app, as_list=True)
     check_fits(app)
 
 
+def past_row(app):
+    """The notches down that scroll the first row out of view."""
+    return -math.ceil(geometry(app)[2] / STEP)
+
+
 def test_scroll_shows_rows_at_offset(app):
     open_images(app)
-    scroll(app, -2)
+    scroll(app, past_row(app))
     app.wait_for("get %s box.layout.Content.y" % area(app), lambda out: float(value(out)) > 0,
                  what="an offset after the scroll")
     shown = wait_tiles(app, "the tiles of the rows at the offset")
     app.check(shown[0] > 0, "the grid shows the first row after a scroll down")
+
+
+def test_wheel_events_of_a_frame_add_up(app):
+    open_images(app)
+    hierarchy = parse_value(app.exec("query box.editor.HierarchyPanel"))[0]["entity"]
+    step = value(app.exec("get %s.list box.toolkit.ScrollArea.step" % hierarchy))
+    app.check(value(app.exec("get %s box.toolkit.ScrollArea.step" % area(app))) == step,
+              "a notch scrolls the browser another distance than the hierarchy")
+    x, y = center(app, area(app))
+    app.exec("mouse_move [%d, %d]" % (x, y))
+    app.wait_input()
+    app.exec("; ".join(["mouse_scroll 0 -1"] * 3))
+    app.wait_input()
+    most = content(app)["max_y"]
+    app.check(most > 3 * step, "the browser scrolls only %g" % most)
+    app.wait_for("get %s box.layout.Content.y" % area(app),
+                 lambda out: float(value(out)) == 3 * step,
+                 what="three notches of a frame scrolled %g" % (3 * step))
+    app.exec("; ".join(["mouse_scroll 0 1"] * 2))
+    app.wait_input()
+    app.wait_for("get %s box.layout.Content.y" % area(app),
+                 lambda out: float(value(out)) == step,
+                 what="two notches back of a frame scrolled to %g" % step)
+
+
+def viewport_corner(app):
+    r = value(app.exec('eval "box.editor.state.rects[0]"'))
+    return int(r["x"] + r["w"] * 0.1), int(r["y"] + r["h"] * 0.1)
+
+
+def test_choose_and_drag_tile_after_scroll(app):
+    open_images(app)
+    scroll(app, past_row(app))
+    app.wait_for("get %s box.layout.Content.y" % area(app), lambda out: float(value(out)) > 0,
+                 what="an offset after the scroll")
+    shown = wait_tiles(app, "the tiles of the rows at the offset")
+    view = box_of(app, area(app))
+    seen = [n for n in shown if view[3] < sum(box_of(app, tiles(app)[n])[1::2]) / 2 < view[1]]
+    app.check(seen and seen[0] > 0, "no row after the first is in view: %s" % shown)
+    n = seen[len(seen) // 2]
+    path = IMAGES + "/icon_%02d.svg" % n
+    app.exec("mouse_click left [%d, %d]" % center(app, tiles(app)[n]))
+    app.wait_input()
+    app.wait_for('eval "box.editor.state.asset"', lambda out: value(out) == path,
+                 what="the image of the tile clicked after the scroll")
+    footer = area(app).rsplit(".", 1)[0] + ".footer"
+    app.check(value(app.exec("get %s.count box.text.Text.value" % footer)) == "%d items" % COUNT,
+              "the footer does not count %d items" % COUNT)
+    app.check(value(app.exec("get %s.chosen box.text.Text.value" % footer)) == "·  " + path,
+              "the footer does not show %s" % path)
+    app.check(sorted(tiles(app)) == shown, "the click changed the tiles in view")
+
+    start = center(app, tiles(app)[n])
+    app.exec("mouse_drag left [%d, %d] [%d, %d] 10" % (start + viewport_corner(app)))
+    app.wait_input()
+    app.wait_for('eval "box.editor.state.status"',
+                 lambda out: value(out) == "Drop icon_%02d.svg on a shape" % n,
+                 what="the drop of the image dragged after the scroll")
+    app.check(value(app.exec('eval "box.editor.state.drag_asset"')) == "", "the drag did not end")
 
 
 def test_row_in_view_keeps_tiles_and_pictures(app):
@@ -177,7 +293,7 @@ def test_row_in_view_keeps_tiles_and_pictures(app):
         app.exec("set %s box.editor.AssetTile.mut {dragged: 3}" % entity)
 
     revisions = {n: status(app, e)["revision"] for n, e in before.items()}
-    scroll(app, -2)
+    scroll(app, past_row(app))
     app.wait_for("get %s box.layout.Content.y" % area(app), lambda out: float(value(out)) > 0,
                  what="an offset after the scroll")
     shown = wait_tiles(app, "the tiles of the rows at the offset")
@@ -271,22 +387,22 @@ def check_rows_in_order(app, pitch):
 
 def test_scroll_places_rows_in_order(app):
     open_images(app)
-    check_rows_in_order(app, TILE_PITCH)
+    check_rows_in_order(app, geometry(app)[2])
     scroll(app, -100)
     app.wait_for("get %s box.layout.Content" % area(app),
                  lambda out: value(out)["max_y"] > 0 and value(out)["y"] == value(out)["max_y"],
                  what="the offset at the end")
     wait_tiles(app, "the tiles of the last rows")
-    check_rows_in_order(app, TILE_PITCH)
+    check_rows_in_order(app, geometry(app)[2])
     end = content(app)["y"]
     scroll(app, 1)
     app.wait_for("get %s box.layout.Content.y" % area(app), lambda out: float(value(out)) < end,
                  what="an offset after the scroll up")
     wait_tiles(app, "the tiles after the scroll up")
-    check_rows_in_order(app, TILE_PITCH)
+    check_rows_in_order(app, geometry(app)[2])
     scroll(app, 2)
     wait_tiles(app, "the tiles after the second scroll up")
-    check_rows_in_order(app, TILE_PITCH)
+    check_rows_in_order(app, geometry(app)[2])
 
 
 def test_list_scroll_places_rows_in_order(app):

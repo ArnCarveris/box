@@ -73,7 +73,8 @@ out load guard refusals, up to --guard-wait seconds for the whole run.
 
 e2e runs every test_* function of every <dir>/<scenario>.py (test/integration/e2e by default)
 against a fresh headless process of the app the scenario names in APP (with the arguments in
-ARGS and a fixed delta of 1/60 s), driven over its command port with tools/box_client.py. A case passes when its function
+ARGS and a fixed delta of 1/60 s, with windows when it sets HEADLESS = False), driven over its
+command port with tools/box_client.py. A case passes when its function
 returns, the app logged no error and it quits cleanly (exit 0, its /tmp/box/<pid> removed). Each
 app is built once and runs as a copy in .bake/integration like visual, and a start the load guard
 refuses is retried the same way. A failure prints the failing command, its output and the tail
@@ -779,6 +780,9 @@ def perf_script(scene, report, args):
 
 def perf_command(harness, args):
     cmd = [args.binary, "--headless", "--timeout", str(PERF_TIMEOUT)]
+    taskpolicy = shutil.which("taskpolicy") if sys.platform == "darwin" else None
+    if taskpolicy:
+        cmd = [taskpolicy, "-a", *cmd]
     if args.cpu_budget is not None:
         cmd += ["--cpu-budget", str(args.cpu_budget)]
     return cmd + [harness]
@@ -960,7 +964,8 @@ def e2e_start(binary, module, log, out, prefix, args, run):
         run["attempts"] += 1
         extra = ["--unguarded"] if getattr(args, "unguarded", False) else []
         app = box_client.App(binary, extra + list(getattr(module, "ARGS", [])), log=log,
-                             timeout=E2E_TIMEOUT, out=out, prefix=prefix)
+                             timeout=E2E_TIMEOUT, out=out, prefix=prefix,
+                             headless=getattr(module, "HEADLESS", True))
         try:
             return False, app.start()
         except box_client.Refused as e:

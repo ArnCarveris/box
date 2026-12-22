@@ -1,0 +1,92 @@
+using box.transform
+using box.material
+using box.texture
+using box.terrain
+using box.camera
+using box.view
+using box.light
+using box.geometry
+
+// A meadow with a winding dirt path and a patch of mud painted over it, seen from above at an
+// angle: the masks of a TerrainPaint (four PNG tiles of 32 m) shape two areas, the path from its
+// red channel and the mud from its green one, above a procedural area of gravel that the path
+// crosses. The painted edges are as soft as the strokes and follow the heights of the materials.
+//
+// frames: 30
+$ {
+  Scene: {terrain: {texture_blend: true}}
+}
+
+camera {
+  Position: {0, 26, 30}
+  Rotation: {-0.72, 0, 0}
+  Camera: {fov: 55}
+}
+
+main_view {
+  View: {camera: camera, clear: {enabled: true, color: {150, 170, 200, 255}},
+    shadows: {enabled: true}}
+}
+
+$ {
+  AmbientLight: {sky: {150, 170, 200}, ground: {70, 64, 56}, intensity: 0.6}
+}
+
+sun {
+  Rotation: {-0.8, 0.6, 0}
+  DirectionalLight: {intensity: 1.4 * flecs.script.math.PI}
+  Rgb: {255, 245, 230}
+}
+
+template Ground {
+  prop seed: i32 = 1
+  prop frequency: f32 = 8
+  prop r: f32 = 128
+  prop g: f32 = 128
+  prop b: f32 = 128
+
+  n { nodes.Noise: {frequency: frequency, octaves: 4, seed: seed} }
+  color {
+    nodes.Ramp: {input: n, keys: [{0.25, {r * 0.6, g * 0.6, b * 0.6}}, {0.75, {r, g, b}}]}
+  }
+  bumps { nodes.Normal: {height: n, strength: 1} }
+  albedo_map { Graph: {output: color, width: 128} }
+  normal_map { Graph: {output: bumps, width: 128, format: GraphLinear} }
+  height_map { Graph: {output: n, width: 128, format: GraphLinear} }
+  PbrTextures: {albedo: albedo_map, normal: normal_map, height: height_map}
+  TerrainMaterial: {size: 2, sharpness: 4}
+}
+
+grass { Ground: {seed: 1, r: 80, g: 125, b: 45} }
+gravel { Ground: {seed: 2, frequency: 24, r: 150, g: 145, b: 135} }
+dirt { Ground: {seed: 3, r: 125, g: 95, b: 60} }
+mud { Ground: {seed: 4, frequency: 5, r: 70, g: 55, b: 40} }
+
+meadow { Biome: {layers: [{material: grass}]} }
+yard { Biome: {layers: [{material: gravel}]} }
+path { Biome: {layers: [{material: dirt}]} }
+puddle { Biome: {layers: [{material: mud}]} }
+
+land {
+  hills { nodes.Noise: {frequency: 0.02, octaves: 3, seed: 3} }
+  height { nodes.Multiply: {a: hills, b_value: {4, 4, 4, 4}} }
+  Terrain: {height: height, biome: meadow, tile_size: 32, resolution: 65, levels: 5,
+    lod_distance: 96, min_height: -10, max_height: 20, budget: 96}
+  Rgb: {255, 255, 255}
+  PbrMaterial: {roughness: 1}
+
+  courtyard {
+    Position: {1, 0, 6}
+    Rectangle: {size: {14, 12}}
+    TerrainArea: {biome: yard, falloff: 1.5, edge_noise: {amplitude: 1, scale: 4, seed: 2}}
+  }
+
+  worn {
+    TerrainPaint: {path: "test/integration/visual/assets/terrain_paint/worn"}
+    TerrainArea: {biome: path, channel: 0, priority: 1}
+  }
+
+  muddy {
+    TerrainArea: {shape: worn, biome: puddle, channel: 1, priority: 2}
+  }
+}

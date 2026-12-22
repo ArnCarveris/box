@@ -36,6 +36,8 @@
 /** Node literals that leave members out */
 #define GRAPH_DEFAULTS "test/assets/textures/graph/defaults.flecs"
 
+#define GRAPH_STONE "test/assets/textures/graph/stone.flecs"
+
 /** Node of a scalar kind registered by the tests, as an application registers its own */
 typedef struct TestScalar {
     float value;        /**< Parameter */
@@ -2082,5 +2084,333 @@ void TextureGraph_cpu_blocks_match_gen(void) {
 
     ecs_os_free(output.pixels);
     ecs_os_free(steps);
+    ecs_fini(world);
+}
+
+void TextureGraph_cpu_rubble_values(void) {
+    // materials/textures
+    ecs_world_t *world = world_new();
+    box_textures_t *t = box_textures_get(world);
+    int32_t w = 128, h = 64, i, stone = 0, mortar = 0;
+    double *out = ecs_os_malloc_n(double, w * h * 4);
+    double *local = ecs_os_malloc_n(double, w * h * 4);
+    TexRubble rubble = { .courses = 5, .per_course = 4, .course_variation = 0.4f,
+        .length_variation = 0.6f, .split = 0.3f, .merge = 0.2f, .gap = 0.03f,
+        .radius = 0.015f, .seed = 3 };
+    test_assert(box_texture_cpu_node_eval(world, t, ecs_id(TexRubble), &rubble, NULL, NULL,
+        w, h, out) == NULL);
+    rubble.output = RubbleLocal;
+    test_assert(box_texture_cpu_node_eval(world, t, ecs_id(TexRubble), &rubble, NULL, NULL,
+        w, h, local) == NULL);
+    for (i = 0; i < w * h; i ++) {
+        const double *v = &out[i * 4], *l = &local[i * 4];
+        test_assert(v[0] > -0.05 && v[0] < 0.5);
+        test_assert(v[1] >= 0 && v[1] < 1);
+        test_assert(v[2] >= 0 && v[2] <= 1);
+        test_assert(v[3] >= 0 && v[3] < 1);
+        test_assert(l[0] >= 0 && l[0] <= 1);
+        test_assert(l[1] >= 0 && l[1] <= 1);
+        test_assert(l[2] >= 0 && l[2] <= 1);
+        test_assert(l[3] >= 0 && l[3] <= 1);
+        if (v[0] > 1.0 / w) {
+            test_assert(v[2] == 1);
+            test_assert(l[2] > 0 && l[3] > 0);
+            test_assert(v[0] <= 0.5 * l[2] + 1e-9 && v[0] <= 0.5 * l[3] + 1e-9);
+            stone ++;
+        } else if (v[0] < -1.0 / w) {
+            test_assert(v[2] == 0);
+            mortar ++;
+        }
+    }
+
+    test_assert(stone > w * h / 4);
+    test_assert(mortar > w * h / 50);
+    ecs_os_free(out);
+    ecs_os_free(local);
+    ecs_fini(world);
+}
+
+void TextureGraph_cpu_rubble_deterministic(void) {
+    // materials/textures
+    ecs_world_t *world = world_new();
+    box_textures_t *t = box_textures_get(world);
+    int32_t w = 64, h = 64, i, differ = 0;
+    double *a = ecs_os_malloc_n(double, w * h * 4);
+    double *b = ecs_os_malloc_n(double, w * h * 4);
+    TexRubble rubble = { .courses = 6, .per_course = 4, .course_variation = 0.5f,
+        .length_variation = 0.5f, .split = 0.4f, .merge = 0.2f, .gap = 0.01f,
+        .radius = 0.01f, .seed = 7 };
+    test_assert(box_texture_cpu_node_eval(world, t, ecs_id(TexRubble), &rubble, NULL, NULL,
+        w, h, a) == NULL);
+    test_assert(box_texture_cpu_node_eval(world, t, ecs_id(TexRubble), &rubble, NULL, NULL,
+        w, h, b) == NULL);
+    test_assert(memcmp(a, b, w * h * 4 * ECS_SIZEOF(double)) == 0);
+
+    rubble.seed = 8;
+    test_assert(box_texture_cpu_node_eval(world, t, ecs_id(TexRubble), &rubble, NULL, NULL,
+        w, h, b) == NULL);
+    for (i = 0; i < w * h; i ++) {
+        differ += a[i * 4 + 1] != b[i * 4 + 1];
+    }
+
+    test_assert(differ > w * h / 2);
+    ecs_os_free(a);
+    ecs_os_free(b);
+    ecs_fini(world);
+}
+
+void TextureGraph_cpu_rubble_tiles(void) {
+    // materials/textures
+    ecs_world_t *world = world_new();
+    box_textures_t *t = box_textures_get(world);
+    int32_t w = 96, h = 64, x, y, d, pairs = 0;
+    double *out = ecs_os_malloc_n(double, w * h * 4);
+    double *shifted = ecs_os_malloc_n(double, w * h * 4);
+    double *coords = ecs_os_malloc_n(double, w * h * 4);
+    double worst = 0;
+    TexRubble rubble = { .courses = 5, .per_course = 3, .course_variation = 0.6f,
+        .length_variation = 0.8f, .split = 0.5f, .merge = 0.3f, .gap = 0.012f,
+        .radius = 0.01f, .seed = 12 };
+    test_assert(box_texture_cpu_node_eval(world, t, ecs_id(TexRubble), &rubble, NULL, NULL,
+        w, h, out) == NULL);
+    for (y = 0; y < h; y ++) {
+        for (x = 0; x < w; x ++) {
+            for (d = 0; d < 2; d ++) {
+                int32_t nx = d == 0 ? (x + 1) % w : x;
+                int32_t ny = d == 1 ? (y + 1) % h : y;
+                const double *a = &out[(y * w + x) * 4], *b = &out[(ny * w + nx) * 4];
+                double delta = a[0] > b[0] ? a[0] - b[0] : b[0] - a[0];
+                worst = delta > worst ? delta : worst;
+                if (a[0] > 1.5 / w && b[0] > 1.5 / w) {
+                    test_assert(a[1] == b[1]);
+                    test_assert(a[3] == b[3]);
+                    pairs ++;
+                }
+            }
+
+            double *c = &coords[(y * w + x) * 4];
+            c[0] = (x + 0.5) / w + 1.0;
+            c[1] = (y + 0.5) / h - 2.0;
+            c[2] = 0;
+            c[3] = 1;
+        }
+    }
+
+    test_assert(pairs > w * h / 2);
+    test_assert(worst < 2.0 / w + 0.012 + 0.01);
+    for (x = 0; x < w; x ++) {
+        test_assert(out[x * 4] < 0);
+        test_assert(out[((h - 1) * w + x) * 4] < 0);
+    }
+
+    const double *inputs[1] = { coords };
+    test_assert(box_texture_cpu_node_eval(world, t, ecs_id(TexRubble), &rubble, inputs,
+        (int32_t[]){ 4 }, w, h, shifted) == NULL);
+    for (x = 0; x < w * h; x ++) {
+        test_assert(shifted[x * 4 + 1] == out[x * 4 + 1]);
+        test_assert(fabs(shifted[x * 4] - out[x * 4]) < 1e-9);
+    }
+
+    ecs_os_free(out);
+    ecs_os_free(shifted);
+    ecs_os_free(coords);
+    ecs_fini(world);
+}
+
+void TextureGraph_cpu_rubble_split_merge(void) {
+    // materials/textures
+    ecs_world_t *world = world_new();
+    box_textures_t *t = box_textures_get(world);
+    int32_t w = 128, h = 128, x, y, i, j, plain = 0, split = 0;
+    double *out = ecs_os_malloc_n(double, w * h * 4);
+    double ids[512];
+    TexRubble rubble = { .courses = 6, .per_course = 4, .length_variation = 0.5f,
+        .merge = 1, .gap = 0.01f, .seed = 5 };
+    test_assert(box_texture_cpu_node_eval(world, t, ecs_id(TexRubble), &rubble, NULL, NULL,
+        w, h, out) == NULL);
+    for (y = 0; y < h; y ++) {
+        double id = -1;
+        for (x = 0; x < w; x ++) {
+            const double *v = &out[(y * w + x) * 4];
+            if (v[2] == 1) {
+                test_assert(id < 0 || id == v[1]);
+                id = v[1];
+            }
+        }
+    }
+
+    rubble.merge = 0;
+    for (j = 0; j < 2; j ++) {
+        int32_t n = 0;
+        rubble.split = j ? 1.0f : 0.0f;
+        test_assert(box_texture_cpu_node_eval(world, t, ecs_id(TexRubble), &rubble, NULL,
+            NULL, w, h, out) == NULL);
+        for (i = 0; i < w * h; i ++) {
+            int32_t k;
+            for (k = 0; k < n && ids[k] != out[i * 4 + 1]; k ++) { }
+            if (k == n) {
+                test_assert(n < 512);
+                ids[n ++] = out[i * 4 + 1];
+            }
+        }
+
+        if (j) {
+            split = n;
+        } else {
+            plain = n;
+        }
+    }
+
+    test_int(plain, 24);
+    test_int(split, 96);
+    ecs_os_free(out);
+    ecs_fini(world);
+}
+
+void TextureGraph_cpu_hash(void) {
+    // materials/textures
+    ecs_world_t *world = world_new();
+    box_textures_t *t = box_textures_get(world);
+    int32_t n = 64 * 64, i, c, k, bins[4][10] = {{0}};
+    double *in = ecs_os_malloc_n(double, n);
+    double *out = ecs_os_malloc_n(double, n * 4);
+    double *again = ecs_os_malloc_n(double, n * 4);
+    double mean[4] = {0}, cross = 0;
+    for (i = 0; i < n; i ++) {
+        in[i] = (double)i / n;
+    }
+
+    const double *inputs[1] = { in };
+    test_assert(box_texture_cpu_node_eval(world, t, ecs_id(TexHash), &(TexHash){ .seed = 1 },
+        inputs, (int32_t[]){ 1 }, 64, 64, out) == NULL);
+    test_assert(box_texture_cpu_node_eval(world, t, ecs_id(TexHash), &(TexHash){ .seed = 1 },
+        inputs, (int32_t[]){ 1 }, 64, 64, again) == NULL);
+    test_assert(memcmp(out, again, n * 4 * ECS_SIZEOF(double)) == 0);
+    for (i = 0; i < n; i ++) {
+        for (c = 0; c < 4; c ++) {
+            double v = out[i * 4 + c];
+            test_assert(v >= 0 && v < 1);
+            mean[c] += v / n;
+            bins[c][(int32_t)(v * 10)] ++;
+        }
+
+        cross += (out[i * 4] - 0.5) * (out[i * 4 + 1] - 0.5) / n;
+    }
+
+    for (c = 0; c < 4; c ++) {
+        test_assert(fabs(mean[c] - 0.5) < 0.02);
+        for (k = 0; k < 10; k ++) {
+            test_assert(bins[c][k] > n / 10 - n / 40 && bins[c][k] < n / 10 + n / 40);
+        }
+    }
+
+    test_assert(fabs(cross) < 0.01);
+
+    test_assert(box_texture_cpu_node_eval(world, t, ecs_id(TexHash), &(TexHash){ .seed = 2 },
+        inputs, (int32_t[]){ 1 }, 64, 64, again) == NULL);
+    int32_t same = 0;
+    for (i = 0; i < n * 4; i ++) {
+        same += out[i] == again[i];
+    }
+
+    test_assert(same < n / 100);
+
+    double *constant = ecs_os_malloc_n(double, 4);
+    test_assert(box_texture_cpu_node_eval(world, t, ecs_id(TexHash), &(TexHash){ .seed = 1,
+        .input_value = {(float)in[5], 0, 0, 0} }, NULL, NULL, 1, 1, constant) == NULL);
+    test_assert(constant[0] != out[20] || constant[1] != out[21]);
+    test_assert(box_texture_cpu_node_eval(world, t, ecs_id(TexHash), &(TexHash){ .seed = 1,
+        .input_value = {-0.0f, 0, 0, 0} }, NULL, NULL, 1, 1, again) == NULL);
+    test_assert(box_texture_cpu_node_eval(world, t, ecs_id(TexHash), &(TexHash){ .seed = 1 },
+        NULL, NULL, 1, 1, constant) == NULL);
+    test_assert(memcmp(constant, again, 4 * ECS_SIZEOF(double)) == 0);
+
+    ecs_os_free(constant);
+    ecs_os_free(in);
+    ecs_os_free(out);
+    ecs_os_free(again);
+    ecs_fini(world);
+}
+
+void TextureGraph_cpu_curvature(void) {
+    // materials/textures
+    ecs_world_t *world = world_new();
+    box_textures_t *t = box_textures_get(world);
+    int32_t w = 128, x, y, s;
+    double *height = ecs_os_malloc_n(double, w * w);
+    double *out = ecs_os_malloc_n(double, w * w * 4);
+    const double *inputs[1] = { height };
+    for (s = 0; s < 2; s ++) {
+        double a = s ? -2.0 : 2.0;
+        for (y = 0; y < w; y ++) {
+            for (x = 0; x < w; x ++) {
+                double dx = x - 64, dy = y - 64;
+                height[y * w + x] = a * (dx * dx + dy * dy);
+            }
+        }
+
+        test_assert(box_texture_cpu_node_eval(world, t, ecs_id(TexCurvature),
+            &(TexCurvature){ .strength = 1, .radius = 16 }, inputs, (int32_t[]){ 1 }, w, w,
+            out) == NULL);
+        for (y = 48; y < 80; y ++) {
+            for (x = 48; x < 80; x ++) {
+                const double *v = &out[(y * w + x) * 4];
+                test_assert(fabs(v[s ? 0 : 1] - 0.5) < 0.01);
+                test_flt(v[s ? 1 : 0], 0);
+                test_assert(fabs(v[2] - (s ? 0.25 : 0.75)) < 0.005);
+                test_flt(v[3], 1);
+            }
+        }
+    }
+
+    for (y = 0; y < w; y ++) {
+        for (x = 0; x < w; x ++) {
+            height[y * w + x] = sin(2 * 3.14159265358979 * 2 * x / w) * 0.1;
+        }
+    }
+
+    test_assert(box_texture_cpu_node_eval(world, t, ecs_id(TexCurvature),
+        &(TexCurvature){ .strength = 1000, .radius = 8 }, inputs, (int32_t[]){ 1 }, w, w,
+        out) == NULL);
+    for (y = 0; y < w; y ++) {
+        test_assert(fabs(out[(y * w) * 4 + 2] - out[(y * w + w / 2) * 4 + 2]) < 1e-9);
+        test_assert(out[(y * w + w / 8) * 4] > 0.01 && out[(y * w + w / 8) * 4] < 1);
+        test_flt(out[(y * w + w / 8) * 4 + 1], 0);
+        test_assert(out[(y * w + 3 * w / 8) * 4 + 1] > 0.01);
+        test_flt(out[(y * w + 3 * w / 8) * 4], 0);
+    }
+
+    test_assert(box_texture_cpu_node_eval(world, t, ecs_id(TexCurvature),
+        &(TexCurvature){ .strength = 4, .radius = 8 }, NULL, NULL, 4, 4, out) == NULL);
+    for (x = 0; x < 16; x ++) {
+        test_flt(out[x * 4], 0);
+        test_flt(out[x * 4 + 1], 0);
+        test_flt(out[x * 4 + 2], 0.5);
+    }
+
+    ecs_os_free(height);
+    ecs_os_free(out);
+    ecs_fini(world);
+}
+
+void TextureGraph_stone_nodes_script(void) {
+    // materials/textures
+    ecs_world_t *world = world_new();
+    run_file(world, GRAPH_STONE);
+    ecs_entity_t rubble = ecs_lookup(world, "stone.rubble");
+    ecs_entity_t hash = ecs_lookup(world, "stone.tint");
+    ecs_entity_t curvature = ecs_lookup(world, "stone.wear");
+    test_assert(rubble && hash && curvature);
+    const TexRubble *r = ecs_get(world, rubble, TexRubble);
+    test_int(r->courses, 7);
+    test_int(r->per_course, 4);
+    test_flt(r->split, 0.3f);
+    test_int(r->output, RubbleLocal);
+    test_int(ecs_get(world, hash, TexHash)->seed, 4);
+    test_flt(ecs_get(world, curvature, TexCurvature)->strength, 40);
+    test_flt(ecs_get(world, curvature, TexCurvature)->radius, 1);
+
+    ecs_entity_t tex = ecs_lookup(world, "stone.albedo");
+    test_int(frame_status(world, tex)->state, LoadReady);
     ecs_fini(world);
 }

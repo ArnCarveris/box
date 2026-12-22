@@ -22,9 +22,8 @@ struct ImpostorOut {
     @location(2) @interpolate(flat) cells: vec4u,
     // xyz the weights of the views, w the half size of the card
     @location(3) @interpolate(flat) weights: vec4f,
-    // xyz the direction toward the camera in the frame of the root, w the radius of the sphere
-    // over the half size of the card
-    @location(4) @interpolate(flat) eye: vec4f,
+    @location(4) @interpolate(flat) shift01: vec4f,
+    @location(10) @interpolate(flat) shift2: vec2f,
     // xyz the center of the sphere in the frame of the root
     @location(5) @interpolate(flat) center: vec4f,
     @location(6) @interpolate(flat) row0: vec4f,
@@ -51,10 +50,12 @@ fn impostor_vertex(v: VertexIn, d: VertexData) -> ImpostorOut {
     let q = impostor_corner(e, v.uv, grid.half, abs(v.position - grid.center));
     let frames = impostor_frames(grid.frames, grid.hemisphere, e);
     var planes: array<vec2f, 3>;
+    var shifts: array<vec2f, 3>;
     for (var k = 0u; k < 3u; k++) {
         let dir = impostor_frame_direction(grid.frames, grid.hemisphere,
             impostor_unpack(frames.cells[k]));
         planes[k] = impostor_plane(q, e, dir, grid.half);
+        shifts[k] = impostor_parallax(vec2f(0.0), e, dir, grid.ratio, 1.0);
     }
 
     var o: ImpostorOut;
@@ -63,8 +64,9 @@ fn impostor_vertex(v: VertexIn, d: VertexData) -> ImpostorOut {
     o.plane2 = planes[2];
     o.cells = vec4u(frames.cells, grid.frames | select(0u, 1u << 16u, grid.hemisphere));
     o.weights = vec4f(frames.weights, grid.half);
-    o.eye = vec4f(e, grid.ratio);
-    o.center = vec4f(grid.center, 0.0);
+    o.shift01 = vec4f(shifts[0], shifts[1]);
+    o.shift2 = shifts[2];
+    o.center = vec4f(grid.center, grid.ratio);
     o.row0 = rows[0];
     o.row1 = rows[1];
     o.row2 = rows[2];
@@ -93,6 +95,7 @@ fn impostor_surface(f: ImpostorOut) -> ImpostorSurface {
     let half = f.weights.w;
     let res = f32(textureDimensions(albedo_map).x) / f32(frames);
     let lod = impostor_lod(f.plane01.xy, res);
+    let shifts = array<vec2f, 3>(f.shift01.xy, f.shift01.zw, f.shift2);
     var planes = array<vec2f, 3>(f.plane01.xy, f.plane01.zw, f.plane2);
     var o = ImpostorSurface(vec3f(0.0), 0.0, vec3f(0.0), vec3f(0.0));
     for (var k = 0u; k < 3u; k++) {
@@ -104,8 +107,7 @@ fn impostor_surface(f: ImpostorOut) -> ImpostorSurface {
         let d = impostor_frame_direction(frames, hemisphere, cell);
         let first = textureSampleLevel(orm_map, material_sampler,
             impostor_uv(frames, cell, planes[k]), lod).r;
-        let a = impostor_parallax(planes[k], f.eye.xyz, d,
-            impostor_height(first, half, f.eye.w), half);
+        let a = planes[k] + shifts[k] * (1.0 - 2.0 * first);
         let uv = impostor_uv(frames, cell, a);
         let albedo = textureSampleLevel(albedo_map, material_sampler, uv, lod);
         let normal = textureSampleLevel(normal_map, material_sampler, uv, lod).rgb * 2.0 - 1.0;
@@ -114,7 +116,7 @@ fn impostor_surface(f: ImpostorOut) -> ImpostorSurface {
         let cover = select(0.0, albedo.a, inside) * w;
         let axes = impostor_axes(d);
         let point = (axes[0] * a.x + axes[1] * a.y) * half +
-            d * impostor_height(depth, half, f.eye.w);
+            d * impostor_height(depth, half, f.center.w);
         o.albedo += albedo.rgb * cover;
         o.normal += normal * cover;
         o.point += point * cover;
@@ -128,39 +130,22 @@ fn impostor_surface(f: ImpostorOut) -> ImpostorSurface {
     return o;
 }
 
-// The coverage of a card at a fragment, as impostor_surface blends it, from the depth and the
-// alpha of its views alone. The views left are not read once the coverage is on one side of
-// IMPOSTOR_CUTOFF whatever they hold: the result is exact only as far as that side.
+fn impostor_view_coverage(frames: u32, packed: u32, plane: vec2f, shift: vec2f, lod: f32) -> f32 {
+    let cell = impostor_unpack(packed);
+    let depth = textureSampleLevel(orm_map, material_sampler, impostor_uv(frames, cell, plane), lod).r;
+    let a = plane + shift * (1.0 - 2.0 * depth);
+    let alpha = textureSampleLevel(albedo_map, material_sampler, impostor_uv(frames, cell, a), lod).a;
+    return select(0.0, alpha, all(abs(a) <= vec2f(1.0)));
+}
+
 fn impostor_coverage(f: ImpostorOut) -> f32 {
     let frames = f.cells.w & 0xFFFFu;
-    let hemisphere = (f.cells.w >> 16u) != 0u;
-    let half = f.weights.w;
     let res = f32(textureDimensions(albedo_map).x) / f32(frames);
     let lod = impostor_lod(f.plane01.xy, res);
-    var planes = array<vec2f, 3>(f.plane01.xy, f.plane01.zw, f.plane2);
-    var alpha = 0.0;
-    var left = max(f.weights.x, 0.0) + max(f.weights.y, 0.0) + max(f.weights.z, 0.0);
-    for (var k = 0u; k < 3u; k++) {
-        let w = f.weights[k];
-        if (w <= 0.0) {
-            continue;
-        }
-        if (alpha >= IMPOSTOR_CUTOFF || alpha + left < IMPOSTOR_CUTOFF) {
-            break;
-        }
-        left -= w;
-        let cell = impostor_unpack(f.cells[k]);
-        let d = impostor_frame_direction(frames, hemisphere, cell);
-        let first = textureSampleLevel(orm_map, material_sampler,
-            impostor_uv(frames, cell, planes[k]), lod).r;
-        let a = impostor_parallax(planes[k], f.eye.xyz, d,
-            impostor_height(first, half, f.eye.w), half);
-        if (all(abs(a) <= vec2f(1.0))) {
-            alpha += textureSampleLevel(albedo_map, material_sampler,
-                impostor_uv(frames, cell, a), lod).a * w;
-        }
-    }
-    return alpha;
+    let x = impostor_view_coverage(frames, f.cells.x, f.plane01.xy, f.shift01.xy, lod);
+    let y = impostor_view_coverage(frames, f.cells.y, f.plane01.zw, f.shift01.zw, lod);
+    let z = impostor_view_coverage(frames, f.cells.z, f.plane2, f.shift2, lod);
+    return x * f.weights.x + y * f.weights.y + z * f.weights.z;
 }
 
 // The world position of the surface of a card at a fragment.
@@ -201,6 +186,9 @@ fn impostor_lit(f: ImpostorOut, c: ImpostorSurface) -> vec4f {
     let world = impostor_world(f, c);
     let n = impostor_world_normal(model, c.normal);
     let scalars = unpack2x16unorm(f.misc.z);
+#ifdef BOX_COOKIES
+    cookie_fragment(world);
+#endif
 #ifdef BOX_PLANET_LIGHT
     fragment_planet = f.misc.y & 0xFFu;
 #endif
@@ -210,20 +198,14 @@ fn impostor_lit(f: ImpostorOut, c: ImpostorSurface) -> vec4f {
     s.alpha = 1.0;
     s.metallic = clamp(scalars.x, 0.0, 1.0);
     s.roughness = clamp(scalars.y, MIN_ROUGHNESS, 1.0);
-    s.occlusion = view_occlusion(f.pos);
+    s.occlusion = view_occlusion(f.pos, world);
     s.emissive = vec3f(0.0);
     s.normal = n;
     s.geometric = n;
     let v = normalize(view.camera.xyz - world);
-    let reflected = shade_split(s, v, impostor_lit_at(model, world, f.eye.w * f.weights.w),
+    let reflected = shade_split(s, v, impostor_lit_at(model, world, f.center.w * f.weights.w),
         PlanarLookup(0u, vec2f(0.0)));
-    var color = reflected.diffuse + reflected.specular;
-#ifdef BOX_AERIAL
-    if (view.aerial.w > 0.0) {
-        color = aerial_perspective(color, 1.0, f.pos, world);
-    }
-#endif
-
+    let color = fogged(reflected.diffuse + reflected.specular, 1.0, f.pos, world);
     return output(color, 1.0);
 }
 

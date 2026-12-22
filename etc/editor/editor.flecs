@@ -3,7 +3,11 @@
 
 module box.editor
 
+include toolkit/theme/theme
+include skin
 include style
+include toolkit/widgets
+include helpers
 include state
 include kinds
 include camera
@@ -18,28 +22,32 @@ include commands/select
 include commands/scene
 include commands/session
 include commands/layout
-include commands/view
-include commands/gizmo
 include commands/assets
 include commands/material
+include commands/terrain
+include commands/view
+include commands/gizmo
 include commands/prefab
 include keymap
 include palette
 include commands/palette
-include ui/widgets
 include ui/menu
 include gizmos
 include viewport
 include panels/hierarchy
 include commands/tree
+include panels/curves
+include commands/curve
 include panels/inspector
 include panels/interaction
+include panels/terrain
 include panels/inspector_panel
 include commands/interaction
 include commands/door
 include panels/assets
 include panels/script
 include panels/console
+include panels/jobs
 include ui/dock
 include ui/shortcuts
 include ui/palette
@@ -66,6 +74,37 @@ async {
     if state.stopped {
       await next_frame()
       box.command.commands.edit.stopped()
+    }
+  }
+}
+
+// Drop the entities edit.snap_to_ground asks for on the ground once the terrains below them are
+// resident at their finest heights where the drop reads them
+async {
+  while true {
+    await on.assign(state)
+
+    if state.ground_paths.count() > 0 {
+      const paths = state.ground_paths
+      const align = state.ground_align
+      const root: entity = 0
+      const r = box.command.commands.edit.ground_rect(paths)
+      state.ground_paths = []
+      mut ready = true
+      mut known = false
+
+      while ready && !known {
+        const resident = await box.terrain.scene_ready(root.lookup(paths[0]), r[0], r[1], r[2],
+          r[3])
+        ready = resident
+        known = box.command.commands.edit.ground_known(paths)
+
+        if ready && !known {
+          await next_frame()
+        }
+      }
+
+      box.command.commands.edit.ground_drop(paths, align)
     }
   }
 }

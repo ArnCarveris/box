@@ -17,7 +17,8 @@
             "../../../src/texture",
             "../../../src/geometry",
             "../../../src/spatial",
-            "../../../src/terrain"
+            "../../../src/terrain",
+            "../../../src/pcg"
         ]
     },
     "test": {
@@ -37,10 +38,13 @@
                     "cutout_coverage",
                     "material_change_rebakes",
                     "budget_spreads_bake",
+                    "bake_in_one_frame",
                     "not_ready_cannot_write",
                     "card_matches_full_render",
+                    "view_height",
                     "crossfade_covers_once",
-                    "card_casts_shadow"
+                    "card_casts_shadow",
+                    "cascade_view_height"
                 ]
             },
             {
@@ -94,11 +98,15 @@
                 "id": "MeshLod",
                 "testcases": [
                     "levels_by_distance",
+                    "projected_radius",
+                    "projected_variants",
+                    "projected_batch_scale",
                     "second_view_without_lod",
                     "flat_cylinder_and_box_not_reduced",
                     "shadow_one_level_coarser",
                     "far_lathe_and_sweep_level_2",
-                    "levels_per_view"
+                    "levels_per_view",
+                    "levels_up_to_last_distinct"
                 ]
             },
             {
@@ -505,6 +513,7 @@
                     "gpu_svg_colors",
                     "gpu_albedo_mip_linear_average",
                     "gpu_orm_mip_stored_average",
+                    "gpu_orm_graph_mip_stored_average",
                     "gpu_mip_data_then_color",
                     "gpu_mip_shared_color_and_data",
                     "gpu_mip_reload_keeps_color",
@@ -518,9 +527,28 @@
                 ]
             },
             {
+                "id": "ParallaxOcclusion",
+                "testcases": [
+                    "offset_toward_camera",
+                    "uv_offset_toward_camera",
+                    "triplanar_offset_toward_camera",
+                    "every_varying_offset_toward_camera",
+                    "no_offset_without_height",
+                    "no_offset_at_full_height",
+                    "steps_converge_at_grazing"
+                ]
+            },
+            {
                 "id": "TextureMappingWorld",
                 "testcases": [
                     "grid_matches_single_box"
+                ]
+            },
+            {
+                "id": "TextureMappingShapes",
+                "testcases": [
+                    "prism_matches_box",
+                    "roof_object_matches_uv_lengths"
                 ]
             },
             {
@@ -774,10 +802,32 @@
             {
                 "id": "CascadeReuse",
                 "testcases": [
-                    "interval_schedule",
+                    "static_scene_renders_no_casters",
+                    "projected_full_detail_casters",
+                    "moved_caster_renders_its_region",
+                    "added_and_removed_casters",
+                    "replaced_caster_renders_only_a_change",
+                    "many_changed_casters_render_their_cells",
+                    "camera_scroll_keeps_shadows",
+                    "camera_jump_keeps_shadows",
+                    "moving_light_within_budget",
                     "invalidation_renders_all",
-                    "kept_cascade_sampled_with_its_matrix",
-                    "kept_cascade_not_overwritten_by_other_view"
+                    "dynamic_casters_draw_every_frame",
+                    "cache_not_overwritten_by_other_view",
+                    "calm_wind_casters_stay_cached",
+                    "dynamic_caster_moves_with_still_camera",
+                    "unseen_caster_casts_into_refreshed_cache"
+                ]
+            },
+            {
+                "id": "ShadowReceivers",
+                "testcases": [
+                    "occluded_casters_culled",
+                    "static_casters_kept_for_hidden_receivers",
+                    "thin_occluders_keep_casters_behind_them",
+                    "region_refresh_pools_casters",
+                    "masked_restore_keeps_static_shadows",
+                    "small_casters_over_grazing_receivers_kept"
                 ]
             },
             {
@@ -798,7 +848,10 @@
                     "steep_surface_lod",
                     "light_projection_lod_unchanged",
                     "grazing_view_lod",
-                    "steep_surface_keeps_horizontal_detail"
+                    "steep_surface_keeps_horizontal_detail",
+                    "clouds_optical_depth",
+                    "clouds_wind_matches_still",
+                    "clouds_views_far_apart"
                 ]
             },
             {
@@ -853,6 +906,7 @@
                 "id": "MultiViewCull",
                 "testcases": [
                     "one_pass_per_view",
+                    "shared_instance_pages",
                     "stats_match_scene",
                     "split_over_32_frustums",
                     "views_cull_separately"
@@ -973,6 +1027,7 @@
                     "bloom_temporal_keeps_last_frame",
                     "smaa_softens_diagonal_edge",
                     "smaa_keeps_flat_areas",
+                    "smaa_partial_groups",
                     "smaa_leaves_later_view",
                     "smaa_last_composites_over",
                     "color_grading_defaults_no_op",
@@ -987,11 +1042,16 @@
                     "vignette_center_moves_bright_spot",
                     "vignette_color_tints_edges",
                     "vignette_zero_disabled_same_entity",
+                    "chain_same_effect_twice_applies_twice",
+                    "chain_pointwise_effects_one_pass",
+                    "chain_reuses_resolve",
                     "chromatic_aberration_flat_unchanged",
                     "chromatic_aberration_edge_line_fringes",
                     "chromatic_aberration_fringe_grows_with_intensity",
                     "chromatic_aberration_zero_disabled_same_entity",
                     "depth_of_field_blurs_near_and_far",
+                    "depth_of_field_clear_tiles",
+                    "depth_of_field_layered",
                     "depth_of_field_near_blur_off",
                     "depth_of_field_tilt_shift_stripes",
                     "depth_of_field_tilt_shift_center",
@@ -1005,6 +1065,16 @@
                 "testcases": [
                     "stable_at_540p",
                     "stable_at_360p_high_dpi"
+                ]
+            },
+            {
+                "id": "Redraw",
+                "testcases": [
+                    "idle_stops_gpu_work",
+                    "changes_draw",
+                    "always_renders",
+                    "capture_idle_view",
+                    "paused_effects_stop_gpu_work"
                 ]
             },
             {
@@ -1037,8 +1107,6 @@
                     "held_compile_blocks",
                     "held_pipeline_blocks",
                     "fini_with_held_pipeline",
-                    "background_pipelines",
-                    "failed_pipeline_ends_task",
                     "bake_reports_probes"
                 ]
             },
@@ -1048,6 +1116,7 @@
                     "counts_commands",
                     "counts_triangles",
                     "counts_culled_triangles",
+                    "counts_newly_visible_triangles",
                     "detail_off_when_closed"
                 ]
             },
@@ -1057,7 +1126,9 @@
                     "compute_passes_share_a_pass",
                     "target_cleared_by_first_pass",
                     "atmosphere_passes_only_when_changed",
-                    "cull_uploads_only_when_changed"
+                    "cull_uploads_only_when_changed",
+                    "moving_clouds_keep_sky_luts",
+                    "moving_camera_keeps_cloud_dome"
                 ]
             },
             {
@@ -1124,7 +1195,8 @@
             {
                 "id": "CullOrder",
                 "testcases": [
-                    "equal_depth_ties_render_identically"
+                    "equal_depth_ties_render_identically",
+                    "merge_changed_batches"
                 ]
             },
             {
@@ -1267,6 +1339,8 @@
                     "occlusion_two_prepasses",
                     "equal_matches_unlit",
                     "cutout_prepass_holes",
+                    "geometric_and_alpha_cuts",
+                    "changing_draws_and_overlays",
                     "blended_and_2d_after_prepass"
                 ]
             },
@@ -1277,6 +1351,7 @@
                     "profile_concave",
                     "sweep",
                     "lathe_cavity",
+                    "placed_lathe",
                     "profile_multiple_holes",
                     "profile_many_holes",
                     "loft_transform"
@@ -1350,7 +1425,12 @@
                     "view_without_effects",
                     "occlusion_view_transmits",
                     "two_formats_one_target",
-                    "first_frame_not_dark"
+                    "glass_waits_for_snapshot",
+                    "hidden_glass_appears_refracted",
+                    "hidden_snapshot_before_visible",
+                    "soft_particles_after_snapshot",
+                    "height_fog_once",
+                    "height_fog_in_front_untinted"
                 ]
             },
             {
@@ -1536,9 +1616,13 @@
                     "node_readback",
                     "scalar_node_readback",
                     "neighbourhood_materialized",
+                    "vector_node_full_precision",
+                    "prepare_program",
                     "param_edit_no_recompile",
                     "structure_edit_recompiles",
+                    "shared_node_source",
                     "shared_structure",
+                    "recreated_structure_compiles_nothing",
                     "compile_failure_reports_node",
                     "status_transitions",
                     "material_samples_graph",
@@ -1550,7 +1634,10 @@
                     "blocks_tiling",
                     "ramp",
                     "ramp_linear_value",
-                    "curve_values"
+                    "curve_values",
+                    "rubble_matches_cpu",
+                    "hash_matches_cpu",
+                    "curvature_matches_cpu"
                 ]
             },
             {
@@ -1678,7 +1765,9 @@
                     "wind_shadow_windows_match",
                     "footprint_range",
                     "wind_shadow_range",
-                    "footprint_far_move"
+                    "footprint_far_move",
+                    "area_distance_polygon",
+                    "area_distance_shapes"
                 ]
             },
             {
@@ -1687,6 +1776,8 @@
                     "writes_images",
                     "reads_images",
                     "script_change_removes_images",
+                    "unrelated_edit_keeps_images",
+                    "graph_edit_keeps_other_images",
                     "disabled_writes_nothing",
                     "animated_not_written",
                     "preview_evaluates_read_image"
@@ -1786,7 +1877,8 @@
                     "animated_source",
                     "cycle_fails",
                     "loading_holds",
-                    "failure_names_texture"
+                    "failure_names_texture",
+                    "png_channels"
                 ]
             },
             {
@@ -1826,7 +1918,21 @@
                     "heights_match_graph",
                     "ray_hits",
                     "walk_slope_stop_at_cliff",
-                    "chunk_waits_for_terrain"
+                    "chunk_waits_for_terrain",
+                    "heights_from_image_channels"
+                ]
+            },
+            {
+                "id": "TerrainModifier",
+                "testcases": [
+                    "probe_follows_stack",
+                    "river_uses_cached_heights",
+                    "region_perimeter_grade",
+                    "analytic_heights",
+                    "shared_edges",
+                    "query_matches_drawn",
+                    "sculpt_raise",
+                    "programs_independent_of_count"
                 ]
             },
             {
@@ -1838,18 +1944,23 @@
                     "stays_put_across_origin_move",
                     "follows_terrain_height",
                     "mask_weighs_density",
+                    "materials_weigh_density",
                     "stats_show_counts_and_time",
                     "clumps_share_facing",
                     "never_thinner_than_a_pixel",
                     "varies_over_world",
                     "wind_stiffness_and_phase",
                     "casts_into_cascades",
+                    "fields_prepare_blades",
                     "shadow_counts_apart",
                     "lights_only_when_enabled",
                     "reused_cascades_keep_casters",
                     "culls_behind_occluder",
                     "occlusion_follows_camera",
-                    "culls_behind_hills"
+                    "culls_behind_hills",
+                    "cache_kept_until_inputs_change",
+                    "dense_patch_pages",
+                    "follows_terrain_edit"
                 ]
             },
             {
@@ -1860,9 +1971,81 @@
                     "far_from_origin",
                     "coarse_levels_further_out",
                     "beyond_windows_not_found",
+                    "rectangular_resize",
                     "untagged_has_no_bindings",
                     "grid_built_on_change",
-                    "ground_layer"
+                    "ground_layer",
+                    "level"
+                ]
+            },
+            {
+                "id": "Placement",
+                "testcases": [
+                    "ids",
+                    "determinism",
+                    "order_independence",
+                    "no_doubles",
+                    "nested_clusters",
+                    "parallel_clusters",
+                    "filters",
+                    "relations",
+                    "invalidation",
+                    "no_ground_readback",
+                    "program_count",
+                    "unread_object_keeps_tiles",
+                    "layout_grounded",
+                    "grades_anchored",
+                    "layout_gates",
+                    "layout_yards",
+                    "bounded_edges",
+                    "fixed_align",
+                    "visual_records",
+                    "visual_texture_fit",
+                    "visual_outline",
+                    "chunk_records",
+                    "model_variants",
+                    "chunk_moves",
+                    "chunk_ground_changes",
+                    "chunk_prefab_modes",
+                    "hybrid",
+                    "overrides",
+                    "pick",
+                    "placed_shadows_lod",
+                    "pooled_draws",
+                    "pick_view",
+                    "pick_deleted_area",
+                    "pick_offset_bounds",
+                    "placed_follow_prefab",
+                    "placed_sources",
+                    "placed_share",
+                    "static_meshes_visual",
+                    "scatter_lowered",
+                    "path_place_lowered",
+                    "scatter_filters",
+                    "scatter_kinds",
+                    "scatter_ground_changes",
+                    "scatter_waits_and_aligns",
+                    "path_place_grounded",
+                    "area_materials",
+                    "relation_ground_changes",
+                    "scatter_grid",
+                    "scatter_range",
+                    "placed_material_prefab",
+                    "plane_area",
+                    "cross_area_relations",
+                    "along_relations",
+                    "scatter_avoid",
+                    "idle_checks_nothing",
+                    "inputs_check_again"
+                ]
+            },
+            {
+                "id": "TerrainVariation",
+                "testcases": [
+                    "hex_weights_sum_to_one",
+                    "hex_normals_turn_with_texture",
+                    "breaks_repeats",
+                    "macro_varies_flat_kind"
                 ]
             },
             {
@@ -1874,6 +2057,37 @@
                     "triplanar_slope_density",
                     "sample_renders",
                     "sun_turn_bakes_few"
+                ]
+            },
+            {
+                "id": "PaletteCodec",
+                "testcases": [
+                    "select_codec",
+                    "auto_uses_device",
+                    "none_uncompressed",
+                    "encoded_matches_source",
+                    "distant_material"
+                ]
+            },
+            {
+                "id": "TerrainBiome",
+                "testcases": [
+                    "rule_texture_levels",
+                    "noise_parameters",
+                    "packed_lane_groups",
+                    "two_materials",
+                    "bake_matches_near",
+                    "cache_follows_material",
+                    "cache_codecs_match",
+                    "cache_pool_shrinks",
+                    "cache_budget_respected",
+                    "cache_view_refinement",
+                    "cache_pinned_first_frame",
+                    "cache_idle_bakes_nothing",
+                    "resolve_matches_reference",
+                    "areas_match_reference",
+                    "first_paint_programs",
+                    "sustained_rule_updates"
                 ]
             },
             {
@@ -1975,12 +2189,17 @@
                 "testcases": [
                     "template_from_unloaded_file",
                     "image_on_disk_reused",
-                    "material_on_sphere"
+                    "material_on_sphere",
+                    "material_sphere_fills_image",
+                    "box_fills_image",
+                    "shown_finish_first"
                 ]
             },
             {
                 "id": "Outline",
                 "testcases": [
+                    "first_selection_reuses_pipelines",
+                    "blend_with_final_effect",
                     "selected_box",
                     "no_entities",
                     "cleared",

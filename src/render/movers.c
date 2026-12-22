@@ -541,6 +541,7 @@ void box_draws_composes(
         BOX_DRAWS_STORE_MOVER_FRAME_SURFACE
     };
     int32_t i, pg, composes = ecs_vec_count(&p->composes);
+    box_render_redraw_scope_t scope = box_render_redraw_push(p, BOX_RENDER_REDRAW_NONE, 0);
     for (i = 0; i < (int32_t)(sizeof(stores) / sizeof(stores[0])); i ++) {
         box_draw_store_t *store = &d->stores[stores[i]];
         for (pg = 0; pg < ecs_vec_count(&store->pages); pg ++) {
@@ -555,6 +556,7 @@ void box_draws_composes(
         }
     }
 
+    box_render_redraw_pop(p, scope);
     if (ecs_vec_count(&p->composes) > composes) {
         box_draws_movers_upload(d, p);
     }
@@ -576,11 +578,12 @@ void box_draws_shadow_slot(
     const ecs_world_t *world,
     box_render_draws_t *d,
     box_draw_batch_t *b,
-    int32_t slot)
+    int32_t slot,
+    int32_t change)
 {
     box_render_transform_t tmp;
-    if (d->shadow_record && box_draws_caster(b)) {
+    if (box_draws_shadow_records(d, b)) {
         box_draws_shadow_region(world, d, b, box_draws_slot_world(d, b, slot, &tmp),
-            box_draws_slot_surface(b, slot));
+            box_draws_slot_surface(b, slot), change);
     }
 }

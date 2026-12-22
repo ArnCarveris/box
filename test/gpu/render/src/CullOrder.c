@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "render.h"
+#include "gpu_cull.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
@@ -80,5 +81,51 @@ void CullOrder_equal_depth_ties_render_identically(void) {
     test_int(differ, 0);
     stbi_image_free(first);
     ecs_os_free(path);
+    ecs_fini(world);
+}
+
+void CullOrder_merge_changed_batches(void) {
+    ecs_world_t *world = ecs_init();
+    ecs_vec_t order, fresh;
+    ecs_vec_init_t(NULL, &order, box_gpu_cull_sort_t, 0);
+    ecs_vec_init_t(NULL, &fresh, box_gpu_cull_sort_t, 0);
+    for (int frame = 0; frame < 160; frame ++) {
+        box_gpu_cull_sort_t keys[96] = {0}, reference[96];
+        int batches = frame % 31 ? 64 - (frame % 9) : 0;
+        int runs = batches ? (frame * 3) % 31 : 0;
+        int expected = runs;
+        for (int i = 0; i < batches; i ++) {
+            box_gpu_cull_sort_t *k = &keys[i];
+            k->batch = i % 7 == 0 ? -1 : i;
+            k->run = -1;
+            k->phase = (i * 7) % 3;
+            k->state = (uint64_t)(i % 4) << 51;
+            k->material = (i + (i == frame % batches ? frame : 0)) % 5;
+            k->bind = (uint64_t)(i % 6) << 32;
+            k->dormant = i == (frame / 3) % batches;
+            expected += k->batch >= 0;
+        }
+
+        for (int i = 0; i < runs; i ++) {
+            box_gpu_cull_sort_t *k = &keys[batches + i];
+            k->batch = (i % 6) * 7;
+            k->phase = 3;
+            k->run = i;
+        }
+
+        memcpy(reference, keys, sizeof(keys));
+        ecs_vec_clear(&fresh);
+        box_gpu_cull_sort_merge(&order, keys, batches, runs);
+        box_gpu_cull_sort_merge(&fresh, reference, batches, runs);
+        test_int(ecs_vec_count(&order), expected);
+        test_int(ecs_vec_count(&fresh), expected);
+        if (expected) {
+            test_int(memcmp(ecs_vec_first(&order), ecs_vec_first(&fresh),
+                (size_t)expected * sizeof(box_gpu_cull_sort_t)), 0);
+        }
+    }
+
+    ecs_vec_fini_t(NULL, &order, box_gpu_cull_sort_t);
+    ecs_vec_fini_t(NULL, &fresh, box_gpu_cull_sort_t);
     ecs_fini(world);
 }

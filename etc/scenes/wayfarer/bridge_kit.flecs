@@ -72,7 +72,8 @@ state {
   fn flight_mode() -> string {
     warping ? "JUMP TRANSIT" :
       jump_pending ? "JUMP SPOOLING" :
-      ship_at >= 0 && !autopilot ? (pois[ship_at].kind == KIND_GATE ? "HOLDING AT GATE" : "DOCKED") :
+      ship_at >= 0 && !autopilot ? (pois[ship_at].kind == KIND_GATE ? "HOLDING AT GATE" :
+        "DOCKED") :
       !autopilot || route.count() == 0 ? "HOLDING" :
       link_kind(leg_from, route[0]) == LINK_LANE ? "LANE CRUISE" : "FREE FLIGHT"
   }

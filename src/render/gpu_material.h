@@ -78,6 +78,10 @@ WGPUBindGroup box_gpu_material_group(
  * mesh.wgsl), white for a batch without one */
 #define BOX_GPU_MATERIAL_FOAM_BINDING (12)
 
+/** Binding of the height map of a parallax batch in the material group (height_map of
+ * mesh_surface.wgsl), white for a batch without one */
+#define BOX_GPU_MATERIAL_HEIGHT_BINDING (18)
+
 /** Bytes between two DrawKinds in draw_kinds, the largest uniform offset alignment */
 #define BOX_GPU_DRAW_KIND_STRIDE (256)
 
@@ -111,20 +115,6 @@ bool box_gpu_layered(
  * @return The bind group
  */
 WGPUBindGroup box_gpu_forward_group(
-    box_gpu_t *gpu,
-    const box_render_packet_t *packet,
-    const box_render_batch_t *b);
-
-/** Get a hash of what the material group of a TextureBlend batch shades with: its blend, array
- * versions, emissive layer and sampler, and with TextureLayers its layers, their array version and
- * values. Unlike the group it does not change when a terrain blend atlas is made again.
- *
- * @param gpu The backend
- * @param packet The packet of the batch
- * @param b The batch
- * @return The hash
- */
-uint64_t box_gpu_forward_content(
     box_gpu_t *gpu,
     const box_render_packet_t *packet,
     const box_render_batch_t *b);

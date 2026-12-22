@@ -9,6 +9,7 @@
 
 #include "texture.h"
 #include "../render/render.h"
+#include "../types/hash.h"
 #include <math.h>
 
 /** Most nodes of a graph */
@@ -32,9 +33,14 @@ struct box_texture_graph_build_t {
     float spacing[2];           /**< Meters between neighbouring texels on DomainWorld */
     ecs_vec_t window;           /**< uint8_t, window elements of the nodes on DomainWorld, which
                                  *   follow the parameter bytes of every node */
+    bool prepare;
+    ecs_vec_t elements;
     ecs_vec_t areas;            /**< int32_t, nodes on DomainWorld whose array parameter is packed
                                  *   for the area of the graph once its apron is known */
 };
+
+/** Graphs between a graph and the CPU copies that depend on its image that are searched */
+#define BOX_TEXTURE_GRAPH_COPY_DEPTH (8)
 
 /** Result of a node that was not compiled */
 static const int32_t box_texture_graph_incomplete = -1;
@@ -131,7 +137,6 @@ void box_texture_graph_free(
     }
 }
 
-
 void box_texture_graph_clear(
     box_textures_t *t,
     box_texture_t *tex)
@@ -158,6 +163,11 @@ void box_texture_graphs_fini(
     box_textures_t *t)
 {
     box_graph_kinds_fini(&t->node_kinds);
+    for (int32_t i = 0; i < ecs_vec_count(&t->graph_programs); i ++) {
+        box_texture_graph_free(*ecs_vec_get_t(&t->graph_programs, box_texture_graph_t*, i));
+    }
+
+    ecs_vec_fini_t(NULL, &t->graph_programs, box_texture_graph_t*);
     ecs_vec_fini_t(NULL, &t->graph_queued, ecs_entity_t);
     ecs_vec_fini_t(NULL, &t->graph_released, uint32_t);
     ecs_vec_fini_t(NULL, &t->reload, ecs_entity_t);
@@ -214,9 +224,31 @@ void box_texture_graphs_touch(
     const ecs_entity_t *g = box_graph_reach_graphs(&t->reach, e, &count);
     for (i = 0; i < count; i ++) {
         box_texture_t *tex = box_texture_entry(t, g[i]);
+        const box_texture_graph_t *graph = tex ? tex->graph : NULL;
+        if (e == t->changed_node && graph && graph->domain == DomainWorld &&
+            graph->spacing[0] > 0 && graph->spacing[1] > 0)
+        {
+            double sx = graph->spacing[0], sz = graph->spacing[1];
+            double x = graph->origin[0], z = graph->origin[1];
+            int32_t apron = graph->apron + 1;
+            bool hit = false;
+            for (int32_t j = 0; j < t->changed_count && !hit; j ++) {
+                const double *b = t->changed_rects + j * 4;
+                hit = b[0] <= x + (graph->width - 1 + apron) * sx &&
+                    b[1] <= z + (graph->height - 1 + apron) * sz &&
+                    b[2] >= x - apron * sx && b[3] >= z - apron * sz;
+            }
+
+            if (!hit) {
+                continue;
+            }
+        }
+
         if (tex) {
             tex->graph_dirty = true;
-            box_texture_graph_list(t, tex);
+            if (!tex->defer_refresh || !graph || !tex->defer_refresh(t->world, g[i])) {
+                box_texture_graph_list(t, tex);
+            }
         }
     }
 
@@ -369,8 +401,7 @@ static int box_texture_node_kind_fill(
         }
     }
 
-    kind->node_size = kind->param_size + kind->input_count * 16 +
-        (kind->array.name ? kind->array.max * kind->array.stride * 16 : 0);
+    kind->node_size = kind->param_size + kind->input_count * 16;
     if (kind->param_size > BOX_TEXTURE_NODE_PARAM_BYTES) {
         result = -1;
     }
@@ -511,7 +542,6 @@ done:
  * @param kind Its kind, with an array parameter
  * @param ptr Its node component
  * @param params Its parameter bytes, zeroed
- * @param offset Offset of its parameter bytes in the graph parameters
  * @param origin The origin of the window on DomainWorld for the pack of the kind, NULL for none
  * @param area The area the graph evaluates with origin, NULL for none
  */
@@ -521,15 +551,14 @@ static void box_texture_graph_array(
     const box_texture_node_kind_t *kind,
     const uint8_t *ptr,
     uint8_t *params,
-    int32_t offset,
     const double *origin,
     const double *area)
 {
     const ecs_vec_t *vec = (const ecs_vec_t*)(ptr + kind->array.offset);
     int32_t i, count = ecs_vec_count(vec);
-    int32_t first = kind->param_size + kind->input_count * 16;
+    int32_t first = ecs_vec_count(&b->elements);
+    int32_t stride = kind->array.stride * 16;
     uint32_t *header = (uint32_t*)(params + kind->array_header);
-    uint32_t *elements = (uint32_t*)(params + first);
     char *problem = NULL;
     if (count > kind->array.max && !(kind->array.area && area)) {
         box_graph_walk_node_error(&b->walk, e, "has %d elements in %s, more than %d", count,
@@ -537,14 +566,27 @@ static void box_texture_graph_array(
         goto done;
     }
 
-    header[0] = (uint32_t)((offset + first) / 16);
+    header[0] = (uint32_t)first / 16u;
+    int32_t capacity = kind->array.pack ? kind->array.max : count;
+    if (!capacity) {
+        goto done;
+    }
+
+    uint8_t *elements = ecs_vec_grow_t(NULL, &b->elements, uint8_t, capacity * stride);
     if (kind->array.pack) {
-        problem = kind->array.pack(ptr, origin, area, kind->array.max, elements, &count);
+        ecs_os_memset(elements, 0, capacity * stride);
+        problem = kind->array.pack(ptr, origin, area, capacity, (uint32_t*)elements, &count);
+        if (!problem) {
+            ecs_assert(count >= 0 && count <= capacity, ECS_INVALID_PARAMETER, NULL);
+            ecs_vec_set_count_t(NULL, &b->elements, uint8_t, first + count * stride);
+        }
+    } else if (kind->array.size == stride) {
+        ecs_os_memcpy(elements, ecs_vec_first(vec), count * stride);
     } else {
         const uint8_t *data = ecs_vec_first(vec);
+        ecs_os_memset(elements, 0, count * stride);
         for (i = 0; i < count; i ++) {
-            ecs_os_memcpy(&elements[i * 4 * kind->array.stride], data + i * kind->array.size,
-                kind->array.size);
+            ecs_os_memcpy(elements + i * stride, data + i * kind->array.size, kind->array.size);
         }
     }
 
@@ -662,7 +704,7 @@ static int32_t box_texture_graph_append(
     if (kind->array.name && kind->array.area && b->domain == DomainWorld && e) {
         ecs_vec_append_t(NULL, &b->areas, int32_t)[0] = result;
     } else if (kind->array.name) {
-        box_texture_graph_array(b, e, kind, ptr, params, offset, NULL, NULL);
+        box_texture_graph_array(b, e, kind, ptr, params, NULL, NULL);
     }
 
     int32_t window = -1, reach = 0;
@@ -764,6 +806,10 @@ static bool box_texture_graph_samples_back(
         result = box_texture_graph_node_samples_back(b, graph->output, textures, nodes);
     }
 
+    if (graph && graph->substitute && graph->substitute_with && !result) {
+        result = box_texture_graph_node_samples_back(b, graph->substitute_with, textures, nodes);
+    }
+
 done:
     return result;
 }
@@ -849,9 +895,13 @@ static int32_t box_texture_graph_sample(
     bool linear = kind->linear && *(const bool*)(ptr + kind->linear_offset);
     char *texture_name = NULL;
     const TextureStatus *status;
-    int32_t result = -1, width, height;
+    int32_t result = -1, width, height, revision = 0;
     ecs_map_t textures, nodes;
     bool cycle;
+    if (b->prepare) {
+        goto bind;
+    }
+
     if (!texture) {
         box_graph_walk_node_error(&b->walk, e, "samples no texture");
         goto done;
@@ -861,6 +911,11 @@ static int32_t box_texture_graph_sample(
     if (!ecs_is_alive(b->world, texture)) {
         box_graph_walk_node_error(&b->walk, e, "samples a missing texture #%u", (uint32_t)texture);
         goto done;
+    }
+
+    const TexturePath *path = ecs_get(b->world, texture, TexturePath);
+    if (path && path->linear) {
+        linear = false;
     }
 
     ecs_map_init(&textures, NULL);
@@ -906,10 +961,12 @@ static int32_t box_texture_graph_sample(
         box_graph_walk_hold(&b->walk);
     }
 
+    revision = status ? status->revision : 0;
 bind:
     result = ecs_vec_count(&b->textures);
     *ecs_vec_append_t(NULL, &b->textures, box_texture_graph_texture_t) =
-        (box_texture_graph_texture_t){ .entity = texture, .linear = linear };
+        (box_texture_graph_texture_t){ .entity = texture, .revision = revision,
+            .linear = linear };
 done:
     ecs_os_free(texture_name);
 
@@ -1095,7 +1152,7 @@ static void box_texture_graph_areas(
         const box_texture_node_kind_t *kind = box_texture_node_kind(b->t, node->kind);
         const uint8_t *ptr = ecs_get_id(b->world, node->entity, kind->component);
         box_texture_graph_array(b, node->entity, kind, ptr,
-            ecs_vec_get_t(&b->params, uint8_t, node->params), node->params, b->origin, area);
+            ecs_vec_get_t(&b->params, uint8_t, node->params), b->origin, area);
     }
 }
 
@@ -1143,10 +1200,16 @@ static box_texture_graph_t* box_texture_graph_compile(
     result->node_count = ecs_vec_count(&b->nodes);
     result->nodes = ecs_os_memdup(ecs_vec_first(&b->nodes),
         result->node_count * ECS_SIZEOF(box_texture_graph_node_t));
-    result->param_size = ecs_vec_count(&b->params);
-    result->params = result->param_size
-        ? ecs_os_memdup(ecs_vec_first(&b->params), result->param_size)
-        : NULL;
+    int32_t fixed = ecs_vec_count(&b->params), bytes = ecs_vec_count(&b->elements);
+    result->param_size = fixed + bytes;
+    if (result->param_size) {
+        result->params = ecs_os_malloc_n(uint8_t, result->param_size);
+        ecs_os_memcpy(result->params, ecs_vec_first(&b->params), fixed);
+        if (bytes) {
+            ecs_os_memcpy(result->params + fixed, ecs_vec_first(&b->elements), bytes);
+        }
+    }
+
     result->texture_count = ecs_vec_count(&b->textures);
     result->textures = result->texture_count
         ? ecs_os_memdup(ecs_vec_first(&b->textures),
@@ -1154,8 +1217,31 @@ static box_texture_graph_t* box_texture_graph_compile(
         : NULL;
     result->structure_hash = box_hash_bytes(BOX_HASH_SEED,
         &result->node_count, ECS_SIZEOF(int32_t));
+    result->param_hash = BOX_HASH_SEED;
     for (i = 0; i < result->node_count; i ++) {
-        const box_texture_graph_node_t *node = &result->nodes[i];
+        box_texture_graph_node_t *node = &result->nodes[i];
+        const box_texture_node_kind_t *kind = box_texture_node_kind(b->t, node->kind);
+        uint64_t h = BOX_HASH_SEED;
+        if (kind->array.name) {
+            uint8_t *params = result->params + node->params;
+            uint32_t *header = (uint32_t*)(params + kind->array_header);
+            uint32_t first = (uint32_t)fixed / 16u + header[0];
+            size_t size = (size_t)header[1] * (size_t)kind->array.stride * 16;
+            header[0] = 0;
+            h = box_xxh64(h, params, (size_t)node->param_size);
+            header[0] = first;
+            h = box_xxh64(h, result->params + first * 16u, size);
+        } else if (node->param_size) {
+            h = box_xxh64(h, result->params + node->params, (size_t)node->param_size);
+        }
+
+        if (graph->domain == DomainWorld && kind->window_size) {
+            h = box_xxh64(h, result->params + node->window,
+                (size_t)kind->window_size * 16);
+        }
+
+        node->param_hash = h;
+        result->param_hash = box_hash_bytes(result->param_hash, &h, ECS_SIZEOF(uint64_t));
         result->structure_hash = box_hash_bytes(result->structure_hash, &node->kind,
             ECS_SIZEOF(int32_t));
         result->structure_hash = box_hash_bytes(result->structure_hash, &node->output,
@@ -1167,8 +1253,6 @@ static box_texture_graph_t* box_texture_graph_compile(
         result->structure_hash = box_hash_bytes(result->structure_hash, &node->window,
             ECS_SIZEOF(int32_t));
     }
-
-    result->param_hash = box_hash_bytes(BOX_HASH_SEED, result->params, result->param_size);
 
     return result;
 }
@@ -1184,6 +1268,7 @@ box_texture_graph_build_t* box_texture_graph_make(
     b->t = t;
     b->domain = DomainPlane;
     ecs_vec_init_t(NULL, &b->window, uint8_t, 0);
+    ecs_vec_init_t(NULL, &b->elements, uint8_t, 0);
     ecs_vec_init_t(NULL, &b->areas, int32_t, 0);
     ecs_vec_init_t(NULL, &b->nodes, box_texture_graph_node_t, 0);
     ecs_vec_init_t(NULL, &b->params, uint8_t, 0);
@@ -1225,21 +1310,26 @@ box_texture_graph_t* box_texture_graph_make_end(
     ecs_vec_fini_t(NULL, &b->params, uint8_t);
     ecs_vec_fini_t(NULL, &b->textures, box_texture_graph_texture_t);
     ecs_vec_fini_t(NULL, &b->window, uint8_t);
+    ecs_vec_fini_t(NULL, &b->elements, uint8_t);
     ecs_os_free(b);
 
     return result;
 }
 
-/** Check whether two compiled graphs make the same image.
+/** Check whether two compiled graphs make the same image. The backend evaluates a graph again
+ * when an image it samples changes, without a new revision; a graph whose image a CPU copy
+ * depends on (box_texture_graph_copied) makes a new revision instead, as the copy is of one.
  *
  * @param a The first graph
  * @param b The second graph
+ * @param copied A CPU copy depends on the graph, so the revisions of the images it samples count
  * @return Whether their size, domain, range, format, rate, interpolation, structure,
  * parameters and sampled textures are the same
  */
 static bool box_texture_graph_same(
     const box_texture_graph_t *a,
-    const box_texture_graph_t *b)
+    const box_texture_graph_t *b,
+    bool copied)
 {
     bool result = a->width == b->width && a->height == b->height && a->domain == b->domain &&
         !ecs_os_memcmp(a->region, b->region, ECS_SIZEOF(a->region)) &&
@@ -1255,7 +1345,35 @@ static bool box_texture_graph_same(
     int32_t i;
     for (i = 0; result && i < a->texture_count; i ++) {
         result = a->textures[i].entity == b->textures[i].entity &&
+            (!copied || a->textures[i].revision == b->textures[i].revision) &&
             a->textures[i].linear == b->textures[i].linear;
+    }
+
+    return result;
+}
+
+/** Check whether the CPU copy of a graph, or of a graph that samples its image directly or
+ * through others, wants a new revision of the graph whenever an image it samples changes.
+ *
+ * @param world The world or a stage
+ * @param t The registry
+ * @param e The texture entity
+ * @param depth Graphs sampled on the way, which ends the search past
+ * BOX_TEXTURE_GRAPH_COPY_DEPTH
+ * @return Whether one does
+ */
+static bool box_texture_graph_copied(
+    const ecs_world_t *world,
+    const box_textures_t *t,
+    ecs_entity_t e,
+    int32_t depth)
+{
+    int32_t i, count;
+    bool result = ecs_has(world, e, TextureReadback);
+    const ecs_entity_t *readers = result || depth >= BOX_TEXTURE_GRAPH_COPY_DEPTH ? NULL
+        : box_graph_reach_graphs(&t->reach, e, &count);
+    for (i = 0; readers && !result && i < count; i ++) {
+        result = readers[i] != e && box_texture_graph_copied(world, t, readers[i], depth + 1);
     }
 
     return result;
@@ -1273,6 +1391,44 @@ static bool box_texture_graph_deferred(
     box_render_gpu_device_t device;
 
     return box_render_gpu_device(world, &device) && !device.failed;
+}
+
+void box_texture_graph_prepare(
+    ecs_world_t *world,
+    const TextureGraph *desc)
+{
+    box_textures_t *t = box_textures_get(world);
+    if (!t || !box_texture_graph_deferred(world)) {
+        goto done;
+    }
+
+    box_texture_graph_build_t *b = box_texture_graph_make(world, t);
+    b->prepare = true;
+    b->domain = desc->domain;
+    b->walk.kinds = &t->node_kinds;
+    b->walk.node = box_texture_graph_node;
+    b->walk.result_size = ECS_SIZEOF(int32_t);
+    b->walk.incomplete = &box_texture_graph_incomplete;
+    b->walk.limit = BOX_TEXTURE_GRAPH_NODES;
+    b->walk.substitute = desc->substitute;
+    b->walk.substitute_with = desc->substitute_with;
+    if (desc->domain == DomainWorld) {
+        box_texture_graph_window(desc, desc->width, desc->height, b->origin, b->spacing);
+    }
+
+    int32_t output;
+    char *error = NULL;
+    box_graph_walk_state_t state = box_graph_walk_run(&b->walk, desc->output, &output);
+    box_texture_graph_t *program = box_texture_graph_make_end(b, desc, &error);
+    ecs_os_free(error);
+    if (state != BOX_GRAPH_WALK_OK || !program) {
+        box_texture_graph_free(program);
+        goto done;
+    }
+
+    *ecs_vec_append_t(NULL, &t->graph_programs, box_texture_graph_t*) = program;
+done:
+    return;
 }
 
 void box_texture_graph_queue(
@@ -1347,7 +1503,9 @@ static void box_texture_graph_accept(
     box_texture_t *tex = box_texture_entry(t, e);
     int32_t revision = box_texture_revision(world, e);
     bool deferred = box_texture_graph_deferred(world);
-    if (tex->graph && box_texture_graph_same(tex->graph, graph)) {
+    if (tex->graph && box_texture_graph_same(tex->graph, graph,
+        box_texture_graph_copied(world, t, e, 0)))
+    {
         box_texture_graph_free(graph);
         box_texture_status(world, e, tex->graph_pending ? LoadPending : LoadReady,
             revision, NULL);
@@ -1413,7 +1571,8 @@ static void box_texture_graph_build(
             .world = world, .kinds = &t->node_kinds, .what = "texture graph", .graph = e,
             .node = box_texture_graph_node, .result_size = ECS_SIZEOF(int32_t),
             .incomplete = &box_texture_graph_incomplete, .limit = BOX_TEXTURE_GRAPH_NODES,
-            .wait = wait, .reached = &tex->reached
+            .wait = wait, .reached = &tex->reached, .substitute = graph->substitute,
+            .substitute_with = graph->substitute_with
         },
         .world = world, .t = t, .domain = graph->domain
     };
@@ -1433,6 +1592,7 @@ static void box_texture_graph_build(
     }
 
     ecs_vec_init_t(NULL, &b.window, uint8_t, 0);
+    ecs_vec_init_t(NULL, &b.elements, uint8_t, 0);
     ecs_vec_init_t(NULL, &b.areas, int32_t, 0);
     ecs_vec_init_t(NULL, &b.nodes, box_texture_graph_node_t, 0);
     ecs_vec_init_t(NULL, &b.params, uint8_t, 0);
@@ -1463,6 +1623,7 @@ static void box_texture_graph_build(
     ecs_vec_fini_t(NULL, &b.params, uint8_t);
     ecs_vec_fini_t(NULL, &b.textures, box_texture_graph_texture_t);
     ecs_vec_fini_t(NULL, &b.window, uint8_t);
+    ecs_vec_fini_t(NULL, &b.elements, uint8_t);
     ecs_vec_fini_t(NULL, &b.areas, int32_t);
 done:
     return;
@@ -1549,6 +1710,7 @@ void box_texture_graphs_init(
     box_textures_t *t)
 {
     box_graph_kinds_init(&t->node_kinds, box_texture_node_kind_strings_free);
+    ecs_vec_init_t(NULL, &t->graph_programs, box_texture_graph_t*, 0);
     ecs_vec_init_t(NULL, &t->graph_queued, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &t->graph_released, uint32_t, 0);
     ecs_vec_init_t(NULL, &t->reload, ecs_entity_t, 0);

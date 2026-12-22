@@ -12,15 +12,19 @@ using assets
 // layout.flecs, so the path and the pebbles of the floor line up with the brook and the path.
 assets {
   // Weights of the floor layers over the whole world: red moss, green litter, blue path, alpha
-  // pebbles. With MappingWorld at WORLD_SIZE a top face samples it at u = z / WORLD_SIZE + 0.5,
-  // v = 0.5 - x / WORLD_SIZE, so the graph turns its coordinates back to world x and z and
-  // evaluates the brook, path and clearing of layout.flecs on them
+  // pebbles.
+
+  // With MappingWorld at WORLD_SIZE a top face samples it at u = z / WORLD_SIZE + 0.5, v = 0.5 - x
+  // / WORLD_SIZE, so the graph turns its coordinates back to world x and z and evaluates the brook,
+  // path and clearing of layout.flecs on them
   forest_layout_mask {
     uv { nodes.Coords: {} }
     u { nodes.Split: {input: uv, channel: ChannelR} }
     v { nodes.Split: {input: uv, channel: ChannelG} }
-    wx { nodes.Remap: {input: v, from_min: 0, from_max: 1, to_min: WORLD_HALF, to_max: 0 - WORLD_HALF} }
-    wz { nodes.Remap: {input: u, from_min: 0, from_max: 1, to_min: 0 - WORLD_HALF, to_max: WORLD_HALF} }
+    wx { nodes.Remap: {input: v, from_min: 0, from_max: 1, to_min: WORLD_HALF,
+      to_max: 0 - WORLD_HALF} }
+    wz { nodes.Remap: {input: u, from_min: 0, from_max: 1, to_min: 0 - WORLD_HALF,
+      to_max: WORLD_HALF} }
 
     // forest_brook_distance
     b1_k { nodes.Multiply: {a: wx, b_value: {BROOK_K1, 0, 0, 0}} }
@@ -80,7 +84,8 @@ assets {
     c_xz { nodes.Combine: {r: wx, g: wz, b_value: 0, a_value: 0} }
     c_r { nodes.Length: {input: c_xz} }
     clearing_d { nodes.Subtract: {a: c_r, b: c_edge} }
-    outside { nodes.Smoothstep: {input: clearing_d, edge0_value: {-2, 0, 0, 0}, edge1_value: {3, 0, 0, 0}} }
+    outside { nodes.Smoothstep: {input: clearing_d, edge0_value: {-2, 0, 0, 0},
+      edge1_value: {3, 0, 0, 0}} }
     inside { nodes.Subtract: {a_value: {1, 0, 0, 0}, b: outside} }
 
     // Noise that breaks up the borders and spreads the moss
@@ -88,7 +93,8 @@ assets {
     ragged { nodes.Noise: {frequency: 96, octaves: 3, seed: 62} }
 
     // Pebbles over the bed and the lower banks, out to about BROOK_HALF_WIDTH + 0.6
-    pebble_jitter { nodes.Remap: {input: ragged, from_min: 0, from_max: 1, to_min: -0.45, to_max: 0.45} }
+    pebble_jitter { nodes.Remap: {input: ragged, from_min: 0, from_max: 1, to_min: -0.45,
+      to_max: 0.45} }
     pebble_d { nodes.Add: {a: brook_d, b: pebble_jitter} }
     pebble_out {
       nodes.Smoothstep: {
@@ -101,7 +107,8 @@ assets {
     pebble { nodes.Subtract: {a_value: {1, 0, 0, 0}, b: pebble_out} }
 
     // The path, PATH_HALF_WIDTH to either side with a ragged edge
-    path_jitter { nodes.Remap: {input: ragged, from_min: 0, from_max: 1, to_min: -0.25, to_max: 0.25} }
+    path_jitter { nodes.Remap: {input: ragged, from_min: 0, from_max: 1, to_min: -0.25,
+      to_max: 0.25} }
     path_dj { nodes.Add: {a: path_d, b: path_jitter} }
     path_out {
       nodes.Smoothstep: {
@@ -114,13 +121,15 @@ assets {
     path { nodes.Subtract: {a_value: {1, 0, 0, 0}, b: path_out} }
 
     // Moss in patches through the forest, more of it in the clearing and along the brook
-    near_out { nodes.Smoothstep: {input: brook_d, edge0_value: {2.5, 0, 0, 0}, edge1_value: {8, 0, 0, 0}} }
+    near_out { nodes.Smoothstep: {input: brook_d, edge0_value: {2.5, 0, 0, 0},
+      edge1_value: {8, 0, 0, 0}} }
     near { nodes.Subtract: {a_value: {1, 0, 0, 0}, b: near_out} }
     moss_in { nodes.Multiply: {a: inside, b_value: {0.22, 0, 0, 0}} }
     moss_near { nodes.Multiply: {a: near, b_value: {0.25, 0, 0, 0}} }
     moss_a { nodes.Add: {a: spread, b: moss_in} }
     moss_b { nodes.Add: {a: moss_a, b: moss_near} }
-    moss { nodes.Smoothstep: {input: moss_b, edge0_value: {0.5, 0, 0, 0}, edge1_value: {0.66, 0, 0, 0}} }
+    moss { nodes.Smoothstep: {input: moss_b, edge0_value: {0.5, 0, 0, 0},
+      edge1_value: {0.66, 0, 0, 0}} }
     litter { nodes.Subtract: {a_value: {1, 0, 0, 0}, b: moss} }
 
     // The pebbles cover the path where it crosses, both cover the moss and litter
@@ -137,7 +146,8 @@ assets {
 
   // The forest floor, the mounds on it and the brook bed
   prefab ForestFloor {
-    Rgb: {forest_seasonal(season, 255, 255, 250, 226), forest_seasonal(season, 255, 255, 244, 216), forest_seasonal(season, 255, 255, 236, 204)}
+    Rgb: {forest_seasonal(season, 255, 255, 250, 226), forest_seasonal(season, 255, 255, 244, 216),
+      forest_seasonal(season, 255, 255, 236, 204)}
     PbrMaterial: {roughness: 1}
     texture.Blend: {
       mask: forest_layout_mask,

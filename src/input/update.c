@@ -296,23 +296,24 @@ done:
 }
 
 /** Check whether a key event is the paste shortcut: V going down or repeating while control,
- * or command on macOS, is held without alt, which AltGr layouts press with control.
+ * or command when shortcuts follow macOS (Input.mac), is held without alt, which AltGr layouts
+ * press with control.
  *
  * The keys held are those of the applied events, so a console that clears Input.keys while it
  * is open still pastes.
  *
  * @param dev The device state, before the key goes down
+ * @param in The Input singleton
  * @param ev The key down event
  * @return Whether the event pastes
  */
 static bool box_input_paste_shortcut(
     const InputDevice *dev,
+    const Input *in,
     const InputEvent *ev)
 {
-    bool ctrl = dev->held[KeyCtrlLeft] || dev->held[KeyCtrlRight];
-#ifdef __APPLE__
-    ctrl = ctrl || dev->held[KeySuperLeft] || dev->held[KeySuperRight];
-#endif
+    bool ctrl = dev->held[KeyCtrlLeft] || dev->held[KeyCtrlRight] ||
+        (in->mac && (dev->held[KeySuperLeft] || dev->held[KeySuperRight]));
 
     return ev->key == KeyV && (!dev->held[KeyV] || ev->repeat) && ctrl &&
         !dev->held[KeyAltLeft] && !dev->held[KeyAltRight];
@@ -530,7 +531,7 @@ static void box_input_apply(
     bool paste;
     switch (ev->kind) {
     case InputKeyDown:
-        paste = box_input_paste_shortcut(dev, ev) &&
+        paste = box_input_paste_shortcut(dev, in, ev) &&
             (synthetic || dev->backend.clipboard_get || !dev->backend.clipboard_set);
         box_input_press_block(world, dev, in, ev->key);
         box_input_key_down(dev, in, ev->key, ev->repeat);

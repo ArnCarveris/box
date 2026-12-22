@@ -43,9 +43,12 @@ $ {
 
 shaders {
   opaque { MeshShader: {surfaces: true} }
+  painted { MeshShader: {triplanar: true, clear_coat: true, surfaces: true} }
+  fabric { MeshShader: {sheen: true, diffuse_transmission: true, surfaces: true} }
   alpha { MeshShader: {blend: AlphaBlend, surfaces: true} }
   additive { MeshShader: {blend: Additive, surfaces: true} }
-  glass { MeshShader: {transmission: true, distortion: true, fresnel: true, surfaces: true} }
+  glass { MeshShader: {transmission: true, clear_coat: true, distortion: true, fresnel: true,
+    surfaces: true} }
 }
 
 window { Surface: {width: 1600, height: 1000, vsync: true} }
@@ -91,7 +94,6 @@ view {
       enabled: true,
       cascades: 3,
       resolution: 2048,
-      interval: [1, 2, 2],
       max_distance: liner ? 200 * LINER_SCALE : 200,
       filter_size: 2
     },

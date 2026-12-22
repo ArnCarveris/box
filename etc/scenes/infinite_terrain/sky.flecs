@@ -18,18 +18,22 @@ state {
   export const CLOUD_VELOCITY_Z: f32 = -4
 }
 
+cloud_low {
+  CloudLayer: {
+    texture: terrain_clouds,
+    size: CLOUD_SIZE,
+    altitude: CLOUD_ALTITUDE,
+    threshold: CLOUD_THRESHOLD,
+    softness: 0.14,
+    density: 0.85,
+    velocity: {CLOUD_VELOCITY_X, CLOUD_VELOCITY_Z}
+  }
+}
+
 sun {
   DirectionalLight: {intensity: 2.8 * PI}
   Rgb: {255, 249, 236}
-  Cookie: {
-    texture: terrain_clouds,
-    size: CLOUD_SIZE,
-    height: CLOUD_ALTITUDE,
-    threshold: CLOUD_THRESHOLD,
-    softness: 0.14,
-    strength: 0.4,
-    velocity: {CLOUD_VELOCITY_X, CLOUD_VELOCITY_Z}
-  }
+  Cookie: {clouds: cloud_low, strength: 0.4}
 }
 
 moon {
@@ -70,18 +74,6 @@ sky {
     base_height: 0,
     max_opacity: 0.38,
     atmosphere: sky
-  }
-}
-
-cloud_low {
-  CloudLayer: {
-    texture: terrain_clouds,
-    size: CLOUD_SIZE,
-    altitude: CLOUD_ALTITUDE,
-    threshold: CLOUD_THRESHOLD,
-    softness: 0.14,
-    density: 0.85,
-    velocity: {CLOUD_VELOCITY_X, CLOUD_VELOCITY_Z}
   }
 }
 

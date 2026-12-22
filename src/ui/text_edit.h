@@ -57,14 +57,6 @@
 #define BOX_UI_EDIT_STEP_ERASE (2)
 #define BOX_UI_EDIT_STEP_DELETE (3)
 
-#ifdef __APPLE__
-/** macOS moves by word with Alt and takes shortcuts with Cmd */
-#define BOX_UI_EDIT_MAC (true)
-#else
-/** Other platforms move by word and take shortcuts with Ctrl */
-#define BOX_UI_EDIT_MAC (false)
-#endif
-
 /** A TextEdit being edited by one event */
 typedef struct box_ui_edit_t {
     ecs_entity_t e;        /**< The entity */

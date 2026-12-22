@@ -67,3 +67,10 @@ fn grass_field_variation(xz: vec2f, amount: f32) -> vec4f {
 fn grass_field_color(xz: vec2f, base: vec3f, tip: vec3f, amount: f32) -> vec3f {
     return mix(base, tip, 0.6) * grass_field_variation(xz, amount).rgb;
 }
+
+fn grass_field_fade(height: f32, limit: f32, pixel: f32) -> f32 {
+    if (limit <= 0.0 || pixel <= 0.0) {
+        return 0.0;
+    }
+    return 1.0 - smoothstep(limit, limit * 1.8, height / pixel);
+}

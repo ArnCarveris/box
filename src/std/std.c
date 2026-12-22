@@ -1,7 +1,7 @@
 /**
  * @file std/std.c
- * @brief Registers the box.std module: the script library of string methods, reflection and
- * file functions.
+ * @brief Registers the box.std module: the script library of string methods, reflection, file
+ * and color functions.
  */
 
 #define BOX_STD_IMPL
@@ -29,9 +29,12 @@ void BoxStdImport(
     ECS_META_COMPONENT(world, StdField);
     box_owned_hooks(world, StdField, BOX_OWNED_STR(StdField, name),
         BOX_OWNED_STR(StdField, kind));
+    ECS_META_COMPONENT(world, StdHsv);
+    ECS_META_COMPONENT(world, StdHsl);
     ecs_set_name_prefix(world, NULL);
 
     box_std_string_init(world);
     box_std_reflect_init(world);
     box_std_fs_init(world);
+    box_std_color_init(world);
 }

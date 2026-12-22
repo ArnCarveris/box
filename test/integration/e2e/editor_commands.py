@@ -193,6 +193,23 @@ def test_create_rejects_parent_no_script_declares(app):
     app.check(state(app, "txn_depth") == 0, "a failed create left a transaction open")
 
 
+def test_create_resolves_names_as_the_scene_does(app):
+    made = value(app.exec('edit.create 0 tinted "Rgb: {1, 2, 3}"'))
+    app.check(made == "tinted", "edit.create made %s" % made)
+    app.check(value(app.exec("get tinted box.material.Rgb")) == {"r": 1, "g": 2, "b": 3},
+              "tinted has %s" % app.exec("get tinted box.material.Rgb"))
+    app.check("box.material.Rgb:" in value(app.exec(
+        'eval "box.editor.script_code(box.editor.state.scene)"')), "the scene does not name Rgb")
+    app.exec('edit.create 0 plain "box.material.Rgb: {4, 5, 6}\\nPosition: {1, 0, 0}\\nkid {\\n  Rgb: {7, 8, 9}\\n}"')
+    app.check(value(app.exec("get plain.kid box.material.Rgb")) == {"r": 7, "g": 8, "b": 9},
+              "the child of plain has no Rgb")
+    try:
+        app.exec('edit.create 0 broken "NoSuchComponent: {1}"')
+        app.fail("edit.create of a component that does not exist did not fail")
+    except Failure as e:
+        app.check("NoSuchComponent" in (e.output or ""), "the error is %s" % e.output)
+
+
 def test_add_named_rejects_unknown_component(app):
     steps = undo_count(app)
     fails(app, "edit.add_named world.a NoSuchComponent", "No component named NoSuchComponent")
@@ -225,6 +242,36 @@ def test_set_rejects_bad_value(app):
               "a failed edit.set changed the value")
     app.exec("edit.set world.b box.transform.Position x 3")
     app.check(app.exec("get world.b box.transform.Position.x") == "3", "edit.set failed")
+
+
+def test_set_rejects_the_state_of_the_editor(app):
+    steps = undo_count(app)
+    fails(app, "edit.set box.editor.state box.transform.Position x 1",
+          "not by a script of the scene")
+    fails(app, "edit.create box.editor.state child \"box.transform.Position: {1, 0, 0}\"",
+          "not by a script of the scene")
+    app.check(undo_count(app) == steps, "a failed edit.set added a step")
+    app.check(state(app, "txn_depth") == 0, "a failed edit.set left a transaction")
+    app.exec("edit.set world.b box.transform.Position x 3")
+    app.check(app.exec("get world.b box.transform.Position.x") == "3", "edit.set failed")
+
+
+def test_set_takes_array_literals(app):
+    app.exec('edit.create 0 field "box.world.Scatter: {extent: [10, 20]}"')
+    app.check(value(app.exec("get field box.world.Scatter.extent")) == [10, 20],
+              "the field has %s" % app.exec("get field box.world.Scatter.extent"))
+    app.exec('edit.set field box.world.Scatter extent "[52, 150]"')
+    app.check(value(app.exec("get field box.world.Scatter.extent")) == [52, 150],
+              "the field has %s" % app.exec("get field box.world.Scatter.extent"))
+    app.check("extent: [52, 150]" in value(app.exec(
+        'eval "box.editor.script_code(box.editor.state.scene)"')), "the scene does not say [52, 150]")
+    app.exec('edit.set field box.world.Scatter extent "[7]"')
+    app.check(value(app.exec("get field box.world.Scatter.extent")) == [7, 0],
+              "the field has %s" % app.exec("get field box.world.Scatter.extent"))
+    app.exec('edit.set field box.world.Scatter extent "[]"')
+    app.check(value(app.exec("get field box.world.Scatter.extent")) == [0, 0],
+              "the field has %s" % app.exec("get field box.world.Scatter.extent"))
+    fails(app, 'edit.set field box.world.Scatter extent "[1, 2, 3]"', "[1, 2, 3]")
 
 
 def test_rename_rejects_bad_names(app):
@@ -274,3 +321,20 @@ def test_scene_commands_reject_missing_and_existing_files(app):
     app.check(state(app, "scene_file") == scene, "a failed open changed the scene")
     app.check(state(app, "pending_scene") == "", "a failed open asked for a scene")
     app.check(exists(app, "world.a"), "a failed open closed the scene")
+
+
+def test_undo_works_after_paste_of_code_with_error(app):
+    app.exec("edit.create_in box world.a")
+    app.check(exists(app, "world.a.cube"), "edit.create_in made no cube")
+    steps = undo_count(app)
+    app.exec('clipboard_set "broken : Nope"')
+    try:
+        app.exec("edit.paste")
+        app.fail("pasting code with an error did not fail")
+    except Failure:
+        pass
+    app.wait_frames(1)
+    app.check(app.exec("edit.undo") == "true", "undo does nothing after the failed paste")
+    app.check(not exists(app, "world.a.cube"), "undo did not take back the cube")
+    app.check(undo_count(app) == steps - 1, "the failed paste added a step to the history")
+    app.check(state(app, "txn_depth") == 0, "the failed paste left a transaction open")

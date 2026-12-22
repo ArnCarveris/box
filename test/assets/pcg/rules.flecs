@@ -1,0 +1,116 @@
+// Kinds, prefabs and rules of GPU placement, for the PcgProgram tests of
+// test/cpu/scene/src/PcgProgram.c and the Placement tests of test/gpu/render/src/Placement.c.
+
+using box.transform
+using box.world
+
+PlTree { pcg.Kind: {radius: 1.5} }
+PlShrub { pcg.Kind: {radius: 0.8} }
+PlFloor { pcg.Kind: {radius: 0.3} }
+PlMarker { pcg.Kind: {radius: 0} }
+
+prefab PlOak { PlTree }
+prefab PlPine { PlTree }
+prefab PlBush { PlShrub }
+prefab PlFern { PlFloor }
+prefab PlFlower {}
+prefab PlStone {}
+
+// Trees at least 4 m apart, two oaks for a pine
+PlTreePick {
+  pcg.Rule
+  pick { pcg.Choice: {options: [{PlOak, 2}, {PlPine, 1}]} }
+}
+
+PlTrees {
+  pcg.Rule
+  trees { pcg.Scatter: {density: 3, spacing: 4, mode: ScatterPoisson, seed: 5, emit: PlTreePick} }
+}
+
+// Groves of trees with ferns around each tree: a scatter, a cluster and a cluster
+PlFernRule {
+  pcg.Rule
+  fern { pcg.Place: {items: [{PlFern, 1}]} }
+}
+
+PlGroveTree {
+  pcg.Rule
+  tree { pcg.Place: {items: [{PlOak, 1}], placement: {scale: {0.8, 1.2}}} }
+  floor { pcg.Cluster: {count: {2, 4}, radius: 3, emit: PlFernRule} }
+}
+
+PlGrove {
+  pcg.Rule
+  trees { pcg.Cluster: {count: {3, 6}, radius: 8, emit: PlGroveTree} }
+}
+
+PlGroves {
+  pcg.Rule
+  groves { pcg.Scatter: {density: 0.4, spacing: 10, mode: ScatterPoisson, seed: 7, emit: PlGrove} }
+}
+
+// Trees, shrubs away from the trees and ferns near shrubs and away from each other
+PlLayered {
+  pcg.Rule
+  trees { pcg.Scatter: {density: 2, spacing: 5, mode: ScatterPoisson, seed: 11, emit: PlOak} }
+  shrubs {
+    pcg.Scatter: {density: 6, spacing: 2, mode: ScatterPoisson, seed: 12, emit: PlBush}
+    pcg.When: {relations: [{kind: PlTree, min: 2}]}
+  }
+  ferns {
+    pcg.Scatter: {density: 20, spacing: 1, mode: ScatterPoisson, seed: 13, emit: PlFern}
+    pcg.When: {relations: [{kind: PlShrub, min: 0.5, max: 4, fade: 1}, {kind: PlFloor, min: 1}]}
+  }
+}
+
+// Trees that keep away from ferns, which places them with the ferns
+PlDemote {
+  pcg.Rule
+  ferns { pcg.Scatter: {density: 5, spacing: 2, seed: 21, emit: PlFern} }
+  trees {
+    pcg.Scatter: {density: 1, spacing: 6, seed: 22, emit: PlOak}
+    pcg.When: {relations: [{kind: PlFloor, min: 2}]}
+  }
+}
+
+// Flowers along the edge of each point a scatter places, which the GPU does not run
+PlEdgeFlowers {
+  pcg.Rule
+  edge { pcg.Along: {spacing: 4, items: [{PlFlower, 0, 1}]} }
+}
+
+PlEdge {
+  pcg.Rule
+  trees { pcg.Scatter: {density: 3, spacing: 4, mode: ScatterPoisson, seed: 5, emit: PlEdgeFlowers} }
+}
+
+// Flowers where the ground is low and flat, stones where it is steep
+PlFiltered {
+  pcg.Rule
+  flowers {
+    pcg.Scatter: {density: 40, spacing: 0.8, mode: ScatterPoisson, seed: 31, emit: PlFlower}
+    pcg.When: {slope: {0, 10}, height: {-100, 4}}
+  }
+  stones {
+    pcg.Scatter: {density: 40, spacing: 0.8, mode: ScatterPoisson, seed: 32, emit: PlStone}
+    pcg.When: {slope: {25, 90}}
+  }
+}
+
+// Flowers more than 3 m inside the edge of the area
+PlInside {
+  pcg.Rule
+  flowers {
+    pcg.Scatter: {density: 20, spacing: 1, mode: ScatterPoisson, seed: 41, emit: PlFlower}
+    pcg.When: {edge: {3, -1}}
+  }
+}
+
+// Flowers that keep 3 m from a marker placed by hand
+PlAvoid {
+  pcg.Rule
+  flowers {
+    pcg.Scatter: {density: 20, spacing: 1, mode: ScatterPoisson, seed: 51, emit: PlFlower}
+    pcg.When: {relations: [{kind: PlMarker, min: 3}]}
+  }
+}

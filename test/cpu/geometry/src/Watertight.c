@@ -1032,3 +1032,50 @@ void Watertight_stairs(void) {
     test_int(failures, 0);
     ecs_fini(world);
 }
+
+void Watertight_roof(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, BoxGeometry);
+    PlanPoint shapes[7][6] = {
+        { {-3, 5}, {3, 5}, {3, -5}, {-3, -5} },
+        { {-2.5f, 3}, {2.5f, 2.4f}, {4.2f, -8}, {-3.6f, -7} },
+        { {-4, 3}, {4.5f, 3.5f}, {1.6f, -6}, {-1, -6} },
+        { {-4, -2}, {4, -2}, {1, 2}, {-1, 2} },
+        { {-3, -2}, {3, -2}, {0, 2} },
+        { {-3, 5}, {1.5f, 5}, {3, 3.5f}, {3, -5}, {-3, -5} },
+        { {-3, 3.5f}, {-1.5f, 5}, {1.5f, 5}, {3, 3.5f}, {3, -3.5f}, {-3, -3.5f} }
+    };
+    int32_t counts[7] = { 4, 4, 4, 4, 3, 5, 6 };
+    ecs_entity_t entities[512];
+    int32_t count = 0;
+    char name[96];
+    for (int32_t s = 0; s < 7; s ++) {
+        for (int32_t form = RoofHip; form <= RoofShed; form ++) {
+            for (int32_t ridge = 0; ridge < 2; ridge ++) {
+                for (int32_t variant = 0; variant < 4; variant ++) {
+                    snprintf(name, sizeof(name), "roof shape %d form %d ridge %d variant %d",
+                        s, form, ridge, variant);
+                    Roof value = { .footprint = BOX_VEC_VIEW(PlanPoint, {0}),
+                        .form = (RoofForm)form, .ridge_edge = ridge, .pitch = 0.8f,
+                        .thickness = 0.15f, .half_hip = 0.4f,
+                        .overhang = (variant & 1) ? 0.4f : 0.0f,
+                        .sag = (variant & 2) ? 0.15f : 0.0f };
+                    value.footprint.array = shapes[s];
+                    value.footprint.count = value.footprint.size = counts[s];
+                    ecs_entity_t e = ecs_entity(world, { .name = name });
+                    ecs_set_ptr(world, e, Roof, &value);
+                    entities[count ++] = e;
+                }
+            }
+        }
+    }
+
+    int32_t failures = 0;
+    for (int32_t m = 0; m < count; m ++) {
+        failures += !watertight_closed(world, entities[m],
+            ecs_get_name(world, entities[m]), false);
+    }
+
+    test_int(failures, 0);
+    ecs_fini(world);
+}

@@ -6,9 +6,58 @@
 #define BOX_GEOMETRY_IMPL
 #include "shape2d.h"
 #include "paths.h"
+#include <math.h>
 
 ECS_COMPONENT_DECLARE(ShapeMesh);
 ECS_COMPONENT_DECLARE(ShapeSurface);
+
+/** Check whether a shape supports masonry courses.
+ *
+ * @param id Component or pair to observe
+ * @return True for a wall, sweep or box
+ */
+static bool box_course_host(
+    ecs_entity_t id)
+{
+    return id == ecs_id(Shell) || id == ecs_id(Sweep) || id == ecs_id(Box);
+}
+
+/** Find the courses to bake into a shape.
+ *
+ * @param w The world
+ * @param e Entity to inspect
+ * @param shape Registered shape
+ * @return Applicable courses or NULL
+ */
+static const Courses *box_shape_courses(
+    const ecs_world_t *w,
+    ecs_entity_t e,
+    const box_shape_t *shape)
+{
+    const Courses *result = NULL;
+    if (!box_course_host(shape->desc.component)) {
+        goto done;
+    }
+
+    const Courses *c = ecs_get(w, e, Courses);
+    result = c && c->pattern <= CoursesBrick && c->height > 0 && c->length > 0 &&
+                   (c->relief > 0 || c->bevel > 0)
+               ? c
+               : NULL;
+done:
+    return result;
+}
+
+bool box_courses_baked(
+    const ecs_world_t *w,
+    ecs_entity_t e)
+{
+    const ShapeMesh *s = ecs_get(w, e, ShapeMesh);
+    const box_mesh_cache_t *cache = box_mesh_cache_of(w);
+
+    return s && box_course_host(box_mesh_cache_component(cache, s->mesh)) &&
+           box_mesh_cache_get(cache, s->mesh)->colors;
+}
 
 /** Mesh and surface a shape value resolved to */
 typedef struct box_shape_resolved_t {
@@ -119,9 +168,22 @@ static bool box_shape_has_surface(
  */
 static void box_shape_resolve_value(
     const box_shape_t *shape,
-    const void *value,
+    box_shape_value_t value,
     box_shape_resolved_t *resolved)
 {
+    Sweep sweep;
+    if (shape->desc.component == ecs_id(Sweep) && !((const Sweep*)value.ptr)->path) {
+        sweep = *(const Sweep*)value.ptr;
+        for (ecs_entity_t e = value.entity; e; e = ecs_get_parent(shape->world, e)) {
+            if (ecs_has(shape->world, e, Path3D)) {
+                sweep.path = e;
+                break;
+            }
+        }
+
+        value.ptr = &sweep;
+    }
+
     *resolved = (box_shape_resolved_t){0};
     ShapeSurface *surface = &resolved->surface;
     resolved->mesh.mesh = box_mesh_cache_acquire_surface(shape->cache, shape, value,
@@ -136,7 +198,7 @@ static void box_shape_resolve_value(
 
     if (shape->desc.scale) {
         shape->desc.scale(&(box_shape_input_t){
-            .world = shape->world, .value = value, .ctx = shape->desc.ctx
+            .world = shape->world, .value = value.ptr, .ctx = shape->desc.ctx
         }, resolved->mesh.scale);
     }
 }
@@ -166,7 +228,8 @@ static void box_shape_resolve(
     }
 
     for (int32_t i = 0; i < it->count; i ++) {
-        if (shared && shared->mesh) {
+        const Courses *courses = box_shape_courses(it->world, it->entities[i], shape);
+        if (shared && shared->mesh && !courses) {
             box_mesh_cache_keep(shape->cache, shared->mesh);
             resolved[i] = (box_shape_resolved_t){.mesh = *shared};
             if (shared_surface) {
@@ -174,7 +237,8 @@ static void box_shape_resolve(
             }
         } else {
             const void *value = ECS_ELEM(values, shape->size, self ? i : 0);
-            box_shape_resolve_value(shape, value, &resolved[i]);
+            box_shape_resolve_value(shape,
+                (box_shape_value_t){value, courses, it->entities[i]}, &resolved[i]);
         }
     }
 }
@@ -268,8 +332,49 @@ void box_shape_apply(
     const void *value)
 {
     box_shape_resolved_t resolved;
-    box_shape_resolve_value(shape, value, &resolved);
+    const Courses *courses = box_shape_courses(world, e, shape);
+    box_shape_resolve_value(shape, (box_shape_value_t){value, courses, e}, &resolved);
     box_shape_write(world, stage, shape, e, &resolved);
+}
+
+/** Resolve the affected meshes after adding, changing or removing courses.
+ *
+ * @param it System or observer iterator
+ */
+static void box_courses_changed(
+    ecs_iter_t *it)
+{
+    ecs_world_t *w = it->world;
+    if (ecs_is_fini(w) || (it->event == EcsOnRemove && !it->other_table)) {
+        goto done;
+    }
+
+    box_mesh_cache_t *cache = box_mesh_cache_of(w);
+    for (int i = 0; i < it->count; i++) {
+        ecs_entity_t e = it->entities[i];
+        const ShapeMesh *mesh = ecs_get(w, e, ShapeMesh);
+        ecs_entity_t id = mesh ? box_mesh_cache_component(cache, mesh->mesh) : 0;
+        if (!box_course_host(id) || (id == ecs_id(Box) && ecs_has(w, e, Bevel))) {
+            continue;
+        }
+
+        const box_shape_t *shape = box_mesh_cache_shape(cache, id);
+        const Courses *courses = it->event == EcsOnRemove ? NULL : box_shape_courses(w, e, shape);
+        if (!courses && !box_mesh_cache_get(cache, mesh->mesh)->colors) {
+            continue;
+        }
+
+        const void *value = ecs_get_id(w, e, id);
+        if (value && (it->event != EcsOnRemove ||
+                      ecs_search_relation(w, it->other_table, 0, id, EcsIsA, EcsSelf | EcsUp, NULL,
+                                          NULL, NULL) != -1)) {
+            box_shape_resolved_t resolved;
+            box_shape_resolve_value(shape, (box_shape_value_t){value, courses, e}, &resolved);
+            box_shape_write(w, it->stage, shape, e, &resolved);
+        }
+    }
+done:
+    return;
 }
 
 /** Resolve an entity with a host shape and a Bevel: the bevel mesh, or the plain host mesh
@@ -668,6 +773,7 @@ void BoxGeometryImport(
     ECS_META_COMPONENT(world, ArchStyle);
     ECS_META_COMPONENT(world, Arch);
     ECS_META_COMPONENT(world, ArchPanel);
+    ECS_META_COMPONENT(world, ArchFrame);
     ECS_META_COMPONENT(world, ArchOpening);
     ECS_META_COMPONENT(world, Stairs);
     ECS_META_COMPONENT(world, NGon);
@@ -687,11 +793,39 @@ void BoxGeometryImport(
     ECS_COMPONENT_DEFINE(world, PathSegmentKind);
     ecs_enum(world, {.entity = ecs_id(PathSegmentKind), .constants = {
         {.name = "Line", .value = PathLine}, {.name = "CubicBezier", .value = PathCubicBezier},
-        {.name = "CatmullRom", .value = PathCatmullRom}}});
+        {.name = "CatmullRom", .value = PathCatmullRom},
+        {.name = "PathCentripetal", .value = PathCentripetal}}});
     ECS_META_COMPONENT(world, PathSegment2D);
     ECS_META_COMPONENT(world, PathSegment3D);
+    ECS_META_COMPONENT(world, PathClosure);
     ECS_META_COMPONENT(world, Path2D);
     ECS_META_COMPONENT(world, Path3D);
+    ECS_META_COMPONENT(world, PlanPoint);
+    ECS_META_COMPONENT(world, RoofForm);
+    ECS_META_COMPONENT(world, CutoutMode);
+    ECS_META_COMPONENT(world, CutoutAxis);
+    ECS_META_COMPONENT(world, CutoutFill);
+    ECS_META_COMPONENT(world, Cutout);
+    ECS_META_COMPONENT(world, PathPoint);
+    ECS_META_COMPONENT(world, PathPoints);
+    ECS_META_COMPONENT(world, PathSection);
+    ECS_META_COMPONENT(world, Shell);
+    ECS_META_COMPONENT(world, CoursesPattern);
+    ECS_META_COMPONENT(world, Courses);
+    ECS_META_COMPONENT(world, TilesPattern);
+    ECS_META_COMPONENT(world, Tiles);
+    ECS_META_COMPONENT(world, Foliage);
+    ECS_META_COMPONENT(world, Rock);
+    ECS_META_COMPONENT(world, Cloth);
+    ECS_META_COMPONENT(world, Plumb);
+    box_owned_hooks(world, PathPoints, BOX_OWNED_VEC(PathPoints, points, PathPoint));
+    box_owned_hooks(world, Shell, BOX_OWNED_VEC(Shell, footprint, PlanPoint));
+    ECS_META_COMPONENT(world, Roof);
+    ECS_META_COMPONENT(world, RoofEdge);
+    ecs_add_pair(world, ecs_id(Roof), EcsOnInstantiate, EcsInherit);
+    ECS_META_COMPONENT(world, EditPointKind);
+    ECS_META_COMPONENT(world, EditPoint);
+    ECS_META_COMPONENT(world, EditPointsChange);
     ECS_META_COMPONENT(world, Sweep);
     ECS_META_COMPONENT(world, LoftSection);
     ECS_META_COMPONENT(world, Loft);
@@ -748,11 +882,22 @@ void BoxGeometryImport(
     box_geometry_shapes_init(world);
     box_surface_materials_init(world);
     box_geometry_paths_init(world);
+    box_geometry_path_arc_init(world);
+    box_geometry_edit_points_init(world);
     box_geometry_surfaces_init(world);
     box_geometry_profiles_init(world);
     box_geometry_attachments_init(world);
     box_geometry_star_init(world);
     box_geometry_architecture_init(world);
+    box_geometry_roof_init(world);
+    box_primitive_import(world);
+    ecs_observer(world, {
+        .query.terms = {{ .id = ecs_id(Courses) }},
+        .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
+        .events = { EcsOnSet, EcsOnRemove },
+        .callback = box_courses_changed
+    });
+    box_cut_import(world);
     box_geometry_shapes2d_init(world);
     box_geometry_validation_init(world);
 }

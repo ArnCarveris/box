@@ -19,6 +19,9 @@
 /** Smallest tile of a shadow atlas without ShadowAtlas */
 #define BOX_SHADOW_ATLAS_MIN_TILE (64)
 
+/** Smallest projected size in texels of a caster of a tile without ShadowAtlas */
+#define BOX_SHADOW_ATLAS_MIN_CASTER (4.0f)
+
 /** Above this vertical component a spot light tile takes +Z as its up axis */
 #define BOX_SHADOW_SPOT_POLE (0.99f)
 
@@ -50,11 +53,13 @@ void box_render_shadow_atlas_settings(
 {
     ShadowAtlas value = in ? *in : (ShadowAtlas){
         .resolution = BOX_SHADOW_ATLAS_DEFAULT,
-        .min_tile = BOX_SHADOW_ATLAS_MIN_TILE
+        .min_tile = BOX_SHADOW_ATLAS_MIN_TILE,
+        .min_caster_texels = BOX_SHADOW_ATLAS_MIN_CASTER
     };
     out->resolution = box_shadow_pow2(box_clampi(value.resolution,
         BOX_RENDER_SHADOW_ATLAS_MIN, BOX_RENDER_SHADOW_ATLAS_MAX));
     out->min_tile = box_shadow_pow2(box_clampi(value.min_tile, 1, out->resolution));
+    out->min_caster_texels = value.min_caster_texels > 0.0f ? value.min_caster_texels : 0.0f;
 }
 
 int32_t box_render_shadow_request_size(
@@ -617,7 +622,9 @@ static void box_lights_shadow_tiles(
     box_render_light_t *lights = ecs_vec_first_t(
         &s->lists[BOX_LIGHTS_VIEW].lights, box_render_light_t);
     int32_t i, j, n, dropped = 0, count = ecs_vec_count(&s->casters);
-    bool all = l->uncached || a->resolution != a->settings.resolution;
+    bool all = l->uncached || a->resolution != a->settings.resolution ||
+        a->min_texels != a->settings.min_caster_texels;
+    a->min_texels = a->settings.min_caster_texels;
     ecs_vec_clear(&l->requests);
     ecs_vec_clear(&l->candidates);
     ecs_vec_clear(&l->views);
@@ -816,6 +823,7 @@ static void box_lights_atlas_send(
     atlas->scene = s->scene;
     atlas->handle = a->handle;
     atlas->resolution = a->resolution;
+    atlas->min_texels = a->settings.min_caster_texels;
     atlas->first = ecs_vec_count(&p->shadow_tiles);
     atlas->count = count;
     box_render_shadow_tile_t *tiles = ecs_vec_grow_t(NULL, &p->shadow_tiles,
@@ -829,8 +837,9 @@ done:
 /** Allocate the shadow tiles of every scene and send its atlas, before the light buffers are
  * sent, since the lights hold the index of their tile records.
  *
- * Takes the regions of the shadow casters that changed since the last extract and has the
- * draw extract record them while a scene has a tile the atlas keeps.
+ * Takes the regions of the shadow casters that changed since the last extract, which the packet
+ * hands to the cascades, and has the draw extract record them while a scene has a tile the
+ * atlas keeps or a view renders shadows.
  *
  * @param world The world
  * @param l The state
@@ -842,20 +851,37 @@ void box_lights_shadows(
     box_render_packet_t *p)
 {
     int32_t i;
-    bool tiles = false;
+    bool record = false, tiles;
     l->regions = box_render_draws_shadow_regions(world);
+    if (l->regions) {
+        box_render_shadow_regions_cancel(l->regions);
+    }
+
     box_lights_collect_atlases(world, l);
     for (i = 0; i < ecs_vec_count(&l->scenes); i ++) {
         box_light_scene_t *s = ecs_vec_get_t(&l->scenes, box_light_scene_t, i);
         box_lights_shadow_tiles(world, l, p, s);
         box_lights_atlas_send(l, s, p);
-        tiles = tiles || ecs_vec_count(&s->atlas.known) > 0;
+        record = record || ecs_vec_count(&s->atlas.known) > 0;
     }
 
+    p->shadow_recorded = l->regions != NULL;
     if (l->regions) {
+        int32_t count = ecs_vec_count(l->regions);
+        if (count) {
+            ecs_os_memcpy_n(ecs_vec_grow_t(NULL, &p->shadow_regions,
+                box_render_shadow_region_t, count), ecs_vec_first(l->regions),
+                box_render_shadow_region_t, count);
+        }
+
         ecs_vec_clear(l->regions);
         l->regions = NULL;
     }
 
-    box_render_draws_shadow_record(world, tiles);
+    tiles = record;
+    for (i = 0; i < ecs_vec_count(&p->views) && !record; i ++) {
+        record = ecs_vec_get_t(&p->views, box_render_view_t, i)->shadow_settings.enabled;
+    }
+
+    box_render_draws_shadow_record(world, record, tiles);
 }

@@ -12,11 +12,23 @@ struct CreateGroup(name: string, title: string, icon: string)
 // A kind of entity the Create menu makes
 struct CreateKind(kind: string, title: string, icon: string, group: string, body: string)
 
+struct TileKindAsset(file: string, symbol: string)
+
+export const tile_kind_assets: TileKindAsset[] = [
+  {"etc/assets/tiles/grass.flecs", "."},
+  {"etc/assets/tiles/dirt_path.flecs", ":"},
+  {"etc/assets/tiles/cobble.flecs", "#"}
+]
+
+export const tile_symbol_set = ".:#,;~%^*+=@&ox!?-_/|<>()[]abcdefghijklmnpqrstuvwyz0123456789"
+export const tile_grid: i32 = 32
+
 export const create_groups: CreateGroup[] = [
   {"shapes3d", "3D Shape", "mesh"},
   {"shapes2d", "2D Shape", "mesh"},
   {"lights", "Light", "light"},
-  {"environment", "Environment", "environment"}
+  {"environment", "Environment", "environment"},
+  {"terrain", "Terrain", "terrain"}
 ]
 
 const gray = "box.material.Rgb: \{200, 200, 200}"
@@ -30,10 +42,23 @@ const game_view =
   "  box.view.View: \{\n" +
   "    camera: @self,\n" +
   "    clear: \{enabled: true, color: \{120, 150, 190, 255}},\n" +
-  "    shadows: \{enabled: true, cascades: 3, resolution: 2048, interval: [1, 2, 2]},\n" +
+  "    shadows: \{enabled: true, cascades: 3, resolution: 2048},\n" +
   "    effects: [\{effect: gtao}, \{effect: bloom}, \{effect: tonemap}, \{effect: smaa}]\n" +
   "  }\n" +
   "}"
+
+const puff =
+  "box.particle.Emitter: \{\n" +
+  "  max: 96, rate: 6, shape: EmitterSphere, radius: 0.15, spread: 12, speed: \{0.5, 0.8},\n" +
+  "  lifetime: \{2.5, 3.5}, size: \{0.3, 0.5}, opacity: \{0.45, 0.6}, color: \{225, 225, 225},\n" +
+  "  color_variance: \{10, 10, 10}\n" +
+  "}\n" +
+  "box.particle.Forces: \{gravity: \{0, 0.15, 0}, drag: 0.4}\n" +
+  "box.particle.Curves: \{\n" +
+  "  size: \{keys: [\{0, 0.6}, \{1, 2}]},\n" +
+  "  opacity: \{keys: [\{0, 0}, \{0.15, 1}, \{1, 0}]}\n" +
+  "}\n" +
+  "box.particle.Appearance: \{softness: 0.3}"
 
 export const create_kinds: CreateKind[] = [
   {"empty", "Empty Entity", "entity", "", ""},
@@ -100,6 +125,11 @@ export const create_kinds: CreateKind[] = [
     "box.light.FogVolume: \{extent: \{8, 1, 8}, density: 0.05}"},
   {"reflection_probe", "Reflection Probe", "environment", "environment",
     "box.light.ReflectionProbe: \{extent: \{5, 5, 5}}"},
+  {"particles", "Particles", "particles", "", puff},
+  {"path_place", "Path Placement", "entity", "",
+    "box.geometry.Path3D: \{start: \{0, 0, 0}, segments: [\{kind: Line, end: \{4, 0, 0}}, " +
+    "\{kind: Line, end: \{8, 0, 2}}]}\nbox.world.PathPlace: \{spacing: 2}"},
+  {"tile_terrain", "Tile Terrain", "tiles", "terrain", ""},
   {"camera", "Camera", "camera", "", "box.camera.Camera: \{fov: 60}"},
   {"game_camera", "Game Camera", "camera", "",
     "box.camera.Camera: \{fov: 60, near_: 0.1, far_: 1000}\n{game_view}"},
@@ -113,5 +143,73 @@ export const create_kinds: CreateKind[] = [
 fn create_kind_of(kind: string) -> CreateKind {
   const found = create_kinds.filter((k) -> { k.kind == kind })
   const none: CreateKind = {}
+  found.count() > 0 ? found[0] : none
+}
+
+struct AddDefault(component: string, children: string, value: string)
+
+const outline_path =
+  "prefab @outline \{\n" +
+  "  box.geometry.Path2D: \{\n" +
+  "    start: \{0.25, 0},\n" +
+  "    segments: [\n" +
+  "      \{kind: CatmullRom, end: \{0, 0.25}},\n" +
+  "      \{kind: CatmullRom, end: \{-0.25, 0}},\n" +
+  "      \{kind: CatmullRom, end: \{0, -0.25}}\n" +
+  "    ],\n" +
+  "    closed: true\n" +
+  "  }\n" +
+  "}"
+
+const outline_profile = outline_path + "\nprefab @profile \{\n" +
+  "  box.geometry.Profile2D: \{outer: @outline}\n}"
+
+export const add_defaults: AddDefault[] = [
+  {"box.geometry.Lathe",
+    "prefab @profile \{\n" +
+    "  box.geometry.Path2D: \{\n" +
+    "    start: \{0.4, 0},\n" +
+    "    segments: [\n" +
+    "      \{kind: CatmullRom, end: \{0.5, 0.3}},\n" +
+    "      \{kind: CatmullRom, end: \{0.3, 0.75}},\n" +
+    "      \{kind: CatmullRom, end: \{0.35, 1}}\n" +
+    "    ]\n" +
+    "  }\n" +
+    "}",
+    "\{profile: @profile, cap_start: true, cap_end: true}"},
+  {"box.geometry.Sweep",
+    "prefab @path \{\n" +
+    "  box.geometry.Path3D: \{\n" +
+    "    start: \{0, 0, 0},\n" +
+    "    segments: [\n" +
+    "      \{kind: CatmullRom, end: \{0.3, 0.5, 0}},\n" +
+    "      \{kind: CatmullRom, end: \{0, 1, 0}}\n" +
+    "    ]\n" +
+    "  }\n" +
+    "}\n" + outline_profile,
+    "\{path: @path, profile: @profile, cap_start: true, cap_end: true}"},
+  {"box.geometry.Loft", outline_profile,
+    "\{\n" +
+    "  sections: [\n" +
+    "    \{profile: @profile, scale: \{2, 2}},\n" +
+    "    \{profile: @profile, offset: \{0, 1, 0}, scale: \{1, 1}}\n" +
+    "  ],\n" +
+    "  cap_start: true,\n" +
+    "  cap_end: true\n" +
+    "}"},
+  {"box.geometry.ProfileExtrusion", outline_profile,
+    "\{profile: @profile, depth: 1, cap_start: true, cap_end: true}"},
+  {"box.geometry.Profile2D", outline_path, "\{outer: @outline}"},
+  {"box.geometry.Path2D", "", "\{start: \{0, 0}, segments: [\{kind: Line, end: \{1, 0}}]}"},
+  {"box.geometry.Path3D", "",
+    "\{start: \{0, 0, 0}, segments: [\{kind: Line, end: \{0, 1, 0}}]}"},
+  {"box.geometry.BeveledPrism", "",
+    "\{footprint: [\{-0.5, -0.5}, \{0.5, -0.5}, \{0.5, 0.5}, \{-0.5, 0.5}], depth: 1, " +
+    "inset: 0.1, bevel: 0.05}"}
+]
+
+fn add_default_of(component: string) -> AddDefault {
+  const found = add_defaults.filter((d) -> { d.component == component })
+  const none: AddDefault = {}
   found.count() > 0 ? found[0] : none
 }

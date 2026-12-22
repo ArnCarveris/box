@@ -60,10 +60,6 @@ ECS_STRUCT(RenderStatus, {
                              *   ShadowAtlas */
     int32_t shadow_dropped; /**< Shadow casting lights that needed a tile in the last extract
                              *   and got none, so they light unshadowed */
-    int32_t shadow_cascades; /**< Cascades the last extract scheduled to render, over every
-                             *   view with shadows (ShadowSettings.interval) */
-    int32_t shadow_cascades_kept; /**< Cascades of those views the last extract kept from an
-                             *   earlier frame instead */
 });
 
 /** How a view culled its instances in the last frame the GPU finished, set on the View entity.
@@ -137,6 +133,7 @@ ECS_STRUCT(Impostor, {
                          *   the impostor, default 100 */
     float fade;         /**< Half width in meters of the crossfade of ImpostorDraw around
                          *   distance, default 10 */
+    float view_height;  /**< View height at which the impostor takes over, 0 to use distance */
 });
 
 /** Bake state of an Impostor, written by the engine and read only for applications */

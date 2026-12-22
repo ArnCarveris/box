@@ -1,0 +1,1870 @@
+using flecs.script.math
+using box.app
+using box.atmosphere
+using box.camera
+using box.effects
+using box.geometry
+using box.grass
+using box.light
+using box.material
+using box.particle
+using box.surface
+using box.terrain
+using box.texture
+using box.transform
+using box.view
+using box.world
+
+fn night_strength() -> f32 { clamp((0.54 - sun[TimeOfDayStatus].daylight) * 2.6, 0, 1) }
+
+plaster {
+  lime { nodes.Noise: {frequency: 4, octaves: 3, seed: 18} }
+  sandGrain { nodes.Noise: {frequency: 54, octaves: 2, seed: 7} }
+  trowel { nodes.Noise: {frequency: 13, octaves: 3, seed: 32} }
+  aggregate { nodes.Mix: {a: lime, b: sandGrain, factor_value: {0.32, 0, 0, 0}} }
+  relief { nodes.Mix: {a: trowel, b: sandGrain, factor_value: {0.37, 0, 0, 0}} }
+  tone { nodes.Ramp: {input: aggregate,
+    keys: [{0.15, {161, 148, 128}}, {0.38, {219, 210, 195}}, {0.56, {243, 235, 214}},
+      {0.8, {255, 253, 236}}]} }
+  bumps { nodes.Normal: {height: relief, strength: 0.65} }
+  image { Graph: {output: tone, width: 256} }
+  normal { Graph: {output: bumps, width: 256, format: GraphLinear} }
+}
+
+Sill {}
+Jamb {}
+Pennant {}
+Store {}
+Jar {}
+Flue {}
+Nest {}
+Cart {}
+Lamp {}
+Pole {}
+Vine {}
+Blossom {}
+Port {}
+
+Facade {}
+FacadeTrim {}
+Front {}
+Ground {}
+Volume {}
+
+struct Construction(tile_width: f32, tile_height: f32, jitter: f32, lobes: i32, density: f32,
+  leaf_width: f32, leaf_height: f32)
+
+construction { Construction: {0.35, 0.33, 0.41, 11, 380, 0.112, 0.14} }
+
+struct Finish(wall: box.types.rgb, roof: box.types.rgb, frame: box.types.rgb, board: box.types.rgb,
+  stone: box.types.rgb, trim: box.types.rgb, metal: box.types.rgb, glass: box.types.rgb,
+  accent: box.types.rgb)
+
+fn paint(c: box.types.rgb) -> Rgb { {c.r,c.g,c.b} }
+
+fn shade(c: box.types.rgb, k: f32) -> box.types.rgb {
+  {min(255, c.r * k), min(255, c.g * k), min(255, c.b * k)}
+}
+
+fn mix(a: box.types.rgb, b: box.types.rgb, t: f32) -> box.types.rgb {
+  {a.r * (1 - t) + b.r * t, a.g * (1 - t) + b.g * t, a.b * (1 - t) + b.b * t}
+}
+
+brick { Finish: {wall: {233, 206, 164}, roof: {162, 91, 73}, frame: {104, 70, 52},
+  board: {173, 133, 86}, stone: {167, 136, 116}, trim: {214, 178, 148}, metal: {55, 72, 74},
+  glass: {100, 144, 147}, accent: {237, 180, 76}} }
+slate { Finish: {wall: {231, 220, 192}, roof: {104, 127, 115}, frame: {116, 80, 60},
+  board: {173, 133, 86}, stone: {124, 135, 140}, trim: {181, 189, 187}, metal: {55, 72, 74},
+  glass: {100, 144, 147}, accent: {237, 180, 76}} }
+ochre { Finish: {wall: {230, 199, 158}, roof: {181, 126, 71}, frame: {108, 85, 68},
+  board: {173, 133, 86}, stone: {179, 152, 99}, trim: {224, 196, 145}, metal: {55, 72, 74},
+  glass: {100, 144, 147}, accent: {237, 180, 76}} }
+umber { Finish: {wall: {230, 207, 189}, roof: {141, 101, 97}, frame: {104, 72, 57},
+  board: {173, 133, 86}, stone: {143, 122, 107}, trim: {201, 177, 154}, metal: {55, 72, 74},
+  glass: {100, 144, 147}, accent: {237, 180, 76}} }
+sage { Finish: {wall: {201, 214, 170}, roof: {124, 123, 112}, frame: {145, 102, 75},
+  board: {173, 133, 86}, stone: {144, 151, 131}, trim: {202, 205, 179}, metal: {55, 72, 74},
+  glass: {100, 144, 147}, accent: {237, 180, 76}} }
+sand { Finish: {wall: {215, 184, 137}, roof: {162, 91, 73}, frame: {113, 80, 57},
+  board: {173, 133, 86}, stone: {167, 163, 138}, trim: {222, 198, 162}, metal: {55, 72, 74},
+  glass: {100, 144, 147}, accent: {237, 180, 76}} }
+amber { Finish: {wall: {240, 164, 74}, frame: {107, 64, 48}, accent: {247, 196, 98}} }
+maple { Finish: {wall: {192, 90, 52}, frame: {94, 57, 47}, accent: {255, 151, 83}} }
+willow { Finish: {wall: {119, 146, 71}, frame: {82, 69, 51}, accent: {172, 187, 81}} }
+elder { Finish: {wall: {68, 106, 69}, frame: {91, 69, 48}, accent: {100, 128, 68}} }
+plum { Finish: {wall: {157, 91, 126}, frame: {88, 56, 66}, accent: {207, 125, 139}} }
+rose { Finish: {wall: {235, 156, 141}, frame: {100, 59, 53}, accent: {249, 184, 145}} }
+moss { Finish: {wall: {235, 197, 143}, roof: {122, 123, 64}, frame: {107, 69, 53},
+  board: {153, 107, 67}, stone: {180, 141, 106}, trim: {200, 167, 115}, metal: {54, 61, 61},
+  glass: {84, 80, 87}, accent: {204, 158, 62}} }
+honey { Finish: {wall: {241, 184, 121}, roof: {166, 80, 52}, frame: {112, 67, 50},
+  board: {184, 127, 76}, stone: {187, 134, 89}, trim: {228, 162, 99}, metal: {65, 53, 54},
+  glass: {114, 118, 112}, accent: {148, 132, 60}} }
+pine { Finish: {wall: {233, 197, 161}, roof: {62, 112, 103}, frame: {114, 75, 51},
+  board: {145, 104, 71}, stone: {162, 127, 91}, trim: {207, 166, 114}, metal: {58, 64, 71},
+  glass: {94, 85, 81}, accent: {148, 142, 70}} }
+canopy0 { Finish: {wall: {117, 150, 81}, frame: {116, 83, 59}, accent: {136, 175, 94}} }
+canopy1 { Finish: {wall: {133, 165, 100}, frame: {116, 83, 59}, accent: {155, 193, 117}} }
+canopy2 { Finish: {wall: {167, 185, 93}, frame: {116, 83, 59}, accent: {195, 216, 108}} }
+canopy3 { Finish: {wall: {79, 120, 75}, frame: {116, 83, 59}, accent: {92, 140, 87}} }
+
+fn botanical_whorl(count: i32, reach: f32, breadth: f32, rise: f32, arch: f32, fold: f32,
+  spike: f32, ragged: f32) -> Mesh3 {
+  mut mesh: Mesh3 = {}
+
+  for i in 0..count {
+    const angle = (spike == 0 ? i * 2 * PI / count : i * 2.39996) + 0.11 * sin(i * 7.13)
+    const c = cos(angle)
+    const s = sin(angle)
+    const u = i / max(1.0, count - 1.0)
+    const length = reach * (0.9 + 0.13 * cos(i * 3.74)) * (spike != 0 ? 1 - u * 0.53 : 1)
+    const start = mesh.vertices.count()
+
+    for row in 0..8 {
+      const t = row / 7.0
+      const mid = sin(t * PI)
+      const w = breadth * (0.012 + mid * (0.45 + 0.64 * t)) * (1 + ragged * cos(row * PI)) *
+        (spike != 0 ? 1 - u * 0.45 : 1)
+      const x = t * length
+
+      for side in 0..3 {
+        const n = side - 1
+        const z = n * w + 0.09 * length * t * t * sin(i + 1)
+        const y = spike * u + rise * t + arch * mid + fold * abs(n) * mid +
+          ragged * w * sin(i * 3 + row + n)
+        mesh.vertices.push({x*c-z*s, y, x*s+z*c})
+      }
+
+      if row > 0 {
+        for side in 0..2 {
+          const j = start + (row-1)*3 + side
+          mesh.indices.push(j); mesh.indices.push(j+1); mesh.indices.push(j+3)
+          mesh.indices.push(j+1); mesh.indices.push(j+4); mesh.indices.push(j+3)
+        }
+      }
+    }
+  }
+
+  mesh
+}
+
+with BackFaceMode(BackFacePlain) {
+  prefab daisy_corolla { Mesh3: botanical_whorl(15, 1, 0.26, 0.08, 0.1, 0.05, 0, 0.035) }
+  prefab lily_corolla { Mesh3: botanical_whorl(9, 1, 0.42, 0.53, -0.13, 0.16, 0, 0) }
+  prefab pea_flower { Mesh3: botanical_whorl(4, 0.82, 0.95, 0.65, 0.27, -0.24, 0, 0.05) }
+  prefab herb_rosette { Mesh3: botanical_whorl(8, 1, 0.37, 0.55, 0.25, -0.08, 0, 0.13) }
+  prefab hawthorn_flower { Mesh3: botanical_whorl(5, 1, 0.88, 0.27, 0.06, 0.11, 0, 0.04) }
+}
+
+prefab Planter {
+  trough { Position: {}; Box: {0.94, 0.17, 0.25}; Rgb: {116, 74, 48} }
+  lip { Position: {0, 0.074, 0}; Box: {0.98, 0.045, 0.28}; Rgb: {172, 122, 72} }
+
+  for i in 0..5 {
+    const x = (i - 2) * 0.17
+    _ : herb_rosette {
+      Position: {x, 0.096, 0}
+      Rotation: {0.48, i, 0}
+      Scale: {0.18, 0.16, 0.15}
+      Rgb: {76 + 9 * i, 130 + 4 * i, 68}
+    }
+
+    _ : hawthorn_flower {
+      Position: {x, 0.19 + 0.034 * sin(i * 5), 0.086}
+      Rotation: {0.84, i, 0}
+      Scale: {0.091, 0.09, 0.091}
+      Rgb: i % 2 == 0 ? {255, 243, 218} : {228, 107, 96}
+      pollen { Position: {0, 0.12, 0}; IcoSphere: {radius: 0.28}; Rgb: {239, 170, 51} }
+    }
+  }
+}
+
+prefab Shutter {
+  part0 { Position: {-0.105, 0, 0}
+    Box: {0.097, 1, 0.07}
+    Rgb: {167, 134, 88} }
+  part1 { Position: {0.0, 0, 0}
+    Box: {0.097, 1, 0.07}
+    Rgb: {167, 134, 88} }
+  part2 { Position: {0.105, 0, 0}
+    Box: {0.097, 1, 0.07}
+    Rgb: {167, 134, 88} }
+  part3 { Position: {0, -0.34, 0.04}
+    Box: {0.32, 0.054, 0.036}
+    Rgb: {101, 64, 41} }
+  part4 { Position: {0, 0.34, 0.04}
+    Box: {0.32, 0.054, 0.036}
+    Rgb: {101, 64, 41} }
+}
+
+prefab Flag {
+  part0 { Position: {0, 0.47, 0}
+    Cylinder: {radius: 0.031, length: 0.95, segments: 8}
+    Rgb: {121, 83, 49} }
+  part1 { Position: {0, 0.97, 0}
+    IcoSphere: {radius: 0.057}
+    Rgb: {239, 195, 108} }
+  pennant {
+    Position: {0, 0.735, 0}
+    Rotation: {0, 0, PI / 2}
+    Cloth: {width: 0.35, height: 0.52, point: 0.22, fold: 0.014, wave: 0.046, wind: true}
+    WindSway: {flutter: 0.115, flutter_frequency: 1.8, pivots: true}
+    Rgb: {181, 65, 55}
+  }
+}
+
+prefab Produce {
+  bed { Position: {0, 0.23, 0}; Box: {1.2, 0.09, 0.51}; Rgb: {97, 63, 40} }
+
+  for i in 0..3 {
+    _ { Position: {(i - 1) * 0.59, 0.19, 0}; Box: {0.046, 0.38, 0.51}; Rgb: {129, 82, 49} }
+
+    for side in 0..2 {
+      _ { Position: {0, 0.09 + i * 0.11, (side - 0.5) * 0.48}
+        Box: {1.23, 0.094, 0.037}; Rgb: {163 + i * 9, 111 + i * 7, 66} }
+    }
+  }
+
+  for i in 0..6 {
+    for j in 0..3 {
+      const r = 0.084 + 0.012 * pcg.rand(28 + i, j)
+      _ {
+        Position: {(i - 2.5) * 0.19, 0.275 + r, (j - 1) * 0.155}
+        IcoSphere: {radius: r, segments: 1}
+        Rgb: paint(shade(i < 3 ? {234, 166, 54} : {190, 68, 44}, 0.87 + 0.22 * pcg.rand(i, j)))
+
+        if (i + j) % 2 == 0 {
+          leaf {
+            Position: {0.019, r, 0}
+            Rotation: {0, i, 0.37}
+            Scale: {1, 0.27, 0.52}
+            IcoSphere: {radius: 0.046}
+            Rgb: {88, 123, 56}
+          }
+        }
+      }
+    }
+  }
+}
+
+prefab Pottery {
+  for i in 0..2 {
+    const clay: box.types.rgb = i == 0 ? {178, 88, 61} : {188, 136, 80}
+    _ {
+      Position: {(i - 0.5) * 0.36, 0, 0}
+      Scale: {1, i == 0 ? 1 : 0.78, 1}
+      base {
+        Position: {0, 0.045, 0}
+        Cylinder: {radius: 0.114, length: 0.09, segments: 10}
+        Rgb: paint(clay)
+      }
+
+      belly {
+        Position: {0, 0.17, 0}
+        Scale: {1, 1.08, 1}
+        IcoSphere: {radius: 0.173, segments: 2}
+        Rgb: paint(clay)
+      }
+
+      neck {
+        Position: {0, 0.31, 0}
+        Cylinder: {radius: 0.12, length: 0.117, segments: 12}
+        Rgb: paint(clay)
+      }
+
+      rim {
+        Position: {0, 0.37, 0}
+        Torus: {radius: 0.12, tube: 0.023, segments: 12, rings: 6}
+        Rgb: paint(shade(clay, 1.14))
+      }
+
+      inside {
+        Position: {0, 0.37, 0}
+        Cylinder: {radius: 0.104, length: 0.007, segments: 12}
+        Rgb: {72, 44, 37}
+      }
+
+      if i == 0 {
+        leaves : herb_rosette {
+          Position: {0, 0.37, 0}
+          Scale: {0.22, 0.32, 0.22}
+          Rgb: {109, 154, 69}
+        }
+      }
+    }
+  }
+}
+
+prefab BirdNest {
+  bed {
+    Position: {0, 0.037, 0}
+    Cylinder: {radius: 0.25, length: 0.088, segments: 10}
+    Rgb: {95, 66, 44}
+  }
+
+  for i in 0..3 {
+    _ { Position: {0, 0.044 + i * 0.039, 0}; Rotation: {0.08 * cos(i*2), i, 0.065 * sin(i*2)}
+      Torus: {radius: 0.218 + i * 0.021, tube: 0.046, segments: 11, rings: 5}; Rgb: {124 + 18 * i,
+        85 + 14 * i, 51 + 7 * i} }
+    _ { Position: {cos(i * 2.1) * 0.094, 0.139, sin(i * 2.1) * 0.094}; Rotation: {0, i * 2.1, 0.49}
+      Scale: {1, 1.34, 1}; IcoSphere: {radius: 0.067, segments: 1}; Rgb: {248, 237, 211} }
+  }
+}
+
+prefab Handcart {
+  axle {
+    Position: {0, 0.23, 0}
+    Rotation: {1.5708, 0, 0}
+    Cylinder: {radius: 0.038, length: 0.78}
+    Rgb: {79, 66, 59}
+  }
+
+  for side in 0..2 {
+    const z = (side - 0.5) * 0.68
+    "wheel_{side}" {
+      Position: {0, 0.23, z}
+      Rotation: {1.5708, 0, 0}
+      Torus: {radius: 0.2, tube: 0.035}
+      Rgb: {100, 76, 56}
+
+      for j in 0..4 {
+        _ {
+          Position: {}
+          Rotation: {0, j * 0.7854, 0}
+          Box: {0.38, 0.035, 0.028}
+          Rgb: {155, 113, 71}
+        }
+      }
+    }
+
+    "shaft_{side}" {
+      Position: {0.34, 0.3, z * 0.77}
+      Rotation: {0, 0, -0.16}
+      Box: {1.5, 0.06, 0.065}
+      Rgb: {133, 86, 52}
+    }
+
+    for j in 0..2 {
+      _ { Position: {0, 0.38 + j * 0.1, z * 0.79}; Box: {0.9, 0.088, 0.04}; Rgb: {158, 109, 66} }
+    }
+  }
+
+  for j in 0..5 {
+    _ { Position: {(j - 2) * 0.18, 0.31, 0}; Box: {0.175, 0.045, 0.54}; Rgb: {163, 119, 77} }
+  }
+
+  load {
+    Position: {-0.12, 0.48, 0}
+    Rotation: {0, 0, 1.5708}
+    Cylinder: {radius: 0.17, length: 0.55, segments: 14}
+    Rgb: {194, 151, 85}
+  }
+
+  for j in 0..2 {
+    _ {
+      Position: {-0.12 + (j - 0.5) * 0.4, 0.48, 0}
+      Rotation: {0, 0, 1.5708}
+      Cylinder: {radius: 0.175, length: 0.033, segments: 14}
+      Rgb: {92, 82, 68}
+    }
+  }
+}
+
+prefab Lupine {
+  stem {
+    Position: {0, 0.35, 0}
+    Cylinder: {radius: 0.013, length: 0.7, segments: 5}
+    Rgb: {72, 119, 57}
+  }
+
+  leaves : herb_rosette { Position: {0, 0.09, 0}; Scale: {0.21, 0.25, 0.21}; Rgb: {85, 130, 65} }
+
+  for i in 0..14 {
+    const a = i * 2.4
+    const r = 0.117 - i * 0.005
+    _ : pea_flower {
+      Position: {cos(a) * r * 0.46, 0.29 + i * 0.031, sin(a) * r * 0.46}
+      Rotation: {0, -a, 0.47}
+      Scale: {r, r, r}
+      Rgb: {145 + i * 4, 87 + i * 4, 177 + i * 3}
+    }
+  }
+}
+
+prefab Daisy {
+  stem {
+    Position: {0, 0.17, 0}
+    Cylinder: {radius: 0.012, length: 0.34, segments: 5}
+    Rgb: {69, 115, 51}
+  }
+
+  rays : daisy_corolla {
+    Position: {0, 0.34, 0}
+    Rotation: {0.21, 0, 0.18}
+    Scale: {0.129, 0.13, 0.129}
+    Rgb: {255, 236, 215}
+  }
+
+  pollen {
+    Position: {0, 0.351, 0}
+    Scale: {1, 0.6, 1}
+    IcoSphere: {radius: 0.045}
+    Rgb: {245, 173, 45}
+  }
+
+  leaves : herb_rosette { Position: {0, 0.06, 0}; Scale: {0.18, 0.19, 0.18}; Rgb: {103, 146, 69} }
+}
+
+prefab Lily {
+  pad {
+    Position: {0, 0.01, 0}
+    Cylinder: {radius: 0.153, length: 0.018, segments: 10}
+    Rgb: {96, 148, 67}
+  }
+
+  cup : lily_corolla { Position: {0, 0.021, 0}; Scale: {0.118, 0.13, 0.118}; Rgb: {240, 144, 152} }
+  heart { Position: {0, 0.061, 0}; IcoSphere: {radius: 0.034}; Rgb: {249, 185, 67} }
+}
+
+prefab Tuft {
+  part0 { Position: {-0.06, 0.068, -0.028}
+    Cone: {radius: 0.041, length: 0.154, segments: 3}
+    Rotation: {0.23, 0, -0.19}
+    Rgb: {135, 146, 70} }
+  part1 { Position: {0.0, 0.068, 0.0}
+    Cone: {radius: 0.041, length: 0.154, segments: 3}
+    Rotation: {0.23, 0, -0.19}
+    Rgb: {135, 146, 70} }
+  part2 { Position: {0.06, 0.068, 0.028}
+    Cone: {radius: 0.041, length: 0.154, segments: 3}
+    Rotation: {0.23, 0, -0.19}
+    Rgb: {135, 146, 70} }
+}
+
+prefab SedgeBlades {
+  for i in 0..12 {
+    const a = i * 2.4
+    const h = 0.18 + 0.065 * (i % 4)
+    _ {
+      Position: {cos(a) * 0.078, h * 0.32, sin(a) * 0.078}
+      Rotation: {sin(a) * 0.56, 0, 0 - cos(a) * 0.56}
+      Cone: {radius: 0.035, length: h, segments: 3}
+      Rgb: {99 + i * 5, 134 + i * 4, 60}
+    }
+  }
+}
+
+prefab Sedge : SedgeBlades {}
+
+prefab BankGrass {
+  for i in 0..9 {
+    const a = i * 2.4
+    const h = 0.22 + 0.09 * (i % 3)
+    _ {
+      Position: {cos(a) * 0.095, h * 0.36, sin(a) * 0.095}
+      Rotation: {0, -a, -0.48 - 0.08 * (i % 3)}
+      Scale: {0.5, 1, 1}
+      Cone: {radius: 0.031, length: h, segments: 3}
+      Rgb: {134 + i * 5, 151 + i * 3, 86}
+    }
+  }
+}
+
+prefab Cattails {
+  for i in 0..4 {
+    const h = 0.42 + (i * 3 % 4) * 0.09
+    const x = cos(i * 2.4) * 0.09
+    const z = sin(i * 2.4) * 0.09
+    _ {
+      Position: {x, h * 0.5, z}
+      Cylinder: {radius: 0.012, length: h, segments: 5}
+      Rgb: {112, 134, 65}
+    }
+
+    _ {
+      Position: {x, h - 0.05, z}
+      Cylinder: {radius: 0.028, length: 0.14, segments: 6}
+      Rgb: {127, 72, 42}
+    }
+  }
+
+  tuft : SedgeBlades { Position: {0, 0, 0} }
+}
+
+prefab Shingle {
+  _ { Position: {0, 0, 0}; IcoSphere: {radius: 0.13}; Scale: {1.4, 0.6, 1}; Rgb: {116, 124, 113} }
+  _ {
+    Position: {0.13, 0, 0.1}
+    IcoSphere: {radius: 0.087}
+    Scale: {1, 0.7, 1}
+    Rgb: {158, 150, 124}
+  }
+
+  _ { Position: {-0.12, 0, 0.08}; IcoSphere: {radius: 0.054}; Rgb: {215, 200, 159} }
+}
+
+prefab StoneChip {
+  part0 { Position: {0, 0, 0}
+    IcoSphere: {radius: 0.219}
+    Scale: {1, 0.5, 0.85}
+    Rgb: {182, 180, 158} }
+}
+
+prefab Streamer {
+  Position: {}
+  Cloth: {wind: true, width: 0.24, height: 0.22, point: 0.08, fold: 0.018, wave: 0.015}
+  WindSway: {flutter: 0.095, flutter_frequency: 2, pivots: true}
+  Rgb: {214, 116, 93}
+}
+
+prefab StackBrick {
+  plume {
+    Position: {0, 1.08, 0}
+    Emitter: {
+      max: 80, rate: 12, shape: EmitterDisc, radius: 0.03, spread: 6,
+      speed: {0.35, 0.6}, lifetime: {3, 5}, size: {0.12, 0.22},
+      opacity: {0.09, 0.22}, color: {210, 198, 182}, seed: 103
+    }
+    Curves: {
+      size: {kind: CurveCatmullRom, keys: [{0, 0.5}, {1, 2.3}]},
+      opacity: {keys: [{0, 0}, {0.15, 1}, {0.6, 0.8}, {1, 0}]}
+    }
+    Forces: {
+      gravity: {0, 0.1, 0}, wind: {0.24, 0, 0.08},
+      drag: 0.4, turbulence: 0.2, turbulence_scale: 1.5
+    }
+  }
+}
+
+prefab LanternGlass {
+  glass {
+    Position: {}
+    Box: {0.19, 0.24, 0.19}
+    Rgb: {255, 180, 87}
+    Emissive: {strength: night_strength() * 5, color: {255, 168, 62}}
+  }
+
+  base {
+    Position: {0, -0.14, 0}
+    Box: {0.24, 0.055, 0.24}
+    Bevel: {radius: 0.01}
+    Rgb: {54, 72, 72}
+  }
+
+  rim { Position: {0, 0.119, 0}; Box: {0.25, 0.031, 0.25}; Rgb: {86, 103, 91} }
+  hood {
+    Position: {0, 0.176, 0}
+    Rotation: {0, PI / 4, 0}
+    Cone: {segments: 4, radius: 0.179, length: 0.125}
+    Rgb: {53, 69, 72}
+  }
+
+  for i in 0..4 {
+    _ { Position: {(i % 2 - 0.5) * 0.19, 0, (floor(i / 2) - 0.5) * 0.19}
+      Box: {0.02, 0.24, 0.02}; Rgb: {54, 72, 72} }
+  }
+
+  light {
+    Position: {}
+    Rgb: {255, 170, 93}
+    PointLight: {intensity: night_strength() * 2.85, range: 3.6}
+  }
+}
+
+prefab Sconce : LanternGlass {
+  arm { Position: {0, 0.23, -0.17}; Box: {0.05, 0.05, 0.43}; Rgb: {54, 72, 72} }
+  brace {
+    Position: {0, 0.15, -0.265}
+    Rotation: {-0.81, 0, 0}
+    Box: {0.039, 0.037, 0.24}
+    Rgb: {54, 72, 72}
+  }
+}
+
+prefab LampPost {
+  lamp : LanternGlass { Position: {0, 1.15, 0} }
+  finial { Position: {0, 1.396, 0}; IcoSphere: {radius: 0.042}; Rgb: {209, 157, 70} }
+  post {
+    Position: {0, 0.5, 0}
+    Cylinder: {radius: 0.057, length: 1, segments: 8}
+    Rgb: {96, 71, 51}
+  }
+
+  foot {
+    Position: {0, 0.125, 0}
+    Cylinder: {radius: 0.107, length: 0.25, segments: 8}
+    Rgb: {120, 114, 98}
+  }
+
+  for i in 0..2 {
+    _ {
+      Position: {0, 0.26 + i * 0.68, 0}
+      Cylinder: {radius: 0.076, length: 0.065, segments: 8}
+      Rgb: {54, 72, 72}
+    }
+  }
+}
+
+prefab Climber {
+  stem {
+    Position: {0, 0.46, 0}
+    Cylinder: {radius: 0.016, length: 0.92, segments: 5}
+    Rgb: {96, 99, 48}
+  }
+
+  for i in 0..15 {
+    const sign = i % 2 == 0 ? -1 : 1
+    const reach = (0.13 + 0.073 * sin(i * 1.72)) * (1 - i * 0.018)
+    const y = 0.045 + i * 0.062
+    const size = 0.155 - 0.0035 * i
+    const tone = mix({58, 108, 70}, {149, 179, 76}, pcg.rand(i, 127))
+    _ {
+      Position: {sign * reach / 2, y, 0.016}
+      Rotation: {0, 0, sign * 0.26}
+      Box: {reach + 0.018, 0.012, 0.016}
+      Rgb: {98, 115, 56}
+      leaf {
+        Position: {sign * reach / 2, 0, 0.023}
+        Rotation: {0.47 + 0.19 * sin(i), sign * 0.18, sign * 0.33}
+        Scale: {1, 0.23, 0.62}
+        IcoSphere: {radius: size}
+        Rgb: paint(tone)
+      }
+    }
+  }
+}
+
+pcg.Rule flowers {
+  mix { pcg.Place: {items: [{Lupine, 35}, {Daisy, 65}],
+    placement: {yaw: {0, 360}, scale: {0.8, 1.18}}} }
+}
+
+pcg.Rule banks {
+  mix { pcg.Place: {items: [{StoneChip, 34}, {Shingle, 66}],
+    placement: {yaw: {0, 360}, scale: {0.67, 1.36}}} }
+}
+
+pcg.Rule reeds {
+  mix { pcg.Place: {items: [{Sedge, 42}, {Cattails, 58}],
+    placement: {yaw: {0, 360}, scale: {0.74, 1.28}}} }
+}
+
+Road {}
+Rampart {}
+Fence {}
+River {}
+Gable {}
+RubbleRun {}
+CastleRun {}
+PlainRun {}
+river_edges {}
+bed {}
+
+struct CrossingDoorSettings(width: f32, inset: f32, auto: bool, style: ArchStyle)
+struct CrossingDoorOverride(road: string, index: i32, settings: CrossingDoorSettings)
+
+fn crossing_door_settings(overrides: CrossingDoorOverride[], road: entity,
+  index: i32) -> CrossingDoorSettings {
+  mut value: CrossingDoorSettings = {width: 0.98, inset: 0.13, auto: true}
+
+  for entry in overrides {
+    if entry.index == index && entry.road == road.name() { value = entry.settings }
+  }
+
+  value
+}
+
+template Structure : pcg.Region {
+  prop tower: bool = false
+  prop height: f32 = 3.2
+  prop rise: f32 = 2
+  prop sag: f32 = 0
+  prop form: RoofForm = RoofGable
+  prop flare: bool = false
+  prop open: bool = false
+  prop gallery: bool = false
+  prop masonry: bool = false
+  prop timber: bool = false
+  prop rendered: bool = false
+  prop props: bool = true
+  prop shutters: bool = true
+  prop planters: bool = true
+  prop bay_style: i32 = 0
+  prop bays: bool = false
+  prop finish: entity = sand
+}
+
+export const crown_inset = 0.24 + 0.065 * 1.42 + 0.33 * 0.24 * 1.5
+
+template RoofTrim : parent Structure {
+  prop cover: entity = 0
+  const hip = round || form == RoofHip
+  const stone = masonry
+  const crowned = hip && !open && ((masonry && height >= 4.65) || gallery)
+  const deck = height + (gallery && !open && hip ? 1.65 : 0)
+  const f = finish[Finish]
+  const eave = 0.24
+
+  if !hip {
+    const strips = sag > 0 ? 10 : 1
+    const span = (width + eave * 2) / strips
+
+    for i in 0..strips {
+      const x = i * span - (width + eave * 2) / 2
+
+      for j in 0..3 {
+        const z = (j - 1) * (depth / 2 + eave)
+        const h0 = roof_height(cover, x, z)
+        const h1 = roof_height(cover, x + span, z)
+        "trim_{i}_{j}" {
+          Position: {x + span / 2, deck + (h0 + h1) / 2, z}
+          Rotation: {0, 0, atan2(h1 - h0, span)}
+          Box: {sqrt(span * span + (h1 - h0) * (h1 - h0)) + 0.01, 0.12, j == 1 ? 0.16 : 0.06}
+          Rgb: paint(j == 1 ? shade(f.roof, 1.1) : f.frame)
+        }
+      }
+    }
+
+    for s in 0..2 {
+      const x = (s * 2 - 1) * (width / 2 + eave)
+      const n = flare ? 8 : 1
+      const step = (depth / 2 + eave) / n
+
+      for r in 0..2 {
+        for i in 0..n {
+          const z = (r * 2 - 1) * i * step
+          const h0 = roof_height(cover, x, z)
+          const h1 = roof_height(cover, x, z + (r * 2 - 1) * step)
+          "rake_{s}_{r}_{i}" {
+            Position: {x, deck + (h0 + h1) / 2, z + (r * 2 - 1) * step / 2}
+            Rotation: {(r * 2 - 1) * atan2(h0 - h1, step), 0, 0}
+            Box: {0.07, 0.145, sqrt((h0 - h1) * (h0 - h1) + step * step) + 0.015}
+            Rgb: paint(f.frame)
+          }
+        }
+      }
+    }
+  } else {
+    if !round {
+      const margin = crowned ? (gallery ? 0 : -crown_inset) : eave
+      const rx = width / 2 + margin
+      const rz = depth / 2 + margin
+      const run = min(rx, rz)
+      const strips = sag > 0 || flare ? 10 : 1
+
+      for c in 0..5 {
+        const ridge = c == 4
+        const sx = c == 0 || c == 3 ? -1 : 1
+        const sz = c < 2 ? 1 : -1
+        const x = ridge ? run - rx : sx * rx
+        const z = ridge ? run - rz : sz * rz
+        const dx = (ridge ? -2 * x : -sx * run) / strips
+        const dz = (ridge ? -2 * z : -sz * run) / strips
+        const span = sqrt(dx * dx + dz * dz)
+
+        if span > 0.001 {
+          for i in 0..strips {
+            const a = x + dx * i
+            const b = z + dz * i
+            const h0 = roof_height(cover, a, b)
+            const h1 = roof_height(cover, a + dx, b + dz)
+            "hip_{c}_{i}" {
+              Position: {a + dx / 2, deck + (h0 + h1) / 2 + 0.045, b + dz / 2}
+              Rotation: {0, atan2(-dz, dx), atan2(h1 - h0, span)}
+              Box: {sqrt(span * span + (h1 - h0) * (h1 - h0)) + 0.012, 0.105, 0.12}
+              Rgb: paint(shade(f.roof, 1.1))
+            }
+          }
+        }
+      }
+    }
+
+    if !crowned {
+      const y = roof_height(cover, 0, depth / 2 + 0.22)
+      eaves {
+        Position: {0, deck + y - 0.07, 0}
+        Shell: {footprint: pcg.rect(width + 0.44, depth + 0.44), round: round, segments: 32,
+          height: 0.1, thickness: 0.04}
+        Rgb: paint(f.frame)
+      }
+    }
+  }
+}
+
+template Crown : parent Structure {
+  const f = finish[Finish]
+  const top = height
+  deck_floor {
+    Position: {0, top, 0}
+    Shell: {footprint: footprint, round: round, segments: 32, height: 0.06,
+      thickness: max(width, depth)}
+    Rgb: paint(f.board)
+  }
+
+  course {
+    Position: {0, top - 0.115, 0}
+    Shell: {footprint: pcg.rect(width + 0.08, depth + 0.08), round: round, segments: 32,
+      height: 0.23, thickness: 0.4}
+    Rgb: paint(f.trim)
+  }
+
+  if masonry && round && (!gallery || open) {
+    for i in 0..12 {
+      const a = i * 2 * 3.14159265 / 12
+      "merlon_{i}" {
+        Position: {cos(a) * width / 2, top + 0.16, sin(a) * width / 2}
+        Rotation: {0, -a, 0}
+        Box: {0.26, 0.32, width * 3.14159265 / 24}
+        Rgb: paint(f.trim)
+      }
+    }
+  } else if masonry && !round && (!gallery || open) {
+    for s in 0..4 {
+      const e = pcg.edge(footprint, s)
+      const n = max(2, round(e.length / 0.66))
+
+      for j in 0..n {
+        "merlon_{s}_{j}" {
+          Position: pcg.along(e, (j + 0.5) / n, top + 0.16)
+          Rotation: {0, e.yaw, 0}
+          Box: {e.length / n * 0.63, 0.32, 0.26}
+          Rgb: paint(f.trim)
+        }
+      }
+    }
+  }
+
+  if open && !masonry {
+    const strips = max(3, ceil(depth / 0.23))
+
+    for i in 0..strips {
+      const z = (i + 0.5) / strips - 0.5
+      const chord = round ? sqrt(max(0,
+        1 - 4 * (abs(z) + 0.5 / strips) * (abs(z) + 0.5 / strips))) : 1
+
+      if chord > 0 {
+        "board_{i}" {
+          Position: {0, top + 0.07, z * depth}
+          Box: {width * chord, 0.032, depth / strips - 0.012}
+          Rgb: paint(shade(f.board, 0.84 + 0.24 * pcg.rand(seed, i))) }
+      }
+    }
+
+    const count = round ? 16 : 4
+
+    for i in 0..count {
+      const face = pcg.facade(footprint, round, i, round ? i / count : 0, 0)
+      const next = pcg.facade(footprint, round, (i+1) % count, round ? (i+1) / count : 0, 0)
+      const dx = next.position.x - face.position.x
+      const dz = next.position.z - face.position.z
+      "rail_{i}" { Position: {(face.position.x + next.position.x)/2, top + 0.51,
+        (face.position.z + next.position.z)/2}
+        Rotation: {0, atan2(-dz, dx), 0}; Box: {sqrt(dx*dx+dz*dz), 0.09,
+          0.09}; Rgb: paint(f.board) }
+      "post_{i}" {
+        Position: {face.position.x, top + 0.26, face.position.z}
+        Box: {0.12, 0.52, 0.12}
+        Rgb: paint(f.frame)
+      }
+    }
+  }
+
+  if gallery && !open {
+    const count = round ? 8 : 4
+
+    for i in 0..count {
+      const a = pcg.facade(footprint, round, i, round ? i / count : 0, 0)
+      const b = pcg.facade(footprint, round, (i + 1) % count, round ? (i + 1) / count : 0, 0)
+      const dx = (b.position.x - a.position.x) * 0.92
+      const dz = (b.position.z - a.position.z) * 0.92
+      const len = sqrt(dx * dx + dz * dz)
+      "bay_{i}" {
+        Position: {a.position.x * 0.92, top, a.position.z * 0.92}
+        Rotation: {0, atan2(-dz, dx), 0}
+        post { Position: {0, 0.825, 0}; Box: {0.13, 1.65, 0.13}; Rgb: paint(f.frame) }
+        foot { Position: {0, 0.09, 0}; Box: {0.22, 0.18, 0.22}; Rgb: paint(f.trim) }
+        head { Position: {len / 2, 1.59, 0}; Box: {len, 0.12, 0.15}; Rgb: paint(f.frame) }
+        rail { Position: {len / 2, 0.58, 0}; Box: {len, 0.08, 0.1}; Rgb: paint(f.board) }
+        const gaps = max(2, ceil(len / 0.32))
+
+        for k in 1..gaps {
+          _ { Position: {len * k / gaps, 0.29, 0}; Box: {0.045, 0.58, 0.045}; Rgb: paint(f.board) }
+        }
+      }
+    }
+  }
+}
+
+template BannerDye {
+  prop color: box.types.rgb = {190, 120, 111}
+  uv { nodes.Coords: {} }
+  center { nodes.Subtract: {a: uv, b_value: {0.5, 0.42, 0, 0}} }
+  folded { nodes.Abs: {input: center} }
+  diamond { nodes.Dot: {a: folded, b_value: {4.6, 6.8, 0, 0}} }
+  hem { nodes.Dot: {a: uv, b_value: {0, 24, 0, 0}} }
+  motif { nodes.Min: {a: diamond, b: hem} }
+  pattern { nodes.Ramp: {input: motif, keys: [{0.96, {245, 220, 147}}, {1, color}]} }
+  Graph: {output: pattern, width: 96, height: 192}
+}
+
+BannerDye madder()
+BannerDye woad(color: {106, 145, 146})
+BannerDye weld(color: {230, 179, 78})
+
+template Banner {
+  prop seed: i32 = 0
+  const dyes: entity[] = [madder, woad, weld]
+  rod {
+    Rotation: {0, 0, 1.5707963}
+    Cylinder: {radius: 0.02, length: 0.62 + 0.26, segments: 6}
+    Rgb: {167, 134, 88}
+  }
+
+  for k in 0..2 {
+    "bracket_{k}" {
+      Position: {(k * 2 - 1) * 0.36, 0, -0.095}
+      Box: {0.03, 0.03, 0.19}
+      Rgb: {62, 81, 81}
+    }
+
+    "finial_{k}" {
+      Position: {(k * 2 - 1) * 0.44, 0, 0}
+      IcoSphere: {radius: 0.035}
+      Rgb: {230, 179, 78}
+    }
+  }
+
+  cloth {
+    Position: {0, 0, 0.02}
+    Cloth: {wind: true, width: 0.62, height: 1.32, point: 0.32, fold: 0.055, wave: 0.027,
+      columns: 16, rows: 20, seed: seed}
+    WindSway: {flutter: 0.075, flutter_frequency: 1.4, pivots: true}
+    Rgb: {255, 255, 255}
+    PbrTextures: {albedo: dyes[seed % 3]}
+  }
+}
+
+fn door_style(host: i32, id: i32) -> ArchStyle {
+  const v = sin(host * 127.1 + id * 311.7) * 43758.5453123
+  v - floor(v) < 0.48 ? ArchFlat : ArchPointed
+}
+
+template Doorway {
+  prop wide: f32 = 0.94
+  prop clear: f32 = 2.1
+  prop auto: bool = true
+  prop style: ArchStyle = ArchRound
+  prop inset: f32 = 0
+  prop grate: bool = false
+  prop finish: entity = sand
+  prop masonry: bool = false
+  prop host: i32 = 0
+  prop id: i32 = 0
+  const f = finish[Finish]
+  const shape: ArchStyle = auto ? (masonry ? ArchRound : door_style(host, id)) : style
+  const reveal = min(inset, 0.38 * wide) + 0.15
+  const leaves = wide > 1.28 ? 2 : 1
+  trim_space {
+    Position: {0, clear / 2, 0}
+    pcg.Claim: {group: FacadeTrim, size: {wide, clear, 0.52}, pad: {0.22, 0.18}, priority: 7,
+      force: true}
+  }
+
+  if grate {
+    bars {
+      Position: {0, 0.32, 0}
+      ArchPanel: {x: wide, y: 0.6, z: 0.05, style: ArchRound}
+      Rgb: paint(f.metal)
+      Courses: {pattern: CoursesLattice, frame: f.metal, spacing: 0.09}
+      Cutout: {mode: CutProjected, axis: CutZ, depth: 0.8}
+    }
+  } else {
+    const trim = shape == ArchFlat && !masonry ? f.frame : f.trim
+    const spring = clear - (shape == ArchFlat ? 0 : min(clear * 0.6,
+      wide * (shape == ArchRound ? 0.5 : 0.866)))
+    const wood = shade(mix(f.frame, f.board, pcg.rand(id, 17) * 0.75), 0.93)
+    surround {
+      Position: {0, (clear + 0.13) / 2, 0.105 - reveal / 2}
+      ArchFrame: {x: wide + 0.26, y: clear + 0.13, z: reveal, thickness: 0.13, ridge: 0.03,
+        style: shape}
+      Rgb: paint(trim)
+      Cutout: {mode: CutProjected, axis: CutZ, depth: reveal * 2 + 0.6, fill: CutInner}
+      door {
+        Position: {0, -(clear + 0.13) / 2, 0.045 - reveal / 2}
+
+        for l in 0..leaves {
+          const side = 1 - 2 * l
+          const span = wide / leaves
+          const edge = side * wide / 2
+          const handle = edge - side * span * 0.82
+          "leaf_{l}" {
+            Position: {0, clear / 2, 0}
+            ArchPanel: {x: wide, y: clear, z: 0.05, start: l / leaves, end: (l + 1) / leaves,
+              style: shape}
+            Rgb: paint(wood)
+            Courses: {pattern: CoursesPlanks, spacing: wide / 9, frame: shade(wood, 0.5), seed: id}
+          }
+
+          for j in 0..2 {
+            const y = spring * (0.23 + j * 0.61)
+            "strap_{l}_{j}" {
+              Position: {edge - side * span * 0.32, y, 0.042}
+              Box: {span * 0.64, 0.061, 0.04}
+              Rgb: paint(f.metal)
+
+              for k in 0..3 {
+                "stud_{k}" {
+                  Position: {span * (k - 1) * 0.19, 0, 0.023}
+                  IcoSphere: {radius: 0.015}
+                  Rgb: paint(f.accent)
+                }
+              }
+            }
+
+            "hinge_{l}_{j}" {
+              Position: {edge - side * 0.041, y, 0.045}
+              Box: {0.06, 0.147, 0.05}
+              Rgb: paint(f.metal)
+            }
+          }
+
+          "plate_{l}" {
+            Position: {handle, spring * 0.58, 0.044}
+            Box: {0.088, 0.148, 0.045}
+            Rgb: paint(f.metal)
+            knob { Position: {0, 0.025, 0.032}; IcoSphere: {radius: 0.03}; Rgb: paint(f.accent) }
+            ring {
+              Position: {0, -0.03, 0.045}
+              Rotation: {1.5707963, 0, 0}
+              Torus: {radius: 0.05, tube: 0.009}
+              Rgb: paint(f.accent)
+            }
+          }
+        }
+      }
+
+      threshold {
+        Position: {0, -(clear + 0.13) / 2 + 0.016, 0.07}
+        Box: {wide + 0.3, 0.065, reveal + 0.21}
+        Rgb: paint(f.stone)
+      }
+    }
+
+    if shape == ArchFlat {
+      lintel {
+        Position: {0, clear + 0.088, 0.08}
+        Box: {wide + 0.42, 0.155, 0.21}
+        Rgb: paint(trim)
+      }
+    } else {
+      key {
+        Position: {0, clear + 0.072, 0.102}
+        Box: {0.17, 0.16, 0.115}
+        Rgb: paint(shade(trim, 1.1))
+      }
+
+      for k in 0..2 {
+        "impost_{k}" {
+          Position: {(k * 2 - 1) * (wide / 2 + 0.068), spring, 0.08}
+          Box: {0.18, 0.083, 0.16}
+          Rgb: paint(trim)
+        }
+      }
+    }
+  }
+}
+
+template Glazing {
+  prop w: f32 = 0.78
+  prop h: f32 = 0.96
+  prop pointed: bool = false
+  prop style: ArchStyle = ArchFlat
+  prop inset: f32 = 0
+  prop glow: bool = false
+  prop cut: bool = true
+  prop f: Finish = {}
+  const border = pointed ? min(0.083, w * 0.106) : min(0.095, w * 0.25)
+  const shape: ArchStyle = pointed ? ArchPointed : style
+  const trim = pointed ? f.trim : f.frame
+  trim_space {
+    pcg.Claim: {group: FacadeTrim, size: {w, h, 0.2}, pad: {0.11, 0.1}, priority: 6, force: true}
+  }
+
+  frame {
+    Position: {0, border / 2, 0.045 - inset / 2}
+    ArchFrame: {x: w + border * 2, y: h + border, z: 0.16 + inset, thickness: border, style: shape,
+      ridge: pointed ? 0.04 : 0}
+    Rgb: paint(trim)
+
+    if cut {
+      Cutout: {mode: CutProjected, axis: CutZ, depth: 0.48 + inset, fill: CutInner}
+    }
+
+    glass {
+      Position: {0, -border / 2, -0.04 - inset / 2}
+      ArchPanel: {x: w + 0.012, y: h + 0.01, z: 0.025, style: shape}
+      Rgb: paint(mix(f.glass, f.metal, 0.34))
+      PbrMaterial: {roughness: 0.38}
+      Courses: {pattern: CoursesLattice, frame: {51, 48, 51}, spacing: 0.28}
+      Emissive: {strength: glow ? night_strength() * 1.35 : 0, color: {255, 157, 69}}
+    }
+
+    if shape != ArchFlat {
+      const arch = min(w * 0.67, h * 0.42)
+      mullion {
+        Position: {0, -border / 2, 0.01 - inset / 2}
+        Box: {min(0.048, w * 0.07), h, 0.07}
+        Rgb: paint(trim)
+      }
+
+      for k in 0..2 {
+        "tracery_{k}" {
+          Position: {(k - 0.5) * (w + 0.048) / 2, h / 2 - arch * 0.77 - border / 2,
+            0.014 - inset / 2}
+          ArchFrame: {x: w / 2, y: arch * 0.46, z: 0.046, thickness: min(0.028, w * 0.04),
+            style: ArchRound}
+          Rgb: paint(trim)
+        }
+      }
+    } else {
+      const panes = w < 0.4 ? 1 : max(2, round(w / 0.39))
+
+      for k in 1..panes {
+        "muntin_{k}" {
+          Position: {w * (k / panes - 0.5), -border / 2, -inset / 2}
+          Box: {0.048, h, 0.07}
+          Rgb: paint(trim)
+        }
+      }
+
+      transom { Position: {0, -border / 2, -inset / 2}; Box: {w, 0.048, 0.074}; Rgb: paint(trim) }
+    }
+
+    sill {
+      Position: {0, -(h + border) / 2 - 0.043, 0.045 + inset / 2}
+      Box: {w + 0.22, 0.09, 0.26}
+      Rgb: paint(pointed ? f.board : f.trim)
+    }
+  }
+}
+
+template Window : parent Structure {
+  template body : pcg.Claimed {
+    template ledge : pcg.Claimed { pcg.SocketFrame: {kind: Sill, width: width, height: 1} }
+
+    prop h: f32 = 1
+    prop stone: bool = false
+    prop rendered: bool = false
+    prop low: bool = false
+    prop glow: bool = false
+    prop style: ArchStyle = ArchFlat
+    prop inset: f32 = 0
+    prop auto: bool = true
+    prop shutters: bool = false
+    prop planters: bool = false
+    prop turn: i32 = 1
+    prop masonry: bool = false
+    prop f: Finish = {}
+    prop finish: entity = sand
+    prop level: f32 = 0
+    prop seed: i32 = 0
+    prop id: i32 = 0
+    const corner = wrap_width > 0
+    const pointed = auto ? stone && !rendered && !corner : style == ArchPointed
+
+    if low {
+      door {
+        Position: {0, -h / 2, 0}
+        Doorway: {wide: max(0.76, width), clear: min(2.18, level * 0.88), finish: finish,
+          masonry: masonry, host: seed, id: id}
+      }
+    } else {
+      Glazing: {w: width, h: h, f: f, pointed: pointed, style: style, inset: inset, glow: glow}
+
+      if corner {
+        wrap {
+          Position: {turn * width / 2, 0, -wrap_width / 2}
+          Rotation: {0, turn * 1.5707963, 0}
+          Glazing: {w: wrap_width, h: h, f: f, glow: glow}
+        }
+      } else {
+        port { Position: {0, 0.2, 0.2}; pcg.SocketFrame: {kind: Port, width: max(width, 1.1)} }
+      }
+
+      if planters && !corner {
+        planter {
+          Position: {0, -h / 2 - 0.13, 0.24}
+          pcg.Claim: {group: Facade, size: {width, 0.33, 0.24}, priority: 4, emit: ledge}
+        }
+      }
+
+      if shutters && !corner {
+        for k in 0..2 {
+          "shutter_{k}" {
+            Position: {(k * 2 - 1) * (width + 0.44) / 2, 0, 0.14}
+            pcg.SocketFrame: {kind: Jamb, width: 1, height: h}
+          }
+        }
+      }
+    }
+  }
+
+  prop side: i32 = 0
+  prop u: f32 = 0.5
+  prop y: f32 = 1.2
+  prop wide: f32 = 0.78
+  prop tall: f32 = 0.96
+  prop auto: bool = true
+  prop style: ArchStyle = ArchFlat
+  prop inset: f32 = 0
+  prop bay: bool = false
+  prop slot: string = ""
+  prop id: i32 = 0
+
+  const floors = max(1, floor((height + 0.45) / 2.35))
+  const level = height / floors
+  const stone = masonry
+  const f = finish[Finish]
+  const face = pcg.facade(footprint, round, side, u, 0)
+  const w0 = min(wide, face.length * 0.63)
+  const h = bay ? tall : min(tall, height * 0.46)
+  const bare = bay && open && stone && !rendered && !(round && height < 4.2)
+  const bay_y = bare ? min(y, max(h / 2 + 0.15, height - h / 2 - 0.78)) : y
+  const cy = bay ? bay_y : clamp(y, 0.15, height - h / 2 - 0.13)
+  const low = !bay && cy - h / 2 <= grade + 0.11
+  const glow = pcg.rand(id, face.position.x * 7 + cy) < 0.68
+
+  Position: {face.position.x, cy, face.position.z}
+  Rotation: {0, face.yaw, 0}
+
+  if height >= 1.1 {
+    pcg.Claim: {group: Facade, size: {w0, h, 0.2}, pad: {shutters ? 0.30 : 0.14, bay ? 0.15 : 0.1},
+      priority: bay ? 5 : 6, slide: bay ? 0 : 0.48, merge: bay ? 0 : 0.21, wrap: !round,
+      avoid: 1, emit: body(h: h, stone: stone, rendered: rendered, low: low,
+        style: style, inset: inset, auto: auto, glow: glow, shutters: shutters, planters: planters,
+        turn: u > 0.5 ? 1 : -1, masonry: masonry,
+        f: f, finish: finish, level: level, seed: seed, id: id)}
+  }
+}
+
+template FreeBanner : parent Structure {
+  template body : pcg.Claimed {
+    prop seed: i32 = 0
+    banner { Position: {0, 0.81, 0.19}; Banner: {seed: seed} }
+  }
+
+  prop side: i32 = 0
+  const face = pcg.facade(footprint, round, side, round ? 0 : 0.5, 0)
+  Position: {face.position.x, height - 1.17, face.position.z}
+  Rotation: {0, face.yaw, 0}
+  pcg.Claim: {group: Facade, size: {0.88, 1.62, 0.5}, avoid: 1, priority: 2,
+    slide: round ? 0 : max(0, face.length / 2 - 0.45), emit: body(seed: seed)}
+}
+
+struct StairFrame(x: f32, z: f32, nx: f32, nz: f32)
+fn stair_frame(distance: f32, offset: f32, left: f32, right: f32, depth: f32,
+  oval: bool) -> StairFrame {
+  mut result: StairFrame = {}
+
+  if oval {
+    const r = (left + right) / (2 * PI)
+    const a = distance / (r + offset)
+    result = {sin(a) * (r + offset), cos(a) * (r + offset) - r, sin(a), cos(a)}
+  } else {
+    const width = left + right
+    const corner = PI * offset / 2
+    const perimeter = 2 * (width + depth) + 4 * corner
+    mut station = ((distance + left) % perimeter + perimeter) % perimeter
+    const footprint = pcg.rect(width, depth)
+    mut side = 0
+
+    while side < 3 && station > pcg.edge(footprint, side).length + corner {
+      station -= pcg.edge(footprint, side).length + corner
+      side += 1
+    }
+
+    const edge = pcg.edge(footprint, side)
+    const p = pcg.along(edge, min(1, station / edge.length), 0)
+    const a = edge.yaw + max(0, station - edge.length) / offset
+    result = {p.x + (right - left) / 2 + sin(a) * offset, p.z - depth / 2 + cos(a) * offset, sin(a),
+      cos(a)}
+  }
+
+  result
+}
+
+PlantingPlot {}
+planted_verge {}
+
+template DoorDressing {
+  template board : pcg.Claimed {
+    prop id: i32 = 0
+    Banner: {seed: id}
+  }
+
+  template stall : pcg.Claimed {
+    pcg.Clear: {radius: 0.32, types: [PlantingPlot]}
+    pcg.SocketFrame: {kind: Store, width: width, height: height}
+  }
+
+  template jars : pcg.Claimed {
+    pcg.Clear: {radius: 0.18, types: [PlantingPlot]}
+    pcg.SocketFrame: {kind: Jar, width: width, height: height}
+  }
+
+  template sconce : pcg.Claimed {
+    pcg.Clear: {radius: 0.24, types: [Rampart]}
+    pcg.SocketFrame: {kind: Lamp}
+  }
+
+  prop wide: f32 = 0.94
+  prop clear: f32 = 2.1
+  prop bottom: f32 = 0
+  prop across: f32 = 3
+  prop at_grade: bool = true
+  prop finish: entity = sand
+  prop props: bool = true
+  prop round: bool = false
+  prop top: f32 = 3
+  prop left: f32 = 0
+  prop right: f32 = 0
+  prop grade: f32 = 0
+  prop id: i32 = 0
+  const f = finish[Finish]
+
+  if bottom == 0 && grade < -0.24 {
+    const count = max(1, ceil(-grade / 0.18))
+    const breadth = max(0.84, wide + 0.12)
+    const offset = breadth / 2 + 0.12
+
+    for i in 0..(count + 1) {
+      const landing = wide * 0.65
+      const d0 = i == 0 ? -landing : landing + (i - 1) * 0.29
+      const d1 = landing + i * 0.29
+      const a = stair_frame(d0, offset, left, right, across, round)
+      const b = stair_frame(d1, offset, left, right, across, round)
+      const half = breadth / 2
+      const y = grade * i / count
+      const outer_x = b.x + b.nx * half - a.x - a.nx * half
+      const outer_z = b.z + b.nz * half - a.z - a.nz * half
+      const run = sqrt(outer_x * outer_x + outer_z * outer_z)
+      "tread_{i}" {
+        Position: {a.x, y - 0.12, a.z}
+        const fp: PlanPoint[] = [
+          {-a.nx * half, -a.nz * half}, {a.nx * half, a.nz * half},
+          {b.x - a.x + b.nx * half, b.z - a.z + b.nz * half},
+          {b.x - a.x - b.nx * half, b.z - a.z - b.nz * half}]
+        Shell: {footprint: fp, thickness: breadth + run, height: 0.12}
+        Rgb: paint(f.board)
+        const drop = i == count ? 0 : -grade / count
+        outside {
+          Position: {a.nx * half, 0, a.nz * half}
+          Rotation: {0, atan2(-outer_z, outer_x), 0}
+          const length = sqrt(run * run + drop * drop)
+          const tilt = -atan2(drop, run)
+          stringer {
+            Position: {run / 2, -drop / 2, 0}
+            Rotation: {0, 0, tilt}
+            Box: {length, 0.19, 0.09}
+            Rgb: paint(f.frame)
+          }
+
+          rail {
+            Position: {run / 2, 0.89 - drop / 2, 0}
+            Rotation: {0, 0, tilt}
+            Box: {length, 0.065, 0.07}
+            Rgb: paint(f.board)
+          }
+
+          if i % 3 == 0 || i == count {
+            const foot = max(0, y - grade)
+            newel {
+              Position: {0, (0.9 - foot) / 2, 0}
+              Box: {0.095, 0.9 + foot, 0.095}
+              Rgb: paint(f.frame)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if props && top - bottom > clear + 1.4 {
+    sign {
+      Position: {0, clear + 0.76, 0.19}
+      pcg.Claim: {group: Facade, size: {0.86, 0.28, 0.19}, priority: 3, emit: board(id: id)}
+    }
+  }
+
+  if props && at_grade {
+    for k in 0..2 {
+      const sgn = k * 2 - 1
+      const room = k == 0 ? left : right
+      const broad = wide / 2 + 1.51
+      const small = wide / 2 + 0.89
+
+      if (round || room >= broad) && (k == 0 || (!round && left < broad && right > broad + 0.45)) {
+        "market_{k}" {
+          Position: {sgn * ((wide + 1.36) / 2 + 0.18), 0, 0.56}
+          pcg.Claim: {group: Ground, size: {1.36, 0.88, 0.52}, priority: 4, avoid: 2 | 4,
+            emit: stall}
+        }
+      }
+
+      if room >= small && left < broad && right < broad && (k == 0 || left < small) {
+        "pots_{k}" {
+          Position: {sgn * ((wide + 0.72) / 2 + 0.18), 0, 0.56}
+          pcg.Claim: {group: Ground, size: {0.72, 0.88, 0.4}, priority: 2, avoid: 2 | 4, emit: jars}
+        }
+      }
+
+      if round {
+        "extra_{k}" {
+          Position: {sgn * (wide / 2 + 2.62), 0, 0.56}
+          pcg.Claim: {group: Ground, size: {1.36, 0.88, 0.52}, priority: 1, avoid: 2 | 4,
+            emit: stall}
+        }
+      }
+    }
+  }
+
+  if props && clear >= 1.58 && (round || left > wide / 2 + 0.5 || right > wide / 2 + 0.5) {
+    const sgn = round || (right > wide / 2 + 0.5 && (right < left || left < wide / 2 + 0.7)) ? 1 :
+      -1
+    lamp {
+      Position: {sgn * (wide / 2 + 0.39), 1.58, 0.34}
+      pcg.Claim: {group: Facade, size: {0.24, 0.3, 0.52}, priority: 4, slide: 0.15, emit: sconce}
+    }
+  }
+}
+
+template Balcony {
+  template rail {
+    prop f: Finish = {}
+    prop run: f32 = 1
+    const n = max(1, round(run / 0.36))
+    deck { Box: {run, 0.06, 0.84}; Rgb: paint(f.board) }
+    edge { Position: {0, -0.06, 0.42}; Box: {run, 0.12, 0.06}; Rgb: paint(f.frame) }
+
+    for j in 0..n {
+      "joist_{j}" {
+        Position: {-run / 2 + (j + 0.5) * run / n, -0.08, 0}
+        Box: {0.06, 0.1, 0.84}
+        Rgb: paint(f.frame)
+      }
+
+      if j % 4 == 0 {
+        "post_{j}" {
+          Position: {-run / 2 + (j + 0.5) * run / n, 0.5, 0.4}
+          Box: {0.07, 1, 0.07}
+          Rgb: paint(f.frame)
+        }
+      }
+
+      if j % 7 == 3 {
+        "stilt_{j}" {
+          Position: {-run / 2 + (j + 0.5) * run / n, -0.1, 0.38}
+          Box: {0.09, 0.2, 0.09}
+          Rgb: paint(f.frame)
+          Plumb: {}
+          pcg.Clear: {radius: 0.05, types: [Road]}
+          pad { Box: {0.2, 0.08, 0.2}; Rgb: paint(f.stone); Plumb: {move: true} }
+        }
+      }
+    }
+
+    for r in 0..2 {
+      "rail_{r}" {
+        Position: {0, r == 0 ? 0.64 : 0.14, 0.42}
+        Box: {run, 0.045, 0.045}
+        Rgb: paint(f.frame)
+      }
+
+      "end_{r}" {
+        Position: {(r * 2 - 1) * run / 2, 0.39, 0.21}
+        Box: {0.045, 0.5, 0.42}
+        Rgb: paint(f.frame)
+      }
+    }
+
+    for b in 0..floor(run / 0.19) {
+      "baluster_{b}" {
+        Position: {-run / 2 + (b + 0.5) * 0.19, 0.39, 0.42}
+        Box: {0.03, 0.5, 0.03}
+        Rgb: paint(f.board)
+      }
+    }
+  }
+
+  prop finish: entity = sand
+  prop left: f32 = 1
+  prop right: f32 = 1
+  prop depth: f32 = 1
+  const f = finish[Finish]
+  const reach = left + right + 1.68
+  front { Position: {(right - left) / 2, 0, 0.42}; rail: {f: f, run: reach} }
+
+  for k in 0..2 {
+    const sgn = k * 2 - 1
+    const x = k == 0 ? -left - 0.42 : right + 0.42
+    const hit = pcg.raycast(Gable, {x, 0, 0.1}, {0, 0, -1}, this)
+    const length = hit.hit ? min(depth, hit.distance - 0.1) : depth
+
+    if length > 0.28 {
+      "side_{k}" {
+        Position: {x, 0, -length / 2}
+        Rotation: {0, sgn * 1.5707963, 0}
+        rail: {f: f, run: length}
+      }
+    }
+  }
+}
+
+template EntryDoor : parent Structure {
+  template body : pcg.Claimed {
+    prop wide: f32 = 0
+    prop clear: f32 = 0
+    prop auto: bool = false
+    prop style: ArchStyle = ArchRound
+    prop inset: f32 = 0
+    prop finish: entity = sand
+    prop masonry: bool = false
+    prop hip: bool = false
+    prop seed: i32 = 0
+    prop id: i32 = 0
+    prop bottom: f32 = 0
+    prop grade: f32 = 0
+    prop props: bool = true
+    prop round: bool = false
+    prop story: i32 = 0
+    prop top_height: f32 = 0
+    prop left: f32 = 0
+    prop right: f32 = 0
+    prop depth: f32 = 0
+    clearance {
+      Position: {0, clear / 2, 0}
+      pcg.Claim: {group: Facade, size: {wide, clear, 0.52}, priority: 7, force: true}
+    }
+
+    door {
+      Doorway: {wide: wide, clear: clear, auto: auto, style: style, inset: inset, finish: finish,
+        masonry: masonry, host: seed, id: id}
+    }
+
+    dressing {
+      DoorDressing: {wide: wide, clear: clear, bottom: bottom, at_grade: abs(bottom - grade) < 0.27,
+        finish: finish,
+        props: props, round: round, top: top_height, grade: grade, across: depth, left: left,
+        right: right, id: id}
+    }
+
+    if story > 0 {
+      Balcony balcony(finish: finish, left: left, right: right, depth: depth)
+    }
+  }
+
+  prop side: i32 = 0
+  prop u: f32 = 0.5
+  prop story: i32 = 0
+  prop wide: f32 = 0.94
+  prop auto: bool = true
+  prop style: ArchStyle = ArchRound
+  prop inset: f32 = 0
+  prop id: i32 = 0
+  const hip = round || form == RoofHip
+  const floors = max(1, floor((height + 0.45) / 2.35))
+  const level = height / floors
+  const face = pcg.facade(footprint, round, side, u, 0)
+  const bottom = level * story
+  const clear = min(2.18, level * 0.88)
+  Position: {face.position.x, bottom, face.position.z}
+  Rotation: {0, face.yaw, 0}
+  pcg.Claim: {group: Front, size: {wide, clear, 1.18}, priority: 6, snap: 1.5,
+    emit: body(wide: wide, clear: clear, auto: auto, style: style, inset: inset, finish: finish,
+      masonry: masonry, hip: hip, seed: seed, id: id, bottom: bottom, grade: grade,
+      props: props, round: round, story: story, top_height: height,
+      left: face.length * u, right: face.length * (1 - u), depth: side % 2 == 0 ? depth : width)}
+}
+
+template Dormer : parent Structure {
+  prop x: f32 = 0
+  prop z: f32 = 0.5
+  prop wide: f32 = 0.84
+  prop id: i32 = 0
+  const hip = round || form == RoofHip
+  const f = finish[Finish]
+  const size = min(1, min(rise / 1.2, width / 2.35))
+  const w = clamp(wide, 0.5, min(1.55, width * 0.4)) * size
+  const h = 0.82 * size
+  const facing = round ? atan2(x * width,
+    z * depth) : (hip && abs(x * width) > abs(z * depth) ? (x > 0 ? 1.5707963 : -1.5707963) :
+      (z >= 0 ? 0 : 3.14159265))
+  const reach = min(depth * 0.36, h / (rise * 2 / depth + 0.2))
+  const run = clamp((x * width * sin(facing) + z * depth * cos(facing)) / 2 + reach * 0.4,
+    reach + 0.14, depth / 2 - 0.03)
+  const edge = max(0, (hip && !round ? run - reach * 0.7 : width / 2) - w / 2 - 0.13)
+  const offset = round ? 0 : clamp((x * width * cos(facing) - z * depth * sin(facing)) / 2, -edge,
+    edge)
+  const crowned = hip && !gallery && masonry && height >= 4.65
+  const scale = crowned ? max(0.1, 1 - 2 * crown_inset / width) : 1
+  const px = (offset * cos(facing) + run * sin(facing)) * scale
+  const pz = (run * cos(facing) - offset * sin(facing)) * scale
+  const roof = this.parent().lookup("roof")
+
+  if !open {
+    Position: {px, height + (gallery && hip ? 1.65 : 0) + roof_height(roof, px, pz), pz}
+    Rotation: {0, facing, 0}
+    pcg.Claim: {group: Volume, size: {w + 0.18, h + 0.3, reach + 0.16}, priority: 9, force: true}
+    body {
+      Position: {0, h / 2 - 0.06, -reach / 2}
+      Box: {w + 0.09, h + 0.12, reach}
+      Rgb: paint(f.frame)
+      Cutout: {mode: CutSolid}
+      window {
+        Position: {0, 0.06, reach / 2 + 0.005}
+        Glazing: {w: w - 0.08, h: h - 0.09, f: f, glow: pcg.rand(id, 3) < 0.68, cut: false}
+      }
+
+      cap { Position: {0, h / 2 + 0.1, 0}; Box: {w + 0.29, 0.095, reach + 0.3}; Rgb: paint(f.roof) }
+    }
+  }
+}
+
+template Chimney : parent Structure {
+  prop u: f32 = 0.5
+  prop across: f32 = 0
+  prop id: i32 = 0
+  const hip = round || form == RoofHip
+  const f = finish[Finish]
+  const along = u * 2 - 1
+  const end_wall = !round && abs(along) > 0.94 && abs(along) >= abs(across)
+  const outside = end_wall || (!round && abs(across) > 0.94)
+  const px = end_wall ? (along > 0 ? 1 : -1) * (width / 2 + 0.15) : clamp(along, -0.88,
+    0.88) * width / 2
+  const pz = outside && !end_wall ? (across > 0 ? 1 : -1) * (depth / 2 + 0.15) : clamp(across,
+    -0.85, 0.85) * depth / 2
+  const top = height + (gallery && hip ? 1.65 : 0) + roof_height(this.parent().lookup("roof"), px,
+    pz)
+  const near = pcg.nearest(Gable, {px, top, pz}, 0.68, this.parent())
+  const nudged = near.entity != 0 && near.top > top - 0.5
+  const w = nudged ? 0.38 : 0.62
+  const x = px - (nudged ? near.normal.x * 0.39 : 0)
+  const z = pz - (nudged ? near.normal.z * 0.39 : 0)
+  const cover = this.parent().lookup("roof")
+  const deck = height + (gallery && hip ? 1.65 : 0)
+  const half = w / 2
+  const low = min(min(roof_height(cover, x-half, z-half), roof_height(cover, x+half, z-half)),
+    min(roof_height(cover, x-half, z+half), roof_height(cover, x+half, z+half)))
+  const high = roof_height(cover, clamp(0, x-half, x+half), clamp(0, z-half, z+half))
+  const base = outside ? grade : deck + low - 0.15
+  const tall = max(0.55, deck + high + (nudged ? 0.66 : 0.89) - base)
+  const brick = mix(f.stone, f.frame, 0.35)
+
+  if !open {
+    Position: {x, base, z}
+    pcg.Claim: {group: Volume, size: {w, tall, w}, priority: 10, force: true}
+
+    if outside {
+      clearance {
+        Position: {0, tall / 2, 0}
+        pcg.Claim: {group: Facade, size: {w, tall, w}, priority: 10, force: true}
+      }
+    }
+
+    stack {
+      Position: {0, tall / 2, 0}
+      Box: {w, tall, w}
+      Rgb: paint(brick)
+      Courses: {pattern: CoursesBrick, stone: brick, infill: f.stone, height: 0.16, length: 0.31,
+        relief: 0.038, joint: 0.009, bevel: 0.014, jitter: 0.13, shade: 0.24, seed: id}
+      Cutout: {mode: CutSolid}
+    }
+
+    cap { Position: {0, tall + 0.04, 0}; Box: {w + 0.1, 0.08, w + 0.1}; Rgb: paint(f.trim) }
+    pot {
+      Position: {0, tall + 0.081, 0}
+      Box: {w * 0.5, 0.012, w * 0.5}
+      Rgb: paint(shade(f.metal, 0.34))
+    }
+
+    flue { pcg.SocketFrame: {kind: Flue, width: w, height: tall} }
+  }
+}
+
+template SupportPost : pcg.Claimed {
+  prop f: Finish = {}
+  post {
+    Position: {0, height / 2, 0}
+    Box: {0.21, 0.01, 0.21}
+    Rgb: paint(f.frame)
+    Plumb: {types: [Gable]}
+    pad { Box: {0.33, 0.1, 0.33}; Rgb: paint(f.stone); Plumb: {types: [Gable], move: true} }
+  }
+}
+
+template SupportSlot : pcg.Claimed {
+  prop f: Finish = {}
+  prop reach: f32 = 0
+  prop depth: f32 = 0
+
+  template bracket : pcg.Claimed {
+    prop reach: f32 = 0
+    prop f: Finish = {}
+    const run = reach * 0.86 - 0.05
+    const rise = height - 0.225
+    beam {
+      Position: {0, height / 2 - 0.075, 0}
+      Box: {0.16, 0.15, reach + 0.11}
+      Rgb: paint(f.frame)
+      peg { Position: {0, 0, reach / 2 + 0.055}; IcoSphere: {radius: 0.03}; Rgb: paint(f.metal) }
+    }
+
+    back { Position: {0, 0, 0.025 - reach / 2}; Box: {0.15, height, 0.13}; Rgb: paint(f.frame) }
+    knee {
+      Position: {0, -0.0075, 0.05 + (run - reach) / 2}
+      Rotation: {atan2(run, rise), 0, 0}
+      Cylinder: {radius: 0.085, length: sqrt(run * run + rise * rise), segments: 6}
+      Rgb: paint(f.frame)
+    }
+
+    foot {
+      Position: {0, 0.08 - height / 2, 0.08 - reach / 2}
+      Box: {0.17, 0.11, 0.14}
+      Rgb: paint(f.board)
+    }
+  }
+
+  if reach > 0 {
+    pcg.Claim: {group: Facade, size: {width, height, reach}, pad: {max(0.035, reach * 0.1), 0.03},
+      priority: 8, emit: bracket(reach: reach, f: f)}
+  } else {
+    pcg.Claim: {group: Facade, size: {width, height, depth}, pad: {0.035, 0.03},
+      priority: 8, emit: SupportPost(f: f)}
+  }
+}
+
+struct SupportWall(nx: f32, nz: f32, reach: f32, margin: f32)
+
+fn support_wall(fp: PlanPoint[], oval: bool, yaw: f32, x: f32, z: f32) -> SupportWall {
+  mut wall: SupportWall = {}
+  const sides = oval ? 32 : fp.count()
+  const c = cos(yaw)
+  const s = sin(yaw)
+
+  for k in 0..sides {
+    const start = pcg.facade(fp, oval, k, oval ? k / sides : 0, 0).position
+    const stop = pcg.facade(fp, oval, k, oval ? (k + 1) / sides : 1, 0).position
+    const dx = stop.x - start.x
+    const dz = stop.z - start.z
+    const len = max(0.0001, sqrt(dx * dx + dz * dz))
+    const nx = (s * dx - c * dz) / len
+    const nz = (c * dx + s * dz) / len
+    const reach = x * nx + z * nz - (start.z * dx - start.x * dz) / len
+
+    if k == 0 || reach > wall.reach {
+      const u = x * nz - z * nx - (start.x * dx + start.z * dz) / len
+      wall = {nx, nz, reach, min(u, len - u)}
+    }
+  }
+
+  wall
+}
+
+template Platform : pcg.Claimed {
+  prop w: f32 = 0
+  prop d: f32 = 0
+  prop oval: bool = false
+  prop f: Finish = {}
+  prop grade: f32 = 0
+  prop base: PlanPoint[] = []
+  prop curved: bool = false
+  prop masonry: bool = false
+  prop stacked: bool = false
+  prop yaw: f32 = 0
+  prop x: f32 = 0
+  prop z: f32 = 0
+  const underside = stacked ? -0.09 : -0.18
+  const span = underside - grade
+  floor_beam {
+    Position: {0, underside, 0}
+    Shell: {footprint: pcg.rect(w + 0.13, d + 0.13), round: oval, height: 0.18,
+      thickness: max(w, d)}
+    Rgb: paint(f.frame)
+  }
+
+  if masonry && !stacked && span > 0 {
+    foundation {
+      Position: {0, grade - 0.12, 0}
+      Shell: {footprint: pcg.rect(w + 0.1, d + 0.1), round: oval, height: span + 0.12,
+        thickness: 0.32}
+      Courses: {pattern: CoursesRubble, height: 0.38, length: 0.65, relief: 0.065, bevel: 0.025,
+        stone: f.stone, infill: f.trim}
+      Rgb: paint(f.stone)
+    }
+  }
+
+  const posts = masonry && !stacked ? 0 : oval ? 8 : 6
+
+  for i in 0..posts {
+    const angle = i * 3.14159265 / 4
+    const px = (oval ? cos(angle) : i % 3 - 1) * w * 0.4
+    const pz = (oval ? sin(angle) : (i < 3 ? 1 : -1)) * d * 0.4
+    const wall = support_wall(base, curved, yaw, px - x, pz - z)
+
+    if !stacked || wall.reach > 0.12 {
+      "post_{i}" {
+        Position: {px, underside - span / 2, pz}
+
+        if base.count() > 0 {
+          const depth = 0.21
+          SupportSlot: {width: 0.21, height: span, f: f, depth: depth}
+        } else {
+          SupportPost: {height: span, f: f}
+
+          for k in 0..2 {
+            const reach = min(0.48, span * 0.36)
+            const dx = (k == 0 ? (px > 0 ? -1 : 1) : 0) * reach
+            const dz = (k == 1 ? (pz > 0 ? -1 : 1) : 0) * reach
+            "brace_{k}" {
+              Position: {dx / 2, span / 2 - reach / 2, dz / 2}
+              Rotation: {atan2(dz, reach), 0, -atan2(dx, reach)}
+              Box: {0.11, reach * 1.4142, 0.11}
+              Rgb: paint(f.board)
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+prefab unit_outline {
+  Path2D: {start: {-0.5, 0}, closed: true, segments: [
+    {kind: Line, end: {0.5, 0}},
+    {kind: Line, end: {0.5, -1}},
+    {kind: Line, end: {-0.5, -1}}
+  ]}
+}
+
+prefab unit_section { Profile2D: {outer: unit_outline} }
+
+prefab string_outline {
+  Path2D: {start: {-0.5, 0.33}, closed: true, segments: [
+    {kind: Line, end: {0.5, 0.33}},
+    {kind: Line, end: {0.5, 0.15}},
+    {kind: Line, end: {-0.5, 0.15}}
+  ]}
+}
+
+prefab string_section { Profile2D: {outer: string_outline} }
+
+prefab rope_outline {
+  Path2D: {start: {0.5, 0}, closed: true, segments: [
+    {kind: Line, end: {0.155, 0.476}},
+    {kind: Line, end: {-0.405, 0.294}},
+    {kind: Line, end: {-0.405, -0.294}},
+    {kind: Line, end: {0.155, -0.476}}
+  ]}
+}
+
+prefab rope_section { Profile2D: {outer: rope_outline} }

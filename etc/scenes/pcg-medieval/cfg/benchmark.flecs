@@ -1,0 +1,23 @@
+include common
+include summer
+include editor
+
+using box.world
+using box.transform
+
+camera {
+  Position: {0, 40.361, 50.951}
+  Rotation: {-0.67, 0, 0}
+  box.camera.Camera: {ortho: true, ortho_height: 48, near_: 0.1, far_: 180}
+}
+
+ground {
+  village {
+    box.terrain.Rectangle: {size: {88, 64}}
+    pcg.Area: {rule: town, seed: 31}
+  }
+}
+
+async {
+  adjust(tools.terrainSize, 88, false)
+}

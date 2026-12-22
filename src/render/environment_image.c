@@ -103,6 +103,7 @@ static void box_env_image_complete(
 
     if (job->error) {
         ecs_err("%s", job->error);
+        box_job_fail(world, job->error);
         box_render_environment_error(world, job->entity, job->error);
         goto done;
     }

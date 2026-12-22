@@ -22,8 +22,7 @@ island {
       levels: [FAR_RANGE],
       hysteresis: 64,
       budget: FAR_BUDGET,
-      budget_ms: STAND_BUDGET_MS,
-      ground: island.far
+      budget_ms: STAND_BUDGET_MS
     }
   }
 }

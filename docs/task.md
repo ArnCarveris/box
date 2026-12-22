@@ -29,6 +29,7 @@ draws with, a texture the scene uses). **Not blocking** = refines what's already
 | `BOX_TASK_PROBES` | Baking light probes | no | render/bake.c |
 | `BOX_TASK_REFLECTIONS` | Capturing reflections | no | render/reflect.c |
 | `BOX_TASK_SOUNDS` | Decoding sounds | no | audio/sample.c |
+| `BOX_TASK_MESHES` | Generating meshes | no | mesh_graph |
 
 ## Reading in a script
 

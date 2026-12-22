@@ -6,10 +6,9 @@
  * screen (before crafting), mining, power, crafting, critters, their animation and corpses,
  * weapons, buildings, their animation and lights, drones, flora, placement, its preview, rocket.
  *
- * Gameplay systems match (OreGameState, Playing), the only pause. The look applies the render
- * quality tier when it, a surface or the world view is set; the particles play the effects of
- * etc/particles.
- * The stress test builds its base in EcsOnLoad, after the purge of the tile grid.
+ * Gameplay systems match (OreGameState, Playing). Apply render quality when the tier, a surface or
+ * the world view changes. Effects come from etc/particles. The stress test builds its base in
+ * EcsOnLoad after the tile grid purge.
  */
 
 #define OREELSE_IMPL

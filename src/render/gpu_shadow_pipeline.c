@@ -8,8 +8,10 @@
  */
 
 #include "gpu_shadow.h"
+#include "gpu_bundle.h"
 #include "gpu_cull.h"
 #include "gpu_draw.h"
+#include "gpu_forward.h"
 #include "gpu_material.h"
 
 #ifdef BOX_RENDER_WGPU
@@ -23,7 +25,9 @@
 static bool box_gpu_shadow_base(
     uint32_t key)
 {
-    return !(key & ~(BOX_GPU_SHADOW_CUTOUT | BOX_GPU_SHADOW_POINT));
+    uint32_t mode = key & ~BOX_GPU_SHADOW_CUTOUT;
+
+    return mode == 0 || mode == BOX_GPU_SHADOW_POINT || mode == BOX_GPU_SHADOW_POOLED;
 }
 
 /** Release the shadow pipelines made on first use of the cascades or the point light octants.
@@ -48,9 +52,10 @@ void box_gpu_shadow_pipelines_fini(
 {
     box_gpu_shadows_t *s = gpu->shadows;
     box_gpu_pipelines_release(s->pipelines, BOX_GPU_SHADOW_KEYS);
-    box_gpu_pipelines_release(s->next, 3);
+    box_gpu_pipelines_release(s->next, BOX_GPU_SHADOW_BASE_COUNT);
     box_gpu_pipelines_release(s->point_next, 2);
     box_gpu_pipelines_release(&s->clear, 1);
+    box_gpu_pipelines_release(&s->restore, 1);
     s->point_shader = 0;
     s->point_requested_shader = 0;
     s->requested = 0;
@@ -60,15 +65,17 @@ uint32_t box_gpu_shadow_key(
     box_gpu_t *gpu,
     const box_render_batch_t *b,
     bool point,
-    bool alpha)
+    bool alpha,
+    bool rest)
 {
     bool cutout = b->cutout && alpha;
+    bool wind = b->wind && !rest;
     uint32_t result = point ? BOX_GPU_SHADOW_POINT : 0;
     result |= cutout ? BOX_GPU_SHADOW_CUTOUT : 0;
     result |= cutout && box_gpu_texture_blends(b) ? BOX_GPU_SHADOW_BLEND : 0;
     result |= b->surface ? BOX_GPU_SHADOW_SURFACE : 0;
-    result |= b->wind ? BOX_GPU_SHADOW_WIND : 0;
-    result |= (cutout || b->wind) && box_gpu_vertex_data(gpu, b) ? BOX_GPU_SHADOW_DATA : 0;
+    result |= wind ? BOX_GPU_SHADOW_WIND : 0;
+    result |= (cutout || wind) && box_gpu_vertex_data(gpu, b) ? BOX_GPU_SHADOW_DATA : 0;
     result |= !point && box_render_batch_ranged(b) ? BOX_GPU_SHADOW_RANGE : 0;
     result |= !point && b->impostor ? BOX_GPU_SHADOW_IMPOSTOR : 0;
 
@@ -118,6 +125,16 @@ static box_gpu_pipeline_t* box_gpu_shadow_create(
     };
     const char *vs = data ? vertex_data[point][cutout][surface]
         : vertex[point][cutout][surface];
+    bool pooled = key & BOX_GPU_SHADOW_POOLED;
+    static const char *vertex_pool[2][2][2] = {
+        { { "vs_pool", "vs_pool_surface" }, { "vs_cutout_pool", "vs_cutout_pool_surface" } },
+        { { "vs_pool_data", "vs_pool_surface_data" },
+          { "vs_cutout_pool_data", "vs_cutout_pool_surface_data" } }
+    };
+    if (pooled) {
+        vs = vertex_pool[data][cutout][surface];
+    }
+
     const char *fs = point
         ? (cutout ? "fs_point_cutout" : (clip ? "fs" : "fs_point"))
         : (cutout ? "fs_cutout" : (range ? "fs_range" : "fs"));
@@ -142,6 +159,10 @@ static box_gpu_pipeline_t* box_gpu_shadow_create(
 
     WGPUVertexBufferLayout buffers[3];
     box_gpu_mesh_vertex_layout(buffers);
+    if (pooled) {
+        box_gpu_pool_vertex_layout(buffers);
+    }
+
     WGPUDepthStencilState depth = {
         .format = BOX_GPU_SHADOW_FORMAT,
         .depthWriteEnabled = WGPUOptionalBool_True,
@@ -161,7 +182,7 @@ static box_gpu_pipeline_t* box_gpu_shadow_create(
             .entryPoint = { .data = vs, .length = WGPU_STRLEN },
             .constantCount = vertex_count,
             .constants = vertex_count ? vertex_constants : NULL,
-            .bufferCount = data ? 3 : 2,
+            .bufferCount = pooled ? 1 : data ? 3 : 2,
             .buffers = buffers
         },
         .primitive = {
@@ -213,6 +234,48 @@ static box_gpu_pipeline_t* box_gpu_shadow_clear_create(
     return box_gpu_render_pipeline_hold(gpu, &desc, NULL);
 }
 
+/** Create the pipeline that restores a cascade from its cache: vs_restore and fs_restore of the
+ * shadow shader write the depth of the cache into every texel of the layer with depth compare
+ * always.
+ *
+ * @param gpu The backend
+ * @param module The shadow shader module
+ * @return The held entry of the pipeline
+ */
+static box_gpu_pipeline_t* box_gpu_shadow_restore_create(
+    box_gpu_t *gpu,
+    WGPUShaderModule module)
+{
+    WGPUDepthStencilState depth = {
+        .format = BOX_GPU_SHADOW_FORMAT,
+        .depthWriteEnabled = WGPUOptionalBool_True,
+        .depthCompare = WGPUCompareFunction_Always,
+        .stencilFront = { .compare = WGPUCompareFunction_Always },
+        .stencilBack = { .compare = WGPUCompareFunction_Always }
+    };
+    WGPUFragmentState fragment = {
+        .module = module,
+        .entryPoint = { .data = "fs_restore", .length = WGPU_STRLEN }
+    };
+    WGPURenderPipelineDescriptor desc = {
+        .layout = gpu->shadows->restore_pipeline_layout,
+        .vertex = {
+            .module = module,
+            .entryPoint = { .data = "vs_restore", .length = WGPU_STRLEN }
+        },
+        .primitive = {
+            .topology = WGPUPrimitiveTopology_TriangleList,
+            .frontFace = WGPUFrontFace_CCW,
+            .cullMode = WGPUCullMode_None
+        },
+        .depthStencil = &depth,
+        .multisample = { .count = 1, .mask = 0xFFFFFFFF },
+        .fragment = &fragment
+    };
+
+    return box_gpu_render_pipeline_hold(gpu, &desc, NULL);
+}
+
 WGPURenderPipeline box_gpu_shadow_pipeline(
     box_gpu_t *gpu)
 {
@@ -224,17 +287,23 @@ WGPURenderPipeline box_gpu_shadow_pipeline(
     }
 
     if (sh->requested != s->revision) {
-        box_gpu_pipelines_release(sh->next, 3);
+        box_gpu_pipelines_release(sh->next, BOX_GPU_SHADOW_BASE_COUNT);
         sh->requested = s->revision;
         sh->next[0] = box_gpu_shadow_create(gpu, s->module, 0, false);
         sh->next[1] = box_gpu_shadow_create(gpu, s->module, BOX_GPU_SHADOW_CUTOUT, false);
         sh->next[2] = box_gpu_shadow_clear_create(gpu, s->module);
+        sh->next[3] = box_gpu_shadow_restore_create(gpu, s->module);
+        sh->next[4] = box_gpu_shadow_create(gpu, s->module, BOX_GPU_SHADOW_POOLED, false);
+        sh->next[5] = box_gpu_shadow_create(gpu, s->module,
+            BOX_GPU_SHADOW_POOLED | BOX_GPU_SHADOW_CUTOUT, false);
     }
 
-    box_gpu_pipeline_t **current[3] = {
-        &sh->pipelines[0], &sh->pipelines[BOX_GPU_SHADOW_CUTOUT], &sh->clear
+    box_gpu_pipeline_t **current[BOX_GPU_SHADOW_BASE_COUNT] = {
+        &sh->pipelines[0], &sh->pipelines[BOX_GPU_SHADOW_CUTOUT], &sh->clear, &sh->restore,
+        &sh->pipelines[BOX_GPU_SHADOW_POOLED],
+        &sh->pipelines[BOX_GPU_SHADOW_POOLED | BOX_GPU_SHADOW_CUTOUT]
     };
-    if (sh->next[0] && box_gpu_pipelines_swap(current, sh->next, 3)) {
+    if (sh->next[0] && box_gpu_pipelines_swap(current, sh->next, BOX_GPU_SHADOW_BASE_COUNT)) {
         box_gpu_shadow_variants_release(gpu, false);
         sh->revision = sh->requested;
     }
@@ -332,7 +401,10 @@ void box_gpu_shadow_request(
         if (b->shadow && b->view == -1 && b->blend == Opaque &&
             box_render_is_mesh(b->pipeline))
         {
-            box_gpu_shadow_variant(gpu, box_gpu_shadow_key(gpu, b, false, true));
+            box_gpu_shadow_variant(gpu, box_gpu_shadow_key(gpu, b, false, true, false));
+            if (b->wind && !b->moving) {
+                box_gpu_shadow_variant(gpu, box_gpu_shadow_key(gpu, b, false, true, true));
+            }
         }
     }
 
@@ -344,6 +416,7 @@ done:
 typedef struct box_gpu_shadow_run_t {
     bool alpha;                     /**< Whether the alpha tested pipeline exists */
     bool point;                     /**< Whether it renders a face of a point light */
+    bool rest;                      /**< Whether the casters draw at rest, into a cache */
     WGPUBindGroup untextured;       /**< Material group of the meshes not alpha tested */
     bool complete;                  /**< Every variant pipeline the draws need exists */
 } box_gpu_shadow_run_t;
@@ -371,10 +444,10 @@ static bool box_gpu_shadow_resolve(
         goto done;
     }
 
-    uint32_t key = box_gpu_shadow_key(gpu, b, run->point, run->alpha);
+    uint32_t key = box_gpu_shadow_key(gpu, b, run->point, run->alpha, run->rest);
     out->pipeline = box_gpu_shadow_variant(gpu, key);
-    if (!box_gpu_shadow_base(key)) {
-        run->complete = run->complete && out->pipeline != NULL;
+    if (!box_gpu_shadow_base(key) || (b->cutout && !run->alpha)) {
+        run->complete = run->complete && out->pipeline != NULL && (run->alpha || !b->cutout);
     }
 
     if (!out->pipeline && !(key & (BOX_GPU_SHADOW_SURFACE | BOX_GPU_SHADOW_WIND |
@@ -395,8 +468,31 @@ static bool box_gpu_shadow_resolve(
     }
 
     out->material = cutout ? box_gpu_material_group(gpu, packet, b) : run->untextured;
+    if (!run->point && box_gpu_shadow_poolable(b))
+    {
+        out->pooled = box_gpu_shadow_variant(gpu, key | BOX_GPU_SHADOW_POOLED);
+    }
 done:
     return result;
+}
+
+bool box_gpu_shadow_dynamic(
+    const box_render_batch_t *b,
+    float calm,
+    float height)
+{
+    bool full = height > 0.0f && height < b->view_height &&
+        !b->range[0] && !b->range_limit;
+
+    return b->moving || (!full && box_render_batch_ranged(b)) ||
+        (b->wind && b->wind_reach > calm);
+}
+
+bool box_gpu_shadow_poolable(
+    const box_render_batch_t *b)
+{
+    return b->view == -1 && b->blend == Opaque && !b->transmissive && !b->impostor &&
+        box_render_is_mesh(b->pipeline) && !box_render_is_terrain(b->pipeline);
 }
 
 bool box_gpu_shadow_draw(
@@ -411,11 +507,17 @@ bool box_gpu_shadow_draw(
     box_gpu_shadow_run_t run = {
         .alpha = box_gpu_pipeline_render(gpu->shadows->pipelines[cutout]) != NULL,
         .point = point,
+        .rest = (cv->flags & BOX_GPU_CULL_STATIC) != 0,
         .complete = true
     };
     box_gpu_draw_state_t state = { .material_group = 2, .instance_group = 1 };
+    box_gpu_capture_begin(gpu, pass, &(box_gpu_capture_desc_t){
+        .key = BOX_GPU_DRAW_CAPTURE(BOX_GPU_DRAW_CAPTURE_SHADOW, cv->slot, cv->cascade,
+            point ? 1 : 0),
+        .depth = BOX_GPU_SHADOW_FORMAT });
     int32_t draws = box_gpu_draw_run(gpu, pass, packet, cv, &state, box_gpu_shadow_resolve,
         &run);
+    box_gpu_capture_end(gpu);
     if (counted) {
         gpu->pending.shadow_draws += draws;
     }

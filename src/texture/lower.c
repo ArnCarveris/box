@@ -260,9 +260,9 @@ char* box_texture_gen_check(
     } else if (ecs_vec_get_t(&field->layers, TextureGenLayer, index)->kind == GenNoise) {
         result = flecs_asprintf("palette_layer %d is a GenNoise layer, which has no tones",
             index);
-    } else if (ecs_vec_count(&gen->palette) > BOX_TEXTURE_NODE_ARRAY_MAX) {
+    } else if (ecs_vec_count(&gen->palette) > BOX_TEXTURE_PALETTE_COLORS) {
         result = flecs_asprintf("has %d palette colors, more than %d",
-            ecs_vec_count(&gen->palette), BOX_TEXTURE_NODE_ARRAY_MAX);
+            ecs_vec_count(&gen->palette), BOX_TEXTURE_PALETTE_COLORS);
     }
 
 done:
@@ -352,6 +352,9 @@ box_texture_graph_t* box_texture_gen_lower(
 void box_texture_generate(
     box_texture_job_t *job)
 {
-    job->error = box_texture_graph_cpu_eval(job->graph, job->steps, job->outputs,
-        job->output_count);
+    job->cached = box_texture_cache_gen_read(job);
+    if (!job->cached) {
+        job->error = box_texture_graph_cpu_eval(job->graph, job->steps, job->outputs,
+            job->output_count);
+    }
 }

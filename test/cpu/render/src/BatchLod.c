@@ -102,6 +102,40 @@ void BatchLod_none_without_view_lod(void) {
     box_render_null_free(null);
 }
 
+void BatchLod_cloth_levels(void) {
+    box_render_null_t *null;
+    ecs_world_t *world = lod_world_new(&null, 4);
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Position, {0, 0, 0});
+    ecs_set(world, e, Cloth, {.width = 2, .height = 3, .point = 1, .wind = true,
+        .wave = 0.1f, .fold = 0.2f});
+    lod_frame(world);
+
+    const box_render_batch_t *draw = lod_draw_of(world, null, e);
+    box_mesh_cache_t *cache = box_mesh_cache_of(world);
+    const int32_t quads[] = {80, 24, 8, 8};
+    for (int32_t l = 0; l < 4; l ++) {
+        const box_mesh_t *mesh = box_mesh_cache_get(cache, draw->lods[l]);
+        test_assert(mesh != NULL);
+        test_int(mesh->index_count, quads[l] * 12);
+        test_flt(mesh->min[1], -4);
+        test_flt(mesh->max[1], 0);
+        test_assert(mesh->data != NULL);
+        int32_t side = mesh->vertex_count / 2;
+        for (int32_t v = 0; v < side; v ++) {
+            const box_vertex_t *a = &mesh->vertices[v], *b = &mesh->vertices[side + v];
+            for (int32_t j = 0; j < 3; j ++) {
+                test_flt(a->position[j], b->position[j]);
+                test_flt(a->normal[j], -b->normal[j]);
+            }
+        }
+    }
+    test_uint(draw->lods[2], draw->lods[3]);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
 void BatchLod_levels_of_view(void) {
     box_render_null_t *null;
     ecs_world_t *world = lod_world_new(&null, 3);
@@ -204,4 +238,92 @@ void BatchLod_released_with_shape(void) {
 
     ecs_fini(world);
     box_render_null_free(null);
+}
+
+void BatchLod_projected_mesh_graph(void) {
+    box_render_null_t *null;
+    ecs_world_t *world = lod_world_new(&null, 0);
+    ecs_set(world, ecs_new(world), MeshShader, {.vertex_data = true});
+    ecs_entity_t stem = ecs_new(world);
+    ecs_set(world, stem, MeshStem, {.length = 4, .segments = 96, .radius = 0.2f});
+    ecs_entity_t tube = ecs_new(world);
+    ecs_set(world, tube, MeshTube, {.curves = stem, .sides = 32});
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Position, {0, 0, 0});
+    ecs_set(world, e, MeshGraph, {.output = tube, .levels = 3});
+    lod_frame(world);
+    for (int i = 0; i < 100 &&
+        ecs_get(world, e, MeshGraphStatus)->load.state == LoadPending; i ++)
+    {
+        lod_frame(world);
+    }
+    test_int(ecs_get(world, e, MeshGraphStatus)->load.state, LoadReady);
+    lod_frame(world);
+    const box_render_batch_t *draw = lod_draw_of(world, null, e);
+    box_mesh_cache_t *cache = box_mesh_cache_of(world);
+    test_assert(draw->lod_pixels > 0);
+    test_uint(draw->lods[0], draw->mesh);
+    for (int32_t l = 1; l < 3; l ++) {
+        test_uint(draw->lods[l], box_mesh_cache_lod(cache, draw->mesh, l));
+        test_assert(draw->lods[l] != draw->lods[l - 1]);
+        test_assert(box_mesh_cache_get(cache, draw->lods[l])->index_count > 0);
+    }
+    test_uint(draw->lods[3], draw->lods[2]);
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+void BatchLod_projected_bevel(void) {
+    box_render_null_t *null;
+    ecs_world_t *world = lod_world_new(&null, 0);
+    ecs_entity_t ids[2];
+    for (int i = 0; i < 2; i ++) {
+        for (int j = 0; j < 20; j ++) {
+            ids[i] = ecs_new(world);
+            ecs_set(world, ids[i], Position, {j, i, 0});
+            ecs_set(world, ids[i], Box, {2, 2, 2});
+            ecs_set(world, ids[i], Bevel, {.radius = i ? 0.25f : 0.0625f, .segments = 4});
+        }
+    }
+    lod_frame(world);
+    box_mesh_cache_t *cache = box_mesh_cache_of(world);
+    const box_render_batch_t *small = lod_draw_of(world, null, ids[0]);
+    const box_render_batch_t *large = lod_draw_of(world, null, ids[1]);
+    test_assert(large->lod_pixels > 0);
+    test_assert(small->lod_pixels > large->lod_pixels * 3);
+    test_assert(small->lods[1] && small->lods[1] != small->mesh);
+    const box_mesh_t *base = box_mesh_cache_get(cache, small->mesh);
+    const box_mesh_t *level = box_mesh_cache_get(cache, small->lods[1]);
+    test_assert(level->index_count < base->index_count);
+    for (int i = 0; i < 3; i ++) {
+        test_flt(base->min[i], level->min[i]);
+        test_flt(base->max[i], level->max[i]);
+    }
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+void BatchLod_projected_facets(void) {
+    for (int32_t manual = 0; manual <= 1; manual ++) {
+        box_render_null_t *null;
+        ecs_world_t *world = lod_world_new(&null, manual ? 3 : 0);
+        ecs_entity_t e = 0;
+        for (int32_t i = 0; i < 64; i ++) {
+            e = ecs_new(world);
+            ecs_set(world, e, Position, {i, 0, 0});
+            ecs_set(world, e, IcoSphere, {.segments = 1, .radius = 0.25f});
+        }
+        lod_frame(world);
+        box_mesh_cache_t *cache = box_mesh_cache_of(world);
+        const box_render_batch_t *draw = lod_draw_of(world, null, e);
+        test_int(box_mesh_cache_get(cache, draw->mesh)->index_count, 80 * 3);
+        test_int(box_mesh_cache_get(cache, draw->lods[1])->index_count, (manual ? 80 : 20) * 3);
+        test_uint(draw->lods[2], draw->lods[1]);
+        test_uint(box_mesh_cache_lod(cache, draw->mesh, 1), draw->mesh);
+        if (!manual) {
+            test_assert(draw->lod_pixels > 0.0f && draw->lod_pixels <= 6.0f);
+        }
+        ecs_fini(world);
+        box_render_null_free(null);
+    }
 }

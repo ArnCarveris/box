@@ -108,13 +108,13 @@ static void box_draws_free(
     box_render_draws_t *d = ctx;
     box_draws_batches_fini(d);
     box_draws_bindings_fini(d);
+    ecs_map_fini(&d->lod_indices);
     ecs_map_fini(&d->meshes);
     ecs_vec_fini_t(NULL, &d->released, uint32_t);
     ecs_vec_fini_t(NULL, &d->blended, int32_t);
     ecs_vec_fini_t(NULL, &d->sorted, box_draw_sorted_t);
     ecs_vec_fini_t(NULL, &d->outlines, box_render_outline_t);
     ecs_vec_fini_t(NULL, &d->shadow_regions, box_render_shadow_region_t);
-    ecs_vec_fini_t(NULL, &d->fit_unsupported, ecs_entity_t);
     ecs_vec_fini_t(NULL, &d->shadow_materials, uint32_t);
     ecs_vec_fini_t(NULL, &d->dirty, ecs_entity_t);
     ecs_vec_fini_t(NULL, &d->moved, box_draw_moved_t);
@@ -127,6 +127,7 @@ static void box_draws_free(
     box_draws_materials_fini(d);
     box_draws_movers_fini(d);
     box_draws_cards_fini(d);
+    box_draws_fit_fini(d);
     ecs_os_free(d);
 done:
     return;
@@ -247,6 +248,7 @@ static void box_draws_on_move(
         goto done;
     }
 
+    BoxDrawsPlacedOnChange(it);
     for (i = 0; i < it->count; i ++) {
         *ecs_vec_append_t(NULL, &d->moved, box_draw_moved_t) = (box_draw_moved_t){
             .root = it->entities[i], .kinds = kinds
@@ -692,11 +694,48 @@ static void BoxDrawsOnLightBake(
     }
 }
 
-/** Mark every shape in the mesh batches of a scene whose Scene was set, which changes the
- * features, the pipeline and the fallbacks of their keys, and their material records (TextureScroll
- * and Water follow their flags). The singleton is the Scene of the default scene.
+/** Mark every shape in the mesh batches of a scene, whose keys and material records follow the
+ * Scene and the MeshShaders of the scene.
  *
  * A terrain packs its material again; box_render_terrain_draws keys its batch in every extract.
+ *
+ * @param world The world
+ * @param d The state
+ * @param scene The scene root, 0 for the default scene
+ */
+static void box_draws_mark_scene(
+    ecs_world_t *world,
+    box_render_draws_t *d,
+    ecs_entity_t scene)
+{
+    int32_t b, s;
+    for (b = 0; b < ecs_vec_count(&d->batches); b ++) {
+        box_draw_batch_t *batch = box_draws_batch(d, b);
+        if (!batch->alive || batch->key.scene != scene || batch->key.atlas ||
+            !box_render_is_mesh(batch->key.pipeline))
+        {
+            continue;
+        }
+
+        if (batch->key.terrain) {
+            if (ecs_is_alive(world, batch->key.terrain)) {
+                box_draws_material_changed(d, batch->key.terrain);
+            }
+
+            continue;
+        }
+
+        for (s = 0; s < ecs_vec_count(&batch->entities); s ++) {
+            ecs_entity_t e = *ecs_vec_get_t(&batch->entities, ecs_entity_t, s);
+            box_draws_material_changed(d, e);
+            box_draws_mark(world, d, e, BOX_DRAW_ALL | BOX_DRAW_KEY);
+        }
+    }
+}
+
+/** Mark the shapes of a scene whose Scene was set, which changes the features, the pipeline and
+ * the fallbacks of their keys, and their material records (TextureScroll and Water follow their
+ * flags). The singleton is the Scene of the default scene.
  *
  * @param it The iterator of the observer
  */
@@ -704,40 +743,24 @@ static void BoxDrawsOnSceneFeatures(
     ecs_iter_t *it)
 {
     box_render_draws_t *d = it->ctx;
-    int32_t i, b, s;
-    if (!ecs_is_fini(it->world)) {
-        box_draws_materials_refresh(d);
+    int32_t i;
+    if (ecs_is_fini(it->world)) {
+        goto done;
     }
 
-    for (i = 0; !ecs_is_fini(it->world) && i < it->count; i ++) {
+    box_draws_materials_refresh(d);
+    for (i = 0; i < it->count; i ++) {
         ecs_entity_t scene = it->entities[i] == ecs_id(Scene) ? 0 : it->entities[i];
-        for (b = 0; b < ecs_vec_count(&d->batches); b ++) {
-            box_draw_batch_t *batch = box_draws_batch(d, b);
-            if (!batch->alive || batch->key.scene != scene || batch->key.atlas ||
-                !box_render_is_mesh(batch->key.pipeline))
-            {
-                continue;
-            }
-
-            if (batch->key.terrain) {
-                if (ecs_is_alive(it->world, batch->key.terrain)) {
-                    box_draws_material_changed(d, batch->key.terrain);
-                }
-
-                continue;
-            }
-
-            for (s = 0; s < ecs_vec_count(&batch->entities); s ++) {
-                ecs_entity_t e = *ecs_vec_get_t(&batch->entities, ecs_entity_t, s);
-                box_draws_material_changed(d, e);
-                box_draws_mark(it->world, d, e, BOX_DRAW_ALL | BOX_DRAW_KEY);
-            }
-        }
+        box_draws_mark_scene(it->world, d, scene);
     }
+
+done:
+    return;
 }
 
-/** Mark every 3D shape after a MeshShader was set or removed, which changes the shader the
- * shapes of its scene match, and with it their keys and their material records.
+/** Mark the shapes of the scene of a MeshShader that was set or removed, which changes the
+ * shader they match, and with it their keys and their material records, and the 3D shapes no
+ * shader drew, which it may draw. The drawn shapes of other scenes keep their shaders.
  *
  * @param it The iterator of the observer
  */
@@ -745,17 +768,28 @@ static void BoxDrawsOnMeshShader(
     ecs_iter_t *it)
 {
     box_render_draws_t *d = it->ctx;
+    int32_t i;
     if (ecs_is_fini(it->world)) {
         goto done;
     }
 
     box_draws_materials_refresh(d);
-    ecs_iter_t shapes = ecs_each(it->world, ShapeMesh);
-    while (ecs_each_next(&shapes)) {
-        int32_t i;
-        for (i = 0; i < shapes.count; i ++) {
-            box_draws_material_changed(d, shapes.entities[i]);
-            box_draws_mark(it->world, d, shapes.entities[i], BOX_DRAW_ALL | BOX_DRAW_KEY);
+    for (i = 0; i < it->count; i ++) {
+        box_draws_mark_scene(it->world, d, box_view_scene_of(it->world, it->entities[i]));
+    }
+
+    ecs_iter_t slots = ecs_each(it->world, DrawSlot);
+    while (ecs_each_next(&slots)) {
+        const DrawSlot *slot = ecs_field(&slots, DrawSlot, 0);
+        if (!ecs_table_has_id(it->world, slots.table, ecs_id(ShapeMesh))) {
+            continue;
+        }
+
+        for (i = 0; i < slots.count; i ++) {
+            if (slot[i].batch < 0) {
+                box_draws_material_changed(d, slots.entities[i]);
+                box_draws_mark(it->world, d, slots.entities[i], BOX_DRAW_ALL | BOX_DRAW_KEY);
+            }
         }
     }
 
@@ -763,9 +797,9 @@ done:
     return;
 }
 
-/** Get the entity whose TextureBlend a 3D shape draws with: the shape itself when it owns a
- * TileTerrain, a Terrain with a TextureBlend itself, else the owner of the TextureBlend it has
- * or inherits, 0 when it has neither or is no mesh shape.
+/** Get the entity whose TextureBlend a 3D shape draws with: itself as a Terrain with a biome
+ * or as another shape that owns a TileTerrain, else the owner of the TextureBlend it has or
+ * inherits, 0 when it has neither, is another Terrain or is no mesh shape.
  *
  * Alpha tested, blended, transmissive and triplanar shapes blend alike.
  *
@@ -780,21 +814,21 @@ static ecs_entity_t box_draws_blend_owner(
     const box_draw_key_t *key)
 {
     ecs_entity_t result = 0;
-    if (box_render_is_mesh(key->pipeline) && ecs_id_in_use(world, ecs_id(TileTerrain)) &&
-        ecs_owns(world, e, TileTerrain))
+    const Terrain *terrain = box_draws_terrain(world, e) ? ecs_get(world, e, Terrain) : NULL;
+    if (box_render_is_mesh(key->pipeline) && (terrain ? terrain->biome != 0 :
+        (ecs_id_in_use(world, ecs_id(TileTerrain)) && ecs_owns(world, e, TileTerrain))))
     {
         result = e;
         goto done;
     }
 
-    if (!box_render_is_mesh(key->pipeline) || !ecs_id_in_use(world, ecs_id(TextureBlend)) ||
-        !ecs_get(world, e, TextureBlend))
+    if (!box_render_is_mesh(key->pipeline) || terrain ||
+        !ecs_id_in_use(world, ecs_id(TextureBlend)) || !ecs_get(world, e, TextureBlend))
     {
         goto done;
     }
 
-    result = box_draws_terrain(world, e) ? e
-        : ecs_get_target_for_id(world, e, EcsIsA, ecs_id(TextureBlend));
+    result = ecs_get_target_for_id(world, e, EcsIsA, ecs_id(TextureBlend));
 done:
     return result;
 }
@@ -828,8 +862,10 @@ static uint32_t box_draws_request(
     bool transmissive = water || material->transmission != NULL ||
         box_draws_distorted(world, e, BOX_RENDER_FEATURE_DISTORTION);
     uint32_t result = box_draws_shading_request(world, d, e);
-    key->request_cutout = box_draws_scene_cutout(material->cutoff, material->reveal, NULL,
+    bool alpha = box_draws_scene_cutout(material->cutoff, material->reveal, NULL,
         BOX_RENDER_FEATURE_ALPHA_CUTOUT);
+    key->clip_only = shape->cuts && !alpha;
+    key->request_cutout = shape->cuts || alpha;
     key->request_blend = box_draws_scene_blend(ecs_get(world, e, BlendMode),
         fading ? 0.0f : box_draws_alpha(material), key->request_cutout, NULL,
         BOX_RENDER_FEATURE_BLEND_MODES);
@@ -844,6 +880,8 @@ static uint32_t box_draws_request(
         ? BOX_RENDER_FEATURE_WIND : 0u;
     result |= kind != 0.0f ? BOX_RENDER_FEATURE_SURFACES : 0u;
     result |= mesh && mesh->data ? BOX_RENDER_FEATURE_VERTEX_DATA : 0u;
+    result |= mesh && mesh->data && mesh->colors
+        ? BOX_RENDER_FEATURE_VERTEX_COLORS : 0u;
     result |= key->range[0] > 0.0f || key->range[1] > 0.0f ? BOX_RENDER_FEATURE_DRAW_RANGE : 0u;
     result |= key->back_face != BackFaceCull ? BOX_RENDER_FEATURE_DOUBLE_SIDED : 0u;
     if (!water && ecs_id_in_use(world, ecs_id(TextureBlend)) && ecs_get(world, e, TextureBlend)) {
@@ -858,7 +896,7 @@ static uint32_t box_draws_request(
         result |= BOX_RENDER_FEATURE_TEXTURE_LAYERS;
     }
 
-    return result;
+    return result | box_draws_parallax_request(world, e, result);
 }
 
 bool box_draws_key(
@@ -882,7 +920,7 @@ bool box_draws_key(
     key->back_face = back_face ? (uint8_t)*back_face : (uint8_t)BackFaceCull;
     key->pipeline = BOX_RENDER_SHADER_SHAPE2D;
     if (!shape2d) {
-        box_draws_range(world, d, e, key->range);
+        box_draws_resolve_range(world, d, e, key->range, key);
     }
 
     if (!shape2d && box_draws_terrain(world, e)) {
@@ -904,8 +942,8 @@ bool box_draws_key(
         key->variant_blend = v->blend;
     }
 
-    key->cutout = box_draws_scene_cutout(material->cutoff, material->reveal, shape2d,
-        key->features);
+    key->cutout = (key->request_cutout && (key->features & BOX_RENDER_FEATURE_ALPHA_CUTOUT)) ||
+        box_draws_scene_cutout(material->cutoff, material->reveal, shape2d, key->features);
     key->blend = box_draws_scene_blend(ecs_get(world, e, BlendMode),
         fading ? 0.0f : box_draws_alpha(material),
         key->cutout, shape2d, key->features);
@@ -915,6 +953,7 @@ bool box_draws_key(
         key->textures[1] = textures->emissive;
         key->textures[2] = textures->orm;
         key->textures[3] = textures->normal;
+        key->height = key->features & BOX_RENDER_FEATURE_PARALLAX ? textures->height : 0;
     }
 
     key->mesh = shape->mesh;
@@ -1018,9 +1057,12 @@ static bool box_draws_blend_kept(
     bool mesh = !material->shape2d;
     uint32_t features = mesh ? BOX_RENDER_FEATURE_ALPHA_CUTOUT | BOX_RENDER_FEATURE_BLEND_MODES
         : key->features;
-    bool cutout = box_draws_scene_cutout(material->cutoff, material->reveal,
+    const ShapeMesh *shape = mesh ? ecs_get(world, e, ShapeMesh) : NULL;
+    bool alpha = box_draws_scene_cutout(material->cutoff, material->reveal,
         material->shape2d, features);
-    bool result = cutout == (mesh ? key->request_cutout : key->cutout) &&
+    bool cutout = (shape && shape->cuts) || alpha;
+    bool result = key->clip_only == (cutout && !alpha) &&
+        cutout == (mesh ? key->request_cutout : key->cutout) &&
         box_draws_scene_blend(ecs_get(world, e, BlendMode),
             fading ? 0.0f : box_draws_alpha(material), cutout, material->shape2d,
             features) == (mesh ? key->request_blend : key->blend);
@@ -1056,16 +1098,16 @@ static void box_draws_shadow_update(
     const box_render_surface_t *surface = box_draws_slot_surface(b, slot);
     box_render_transform_t was_world, now_world;
     const uint32_t *mover = box_draws_slot_mover(b, slot);
-    if (!d->shadow_record || !box_draws_caster(b)) {
+    if (!box_draws_shadow_records(d, b)) {
         goto done;
     }
 
+    bool moved = was_transform && (ecs_os_memcmp_t(was_transform, transform,
+        box_render_transform_t) || (surface && ecs_os_memcmp_t(was_surface, surface,
+        box_render_surface_t)));
     if (!was_transform) {
-        box_draws_shadow_slot(world, d, b, slot);
-    } else if (ecs_os_memcmp_t(was_transform, transform, box_render_transform_t) ||
-        (surface && ecs_os_memcmp_t(was_surface, surface, box_render_surface_t)) ||
-        (b->key.cutout && (kinds & BOX_DRAW_SHADING)))
-    {
+        box_draws_shadow_slot(world, d, b, slot, 1);
+    } else if (moved || (b->key.cutout && (kinds & BOX_DRAW_SHADING))) {
         if (mover) {
             const box_render_transform_t *pose =
                 &box_draws_mover(d, *mover & BOX_RENDER_MOVER_INDEX)->pose;
@@ -1075,8 +1117,8 @@ static void box_draws_shadow_update(
             transform = &now_world;
         }
 
-        box_draws_shadow_region(world, d, b, was_transform, was_surface);
-        box_draws_shadow_region(world, d, b, transform, surface);
+        box_draws_shadow_region(world, d, b, was_transform, was_surface, moved ? -1 : 0);
+        box_draws_shadow_region(world, d, b, transform, surface, moved ? 1 : 0);
     }
 
 done:
@@ -1113,9 +1155,9 @@ static void box_draws_update_shape(
     const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
     const ShapeSurface *shape_surface = ecs_get(world, e, ShapeSurface);
     WorldTransform transform_buf;
+    bool terrain = box_draws_terrain(world, e);
     bool drawn = shape && shape->mesh && ecs_has(world, e, WorldTransform) &&
-        !ecs_has_id(world, e, EcsPrefab) &&
-        !ecs_has_id(world, e, EcsDisabled);
+        !ecs_has_id(world, e, EcsPrefab) && !ecs_has_id(world, e, EcsDisabled) && !terrain;
     bool kept = false, recorded = false, surfaced = false, keyed = kinds & BOX_DRAW_KEY;
     bool faded = false;
     s->dirty = false;
@@ -1181,7 +1223,7 @@ static void box_draws_update_shape(
     }
 
     if (!drawn) {
-        box_draws_material_release(world, d, e);
+        box_draws_material_release(world, d, terrain ? 0 : e);
         goto done;
     }
 
@@ -1204,7 +1246,7 @@ write:
     }
 
     kinds &= box_draws_batch_kinds(b);
-    if (kept && d->shadow_record && box_draws_caster(b)) {
+    if (kept && box_draws_shadow_records(d, b)) {
         const box_render_surface_t *surface = box_draws_slot_surface(b, s->slot);
         was_transform = *box_draws_slot_transform(b, s->slot);
         if (surface) {
@@ -1859,13 +1901,13 @@ void box_render_draws_init(
     ecs_vec_init_t(NULL, &d->sorted, box_draw_sorted_t, 0);
     ecs_vec_init_t(NULL, &d->outlines, box_render_outline_t, 0);
     ecs_vec_init_t(NULL, &d->shadow_regions, box_render_shadow_region_t, 0);
-    ecs_vec_init_t(NULL, &d->fit_unsupported, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &d->shadow_materials, uint32_t, 0);
     ecs_vec_init_t(NULL, &d->planets, ecs_entity_t, 0);
     ecs_map_init(&d->lookup, NULL);
     ecs_vec_init_t(NULL, &d->bindings, box_draw_binding_t, 0);
     ecs_vec_init_t(NULL, &d->free_bindings, uint32_t, 0);
     ecs_map_init(&d->binding_lookup, NULL);
+    ecs_map_init(&d->lod_indices, NULL);
     ecs_map_init(&d->meshes, NULL);
     box_draws_order_init(d);
     box_draws_clips_init(d);
@@ -1927,6 +1969,7 @@ void box_render_draws_init(
     box_draws_text_init(world, d);
     box_draws_box_shadow_init(world);
     box_draws_observers(world, d);
+    box_draws_placed_observers(world);
     box_draws_transform_observers(world, d);
     box_draws_mover_observers(world);
     box_draws_fit_init(world, d);
@@ -1943,28 +1986,6 @@ box_render_draws_t* box_draws_state(
     const ecs_world_t *world)
 {
     return box_types_fini(world) ? NULL : box_state(world, RenderDraws);
-}
-
-ecs_vec_t* box_render_draws_shadow_regions(
-    const ecs_world_t *world)
-{
-    box_render_draws_t *d = box_draws_state(world);
-
-    return d ? &d->shadow_regions : NULL;
-}
-
-void box_render_draws_shadow_record(
-    const ecs_world_t *world,
-    bool record)
-{
-    box_render_draws_t *d = box_draws_state(world);
-    if (d) {
-        d->shadow_record = record;
-        if (!record) {
-            ecs_vec_clear(&d->shadow_regions);
-            box_draws_material_shadows_clear(d);
-        }
-    }
 }
 
 void box_render_draws_stats(

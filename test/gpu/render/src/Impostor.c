@@ -512,6 +512,26 @@ void Impostor_budget_spreads_bake(void) {
     ecs_fini(world);
 }
 
+void Impostor_bake_in_one_frame(void) {
+    ecs_world_t *world = impostor_world("color_cube.flecs");
+    ecs_singleton_set(world, ImpostorBudget, {.frames = 1024});
+    ecs_entity_t cube = ecs_lookup(world, "ColorCube");
+    test_assert(cube != 0);
+    ecs_set(world, cube, Impostor, {
+        .frames = 32,
+        .resolution = 16,
+        .hemisphere = true,
+        .distance = 100,
+        .fade = 10
+    });
+
+    const ImpostorStatus *s = impostor_wait(world, cube, 1);
+    test_int(s->frames, 32);
+    test_int(s->baked, 1024);
+    test_bool(s->baking, false);
+    ecs_fini(world);
+}
+
 void Impostor_not_ready_cannot_write(void) {
     ecs_world_t *world = impostor_world("color_cube.flecs");
     ecs_entity_t cube = impostor_prefab(world, "ColorCube", true);
@@ -810,5 +830,73 @@ void Impostor_card_casts_shadow(void) {
     stbi_image_free(full);
     stbi_image_free(card);
     stbi_image_free(none);
+    ecs_fini(world);
+}
+
+void Impostor_view_height(void) {
+    ecs_entity_t panel, inst;
+    ecs_world_t *world = impostor_draw_world("Panel", (Position){0, 0, -40}, &panel, &inst);
+    ecs_entity_t view = impostor_view(world, (Position){0, 0, 0}, 0, 12, false);
+    ecs_entity_t camera = ecs_get(world, view, View)->camera;
+    impostor_wait(world, panel, 1);
+    for (int i = 0; i < 4; i ++) {
+        bool near = !(i % 2);
+        ecs_set(world, camera, Camera, {.ortho = i < 2, .ortho_height = near ? 6 : 10,
+            .fov = near ? 8 : 15, .near_ = 0.1f, .far_ = 1000});
+        ecs_get_mut(world, panel, Impostor)->view_height = 0;
+        impostor_range(world, panel, near ? 1000 : 10, 0);
+        unsigned char *expected = impostor_capture(world, "impostor_ref.png", IMPOSTOR_IMAGE);
+        ecs_get_mut(world, panel, Impostor)->view_height = 8;
+        impostor_range(world, panel, 10, 0);
+        unsigned char *actual = impostor_capture(world, "impostor_height.png", IMPOSTOR_IMAGE);
+        test_assert(impostor_covered(expected, IMPOSTOR_IMAGE) > 100);
+        test_assert(!memcmp(actual, expected, IMPOSTOR_IMAGE * IMPOSTOR_IMAGE * 4));
+        stbi_image_free(actual);
+        stbi_image_free(expected);
+    }
+    ecs_fini(world);
+}
+
+void Impostor_cascade_view_height(void) {
+    ecs_entity_t tower, inst;
+    ecs_world_t *world = impostor_draw_world("Tower", (Position){0, 3, 0}, &tower, &inst);
+    ecs_singleton_set(world, AmbientLight, {.intensity = 0});
+    ecs_entity_t floor = ecs_new(world);
+    ecs_set(world, floor, Position, {0, -0.1f, 0});
+    ecs_set(world, floor, Box, {80, 0.2f, 80});
+    ecs_set(world, floor, Rgb, {255, 255, 255});
+    ecs_set(world, floor, PbrMaterial, {.roughness = 1});
+    ecs_entity_t sun = ecs_new(world);
+    ecs_set(world, sun, Rotation, {1.0f, 0, 0});
+    ecs_set(world, sun, DirectionalLight, {.intensity = GLM_PIf});
+    ecs_entity_t view = impostor_view(world, (Position){0, 45, 0}, -(float)GLM_PI_2, 40, true);
+    ecs_entity_t camera = ecs_get(world, view, View)->camera;
+    ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 24,
+        .near_ = 0.1f, .far_ = 1000});
+    impostor_wait(world, tower, 1);
+    impostor_range(world, tower, 20, 1);
+    int size = IMPOSTOR_SHADOW_IMAGE;
+    unsigned char *card = impostor_capture(world, "impostor_wide.png", size);
+    ecs_get_mut(world, tower, Impostor)->view_height = 28;
+    impostor_range(world, tower, 20, 1);
+    unsigned char *mixed = impostor_capture(world, "impostor_mixed.png", size);
+    box_render_draws_stats_t stats;
+    box_render_draws_stats(world, &stats);
+    test_int(stats.impostors, 1);
+    test_assert(impostor_shadowed(mixed) > 80);
+    int changes = 0;
+    for (int y = 0; y < size; y ++) {
+        for (int x = 0; x < size; x ++) {
+            int p = (y * size + x) * 4;
+            if (abs(y - size / 2) > 8) {
+                test_int(mixed[p], card[p]);
+            } else {
+                changes += mixed[p] != card[p];
+            }
+        }
+    }
+    test_assert(changes > 0);
+    stbi_image_free(mixed);
+    stbi_image_free(card);
     ecs_fini(world);
 }

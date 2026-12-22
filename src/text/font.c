@@ -317,6 +317,7 @@ static void box_text_load_complete(
     int32_t revision = box_text_revision(world, job->font);
     if (job->error) {
         ecs_err("%s", job->error);
+        box_job_fail(world, job->error);
         box_text_status(world, job->font, LoadFailed, revision, job->error);
         goto done;
     }

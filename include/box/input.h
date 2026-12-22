@@ -138,6 +138,9 @@ ECS_STRUCT(Input, {
     bool focused;       /**< Platform input is applied, false ignores it */
     ecs_entity_t surface; /**< Surface with the input focus, 0 until one gains it */
     bool capture;       /**< Capture the cursor while input is focused, for mouse look */
+    bool mac;           /**< Shortcuts follow macOS: Cmd takes them, Alt moves the caret by
+                         *   word and Cmd by line. Set at import on macOS, and in the browser
+                         *   when the user agent runs on a Mac */
 });
 
 /** A named game action, an entity that bindings and synthetic input drive */
@@ -370,8 +373,9 @@ Key box_input_dom_button(
  * @param down Whether the event is a keydown
  * @param repeat Whether the browser repeats a held key
  * @param shortcut Whether control or meta is held
- * @return Whether the page must not act on the event: a mapped key that is not a function key
- * and not part of a shortcut
+ * @return Whether the page must not act on the event: a mapped key that is not a function key,
+ * and of a shortcut one that the browser does not keep: not paste (V), reload (R), the address
+ * bar (L), the developer tools (I, J), tabs and windows (T, W, N, Q, Tab, digits) or zoom (-, =)
  */
 bool box_input_dom_on_key(
     ecs_world_t *world,
@@ -640,9 +644,9 @@ void box_input_action_drag(
 
 /** Put UTF-8 text on the clipboard of the platform, and the in memory clipboard of the world.
  *
- * Natively glfw writes it, and reads the clipboard when Ctrl+V, Ctrl+Shift+V or, on macOS, Cmd+V
- * goes down in a window (never with Alt). The browser writes it with navigator.clipboard.writeText,
- * which it may refuse without a user activation (logged at debug level).
+ * GLFW writes the clipboard and reads on Ctrl+V, Ctrl+Shift+V or Cmd+V with Input.mac, unless Alt
+ * is down. Browsers may reject navigator.clipboard.writeText without user activation. Rejections
+ * are logged at debug level.
  *
  * The browser pastes with its own shortcuts (Ctrl+V, Cmd+V on macOS, Shift+Insert, its menu) in
  * the paste event of the canvas. Without a platform clipboard, as in headless runs and tests, the

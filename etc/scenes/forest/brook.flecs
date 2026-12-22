@@ -10,15 +10,18 @@ using box.particle
 using state
 using assets
 
-// The brook in its bed (layout.flecs, ground.flecs), flowing east (+X): the water in lengths
-// along the centerline, each flowing along its chord, a calm pool above the cascade that the
-// footbridge crosses, which mirrors the trees and the sky, and a calm reach below it. The ripples
-// and the foam lace travel with the flow, and caustics play on the bed in the sun.
-//
+// The brook in its bed (layout.flecs, ground.flecs), flowing east (+X): the water in lengths along
+// the centerline, each flowing along its chord, a calm pool above the cascade that the footbridge
+// crosses, which mirrors the trees and the sky, and a calm reach below it.
+
+// The ripples and the foam lace travel with the flow, and caustics play on the bed in the sun.
+
 // Pebbles and stones lie on the bed, mossy stones break the surface and shed foam trails
 // downstream, the banks are wet and dark with roots and overhanging turf, and at CASCADE_X the
-// cascade pours white water, spray and mist, churning foam that the current carries off. The
-// field of ripples and foam that the stones and the cascade feed follows the camera (view.flecs).
+// cascade pours white water, spray and mist, churning foam that the current carries off.
+
+// The field of ripples and foam that the stones and the cascade feed follows the camera
+// (view.flecs).
 state {
   // The water lengths: one for every BROOK_SEG meters of X, BROOK_WATER_HALF wide to either side
   // of their chord, their edges under the banks. The pool (POOL_X0 to CASCADE_X) and the calm
@@ -87,7 +90,6 @@ state {
   fn forest_brook_flow_z(x0: f64, x1: f64, speed: f64) -> f64 {
     speed * (forest_brook_z(x1) - forest_brook_z(x0)) / forest_brook_chord(x0, x1)
   }
-
 }
 
 assets {
@@ -148,15 +150,17 @@ assets {
 
   forest_wood_n { Gen: {source: forest_wood_h, output: GenNormal, strength: 2.2} }
 
-  // The water of the brook: clear and brownish green, the bed shows through it; a thin band of
-  // foam where it is shallow, against the banks and around the stones, and the foam of the field
-  // of ripples (view.flecs), both broken up into lace. Caustics of cells a few decimeters wide
-  // play on the shallow bed where the sun reaches it.
-  //
+  // The water of the brook: clear and brownish green, the bed shows through it; a thin band of foam
+  // where it is shallow, against the banks and around the stones, and the foam of the field of
+  // ripples (view.flecs), both broken up into lace.
+
+  // Caustics of cells a few decimeters wide play on the shallow bed where the sun reaches it.
+
   // The lengths share the texture space of the world, so the ripples and the foam lace run on
-  // across the seams between them. The ripple normal is stretched along the brook (world +X,
-  // which MappingWorld maps to -V on a surface facing up); the WaterFlow of each length moves it
-  // and the foam lace downstream
+  // across the seams between them.
+
+  // The ripple normal is stretched along the brook (world +X, which MappingWorld maps to -V on a
+  // surface facing up); the WaterFlow of each length moves it and the foam lace downstream
   prefab ForestBrookWater {
     Rgb: {255, 255, 255}
     PbrMaterial: {roughness: 0.04}
@@ -263,10 +267,11 @@ assets {
     texture.Layers: {layers: [layer_wet, layer_snow]}
   }
 
-  // A mossy stone that breaks the surface, its local origin on the water: size meters across,
-  // its half height sy times half its size, its top top above the water. It stands in the current
-  // as a RippleSource the size of its footprint at the waterline, so small standing ripples form
-  // around it and a foam trail streams off it downstream
+  // A mossy stone that breaks the surface, its local origin on the water: size meters across, its
+  // half height sy times half its size, its top top above the water.
+
+  // It stands in the current as a RippleSource the size of its footprint at the waterline, so small
+  // standing ripples form around it and a foam trail streams off it downstream
   template ForestBrookStone {
     prop size: f32 = 0.6
     prop sy: f32 = 0.7
@@ -672,10 +677,12 @@ forest {
   }
 }
 
-// The foot of the fall throws off clumps of white foam: every BROOK_PUFF_EVERY seconds a puff
-// of a changing size lands at a changing place across the brook (box.material.foam_at on the
-// field of ripples, view.flecs), so the foam the fast water carries off comes in clumps that
-// drift downstream and break into lace instead of a steady sheet
+// The foot of the fall throws off clumps of white foam: every BROOK_PUFF_EVERY seconds a puff of a
+// changing size lands at a changing place across the brook (box.material.foam_at on the field of
+// ripples, view.flecs),
+
+// so the foam the fast water carries off comes in clumps that drift downstream and break into lace
+// instead of a steady sheet
 async {
   mut t: f64 = 0
   mut puffs: f64 = 0

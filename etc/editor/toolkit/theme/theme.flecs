@@ -1,0 +1,52 @@
+// The look of the widgets of the toolkit: the colors and metrics of a skin, which an application
+// sets as box.toolkit.skin before it includes the widgets (skin.flecs holds a dark one), and the
+// icons the widgets draw, white images that a widget tints.
+
+module box.toolkit
+
+using box.material
+using box.texture
+
+struct Skin(
+  window: Rgb, panel: Rgb, header: Rgb, field: Rgb, hover: Rgb, active: Rgb,
+  line: Rgb, edge: Rgb, text: Rgb, muted: Rgb, faint: Rgb,
+  accent: Rgb, accent_hover: Rgb, accent_soft: Rgb, accent_text: Rgb, select: Rgb,
+  select_dim: Rgb, warn: Rgb, danger: Rgb, ok: Rgb,
+  axis_x: Rgb, axis_y: Rgb, axis_z: Rgb, popup: Rgb, guide: Rgb, code_bg: Rgb,
+  font: f32, small: f32, code: f32, row: f32, control: f32, header_h: f32, menu_h: f32,
+  tool_h: f32, status_h: f32, radius: f32, pad: f32, gap: f32, indent: f32, icon: f32)
+
+const icon_names: string[] = [
+  "select", "move", "rotate", "scale", "world", "local", "snap", "grid", "focus",
+  "play", "pause", "stop", "step", "undo", "redo",
+  "entity", "group", "mesh", "light", "sun", "camera", "ui", "text", "template", "instance",
+  "script", "sound", "particles", "terrain", "module", "component", "tag", "relation",
+  "material", "environment", "effect", "view",
+  "eye", "eye_off", "lock", "chevron_right", "chevron_down", "chevron_up", "chevron_left",
+  "caret_right", "caret_down",
+  "plus", "minus", "close", "check", "trash", "duplicate", "copy", "paste", "cut", "rename",
+  "more", "more_h", "search", "filter", "refresh", "settings", "reset", "link", "pipette",
+  "save", "open", "new", "up", "home",
+  "folder", "folder_fill", "file", "scene", "image", "font", "audio", "shader", "model",
+  "texture", "list", "tiles", "brush",
+  "hierarchy", "inspector", "console", "layout_1", "layout_2", "layout_2v", "layout_4",
+  "maximize", "info", "warning", "error", "keyboard", "help"
+]
+
+// The icons, one texture each, looked up by name with icons.lookup(name)
+icons {
+  for i in 0..icon_names.count() {
+    "{icon_names[i]}" {
+      Path: {path: "etc/editor/toolkit/theme/icons/{icon_names[i]}.svg", width: 40}
+    }
+  }
+}
+
+// The images of the color picker
+images {
+  sv_white { Path: {path: "etc/editor/toolkit/theme/images/sv_white.svg", width: 128} }
+  sv_black { Path: {path: "etc/editor/toolkit/theme/images/sv_black.svg", width: 128} }
+  hue { Path: {path: "etc/editor/toolkit/theme/images/hue.svg", width: 16, height: 256} }
+  checker { Path: {path: "etc/editor/toolkit/theme/images/checker.svg", width: 16} }
+  alpha { Path: {path: "etc/editor/toolkit/theme/images/alpha.svg", width: 16, height: 256} }
+}

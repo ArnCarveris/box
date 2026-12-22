@@ -8,6 +8,7 @@
 #include "../render/particles.h"
 #include "effect.h"
 #include "curves.h"
+#include "functions.h"
 
 void BoxParticleImport(
     ecs_world_t *world)
@@ -108,10 +109,14 @@ void BoxParticleImport(
     ECS_META_COMPONENT(world, EffectOverflow);
     ECS_META_COMPONENT(world, ParticleSettings);
     ecs_singleton_set(world, ParticleSettings, {0});
+    ECS_META_COMPONENT(world, ParticlePreview);
+    ecs_add_id(world, ecs_id(ParticlePreview), RuntimeState);
+    ecs_singleton_set(world, ParticlePreview, {0});
     ECS_META_COMPONENT(world, ParticleEffect);
 
     box_render_particles_import(world);
     box_particle_effects_import(world);
+    box_particle_functions_init(world);
 
     ecs_set_name_prefix(world, NULL);
 }

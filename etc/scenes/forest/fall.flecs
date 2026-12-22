@@ -9,9 +9,10 @@ using trees
 
 // Falling cards: the wind strips the trees and the shrubs. Card particles of a leaf, a petal, a
 // needle and a winged seed fall and tumble from the crowns, carried by the gusts of the Wind
-// (wind.flecs) through ParticleForces.global_wind, and come to rest flat on the ground. What
-// falls follows the season: petals in spring, a few green leaves and seeds in summer, a storm of
-// copper, russet and gold leaves in autumn, the last dead leaves of the beech in winter, and
+// (wind.flecs) through ParticleForces.global_wind, and come to rest flat on the ground.
+
+// What falls follows the season: petals in spring, a few green leaves and seeds in summer, a storm
+// of copper, russet and gold leaves in autumn, the last dead leaves of the beech in winter, and
 // needles all year. Nothing falls in a calm, and the harder the wind blows the more falls.
 state {
   // The falling cards spawn in FALL_HALF meters to either side of the clearing, from FALL_LOW to

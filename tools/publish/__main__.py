@@ -38,6 +38,46 @@ def fail(msg):
     sys.exit(1)
 
 
+def git(site, *args):
+    result = subprocess.run(["git", "--literal-pathspecs", *args], cwd=site,
+        stdout=subprocess.PIPE, text=True)
+    if result.returncode:
+        fail("git %s failed in %s" % (args[0], site))
+    return result.stdout.strip()
+
+
+def require_clean_site(site):
+    if git(site, "status", "--porcelain", "--untracked-files=normal"):
+        fail("site has uncommitted changes: %s" % site)
+
+
+def prepare_site(site):
+    if git(site, "rev-parse", "--show-prefix"):
+        fail("the site must be the root of its Git repository")
+    require_clean_site(site)
+    if git(site, "branch", "--show-current") != "master":
+        git(site, "switch", "--quiet", "--no-guess", "master")
+
+
+def commit_site(site, path, existing, engine):
+    if git(site, "branch", "--show-current") != "master":
+        fail("site branch changed while publishing")
+    paths = [path]
+    if engine:
+        paths.append("games/" + ENGINE_DIR)
+    git(site, "add", "-A", "--", *paths)
+    if not git(site, "diff", "--cached", "--name-only", "--", *paths):
+        print("site    no changes to commit")
+        return
+    action = "Republish" if existing else "Add"
+    name = "the editor" if path == "editor" else os.path.basename(path)
+    message = "%s %s" % (action, name)
+    if engine:
+        message += " and rebuild the engine"
+    git(site, "commit", "--quiet", "--only", "-m", message, "--", *paths)
+    print("commit  %s %s" % (git(site, "rev-parse", "--short", "HEAD"), message))
+
+
 def rel(path):
     return os.path.relpath(os.path.abspath(path), ROOT).replace(os.sep, "/")
 
@@ -58,11 +98,28 @@ def add_scene(files, scene):
     folder = os.path.join(ROOT, scene[:-len(".flecs")])
     if os.path.isdir(folder):
         for dirpath, dirnames, filenames in os.walk(folder):
-            dirnames[:] = [d for d in dirnames if not d.startswith((".", "__"))]
+            dirnames[:] = [d for d in dirnames
+                if d != "texture_cache" and not d.startswith((".", "_"))]
             for f in filenames:
-                if f.startswith(".") or f.endswith(SKIP_EXT):
+                if f.startswith((".", "_")) or f.endswith(SKIP_EXT):
                     continue
                 files.add(rel(os.path.join(dirpath, f)))
+
+
+def cache_matches_script(cache, script):
+    marker = os.path.join(cache, "hash")
+    if not os.path.isfile(marker):
+        return True
+    with open(marker, "rb") as fp:
+        stored = fp.read().strip()
+    if not stored:
+        return True
+    with open(os.path.join(ROOT, script), "rb") as fp:
+        code = fp.read()
+    value = 14695981039346656037
+    for byte in code + b"\0":
+        value = ((value ^ byte) * 1099511628211) & 0xffffffffffffffff
+    return stored == b"%016x" % value
 
 
 def collect(scene):
@@ -96,11 +153,24 @@ def collect(scene):
                     continue
                 if os.path.isfile(os.path.join(ROOT, path)):
                     files.add(path)
-                elif os.path.isdir(os.path.join(ROOT, path)):
+                elif os.path.isdir(os.path.join(ROOT, path)) or "{" in path:
                     continue
                 else:
                     missing.add("%s (in %s)" % (path, f))
-    return sorted(files), sorted(missing)
+    for f in [f for f in files if f.endswith(".flecs")]:
+        cache = os.path.join(ROOT, os.path.dirname(f), "texture_cache",
+            os.path.basename(f)[:-len(".flecs")])
+        if os.path.isdir(cache) and cache_matches_script(cache, f):
+            for entry in os.scandir(cache):
+                if not entry.name.startswith((".", "_")) and entry.is_file():
+                    files.add(rel(entry.path))
+    files = sorted(files)
+    for path in files:
+        if ".." in path.split("/") or os.path.isabs(path):
+            fail("asset outside the project: %s" % path)
+        if any(part.startswith("_") for part in path.split("/")):
+            fail("Jekyll excludes '%s' from the site, rename the file or folder" % path)
+    return files, sorted(missing)
 
 
 def scene_title(scene, name):
@@ -205,7 +275,7 @@ def serve(site, port, path):
 
 def main():
     p = argparse.ArgumentParser(prog="tools/publish",
-        description="Publish a box scene as a web game to the flecs.dev site")
+        description="Publish a box scene and commit it on the site's local master branch")
     p.add_argument("scene", help="scene to publish, e.g. etc/scenes/castle")
     p.add_argument("args", nargs="*", metavar="ARG",
         help="engine arguments the page runs the scene with, after --, e.g. -- --edit")
@@ -231,17 +301,24 @@ def main():
         title = args.title
 
     files, missing = collect(scene)
-    for m in missing:
-        print("warning: missing file %s" % m, file=sys.stderr)
+    if missing:
+        fail("missing files:\n" + "\n".join(missing))
 
+    prepare_site(site)
+    dst = site_path(site, path)
+    path = os.path.relpath(dst, site).replace(os.sep, "/")
+    existing = os.path.isfile(os.path.join(dst, "index.html"))
     if not args.no_engine:
         if not args.no_build:
             build_engine()
+            require_clean_site(site)
         publish_engine(site)
     elif not os.path.isfile(os.path.join(site, "games", ENGINE_DIR, "loader.js")):
         fail("the site has no engine yet, run without --no-engine")
 
     publish_game(site, path, scene, title, description, files, args.args)
+    commit_site(site, path, existing, not args.no_engine)
+    require_clean_site(site)
     print("url     https://www.flecs.dev/%s/" % path)
 
     if args.serve:

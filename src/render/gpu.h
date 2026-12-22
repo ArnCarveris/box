@@ -8,6 +8,8 @@
 #ifndef BOX_RENDER_GPU_H
 #define BOX_RENDER_GPU_H
 
+#define BOX_GPU_PROFILE_SLOTS (8)
+
 #include "gpu_types.h"
 #include "gpu_api.h"
 #include "packet_probe.h"
@@ -342,7 +344,8 @@ void box_gpu_ring_fini(
     box_gpu_ring_t *ring);
 
 /** Write bytes to a range of a buffer that only the backend writes, unless they are the bytes
- * it wrote there last.
+ * it wrote there last. Of a range at the offset written last only the blocks that changed are
+ * written.
  *
  * @param gpu The backend
  * @param w The bytes written last, updated
@@ -359,6 +362,19 @@ bool box_gpu_write_changed(
     bool fresh,
     WGPUBuffer buffer,
     uint64_t offset,
+    const void *data,
+    size_t size);
+
+/** Count the bytes of the blocks box_gpu_write_changed would write for bytes at the offset
+ * written last.
+ *
+ * @param w The bytes written last
+ * @param data The bytes
+ * @param size Bytes of data
+ * @return Bytes of the blocks that differ, size when nothing was written
+ */
+size_t box_gpu_written_changes(
+    const box_gpu_written_t *w,
     const void *data,
     size_t size);
 
@@ -424,10 +440,9 @@ void box_gpu_readback_fini(
 double box_gpu_timestamp_period(
     box_gpu_t *gpu);
 
-/** Request a render pipeline, created in the background and counted in the stats while it is
- * created and once it exists, and hold its entry in the cache until box_gpu_pipeline_release,
- * which keeps the sweep from removing it. The cache owns the pipeline, which the holder reads with
- * box_gpu_pipeline_render.
+/** Request a render pipeline for background creation and retain its cache entry until
+ * box_gpu_pipeline_release. The cache owns the pipeline. Read it with box_gpu_pipeline_render.
+ * Statistics include pending and completed requests.
  *
  * The first request of a descriptor starts the creation; the outcome is delivered at the start of
  * a packet. A headless or capturing packet creates it at once unless
@@ -828,6 +843,17 @@ WGPURenderPipeline box_gpu_blit_pipeline(
     box_gpu_t *gpu,
     WGPUTextureFormat format);
 
+/** Get the pipeline of a color format that writes the red of the image it samples into the
+ * alpha of its target and keeps the color of the target, creating it on first use.
+ *
+ * @param gpu The backend
+ * @param format The format of the color target
+ * @return The pipeline, NULL without a blit shader or when too many formats are in use
+ */
+WGPURenderPipeline box_gpu_blit_alpha_pipeline(
+    box_gpu_t *gpu,
+    WGPUTextureFormat format);
+
 /** Bytes of the SH of one probe */
 #define BOX_GPU_PROBE_SIZE (BOX_RENDER_SH_COEFFICIENTS * 4 * sizeof(float))
 
@@ -859,7 +885,8 @@ const WGPUPassTimestampWrites* box_gpu_profile_writes(
     WGPUPassTimestampWrites *out);
 
 /** Measure a pass that writes timestamps of its own with the GPU profile: the profile resolves
- * them at the end of the frame, before the queries are written again.
+ * them with its own a packet after the frame, so the queries are not written again before the
+ * second packet after it.
  *
  * @param gpu The backend
  * @param label Label of the pass, a string that outlives the backend
@@ -882,10 +909,9 @@ void box_gpu_profile_sum(
     int64_t *ns,
     int64_t *timed);
 
-/** Check whether the GPU profile measures the passes: while the detailed stats
- * (box_render_gpu_options_t.stats_detail), the timing or BOX_GPU_PROFILE are on. A timed pass is
- * a pass of its own, so without them the compute passes of a frame share one
- * (box_gpu_compute_pass_begin).
+/** Check whether detailed stats (box_render_gpu_options_t.stats_detail), timing or BOX_GPU_PROFILE
+ * enable per-pass measurements. Each timed pass runs separately. Otherwise compute work shares a
+ * pass (box_gpu_compute_pass_begin).
  *
  * @param gpu The backend
  * @return Whether the passes are timed

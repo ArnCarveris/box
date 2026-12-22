@@ -1,0 +1,110 @@
+// Prefabs with meshes and rules that place them on the GPU, for the Placement tests of
+// test/gpu/render/src/Placement.c that draw records without entities: rocks of static meshes
+// draw from the records, lamps with a light are entities near the focus and draw from the
+// records beyond, posts with a DrawRange draw from the records within it, rocks and markers of
+// small meshes share pooled draws.
+
+using box.transform
+using box.geometry
+using box.material
+using box.light
+using box.render
+using box.world
+using box.texture
+
+pl_range_shader {
+  MeshShader: {draw_range: true}
+}
+
+prefab PlRock {
+  body {
+    Position: {0, 0.4, 0}
+    Box: {1.2, 0.8, 1}
+    Rgb: {120, 118, 110}
+  }
+}
+
+prefab PlLamp {
+  pole {
+    Position: {0, 1.5, 0}
+    Box: {0.2, 3, 0.2}
+    Rgb: {60, 60, 60}
+  }
+  glow {
+    Position: {0, 3.2, 0}
+    PointLight: {intensity: 2, range: 6}
+  }
+}
+
+prefab PlPost {
+  DrawRange: {far_: 90, fade: 4}
+  body {
+    Position: {0, 1, 0}
+    Sphere: {radius: 0.6, segments: 32, smooth: true}
+    Rgb: {150, 110, 80}
+  }
+}
+
+prefab PlMarker {
+  pcg.Instancing: {mode: InstanceVisual}
+  body {
+    Position: {0, 0.6, 0}
+    Cone: {segments: 4, length: 1.2, radius: 0.4}
+    Rgb: {200, 190, 60}
+  }
+}
+
+pl_leaf_h { Gen: {width: 64, seed: 7, layers: [{kind: GenNoise, frequency: 4, octaves: 2, amount: 1}]} }
+pl_leaf { Gen: {source: pl_leaf_h, output: GenAlbedo, colors: [{0, {222, 226, 210}}, {1, {255, 246, 196}}]} }
+
+prefab PlFoliage {
+  PbrMaterial: {roughness: 0.9}
+  PbrTextures: {albedo: pl_leaf}
+}
+
+prefab PlLeaves : PlFoliage {
+  Rgb: {60, 140, 40}
+}
+
+template PlBushTemplate {
+  prop leaf_material: entity = PlLeaves
+
+  leaves {
+    (IsA, $leaf_material)
+    Position: {0, 0.5, 0}
+    Box: {1, 1, 1}
+    WindSway: {bend: 0.01, height: 1}
+  }
+}
+
+prefab PlBush {
+  PlBushTemplate: {}
+}
+
+PlRocks {
+  pcg.Rule
+  rocks { pcg.Scatter: {density: 4, spacing: 3, mode: ScatterPoisson, seed: 61, emit: PlRock} }
+}
+
+PlLamps {
+  pcg.Rule
+  lamps { pcg.Scatter: {density: 1, spacing: 6, mode: ScatterPoisson, seed: 62, emit: PlLamp} }
+}
+
+PlPosts {
+  pcg.Rule
+  posts { pcg.Scatter: {density: 2, spacing: 4, mode: ScatterPoisson, seed: 63, emit: PlPost} }
+}
+
+PlMixed {
+  pcg.Rule
+  rocks { pcg.Scatter: {density: 2, spacing: 3, mode: ScatterPoisson, seed: 64, emit: PlRock} }
+  markers {
+    pcg.Scatter: {density: 2, spacing: 3, mode: ScatterPoisson, seed: 65, emit: PlMarker}
+  }
+}
+
+PlBushes {
+  pcg.Rule
+  bushes { pcg.Scatter: {density: 2, spacing: 3, mode: ScatterPoisson, seed: 66, emit: PlBush} }
+}

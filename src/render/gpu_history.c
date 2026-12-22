@@ -235,6 +235,22 @@ void box_gpu_history_discard(
     }
 }
 
+/** Check whether a target kept its image in its last packet, so the histories of its views stay
+ * for the next frame it draws.
+ *
+ * @param gpu The backend
+ * @param target Handle of the target
+ * @return Whether it kept its image
+ */
+static bool box_gpu_history_kept(
+    box_gpu_t *gpu,
+    uint32_t target)
+{
+    const box_gpu_target_t *t = ecs_map_get_deref(&gpu->targets, box_gpu_target_t, target);
+
+    return t && t->kept;
+}
+
 void box_gpu_history_sweep(
     box_gpu_t *gpu,
     const box_render_packet_t *packet)
@@ -243,14 +259,22 @@ void box_gpu_history_sweep(
     for (i = ecs_vec_count(&gpu->histories->pairs) - 1; i >= 0; i --) {
         box_gpu_history_pair_t *p = *ecs_vec_get_t(
             &gpu->histories->pairs, box_gpu_history_pair_t*, i);
-        if (packet->frame - p->frame >= BOX_GPU_HISTORY_IDLE) {
+        if (packet->frame - p->frame >= BOX_GPU_HISTORY_IDLE &&
+            !box_gpu_history_kept(gpu, p->desc.target))
+        {
             box_gpu_history_pair_release(p);
             ecs_os_free(p);
             ecs_vec_remove_t(&gpu->histories->pairs, box_gpu_history_pair_t*, i);
         }
     }
 
-    box_render_history_sweep(&gpu->histories->views, packet->frame);
+    for (i = ecs_vec_count(&gpu->histories->views) - 1; i >= 0; i --) {
+        const box_render_history_t *h = ecs_vec_get_t(
+            &gpu->histories->views, box_render_history_t, i);
+        if (h->frame != packet->frame && !box_gpu_history_kept(gpu, h->target)) {
+            ecs_vec_remove_t(&gpu->histories->views, box_render_history_t, i);
+        }
+    }
 }
 
 #endif

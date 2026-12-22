@@ -120,8 +120,8 @@ Load the widgets from C: `ecs_script(world, { .entity = ecs_entity(world, { .nam
   widget without a change event.
 - `TextEdit.value` is the source of truth; an edit writes it with `ecs_modified` and reports
   `on.change`. Newlines/tabs become spaces, control characters are dropped. Offsets are bytes.
-- Text field keys: Ctrl (Alt on macOS) word moves, Ctrl/Cmd+A/C/X/V, Escape blurs, Enter
-  submits; double click selects a word, triple click all.
+- Text field keys: Ctrl word moves and Ctrl+A/C/X/V, or Alt and Cmd with `Input.mac` (macOS, or
+  a browser on a Mac), Escape blurs, Enter submits; double click selects a word, triple click all.
 - Floating popups (Dropdown list, Tooltip, Modal) use `layout.Float` and ignore clips.
 - `Modal` blocks input under it, keeps focus and Tab inside while open; Escape, `CloseButton`
   or a backdrop click close it with a change.

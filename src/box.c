@@ -6,6 +6,90 @@
 #include <box.h>
 #include "jobs/jobs.h"
 
+#if defined(__APPLE__) || defined(__GLIBC__) || defined(_WIN32)
+#define BOX_CRASH_HANDLER
+#include <signal.h>
+#include <stdlib.h>
+#ifdef _WIN32
+#include <stdio.h>
+#else
+#define BOX_CRASH_FRAMES (64)
+#include <execinfo.h>
+#include <string.h>
+#include <unistd.h>
+#ifdef __APPLE__
+#include <sys/ucontext.h>
+#include <mach/thread_status.h>
+#endif
+#endif
+
+static const char *const box_crash_messages[] = {
+    [SIGABRT] = "Box: SIGABRT\n",
+    [SIGFPE] = "Box: SIGFPE\n",
+    [SIGILL] = "Box: SIGILL\n",
+    [SIGSEGV] = "Box: SIGSEGV\n",
+#ifndef _WIN32
+    [SIGBUS] = "Box: SIGBUS\n",
+    [SIGTRAP] = "Box: SIGTRAP\n",
+#endif
+};
+
+#ifdef _WIN32
+ECS_NORETURN static void box_crash_handler(
+    int sig)
+{
+    signal(sig, SIG_DFL);
+    fputs(box_crash_messages[sig], stderr);
+    flecs_dump_backtrace(stderr);
+    fflush(stderr);
+    raise(sig);
+    _Exit(128 + sig);
+}
+#else
+ECS_NORETURN static void box_crash_handler(
+    int sig,
+    siginfo_t *info,
+    void *ctx)
+{
+    (void)info;
+    signal(sig, SIG_DFL);
+    const char *message = box_crash_messages[sig];
+    ssize_t written = write(STDERR_FILENO, message, strlen(message));
+    (void)written;
+
+    void *frames[BOX_CRASH_FRAMES];
+#if defined(__APPLE__) && (defined(__arm64__) || defined(__x86_64__))
+    ucontext_t *uc = ctx;
+#ifdef __arm64__
+    void *pc = (void*)arm_thread_state64_get_pc(uc->uc_mcontext->__ss);
+    void *lr = (void*)arm_thread_state64_get_lr(uc->uc_mcontext->__ss);
+    void *fp = (void*)arm_thread_state64_get_fp(uc->uc_mcontext->__ss);
+#else
+    void *pc = (void*)uc->uc_mcontext->__ss.__rip;
+    void *lr = NULL;
+    void *fp = (void*)uc->uc_mcontext->__ss.__rbp;
+#endif
+    void **trace = frames + 2;
+    int count = backtrace_from_fp(fp, trace, BOX_CRASH_FRAMES - 2);
+    if (lr && (!count || trace[0] != lr)) {
+        *--trace = lr;
+        count ++;
+    }
+
+    *--trace = pc;
+    count ++;
+#else
+    (void)ctx;
+    void **trace = frames;
+    int count = backtrace(trace, BOX_CRASH_FRAMES);
+#endif
+    backtrace_symbols_fd(trace, count, STDERR_FILENO);
+    raise(sig);
+    _Exit(128 + sig);
+}
+#endif
+#endif
+
 /** Allocate zeroed memory for ecs_os_malloc.
  *
  * flecs script leaves the cache of the for loop slots of a template state uninitialized when it
@@ -24,6 +108,38 @@ static void* box_os_malloc(
 void BoxImport(
     ecs_world_t *world)
 {
+#ifdef BOX_CRASH_HANDLER
+#ifndef _WIN32
+    struct sigaction action = {0};
+    action.sa_sigaction = box_crash_handler;
+    action.sa_flags = SA_SIGINFO | SA_NODEFER;
+    sigemptyset(&action.sa_mask);
+#ifdef __GLIBC__
+    void *frame;
+    backtrace(&frame, 1);
+#endif
+#endif
+
+    int count = ECS_SIZEOF(box_crash_messages) / ECS_SIZEOF(box_crash_messages[0]);
+    for (int sig = 1; sig < count; sig ++) {
+        if (!box_crash_messages[sig]) {
+            continue;
+        }
+
+#ifdef _WIN32
+        void (*prev)(int) = signal(sig, box_crash_handler);
+        if (prev != SIG_DFL && prev != SIG_ERR) {
+            signal(sig, prev);
+        }
+#else
+        struct sigaction prev;
+        if (!sigaction(sig, NULL, &prev) && prev.sa_handler == SIG_DFL) {
+            sigaction(sig, &action, NULL);
+        }
+#endif
+    }
+#endif
+
     ecs_os_api.malloc_ = box_os_malloc;
     ECS_IMPORT(world, FlecsScriptMath);
     ECS_IMPORT(world, BoxTask);
@@ -47,6 +163,7 @@ void BoxImport(
     ECS_IMPORT(world, BoxJobs);
     ECS_IMPORT(world, BoxTexture);
     ECS_IMPORT(world, BoxTerrain);
+    ECS_IMPORT(world, BoxTiles);
     ECS_IMPORT(world, BoxMesh);
     ECS_IMPORT(world, BoxText);
     ECS_IMPORT(world, BoxRender);

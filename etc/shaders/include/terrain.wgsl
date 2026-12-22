@@ -17,21 +17,13 @@ struct TerrainVertex {
     normal: vec3f,
 };
 
-// Morph factor a bake forces on the vertices of its tile (vs_terrain_bake), below 0 for the
-// morph of the distance to the focus.
-var<private> terrain_forced_morph: f32 = -1.0;
-
-// Grid steps a bake moves the vertices on the edges of its tile outward, so the texels on the
-// edges of its cell are inside the triangles (vs_terrain_bake).
-var<private> terrain_pad: f32 = 0.0;
-
 // Grid position of the vertex terrain_vertex placed last, in vertex steps from the first vertex.
 var<private> terrain_grid: vec2f = vec2f(0.0);
 
 // The values of the surface of a tile its vertices read, p[1] to p[5] of its SurfaceData: grid
 // its slot, the floats per row of its heights, the texels per row and the vertices per edge;
 // morph the focus relative to its center and the distances where its morph starts and ends;
-// masks x 1 when its masks weigh the layers of a TextureBlend; shape its size, the skirt depth,
+// masks x 1 when it draws the palette of a biome; shape its size, the skirt depth,
 // its level and 1 when bounded; clip the extent of a bounded terrain relative to its center.
 struct TerrainTileParams {
     grid: vec4f,
@@ -80,8 +72,12 @@ fn terrain_height_of(grid: vec4f, g: vec2f) -> f32 {
     let a = t - f;
     let x = i32(f.x);
     let z = i32(f.y);
-    let top = mix(terrain_grid_texel(grid, slot, x, z), terrain_grid_texel(grid, slot, x + 1, z),
-        a.x);
+    let v = terrain_grid_texel(grid, slot, x, z);
+    if (all(a == vec2f(0.0))) {
+        return v;
+    }
+
+    let top = mix(v, terrain_grid_texel(grid, slot, x + 1, z), a.x);
     let bottom = mix(terrain_grid_texel(grid, slot, x, z + 1),
         terrain_grid_texel(grid, slot, x + 1, z + 1), a.x);
     return mix(top, bottom, a.y);
@@ -96,8 +92,12 @@ fn terrain_rough_of(grid: vec4f, g: vec2f) -> f32 {
     let a = t - f;
     let x = i32(f.x);
     let z = i32(f.y);
-    let top = mix(terrain_grid_rough_texel(grid, slot, x, z),
-        terrain_grid_rough_texel(grid, slot, x + 1, z), a.x);
+    let v = terrain_grid_rough_texel(grid, slot, x, z);
+    if (all(a == vec2f(0.0))) {
+        return v;
+    }
+
+    let top = mix(v, terrain_grid_rough_texel(grid, slot, x + 1, z), a.x);
     let bottom = mix(terrain_grid_rough_texel(grid, slot, x, z + 1),
         terrain_grid_rough_texel(grid, slot, x + 1, z + 1), a.x);
     return mix(top, bottom, a.y);
@@ -106,27 +106,26 @@ fn terrain_rough_of(grid: vec4f, g: vec2f) -> f32 {
 // Height at a position on the grid of a tile, from its heights toward those of the next coarser
 // level by the morph factor.
 fn terrain_morphed_of(grid: vec4f, g: vec2f, k: f32) -> f32 {
-    return mix(terrain_height_of(grid, g), terrain_rough_of(grid, g), k);
+    if (k == 1.0) {
+        return terrain_rough_of(grid, g);
+    }
+
+    let h = terrain_height_of(grid, g);
+    if (k == 0.0) {
+        return h;
+    }
+
+    return mix(h, terrain_rough_of(grid, g), k);
 }
 
-// Morph factor of a vertex of a tile at grid position g (in vertex steps), from the distance of
-// its offset from the center of the tile to the focus; terrain_forced_morph when a bake forces
-// one.
 fn terrain_morph_of(t: TerrainTileParams, g: vec2f) -> f32 {
     let n = t.grid.w - 1.0;
     let offset = (g / n - vec2f(0.5)) * t.shape.x;
     let d = length(offset - t.morph.xy);
     let span = max(t.morph.w - t.morph.z, 1e-4);
-    var k = clamp((d - t.morph.z) / span, 0.0, 1.0);
-    if (terrain_forced_morph >= 0.0) {
-        k = terrain_forced_morph;
-    }
-    return k;
+    return clamp((d - t.morph.z) / span, 0.0, 1.0);
 }
 
-// Grid position of a vertex of a tile: g in vertex steps slid onto its even neighbours by the
-// morph factor k (CDLOD), clamped to a bounded terrain and moved out by terrain_pad on the
-// edges. Sets terrain_grid.
 fn terrain_slide(t: TerrainTileParams, g: vec2f, k: f32) -> vec2f {
     let n = t.grid.w - 1.0;
     var m = g - fract(g * 0.5) * 2.0 * k;
@@ -135,8 +134,6 @@ fn terrain_slide(t: TerrainTileParams, g: vec2f, k: f32) -> vec2f {
         let hi = (t.clip.zw / t.shape.x + vec2f(0.5)) * n;
         m = clamp(m, lo, hi);
     }
-    m += select(vec2f(0.0), vec2f(-terrain_pad), g <= vec2f(0.0)) +
-        select(vec2f(0.0), vec2f(terrain_pad), g >= vec2f(n));
     terrain_grid = m;
     return m;
 }

@@ -44,6 +44,7 @@ struct box_window_t {
     float refresh;                    /**< Refresh rate of the display when last read */
     int32_t refresh_moves;            /**< box_window_moves at the last read, -1 never */
     double refresh_time;              /**< glfw time when the refresh rate was read */
+    uint32_t id;                      /**< Id of the window, unique in the process */
 };
 
 /** Windows open in the process, glfw terminates when the last one closes */
@@ -52,6 +53,9 @@ static int32_t box_window_count = 0;
 /** Moves and resizes of windows and changes of the monitors, which may change the display a
  * window is on */
 static int32_t box_window_moves = 0;
+
+/** Id of the window that was opened last */
+static uint32_t box_window_last_id = 0;
 
 /** Count a move of a window.
  *
@@ -180,6 +184,7 @@ box_window_t* box_window_new(
     result->window = window;
     result->layer = box_window_metal_layer(window);
     result->refresh_moves = -1;
+    result->id = ++ box_window_last_id;
     glfwSetWindowPosCallback(window, box_window_moved);
     box_window_count ++;
     result->input.world = ECS_CONST_CAST(ecs_world_t*, ecs_get_world(world));
@@ -200,6 +205,38 @@ void box_window_free(
     if (!box_window_count) {
         glfwTerminate();
     }
+}
+
+void box_window_retire(
+    box_window_t *window)
+{
+    window->input.surface = 0;
+}
+
+void box_window_adopt(
+    box_window_t *window,
+    ecs_world_t *world,
+    ecs_entity_t surface)
+{
+    window->input.world = ECS_CONST_CAST(ecs_world_t*, ecs_get_world(world));
+    window->input.surface = surface;
+}
+
+uint32_t box_window_id(
+    box_window_t *window)
+{
+    return window->id;
+}
+
+void box_window_position(
+    box_window_t *window,
+    int32_t *x,
+    int32_t *y)
+{
+    int wx = 0, wy = 0;
+    glfwGetWindowPos(window->window, &wx, &wy);
+    *x = wx;
+    *y = wy;
 }
 
 void box_window_poll(void)
@@ -299,8 +336,12 @@ bool box_window_closed(
 #include <emscripten/emscripten.h>
 
 struct box_window_t {
-    ecs_entity_t surface;
+    ecs_entity_t surface;   /**< Surface that presents to the canvas, 0 while it is retired */
+    uint32_t id;            /**< Id of the window, unique in the process */
 };
+
+/** Id of the window that was opened last */
+static uint32_t box_window_last_id = 0;
 
 EM_JS(bool, box_window_canvas, (int32_t *out), {
     var c = typeof document !== 'undefined' ? document.querySelector('#canvas') : null;
@@ -333,6 +374,7 @@ box_window_t* box_window_new(
     if (box_window_canvas(size)) {
         result = ecs_os_calloc_t(box_window_t);
         result->surface = surface;
+        result->id = ++ box_window_last_id;
     }
 
     return result;
@@ -342,6 +384,27 @@ void box_window_free(
     box_window_t *window)
 {
     ecs_os_free(window);
+}
+
+void box_window_retire(
+    box_window_t *window)
+{
+    window->surface = 0;
+}
+
+void box_window_adopt(
+    box_window_t *window,
+    ecs_world_t *world,
+    ecs_entity_t surface)
+{
+    box_input_web_attach(ECS_CONST_CAST(ecs_world_t*, ecs_get_world(world)), surface);
+    window->surface = surface;
+}
+
+uint32_t box_window_id(
+    box_window_t *window)
+{
+    return window->id;
 }
 
 void box_window_measure(
@@ -383,6 +446,30 @@ void box_window_free(
     (void)window;
 }
 
+void box_window_retire(
+    box_window_t *window)
+{
+    (void)window;
+}
+
+void box_window_adopt(
+    box_window_t *window,
+    ecs_world_t *world,
+    ecs_entity_t surface)
+{
+    (void)window;
+    (void)world;
+    (void)surface;
+}
+
+uint32_t box_window_id(
+    box_window_t *window)
+{
+    (void)window;
+
+    return 0;
+}
+
 void box_window_measure(
     box_window_t *window,
     int32_t *width,
@@ -401,6 +488,16 @@ void box_window_measure(
 
 void box_window_poll(void)
 {
+}
+
+void box_window_position(
+    box_window_t *window,
+    int32_t *x,
+    int32_t *y)
+{
+    (void)window;
+    *x = 0;
+    *y = 0;
 }
 
 void box_window_resize(

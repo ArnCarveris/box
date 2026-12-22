@@ -1,0 +1,53 @@
+module box.toolkit
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.input
+using box.ui
+using box.types
+using box.std
+
+// The edge between two parts of the workspace. Dragging it runs the command line with the
+// movement of the pointer in points: right is positive for a vertical edge, up for a
+// horizontal one
+template Splitter : Hot {
+  prop vertical: bool = true
+  prop command: string = ""
+
+  Layout: {direction: vertical ? Row : Column, h: Center, v: Middle}
+
+  if vertical {
+    Item: {width: {mode: Fixed, value: 5}, height: {mode: Grow}}
+    Cursor: {CursorResizeH}
+  } else {
+    Item: {width: {mode: Grow}, height: {mode: Fixed, value: 5}}
+    Cursor: {CursorResizeV}
+  }
+
+  Rect: {1, 1}
+  Rgb: skin.line
+
+  edge {
+    Item: {width: vertical ? {mode: Fixed, value: down || hover ? 3 : 1} : {mode: Grow},
+      height: vertical ? {mode: Grow} : {mode: Fixed, value: down || hover ? 3 : 1}}
+    Rect: {1, 1}
+    Rgb: down ? skin.accent : hover ? skin.edge : skin.line
+  }
+
+  async {
+    while true {
+      const e = await on.drag(this)
+      const d = vertical ? e.delta_x : -e.delta_y
+
+      if d != 0 {
+        box.command.commands.run("{command} {d}")
+      }
+    }
+  }
+}

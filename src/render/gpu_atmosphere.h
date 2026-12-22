@@ -78,7 +78,7 @@ void box_gpu_atmosphere_environment(
     const box_render_packet_t *packet);
 
 /** Record the sky view and then the aerial perspective pass of a view whose scene has built
- * atmosphere LUTs, before its forward pass, and the fog in scatter color when it runs a
+ * atmosphere LUTs, before its forward pass, and the fog in scatter color when it has a
  * HeightFog whose atmosphere is that of its scene; other views record nothing.
  *
  * A view whose uniforms and LUTs are those its passes last ran with records nothing either: its
@@ -109,9 +109,20 @@ bool box_gpu_atmosphere_sky(
     box_gpu_t *gpu,
     const box_render_view_t *v);
 
+/** Check whether the HeightFog of a view takes its in scatter color from the atmosphere the
+ * view renders, which box_gpu_atmosphere_view then writes in this packet.
+ *
+ * @param gpu The backend
+ * @param v The view
+ * @return Whether the view has such a fog
+ */
+bool box_gpu_atmosphere_fogs(
+    box_gpu_t *gpu,
+    const box_render_view_t *v);
+
 /** Get the fog in scatter color of a view in a target: a 2x1 image of the ambient and the glow
  * toward the main light of the atmosphere, written by box_gpu_atmosphere_view in this packet
- * for a view that renders its atmosphere and runs a HeightFog that refers to it.
+ * for a view that renders its atmosphere and has a HeightFog that refers to it.
  *
  * @param gpu The backend
  * @param t The target
@@ -119,7 +130,7 @@ bool box_gpu_atmosphere_sky(
  * @param v The view
  * @return The image, NULL when the view has none in this packet
  */
-WGPUTextureView box_gpu_atmosphere_fog(
+WGPUTexture box_gpu_atmosphere_fog(
     box_gpu_t *gpu,
     const box_gpu_target_t *t,
     const box_render_packet_t *packet,

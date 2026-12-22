@@ -15,6 +15,8 @@ using box.material
 using box.text
 using box.picking
 using box.ui
+using box.std
+using box.toolkit
 
 query windows { Surface, !(flecs.core.ChildOf, box.editor) }
 
@@ -32,19 +34,20 @@ template MenuBar {
   logo {
     Layout: {direction: Row, h: Center, v: Middle}
     Item: {width: {mode: Fixed, value: 26}, height: {mode: Fixed, value: skin.menu_h}}
-    Icon mark(name: "local", size: 16, color: skin.accent)
+    box.toolkit.Icon mark(name: "local", size: 16, color: skin.accent)
   }
 
   for i in 0..menu_titles.count() {
     Menu "menu_{i}"(title: menu_titles[i])
   }
 
-  Spring gap()
+  box.toolkit.Spring gap()
 
   scene {
     Layout: {direction: Row, v: Middle, spacing: 6}
-    Icon glyph(name: "scene", size: 14, color: skin.faint)
-    Label name(text: state.scene_file != "" ? state.scene_file : "No scene", color: skin.muted)
+    box.toolkit.Icon glyph(name: "scene", size: 14, color: skin.faint)
+    box.toolkit.Label name(text: state.scene_file != "" ? state.scene_file : "No scene",
+      color: skin.muted)
 
     if unsaved {
       dot {
@@ -53,7 +56,7 @@ template MenuBar {
         Rect: {1, 1}
         Rgb: skin.warn
         Border: {radius: 3.5}
-        Tip hint(text: "Unsaved changes", keys: "Ctrl+S")
+        box.toolkit.Tip hint(text: "Unsaved changes", keys: "Ctrl+S")
       }
     }
   }
@@ -68,56 +71,64 @@ template ToolBar {
   Rgb: skin.header
   InputBlocker
 
-  Segment tools() {
-    IconButton select(icon: "select", tip: "Select", keys: "Q", command: "edit.tool select",
+  box.toolkit.Segment tools() {
+    box.toolkit.IconButton select(icon: "select", tip: "Select", keys: "Q",
+      command: "edit.tool select",
       active: state.tool == "select")
-    IconButton move(icon: "move", tip: "Move", keys: "W", command: "edit.tool move",
+    box.toolkit.IconButton move(icon: "move", tip: "Move", keys: "W", command: "edit.tool move",
       active: state.tool == "move")
-    IconButton rotate(icon: "rotate", tip: "Rotate", keys: "E", command: "edit.tool rotate",
+    box.toolkit.IconButton rotate(icon: "rotate", tip: "Rotate", keys: "E",
+      command: "edit.tool rotate",
       active: state.tool == "rotate")
-    IconButton scale(icon: "scale", tip: "Scale", keys: "R", command: "edit.tool scale",
+    box.toolkit.IconButton scale(icon: "scale", tip: "Scale", keys: "R", command: "edit.tool scale",
       active: state.tool == "scale")
   }
 
-  Segment space() {
-    Button toggle(
+  box.toolkit.Segment space() {
+    box.toolkit.Button toggle(
       icon: state.space == "world" ? "world" : "local",
       label: state.space == "world" ? "World" : "Local", height: 26,
       tip: "Gizmo space", keys: "X", command: "edit.toggle_space", color: skin.muted)
   }
 
-  Segment snapping() {
-    IconButton snap(icon: "snap", tip: "Snapping", keys: "N", command: "edit.toggle_snap",
+  box.toolkit.Segment snapping() {
+    box.toolkit.IconButton snap(icon: "snap", tip: "Snapping", keys: "N",
+      command: "edit.toggle_snap",
       active: state.snap)
-    IconButton grid(icon: "grid", tip: "Grid", keys: "G", command: "edit.toggle_grid",
+    box.toolkit.IconButton grid(icon: "grid", tip: "Grid", keys: "G", command: "edit.toggle_grid",
       active: state.grid)
+    box.toolkit.IconButton effects(icon: "particles", tip: "Effects",
+      command: "edit.toggle_effects", active: state.effects)
   }
 
-  Spring gap_a()
+  box.toolkit.Spring gap_a()
 
-  Segment run() {
-    IconButton play(icon: state.playing ? "stop" : "play",
+  box.toolkit.Segment run() {
+    box.toolkit.IconButton play(icon: state.playing ? "stop" : "play",
       tip: state.playing ? "Stop" : "Play", keys: "Ctrl+P", command: "edit.play",
       active: state.playing, color: state.playing ? skin.text : skin.ok)
-    IconButton pause(icon: "pause", tip: state.paused ? "Resume" : "Pause",
+    box.toolkit.IconButton pause(icon: "pause", tip: state.paused ? "Resume" : "Pause",
       command: "edit.pause", active: state.paused, enabled: state.playing)
   }
 
-  Spring gap_b()
+  box.toolkit.Spring gap_b()
 
-  Segment views() {
-    IconButton one(icon: "layout_1", tip: "One viewport", command: "edit.viewports 1",
+  box.toolkit.Segment views() {
+    box.toolkit.IconButton one(icon: "layout_1", tip: "One viewport", command: "edit.viewports 1",
       active: state.viewports == 1)
-    IconButton two(icon: "layout_2", tip: "Two viewports", command: "edit.viewports 2",
+    box.toolkit.IconButton two(icon: "layout_2", tip: "Two viewports", command: "edit.viewports 2",
       active: state.viewports == 2)
-    IconButton four(icon: "layout_4", tip: "Four viewports", command: "edit.viewports 4",
+    box.toolkit.IconButton four(icon: "layout_4", tip: "Four viewports",
+      command: "edit.viewports 4",
       active: state.viewports == 4)
   }
 
-  Segment history() {
-    IconButton undo(icon: "undo", tip: state.undo.count() > 0 ? "Undo {state.undo.last().label}" :
+  box.toolkit.Segment history() {
+    box.toolkit.IconButton undo(icon: "undo",
+      tip: state.undo.count() > 0 ? "Undo {state.undo.last().label}" :
       "Undo", keys: "Ctrl+Z", command: "edit.undo", enabled: state.undo.count() > 0)
-    IconButton redo(icon: "redo", tip: state.redo.count() > 0 ? "Redo {state.redo.last().label}" :
+    box.toolkit.IconButton redo(icon: "redo",
+      tip: state.redo.count() > 0 ? "Redo {state.redo.last().label}" :
       "Redo", keys: "Ctrl+Shift+Z", command: "edit.redo", enabled: state.redo.count() > 0)
   }
 }
@@ -130,16 +141,20 @@ template StatusBar {
   Rgb: skin.window
   InputBlocker
 
-  Icon glyph(name: "info", size: 13, color: skin.faint)
-  Label message(text: state.status, color: skin.muted, size: skin.small)
-  Spring gap()
+  box.toolkit.Icon glyph(name: state.status_failed ? "error" : "info", size: 13,
+    color: state.status_failed ? skin.danger : skin.faint)
+  box.toolkit.Label message(text: state.status,
+    color: state.status_failed ? skin.danger : skin.muted,
+    size: skin.small)
+  box.toolkit.Spring gap()
+  JobsIndicator jobs()
 
   if state.selection.count() > 0 {
     KindIcon kind(e: state.active, size: 13)
   }
 
-  Label selected(
-    text: state.selection.count() == 1 ? path_of(state.active) :
+  box.toolkit.Label selected(
+    text: state.selection.count() == 1 ? reflect.path_of(state.active) :
       state.selection.count() > 1 ? "{state.selection.count()} entities selected" : "",
     color: skin.faint, size: skin.small)
 }
@@ -153,7 +168,8 @@ template Workspace {
   KeyCapture
 
   // A key runs the command line the keymap has for it, a text field keeps the keys that do not
-  // run while typing
+  // run while typing. The keys of fly_keys and look_keys are held for flying until they come up
+  // or the focus leaves the widget
   async {
     while true {
       const e = await on.key_down(this)
@@ -167,6 +183,24 @@ template Workspace {
       } else if command != "" {
         box.command.commands.run(command)
       }
+
+      if !typing && !e.ctrl && !e.meta && !e.alt {
+        fly_hold(e.key, true)
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.key_up(this)
+      fly_hold(e.key, false)
+    }
+  }
+
+  async {
+    while true {
+      await on.blur(this)
+      fly_release()
     }
   }
 
@@ -176,7 +210,7 @@ template Workspace {
 
   MenuBar menubar()
   ToolBar toolbar()
-  Divider line()
+  box.toolkit.Divider line()
 
   body {
     const left = dock_panels(state.panels, "left").count() > 0
@@ -192,7 +226,7 @@ template Workspace {
 
       if left {
         Dock dock(side: "left")
-        Splitter edge(command: "edit.resize left")
+        box.toolkit.Splitter edge(command: "edit.resize left")
       }
     }
 
@@ -208,7 +242,7 @@ template Workspace {
           height: {mode: Fixed, value: bottom ? state.bottom_h + 5 : 0}}
 
         if bottom {
-          Splitter edge(vertical: false, command: "edit.resize bottom")
+          box.toolkit.Splitter edge(vertical: false, command: "edit.resize bottom")
           Dock dock(side: "bottom")
         }
       }
@@ -219,13 +253,13 @@ template Workspace {
       Item: {width: {mode: Fixed, value: right ? state.right_w + 5 : 0}, height: {mode: Grow}}
 
       if right {
-        Splitter edge(command: "edit.resize right")
+        box.toolkit.Splitter edge(command: "edit.resize right")
         Dock dock(side: "right")
       }
     }
   }
 
-  Divider line_b()
+  box.toolkit.Divider line_b()
   StatusBar status()
 
   floats {

@@ -648,3 +648,33 @@ void Bevel_face_orientation(void) {
 
     ecs_fini(world);
 }
+
+void Bevel_projected_rim(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, BoxGeometry);
+    box_mesh_cache_t *cache = box_mesh_cache_of(world);
+    for (int32_t i = 0; i < 3; i ++) {
+        ecs_entity_t e = ecs_new(world);
+        if (i == 0) {
+            ecs_set(world, e, RoundedBox, {.x = 2, .y = 1, .z = 4,
+                .radius = 0.125f, .segments = 4});
+        } else {
+            ecs_set(world, e, Box, {2, 1, 4});
+            ecs_set(world, e, Bevel, {.radius = i == 1 ? 0.125f : 0,
+                .top_front = 0.125f, .segments = 4});
+        }
+        uint32_t handle = ecs_get(world, e, ShapeMesh)->mesh;
+        uint32_t reduced = box_mesh_cache_lod(cache, handle, 1);
+        uint32_t flat = box_mesh_cache_lod(cache, handle, 2);
+        test_assert(box_mesh_cache_get(cache, reduced)->index_count > 36);
+        test_uint(box_mesh_cache_lod(cache, handle, 3), flat);
+        const box_mesh_t *base = box_mesh_cache_get(cache, handle);
+        const box_mesh_t *mesh = box_mesh_cache_get(cache, flat);
+        test_int(mesh->index_count, 36);
+        for (int32_t k = 0; k < 3; k ++) {
+            test_flt(base->min[k], mesh->min[k]);
+            test_flt(base->max[k], mesh->max[k]);
+        }
+    }
+    ecs_fini(world);
+}

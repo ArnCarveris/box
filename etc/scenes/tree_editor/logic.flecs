@@ -135,7 +135,8 @@ async {
 async {
   while true {
     await on.pressed(actions.randomize)
-    const rng: Rng = {seed: props.seed * 7919 + floor(box.app.Status[box.app.Status].elapsed * 1000)}
+    const rng: Rng = {seed: props.seed * 7919 +
+      floor(box.app.Status[box.app.Status].elapsed * 1000)}
     props.seed = 1 + floor(rng.f(9998))
     edits = edits + 1
   }
@@ -191,7 +192,8 @@ async {
         const foliage = tree.lookup("foliage")
         const bark_busy = bark.has(Status) && bark[Status].load.state == LoadPending
         const foliage_busy = foliage.has(Status) && foliage[Status].load.state == LoadPending
-        growing = (bark_busy || foliage_busy) && box.app.Status[box.app.Status].elapsed - started < 1
+        growing = (bark_busy || foliage_busy) && box.app.Status[box.app.Status].elapsed -
+          started < 1
 
         if growing {
           await next_frame()
@@ -234,7 +236,8 @@ async {
     if foliage.has(Status) {
       const s = foliage[Status]
 
-      if s.load.revision != foliage_status.load.revision || s.load.state != foliage_status.load.state {
+      if s.load.revision != foliage_status.load.revision ||
+        s.load.state != foliage_status.load.state {
         foliage_status = s
       }
     }

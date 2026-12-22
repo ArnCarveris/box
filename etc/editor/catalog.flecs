@@ -9,13 +9,15 @@ using box.std
 using box.material
 
 export const asset_kinds: string[] =
-  ["scene", "template", "prefab", "material", "script", "image", "model", "font", "audio",
-   "shader"]
+  ["scene", "template", "prefab", "material", "tiles", "script", "image", "model", "font",
+   "audio", "shader"]
 
-// The kind of a file by its extension. A script in a folder named scenes is a scene
+// The kind of a file by its extension. A script in a folder named scenes is a scene and one in
+// a folder named tiles the kind of a tile terrain
 fn file_kind(path: string) -> string {
   const ext = fs.ext(path).lower()
-  ext == "flecs" ? (fs.base(fs.dir(path)) == "scenes" ? "scene" : "script") :
+  const folder = fs.base(fs.dir(path))
+  ext == "flecs" ? (folder == "scenes" ? "scene" : folder == "tiles" ? "tiles" : "script") :
   ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "svg" || ext == "hdr" ||
     ext == "dds" ? "image" :
   ext == "ttf" || ext == "otf" ? "font" :
@@ -27,7 +29,7 @@ fn file_kind(path: string) -> string {
 // The title of a kind of asset, as the browser lists it
 fn kind_title(kind: string) -> string {
   kind == "scene" ? "Scenes" : kind == "template" ? "Templates" : kind == "prefab" ? "Prefabs" :
-  kind == "material" ? "Materials" : kind == "script" ? "Scripts" :
+  kind == "material" ? "Materials" : kind == "tiles" ? "Tiles" : kind == "script" ? "Scripts" :
   kind == "image" ? "Images" : kind == "model" ? "Models" : kind == "font" ? "Fonts" :
   kind == "audio" ? "Audio" : kind == "shader" ? "Shaders" : kind == "dir" ? "Folders" : "Files"
 }
@@ -35,7 +37,7 @@ fn kind_title(kind: string) -> string {
 // The icon of a kind of asset
 fn asset_icon(kind: string) -> string {
   kind == "dir" ? "folder_fill" : kind == "scene" ? "scene" : kind == "template" ? "template" :
-  kind == "prefab" ? "instance" : kind == "material" ? "material" :
+  kind == "prefab" ? "instance" : kind == "material" ? "material" : kind == "tiles" ? "tiles" :
   kind == "script" ? "script" : kind == "image" ? "image" : kind == "model" ? "model" :
   kind == "font" ? "font" : kind == "audio" ? "sound" : kind == "shader" ? "shader" : "file"
 }
@@ -44,6 +46,7 @@ fn asset_icon(kind: string) -> string {
 fn asset_tint(kind: string) -> Rgb {
   kind == "dir" ? tint_folder : kind == "scene" ? tint_mesh :
   kind == "template" || kind == "prefab" ? tint_template : kind == "material" ? tint_material :
+  kind == "tiles" ? tint_terrain :
   kind == "script" ? tint_script : kind == "image" ? tint_material : kind == "model" ? tint_ui :
   kind == "font" ? tint_light : kind == "audio" ? tint_sound : kind == "shader" ? tint_effect :
   tint_module
@@ -99,9 +102,10 @@ fn editable_scripts() -> entity[] {
 
   for info in scripts(root) {
     const p = info.script.path()
+    const f = fs.relative(info.filename)
 
-    if !p.starts_with("box.") && !p.starts_with("flecs.") && info.filename != "" &&
-      !info.filename.starts_with("etc/editor") && !info.filename.starts_with("etc/commands")
+    if !p.starts_with("box.") && !p.starts_with("flecs.") && f != "" &&
+      !f.starts_with("etc/editor") && !f.starts_with("etc/commands")
     {
       list.push(info.script)
     }
@@ -135,28 +139,12 @@ fn error_line(message: string) -> i32 {
   line
 }
 
-fn loaded_script(file: string) -> entity {
-  const root: entity = 0
-  const dir = fs.dir(file).replace("/", ".")
-  const name = fs.base(file).replace(".", "\\.")
-  const s = root.lookup(dir != "" ? "{dir}.{name}" : name)
-  mut result: entity = 0
-
-  if s != 0 {
-    if s.has(flecs.script.Script) {
-      result = s
-    }
-  }
-
-  result
-}
-
 fn include_files(out: string[], file: string, depth: i32) -> string[] {
   mut list = out
 
   if file != "" && !list.contains(file) && depth < 16 {
     list.push(file)
-    const s = loaded_script(file)
+    const s = box.command.commands.script_of(file)
     const dir = fs.dir(file)
 
     if s != 0 {
@@ -181,13 +169,21 @@ fn scene_files() -> string[] {
 }
 
 fn asset_in_use(path: string) -> bool {
-  scene_files().any((f) -> { f == path || f.starts_with("{path}/") })
+  scene_files().any((f) -> { fs.within(f, path) })
 }
 
 fn script_file(s: entity) -> string {
   const root: entity = 0
   const found = scripts(root).filter((i) -> { i.script == s })
-  found.count() > 0 ? found[0].filename : ""
+  found.count() > 0 ? fs.relative(found[0].filename) : ""
+}
+
+// Whether a script is one of the engine or of the editor, which the editor does not edit
+fn engine_script(s: entity) -> bool {
+  const p = s.path()
+  const f = script_file(s)
+  p.starts_with("box.") || p.starts_with("flecs.") || f.starts_with("etc/editor") ||
+    f.starts_with("etc/commands")
 }
 
 // The template or prefab of a path in the asset index, the one of a file the scene includes
@@ -217,7 +213,7 @@ fn scan_templates() -> Asset[] {
   mut list: Asset[] = []
 
   for info in scripts(root) {
-    const f = info.filename
+    const f = fs.relative(info.filename)
 
     if f != "" && !f.starts_with("{state.asset_root}/") && !f.starts_with("etc/editor") &&
       !f.starts_with("etc/commands") && !files.contains(f)
@@ -390,9 +386,5 @@ fn asset_rename_problem(path: string, name: string) -> string {
 }
 
 fn moved_path(p: string, from: string, to: string) -> string {
-  p == from ? to : p.starts_with("{from}/") ? "{to}{p.sub(from.len(), p.len())}" : p
-}
-
-fn gone_path(p: string, path: string) -> bool {
-  p == path || p.starts_with("{path}/")
+  fs.within(p, from) ? "{to}{p.sub(from.len(), p.len())}" : p
 }

@@ -8,6 +8,8 @@
 module box.editor
 
 using flecs.script
+using flecs.script.math
+using box.types
 using box.input
 
 struct KeyBind(key: string, code: Key, ctrl: bool, shift: bool, command: string,
@@ -22,6 +24,9 @@ export const keymap: KeyBind[] = [
   {"n", N, false, false, "edit.toggle_snap", "Tools", "Toggle snapping"},
   {"g", G, false, false, "edit.toggle_grid", "Tools", "Toggle grid"},
   {"f", F, false, false, "edit.frame", "View", "Frame selection"},
+  {"End", End, false, false, "edit.snap_to_ground", "Tools", "Snap to ground"},
+  {"End", End, false, true, "edit.snap_to_ground_aligned", "Tools",
+    "Snap to ground aligned to its normal"},
   {"Escape", Escape, false, false, "edit.escape", "Selection", "Deselect"},
   {"a", A, true, false, "edit.select_all", "Selection", "Select all"},
   {"ArrowDown", Down, false, false, "edit.select_next", "Selection", "Select next in hierarchy"},
@@ -36,8 +41,8 @@ export const keymap: KeyBind[] = [
   {"x", X, true, false, "edit.cut", "Edit", "Cut"},
   {"v", V, true, false, "edit.paste", "Edit", "Paste"},
   {"d", D, true, false, "edit.duplicate", "Edit", "Duplicate"},
-  {"Delete", Delete, false, false, "edit.delete", "Edit", "Delete"},
-  {"Backspace", Backspace, false, false, "edit.delete", "Edit", "Delete"},
+  {"Delete", Delete, false, false, "edit.erase", "Edit", "Delete"},
+  {"Backspace", Backspace, false, false, "edit.erase", "Edit", "Delete"},
   {"n", N, true, true, "edit.create_kind empty", "Edit", "New empty entity"},
   {"n", N, true, false, "edit.new_untitled", "Scene", "New scene", true},
   {"o", O, true, false, "edit.browse_scenes", "Scene", "Open scene", true},
@@ -46,8 +51,9 @@ export const keymap: KeyBind[] = [
   {"p", P, true, true, "edit.palette", "View", "Command palette", true}
 ]
 
-// What the mouse does in a viewport, for the list of shortcuts
-export const mouse_binds: KeyBind[] = [
+// What the mouse does in a viewport and the keys of fly_keys, look_keys and Shift while nothing
+// is selected, for the list of shortcuts
+export const view_binds: KeyBind[] = [
   {"Click", None, false, false, "", "Viewport", "Select"},
   {"Ctrl+Click", None, false, false, "", "Viewport", "Toggle in selection"},
   {"Right drag", None, false, false, "", "Viewport", "Orbit"},
@@ -57,13 +63,167 @@ export const mouse_binds: KeyBind[] = [
   {"Wheel", None, false, false, "", "Viewport", "Zoom"},
   {"Right click", None, false, false, "", "Viewport", "Context menu"},
   {"Click axis", None, false, false, "", "Viewport", "Look along axis"},
-  {"Shift+Click axis", None, false, false, "", "Viewport", "Look along opposite axis"}
+  {"Shift+Click axis", None, false, false, "", "Viewport", "Look along opposite axis"},
+  {"w", W, false, false, "", "Fly and turn with no selection", "Forward"},
+  {"s", S, false, false, "", "Fly and turn with no selection", "Back"},
+  {"a", A, false, false, "", "Fly and turn with no selection", "Left"},
+  {"d", D, false, false, "", "Fly and turn with no selection", "Right"},
+  {"q", Q, false, false, "", "Fly and turn with no selection", "Down"},
+  {"e", E, false, false, "", "Fly and turn with no selection", "Up"},
+  {"ArrowLeft", Left, false, false, "", "Fly and turn with no selection", "Turn left"},
+  {"ArrowRight", Right, false, false, "", "Fly and turn with no selection", "Turn right"},
+  {"ArrowUp", Up, false, false, "", "Fly and turn with no selection", "Look up"},
+  {"ArrowDown", Down, false, false, "", "Fly and turn with no selection", "Look down"},
+  {"Shift", ShiftLeft, false, false, "", "Fly and turn with no selection",
+    "Fly faster, turn slower"}
 ]
 
+// A key that flies the camera of a viewport while it is held: x to the right of the camera, y up
+// in the world and z ahead of it along the ground, see the fly command
+struct FlyKey(key: string, code: Key, x: f32, y: f32, z: f32)
+
+export const fly_keys: FlyKey[] = [
+  {"w", W, 0, 0, 1},
+  {"s", S, 0, 0, -1},
+  {"a", A, -1, 0, 0},
+  {"d", D, 1, 0, 0},
+  {"q", Q, 0, -1, 0},
+  {"e", E, 0, 1, 0}
+]
+
+// A key that turns the camera of a viewport while it is held, like the arrow keys of the camera
+// controller of the engine: yaw to the left and pitch up are positive. An orthographic view
+// cannot turn, its keys fly it to the side with yaw and along its view with pitch instead
+struct LookKey(key: string, code: Key, yaw: f32, pitch: f32)
+
+export const look_keys: LookKey[] = [
+  {"ArrowLeft", Left, 1, 0},
+  {"ArrowRight", Right, -1, 0},
+  {"ArrowUp", Up, 0, 1},
+  {"ArrowDown", Down, 0, -1}
+]
+
+// How fast the camera controller of the engine turns in radians per second, how quickly its turn
+// speeds up and slows down, how far short of straight up or down the pitch stops, and how much
+// Shift slows the yaw
+export const look_speed: f32 = 1.5
+export const look_accel: f32 = 5
+export const look_decel: f32 = 15
+export const look_pitch_max: f32 = PI / 2 - 0.05
+export const look_slow: f32 = 0.33
+
+// Whether the keys of fly_keys and look_keys fly or turn the camera: while nothing is selected,
+// no text field has the focus and the game does not play
+fn fly_ready(typing: bool) -> bool {
+  !typing && !state.playing && state.selection.count() == 0
+}
+
+// Whether a key value is a key of fly_keys or look_keys, or Shift, which flies faster
+fn fly_key(key: string) -> bool {
+  const k = key.len() == 1 ? key.lower() : key
+  k == "Shift" || fly_keys.any((f) -> { f.key == k }) || look_keys.any((f) -> { f.key == k })
+}
+
 // Whether a key runs: a global key always, any other while no text field has the focus and the
-// game does not play
+// game does not play, unless it flies the camera
 fn key_runs(b: KeyBind, typing: bool) -> bool {
-  b.global || (!typing && !state.playing)
+  const flies = !b.ctrl && !b.shift && fly_ready(typing) && fly_key(b.key)
+  b.global || (!typing && !state.playing && !flies)
+}
+
+// Hold or let go of a key of fly_keys, look_keys or Shift while a widget of the editor has the
+// focus, which keeps it from Input
+fn fly_hold(key: string, down: bool) -> bool {
+  const k = key.len() == 1 ? key.lower() : key
+  const held = state.fly_held.contains(k)
+
+  if fly_key(k) && down && !held {
+    mut next = state.fly_held
+    next.push(k)
+    state.fly_held = next
+  } else if held && !down {
+    state.fly_held = state.fly_held.filter((h) -> { h != k })
+  }
+
+  down
+}
+
+// Let go of the keys of fly_keys, look_keys and Shift that are held while a widget of the editor
+// has the focus
+fn fly_release() -> bool {
+  const any = state.fly_held.count() > 0
+
+  if any {
+    state.fly_held = []
+  }
+
+  any
+}
+
+// Whether a key is held, while a widget of the editor has the focus or while none has
+fn key_held(key: string, code: Key) -> bool {
+  state.fly_held.contains(key) || box.input.Input[box.input.Input].keys[code].down
+}
+
+// Whether Ctrl, Alt or Super is held, which stops the keys of fly_keys and look_keys while no
+// widget of the editor has the focus
+fn fly_chord() -> bool {
+  const keys = box.input.Input[box.input.Input].keys
+  keys[Key.CtrlLeft].down || keys[Key.CtrlRight].down || keys[Key.AltLeft].down ||
+    keys[Key.AltRight].down || keys[Key.SuperLeft].down || keys[Key.SuperRight].down
+}
+
+// Whether Shift is held
+fn fly_fast() -> bool {
+  const keys = box.input.Input[box.input.Input].keys
+  state.fly_held.contains("Shift") || keys[Key.ShiftLeft].down || keys[Key.ShiftRight].down
+}
+
+// The direction the held keys of fly_keys fly the camera in, see FlyKey, four times as long
+// while Shift is held. The arrow keys fly an orthographic view as well, see LookKey
+fn fly_input(ortho: bool) -> vec3 {
+  const chord = fly_chord()
+  mut x: f32 = 0
+  mut y: f32 = 0
+  mut z: f32 = 0
+
+  for k in fly_keys {
+    if !chord && key_held(k.key, k.code) {
+      x += k.x
+      y += k.y
+      z += k.z
+    }
+  }
+
+  for k in look_keys {
+    if ortho && !chord && key_held(k.key, k.code) {
+      x -= k.yaw
+      z += k.pitch
+    }
+  }
+
+  const len = sqrt(x * x + y * y + z * z)
+  const scale: f32 = len > 0 ? (fly_fast() ? 4 : 1) / len : 0
+  {x * scale, y * scale, z * scale}
+}
+
+// The yaw and pitch the held keys of look_keys turn the camera at, in radians per second, see
+// LookKey. Shift slows the yaw
+fn look_input(ortho: bool) -> vec2 {
+  const chord = fly_chord()
+  mut yaw: f32 = 0
+  mut pitch: f32 = 0
+
+  for k in look_keys {
+    if !ortho && !chord && key_held(k.key, k.code) {
+      yaw += k.yaw
+      pitch += k.pitch
+    }
+  }
+
+  const len = sqrt(yaw * yaw + pitch * pitch)
+  const scale: f32 = len > 0 ? look_speed / len : 0
+  {yaw * scale * (fly_fast() ? look_slow : 1), pitch * scale}
 }
 
 // The command line of a key, empty when the key has none or does not run now

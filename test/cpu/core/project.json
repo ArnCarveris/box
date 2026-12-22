@@ -16,6 +16,7 @@
             "../../../src/render",
             "../../../src/texture",
             "../../../src/terrain",
+            "../../../src/tile_terrain",
             "../../../src/grass",
             "../../../src/geometry"
         ]
@@ -110,6 +111,31 @@
                     "no_sleep_within_budget",
                     "budget_above_one_core",
                     "never_sleeps"
+                ]
+            },
+            {
+                "id": "JobGroup",
+                "setup": true,
+                "testcases": [
+                    "group_entity",
+                    "submit_counts",
+                    "failure_counts",
+                    "restart_resets_counts",
+                    "job_for_target",
+                    "quick_job_makes_no_entity",
+                    "failed_job_kept",
+                    "failed_job_target_deleted",
+                    "report_counts",
+                    "end_without_report_makes_no_group",
+                    "counted_ignores_report",
+                    "unchanged_not_written",
+                    "job_system_counts",
+                    "job_system_failure",
+                    "group_without_task",
+                    "jobs_function",
+                    "font_loads_finish",
+                    "count_from_observer_written",
+                    "report_from_system_makes_group"
                 ]
             },
             {
@@ -285,6 +311,7 @@
                 "testcases": [
                     "polls_every_frame",
                     "disabled",
+                    "no_hot_reload_option",
                     "shared_file_counts_once",
                     "new_path_stops_watching",
                     "remove_stops_watching",
@@ -297,7 +324,21 @@
                     "stop_watching_during_pass",
                     "stale_registration_starts_pass",
                     "restored_while_queued_reloads_once",
-                    "restored_between_passes_reloads_once"
+                    "restored_between_passes_reloads_once",
+                    "hot_reload_script",
+                    "hot_reload_unsaved_script",
+                    "hot_reload_included_script",
+                    "hot_reload_parse_error"
+                ]
+            },
+            {
+                "id": "FileName",
+                "testcases": [
+                    "relative_kept",
+                    "relative_in_cwd",
+                    "relative_in_ancestor",
+                    "relative_shadowed",
+                    "relative_outside_project"
                 ]
             },
             {
@@ -312,7 +353,25 @@
                     "texture_ready",
                     "remove_deletes_grid",
                     "delete_releases_grid",
-                    "script"
+                    "script",
+                    "paint_tile",
+                    "paint_brush",
+                    "paint_line",
+                    "paint_edge",
+                    "paint_keeps_layout",
+                    "paint_short_row",
+                    "resize_grow",
+                    "resize_shrink",
+                    "resize_empty",
+                    "cell_ray",
+                    "cell_transformed",
+                    "cell_miss",
+                    "point",
+                    "script_functions",
+                    "pick",
+                    "image_tiles",
+                    "image_script",
+                    "many_kinds"
                 ]
             },
             {
@@ -333,7 +392,6 @@
                     "script",
                     "masks_graph_windows",
                     "masks_wait_ready",
-                    "masks_blend_surface",
                     "masks_change_remakes_tiles",
                     "sample_window_covers_drawn",
                     "sample_window_follows_focus",
@@ -346,11 +404,24 @@
                 ]
             },
             {
+                "id": "TerrainLevels",
+                "testcases": [
+                    "retained_under_finer",
+                    "retained_not_drawn",
+                    "drawn_unchanged",
+                    "none_without_retain",
+                    "release_drops",
+                    "retained_lean",
+                    "retained_drawn_whole"
+                ]
+            },
+            {
                 "id": "Grass",
                 "testcases": [
                     "script",
                     "resolve",
                     "resolve_clumps",
+                    "roughness",
                     "resolve_fold",
                     "resolve_shadow",
                     "terrain_sampled",
@@ -363,6 +434,7 @@
                     "far_cover",
                     "far_values",
                     "far_of_terrain",
+                    "fars_of_terrain",
                     "shadow_cascades",
                     "shadow_fade",
                     "shadow_thin",
@@ -387,7 +459,13 @@
                     "focus_moves_updates",
                     "readback_updates_status",
                     "request_expires_idle",
-                    "revision"
+                    "request_holds_slow_frames",
+                    "revision",
+                    "reactive_height_after_residency",
+                    "await_callback",
+                    "await_terrain_removed",
+                    "scene_await",
+                    "script_ready"
                 ]
             },
             {
@@ -402,6 +480,10 @@
                     "height_spans_unit",
                     "flat_normal",
                     "normal_zero_strength_flat",
+                    "files_write_and_read",
+                    "files_unrelated_edit_keeps_images",
+                    "files_graph_edit_recomputes_only_it",
+                    "files_removed_graph_prunes_its_image",
                     "normal_green_up",
                     "albedo_ramp",
                     "writes_texture_and_status",
@@ -487,7 +569,14 @@
                     "cpu_eval",
                     "cpu_only_kind_fails",
                     "cpu_rescale",
-                    "cpu_blocks_match_gen"
+                    "cpu_blocks_match_gen",
+                    "cpu_rubble_values",
+                    "cpu_rubble_deterministic",
+                    "cpu_rubble_tiles",
+                    "cpu_rubble_split_merge",
+                    "cpu_hash",
+                    "cpu_curvature",
+                    "stone_nodes_script"
                 ]
             },
             {
@@ -497,6 +586,8 @@
                     "noise_window_elements",
                     "cells_window_elements",
                     "windows_share_structure",
+                    "independent_window_hashes",
+                    "compact_variable_arrays",
                     "spacing",
                     "apron",
                     "plane_kinds_fail",
@@ -615,7 +706,20 @@
                     "validate_value_not_finite",
                     "validate_slope_not_finite",
                     "script_positional",
-                    "script_named"
+                    "script_named",
+                    "insert_in_order",
+                    "insert_close_sets_value",
+                    "insert_into_empty",
+                    "insert_bezier_slope",
+                    "insert_not_finite",
+                    "move_between_neighbours",
+                    "move_keeps_slopes",
+                    "move_close_neighbours_keeps_time",
+                    "erase",
+                    "script_keys_and_samples",
+                    "script_samples_bad_curve",
+                    "script_edits_return_text",
+                    "script_edit_no_curve"
                 ]
             },
             {
@@ -733,7 +837,9 @@
             {
                 "id": "Hooks",
                 "testcases": [
-                    "owning_components_have_hooks"
+                    "owning_components_have_hooks",
+                    "owned_values_compare_by_content",
+                    "script_update_keeps_unchanged_owned_value"
                 ]
             },
             {

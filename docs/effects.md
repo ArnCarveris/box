@@ -13,7 +13,7 @@ image only, so a later UI view stays crisp. Implementation: `src/render/effects.
 | `Bloom` | `intensity` 0.3, `threshold` 1, `threshold_softness` 0, `low_frequency_boost` 0.7, `low_frequency_boost_curvature` 0.95, `high_pass_frequency` 1, `firefly_clamp` 12 (0 off), `temporal` 0 (max 0.95), `max_mip_dimension` 512 (≥8) | Karis-weighted, firefly clamped; `temporal` adds ghosting |
 | `DepthOfField` | `focus_distance` 10, `focus_range` 2, `near_transition` 4, `far_transition` 20, `max_radius` 0.01 (0..0.05, fraction of image height), `near_blur` true, `mode` `DofCamera`, `tilt_center` 0.55, `tilt_band` 0.08, `tilt_transition` 0.3, `tilt_angle` 0 | `DofTiltShift` blurs by screen position (miniature look, `max_radius` 0.015–0.02) |
 | `Gtao` | `radius` 0.5, `falloff_range` 0.615, `final_value_power` 2.2 (0 = none), `quality` `GtaoHigh` (`GtaoLow/Medium/High/Ultra`), `denoise_passes` 1 (0..3), `half_resolution` true | XeGTAO; not a chain pass, see rules |
-| `HeightFog` | `density` 0.1, `falloff` 0.3, `base_height` 0, `max_opacity` 1, `color` 191,158,140, `sun_inscatter` 1, `ambient_inscatter` 1, `atmosphere` 0 | with `atmosphere` set, in-scatter color comes from that sky |
+| `HeightFog` | `density` 0.1, `falloff` 0.3, `base_height` 0, `max_opacity` 1, `color` 191,158,140, `sun_inscatter` 1, `ambient_inscatter` 1, `atmosphere` 0 | with `atmosphere` set, in-scatter color comes from that sky; not a chain pass, see rules |
 | `AutoExposure` | `target_brightness` 0 (use range), `min_brightness` 0.1, `max_brightness` 0.3, `min_log_luma` -8, `max_log_luma` 4, `speed_up` 3, `speed_down` 1, `low_percentile` 0.5, `high_percentile` 0.95, `exposure_compensation` 0, `min_exposure`/`max_exposure` 0 (unbounded) | first frame starts at target, then adapts by frame delta |
 | `Tonemap` | `auto_exposure` (entity, 0 none), `operator_` `PbrNeutral` / `TonyMcMapface` | output linear; Tony McMapface uses a 48³ LUT in `etc/luts` + dither |
 | `ColorGrading` | `temperature` 0, `tint` 0, `exposure` 0 (stops), `contrast` 1, `saturation` 1, `vibrance` 0, `lift` 0, `gamma` 1, `gain` 1, `lut` 0, `lut_strength` 1 | all defaults are no-ops |
@@ -67,21 +67,24 @@ contrast ~1.1).
 ## Order and placement rules
 
 - The view runs entities in list order. An entity holding several components runs them in a fixed
-  order: `HeightFog`, `DepthOfField`, `Bloom`, `AutoExposure`, `Tonemap`, `ColorGrading`,
+  order: `DepthOfField`, `Bloom`, `AutoExposure`, `Tonemap`, `ColorGrading`,
   `ChromaticAberration`, `Vignette`, `Smaa`.
-- Typical chain: fog → DoF → bloom → (exposure) → tonemap → grading → chromatic aberration →
+- Typical chain: DoF → bloom → (exposure) → tonemap → grading → chromatic aberration →
   vignette → SMAA.
-- Before `Tonemap` (HDR): `HeightFog`, `DepthOfField` (bright highlights make bokeh), `Bloom`.
+- Before `Tonemap` (HDR): `DepthOfField` (bright highlights make bokeh), `Bloom`.
 - After `Tonemap`: `ColorGrading` (LUT expects display range; before tonemap contrast pivots on
   0.18 in log space and the LUT clamps), `Vignette`, `Smaa` (edges found on clamped sRGB values).
   `ChromaticAberration` works either side (before: fringes bloom more).
 - `AutoExposure` on an entity with a `Tonemap`, or referenced by `Tonemap.auto_exposure`, scales
-  the tonemap input; alone it is its own pass that scales the image. The histogram skips alpha-0
+  the tonemap input; alone it scales the image. The histogram skips alpha-0
   pixels and pixels below `min_log_luma`.
 - `Gtao` is not a chain pass: it runs between depth prepass and forward pass wherever it is listed;
   only the first enabled one counts. It needs a lit view with a perspective camera (ignored for
   unlit, orthographic, probe/reflection captures); it scales indirect diffuse/specular of opaque and
   alpha-tested meshes only. A view whose only effect is `Gtao` renders without an HDR image.
+- `HeightFog` is not a chain pass either: the forward pass applies it wherever it is listed, only
+  the first enabled one counts. Every surface, particle and the sky is fogged at its own depth,
+  so it comes before every chain pass; with fog volumes it covers them.
 - Skipped entries: `enabled: false`, 0, dead, or `Disabled` effect entities.
 
 ## Gotchas

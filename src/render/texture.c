@@ -162,6 +162,14 @@ void box_render_texture_target(
     }
 }
 
+uint64_t box_render_texture_targets_serial(
+    const ecs_world_t *world)
+{
+    const RenderTargetTextures *t = box_render_target_textures(world);
+
+    return t ? ((uint64_t)t->serial << 32) | (uint32_t)t->live : 0;
+}
+
 uint32_t box_render_texture_target_handle(
     const ecs_world_t *world,
     ecs_entity_t texture)
@@ -304,9 +312,13 @@ static void box_render_texture_graph_send(
         box_render_texture_graph_node_t);
     uint32_t textures = (uint32_t)graph->texture_count * (uint32_t)sizeof(
         box_render_texture_graph_texture_t);
-    box_render_texture_handle_of(t, tex);
+    bool prepare = !tex->entity;
+    if (!prepare) {
+        box_render_texture_handle_of(t, tex);
+    }
+
     box_render_texture_graph_t *desc = box_render_packet_resource(p,
-        BOX_RENDER_TEXTURE_GRAPH, BOX_RENDER_CREATE, tex->handle,
+        BOX_RENDER_TEXTURE_GRAPH, prepare ? BOX_RENDER_PREPARE : BOX_RENDER_CREATE, tex->handle,
         (uint32_t)sizeof(box_render_texture_graph_t) + nodes + (uint32_t)graph->param_size +
         textures);
     desc->width = (uint32_t)graph->width;
@@ -319,6 +331,7 @@ static void box_render_texture_graph_send(
     desc->spacing[1] = graph->spacing[1];
     desc->apron = (uint32_t)graph->apron;
     desc->format = (uint32_t)graph->format;
+    desc->base_only = tex->base_only;
     desc->node_count = (uint32_t)graph->node_count;
     desc->param_size = (uint32_t)graph->param_size;
     desc->structure_hash = graph->structure_hash;
@@ -341,6 +354,7 @@ static void box_render_texture_graph_send(
         out[i].param_size = (uint32_t)node->param_size;
         out[i].texture = node->texture;
         out[i].window = (uint32_t)node->window;
+        out[i].param_hash = node->param_hash;
     }
 
     if (graph->param_size) {
@@ -351,7 +365,7 @@ static void box_render_texture_graph_send(
         (uint8_t*)(out + graph->node_count) + graph->param_size);
     for (i = 0; i < graph->texture_count; i ++) {
         box_texture_graph_texture_t *src = &graph->textures[i];
-        src->handle = box_render_texture_graph_source(world, t, src->entity);
+        src->handle = prepare ? 0 : box_render_texture_graph_source(world, t, src->entity);
         bound[i].handle = src->handle;
         bound[i].flags = src->linear ? BOX_RENDER_TEXTURE_GRAPH_LINEAR : 0u;
     }
@@ -471,7 +485,7 @@ static void box_render_texture_graphs_send(
     box_render_texture_graphs_rebind(world, state, t);
     count = ecs_vec_count(&t->graph_queued);
     queued = ecs_vec_first(&t->graph_queued);
-    if (count) {
+    if (count || ecs_vec_count(&t->graph_programs)) {
         box_render_texture_kinds_send(world, p, t);
         gpu = box_render_gpu(world) != NULL;
     }
@@ -494,6 +508,13 @@ static void box_render_texture_graphs_send(
         }
     }
 
+    for (i = 0; i < ecs_vec_count(&t->graph_programs); i ++) {
+        box_texture_graph_t *graph = *ecs_vec_get_t(&t->graph_programs, box_texture_graph_t*, i);
+        box_render_texture_graph_send(world, p, t, &(box_texture_t){ .graph = graph }, false);
+        box_texture_graph_free(graph);
+    }
+
+    ecs_vec_clear(&t->graph_programs);
     ecs_vec_clear(&t->graph_queued);
 }
 
@@ -583,6 +604,7 @@ static void box_render_texture_graph_outcome(
         goto done;
     }
 
+    t->bind_serial += !tex->sent;
     tex->sent = true;
     tex->revision ++;
     box_texture_readback_touch(t, tex->entity);
@@ -793,8 +815,10 @@ static uint32_t box_render_texture_send(
     desc->height = (uint32_t)tex->height;
     desc->single_channel = tex->single_channel;
     desc->graph = tex->graph_cached && tex->graph;
+    desc->base_only = tex->base_only;
     desc->format = desc->graph ? (uint32_t)tex->graph->format : 0u;
     ecs_os_memcpy(desc + 1, tex->pixels, (ecs_size_t)size);
+    t->bind_serial += !tex->sent;
     tex->sent = true;
     tex->revision ++;
     box_texture_readback_touch(t, tex->entity);
@@ -863,6 +887,7 @@ static void box_render_textures_requeue(
                 *ecs_vec_append_t(NULL, &t->queued, ecs_entity_t) = tex->entity;
             }
 
+            t->bind_serial += tex->sent;
             tex->sent = false;
         }
     }

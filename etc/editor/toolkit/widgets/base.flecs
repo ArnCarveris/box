@@ -1,0 +1,51 @@
+module box.toolkit
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.input
+using box.ui
+using box.types
+using box.std
+
+// A color with an alpha for a Border or a BoxShadow
+fn solid(c: Rgb) -> rgba {
+  {c.r, c.g, c.b, 255}
+}
+
+// Follows the pointer: hover is set while it is over the element, down while it is pressed
+template Hot {
+  mut hover = false
+  mut down = false
+
+  Interactive
+
+  async {
+    while true {
+      await on.enter(this)
+      hover = true
+      await on.leave(this)
+      hover = false
+    }
+  }
+
+  async {
+    while true {
+      await on.press(this)
+      down = true
+      await on.release(this)
+      down = false
+    }
+  }
+}
+
+template FocusOnCreate {
+  async {
+    await focus(this)
+  }
+}

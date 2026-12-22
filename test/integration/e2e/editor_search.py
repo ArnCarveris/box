@@ -41,7 +41,7 @@ def matches(app):
     if app.exec('eval "box.editor.lookup(\\"ui.screen.body.left.dock.body.hierarchy.list.rows'
                 '.more\\") != 0"') != "true":
         return None
-    return parse_value(app.exec("get %s.more.count box.editor.Label.text" % LIST))
+    return parse_value(app.exec("get %s.more.count box.toolkit.Label.text" % LIST))
 
 
 def hit_rows(app):

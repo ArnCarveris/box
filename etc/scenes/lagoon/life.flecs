@@ -316,6 +316,7 @@ assets {
 
 // Flowers, palm leaves and foam patches drifting on the water with the world. Pooled: each slot
 // wraps back up the lagoon and is placed anew. Flat and small, in colors no hazard or coconut has.
+
 // They bob on the swell (swell_phase) and turn with the distance they drifted, not the clock, so
 // they update once a frame
 flotsam {

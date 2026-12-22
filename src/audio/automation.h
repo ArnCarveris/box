@@ -9,8 +9,6 @@
 #include <box.h>
 #include "output.h"
 
-typedef struct box_audio_module_t box_audio_module_t;
-
 /** Seconds between the values an automation samples from its curve, besides its keys */
 #define BOX_AUDIO_AUTOMATION_STEP (0.01)
 

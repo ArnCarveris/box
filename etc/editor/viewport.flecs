@@ -20,6 +20,7 @@ using box.material
 using box.text
 using box.picking
 using box.ui
+using box.toolkit
 
 // The viewports that are shown
 fn shown_views(count: i32, focus: i32) -> i32[] {
@@ -71,6 +72,9 @@ for k in shown_views(state.viewports, state.focus_view) {
       ViewCamera camera(view: k)
 
       Gizmo gizmo(view: k)
+      PaintBrush brush(view: k)
+      MaterialBrush material_brush(view: k)
+      TerrainOverlay overlay(view: k)
 
       for i in 0..state.selection.count() {
         SelectionBox "box_{i}"(e: state.selection[i], view: k,
@@ -78,10 +82,21 @@ for k in shown_views(state.viewports, state.focus_view) {
       }
     }
 
+    points {
+      Scene: {}
+
+      plain { MeshShader: {} }
+      blended { MeshShader: {blend: AlphaBlend} }
+
+      ViewCamera camera(view: k)
+      PathPoints path_points(view: k)
+    }
+
     views {
       const game = state.playing && k == state.view && box.std.reflect.alive(state.game_camera)
       const scene_camera = game ? state.game_camera : root.lookup("box.editor.vp_{k}.camera")
       const gizmo_camera = root.lookup("box.editor.vp_{k}.gizmos.camera")
+      const points_camera = root.lookup("box.editor.vp_{k}.points.camera")
 
       scene_view {
         if state.game_view != 0 {
@@ -110,6 +125,12 @@ for k in shown_views(state.viewports, state.focus_view) {
             camera: gizmo_camera, lighting: {enabled: false}, culling: {enabled: false}, order: 10
           }
         }
+
+        points_view {
+          View: {
+            camera: points_camera, lighting: {enabled: false}, culling: {enabled: false}, order: 11
+          }
+        }
       }
     }
 
@@ -117,14 +138,15 @@ for k in shown_views(state.viewports, state.focus_view) {
       Surface: {
         width: max(r.w, 16), height: max(r.h, 16),
         texture: root.lookup("box.editor.vp_texture_{k}"),
-        view_root: root.lookup("box.editor.vp_{k}.views")
+        view_root: root.lookup("box.editor.vp_{k}.views"),
+        redraw: state.playing ? Always : OnChange
       }
     }
   }
 }
 
 // The end of an axis of the axes of a viewport. A click looks along the axis
-template AxisTip : Hot {
+template AxisTip : box.toolkit.Hot {
   prop view: i32 = 0
   prop axis: i32 = 0
   prop x: f32 = 0
@@ -187,7 +209,7 @@ template AxisWidget {
 }
 
 // The button over a viewport that opens the menu of its view
-template ViewModeButton : Hot {
+template ViewModeButton : box.toolkit.Hot {
   prop view: i32 = 0
 
   const c = view_cam(view)
@@ -200,9 +222,9 @@ template ViewModeButton : Hot {
   Border: {radius: skin.radius}
   Cursor: {CursorPointer}
 
-  Icon glyph(name: cam_ortho(c) ? "layout_1" : "camera", size: 13, color: skin.muted)
-  Label caption(text: mode_title(c.mode), color: skin.text)
-  Icon arrow(name: "chevron_down", size: 11, color: skin.faint)
+  box.toolkit.Icon glyph(name: cam_ortho(c) ? "layout_1" : "camera", size: 13, color: skin.muted)
+  box.toolkit.Label caption(text: mode_title(c.mode), color: skin.text)
+  box.toolkit.Icon arrow(name: "chevron_down", size: 11, color: skin.faint)
 
   async {
     while true {
@@ -225,11 +247,11 @@ template ViewOverlay {
   ViewModeButton mode(view: view)
 }
 
-// One viewport in the workspace: shows its texture, tells the editor where it is, and turns
-// the pointer into commands. The left button picks, the right button or Alt+left orbits, the
-// middle button or Shift+left pans and the wheel zooms. A double click on an instance of a
-// prefab edits the prefab. While the game plays it shows no gizmos, selection or axes and takes
-// neither the focus nor the pointer, so they go to the game
+// One viewport in the workspace: shows its texture, tells the editor where it is, and turns the
+// pointer into commands. The left button picks, or paints tiles while painting, the right button or
+// Alt+left orbits, the middle button or Shift+left pans and the wheel zooms. A double click on an
+// instance of a prefab edits the prefab. While the game plays it shows no gizmos, selection or axes
+// and takes neither the focus nor the pointer, so they go to the game
 template ViewportPanel {
   prop view: i32 = 0
 
@@ -251,7 +273,7 @@ template ViewportPanel {
   ClipChildren
 
   if active {
-    Border: {width: 1, color: solid(skin.accent)}
+    Border: {width: 1, color: box.toolkit.solid(skin.accent)}
   }
 
   ViewOverlay overlay(view: view)
@@ -283,7 +305,11 @@ template ViewportPanel {
 
       const edit = !state.playing
 
-      if edit && (e.buttons == 4 || (e.buttons == 1 && e.alt)) {
+      if edit && e.buttons == 1 && !e.alt && !e.shift && state.paint_stroke {
+        const size = this[box.layout.Bounds]
+        box.command.commands.edit.paint_drag(view, e.local_x + size.width / 2,
+          size.height / 2 - e.local_y)
+      } else if edit && (e.buttons == 4 || (e.buttons == 1 && e.alt)) {
         box.command.commands.edit.orbit(view, e.delta_x, e.delta_y)
       } else if edit && (e.buttons == 2 || (e.buttons == 1 && e.shift)) {
         box.command.commands.edit.pan(view, e.delta_x, e.delta_y)
@@ -303,9 +329,27 @@ template ViewportPanel {
 
   async {
     while true {
-      await on.press(this)
+      const e = await on.press(this)
       moved = 0
       box.command.commands.edit.view_use(view)
+
+      if !state.playing && e.button == 0 && !e.alt && !e.shift &&
+        (painting() != 0 || brushing() != 0)
+      {
+        const size = this[box.layout.Bounds]
+        box.command.commands.edit.paint_begin(view, e.local_x + size.width / 2,
+          size.height / 2 - e.local_y)
+      }
+    }
+  }
+
+  async {
+    while true {
+      await on.release(this)
+
+      if state.paint_stroke {
+        box.command.commands.edit.paint_end()
+      }
     }
   }
 
@@ -314,8 +358,9 @@ template ViewportPanel {
       const e = await on.click(this)
       const b = this[box.layout.Bounds]
       const edit = !state.playing && moved < 4 && e.target == this
+      const paint = painting() != 0 || brushing() != 0
 
-      if edit && e.button == 0 && !e.alt {
+      if edit && e.button == 0 && !e.alt && !paint {
         const picked = box.command.commands.edit.pick(view,
           e.local_x + b.width / 2, b.height / 2 - e.local_y, e.ctrl || e.meta || e.shift)
 
@@ -366,5 +411,84 @@ template Viewports {
     }
   } else {
     ViewportPanel "v{list[0]}"(view: list[0])
+  }
+}
+
+// The viewport under the pointer, else the one that was used last
+fn pointer_view() -> i32 {
+  const cursor = box.picking.PickStatus[box.picking.PickStatus].cursor
+  mut at = state.view
+
+  for k in shown_views(state.viewports, state.focus_view) {
+    const r = state.rects[k]
+
+    if cursor.x >= r.x && cursor.y >= r.y && cursor.x < r.x + r.w && cursor.y < r.y + r.h {
+      at = k
+    }
+  }
+
+  at
+}
+
+// Flies and turns the camera of the viewport under the pointer, else of the one used last,
+// while keys of fly_keys or look_keys are held and fly_ready allows it. It speeds up and slows
+// down smoothly, flying faster the farther the camera is from its pivot
+async {
+  while true {
+    await next_frame()
+    const typing = ui.focused() != 0 && ui.focused().has(TextEdit)
+    const ready = fly_ready(typing)
+    const v0 = state.fly_velocity
+    const w0 = state.look_velocity
+    const idle = state.playing || (v0.x == 0 && v0.y == 0 && v0.z == 0 && w0.x == 0 && w0.y == 0)
+    const target = ready && idle ? pointer_view() : state.fly_view
+    const ortho = cam_ortho(view_cam(target))
+    const dir: vec3 = ready ? fly_input(ortho) : {0, 0, 0}
+    const turn: vec2 = ready ? look_input(ortho) : {0, 0}
+    const flying = dir.x != 0 || dir.y != 0 || dir.z != 0
+    const turning = turn.x != 0 || turn.y != 0
+    const held = flying || turning
+
+    if idle && held {
+      state.fly_view = box.command.commands.edit.view_use(target)
+    }
+
+    if state.playing && !idle {
+      state.fly_velocity = {0, 0, 0}
+      state.look_velocity = {0, 0}
+    } else if !idle || held {
+      const dt: f32 = flecs.script.math.clamp(box.app.Status[box.app.Status].delta_time, 0, 0.1)
+      const speed: f32 = max(view_cam(state.fly_view).distance, 1) * 0.8
+      const ease: f32 = 1 - exp(-dt * 12)
+      const turn_ease: f32 = 1 - exp(-dt * (turning ? look_accel : look_decel))
+      const v: vec3 = {v0.x + (dir.x * speed - v0.x) * ease,
+        v0.y + (dir.y * speed - v0.y) * ease,
+        v0.z + (dir.z * speed - v0.z) * ease}
+      const w: vec2 = ortho ? {0, 0} : {w0.x + (turn.x - w0.x) * turn_ease,
+        w0.y + (turn.y - w0.y) * turn_ease}
+      const rest = !held && sqrt(v.x * v.x + v.y * v.y + v.z * v.z) < speed * 0.01 &&
+        sqrt(w.x * w.x + w.y * w.y) < look_speed * 0.01
+
+      if rest {
+        state.fly_velocity = {0, 0, 0}
+        state.look_velocity = {0, 0}
+      } else {
+        state.fly_velocity = v
+
+        if w.x != 0 || w.y != 0 {
+          box.command.commands.edit.look(state.fly_view, w.x * dt, w.y * dt)
+          const pitch = view_cam(state.fly_view).pitch
+          const stopped = (pitch >= look_pitch_max && w.y > 0) ||
+            (pitch <= -look_pitch_max && w.y < 0)
+          state.look_velocity = {w.x, stopped ? 0 : w.y}
+        } else {
+          state.look_velocity = {0, 0}
+        }
+
+        if v.x != 0 || v.y != 0 || v.z != 0 {
+          box.command.commands.edit.fly(state.fly_view, v.x * dt, v.y * dt, v.z * dt)
+        }
+      }
+    }
   }
 }

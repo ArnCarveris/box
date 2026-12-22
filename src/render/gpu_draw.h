@@ -46,14 +46,21 @@ extern const WGPUConstantEntry box_gpu_draw_range;
 
 /** Vertex buffer layouts of the mesh draws of the mesh, prepass, bake and shadow pipelines.
  *
- * Slot 0 holds the vertices of the mesh (box_vertex_t), slot 1 the visible entries
- * (box_gpu_visible_t): the slot of the instance at location 3, the surface asset base and
- * baseVertex of the mesh at location 8; slot 2 the per vertex data stream of the _data entry
- * points (VertexData, locations 4 to 7).
+ * Slot 0 holds box_vertex_t. Slot 1 holds the visible instance slot at location 3 and surface asset
+ * base and baseVertex at 8. Slot 2 holds VertexData at locations 4 to 7 for the _data entry points.
  *
  * @param out Receives the three layouts, which point to static attributes
  */
 void box_gpu_mesh_vertex_layout(
+    WGPUVertexBufferLayout *out);
+
+/** Vertex buffer layout of a pooled draw (pool_vertex.wgsl): the visible entries of the pool
+ * (box_gpu_visible_t), the slot of the instance at location 3, the header of its mesh at
+ * location 9, the surface asset base of the mesh at location 10 and the owner code at 11.
+ *
+ * @param out Receives the layout, which points to static attributes
+ */
+void box_gpu_pool_vertex_layout(
     WGPUVertexBufferLayout *out);
 
 /** Fill the override constants of the vertex stage of a shadow pipeline.

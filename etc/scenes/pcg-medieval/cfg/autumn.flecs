@@ -1,0 +1,8 @@
+using box.world
+
+canopy0 { Finish: {wall: {201, 106, 52}, frame: {116, 83, 59}, accent: {235, 124, 60}} }
+canopy1 { Finish: {wall: {236, 164, 89}, frame: {116, 83, 59}, accent: {255, 191, 104}} }
+canopy2 { Finish: {wall: {231, 196, 100}, frame: {116, 83, 59}, accent: {255, 229, 117}} }
+canopy3 { Finish: {wall: {152, 73, 39}, frame: {116, 83, 59}, accent: {177, 85, 45}} }
+
+worldSettings { WorldSettings: {dof: true, season: 0.75} }

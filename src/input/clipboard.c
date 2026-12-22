@@ -56,8 +56,9 @@ void box_input_paste(
 
 void box_input_cursor_sync(
     ecs_world_t *world,
-    InputDevice *dev)
+    void *ctx)
 {
+    InputDevice *dev = ctx ? ctx : box_input_device(world);
     if (dev->cursor != dev->cursor_applied && dev->backend.cursor) {
         dev->backend.cursor(world, dev->cursor, dev->backend.ctx);
         dev->cursor_applied = dev->cursor;

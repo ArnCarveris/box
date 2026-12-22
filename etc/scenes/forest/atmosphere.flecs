@@ -27,7 +27,8 @@ state {
   // again a little in the evening and staying through the night
   fn forest_mist(season: f64, hour: f64) -> f64 {
     const rise = forest_sunrise(season)
-    const dawn = forest_smooth(rise - 4, rise - 0.5, hour) * (1 - forest_smooth(rise + 1.5, rise + 5.5, hour))
+    const dawn = forest_smooth(rise - 4, rise - 0.5,
+      hour) * (1 - forest_smooth(rise + 1.5, rise + 5.5, hour))
     const evening = forest_smooth(forest_sunset(season) - 1.5, forest_sunset(season) + 1, hour)
     const dusk = 0.22 * max(evening, 1 - forest_smooth(rise, rise + 2, hour))
     max(dawn, dusk)
@@ -36,7 +37,8 @@ state {
   // Extinction per meter of the shafts: dusty in summer, moist in autumn, crisp in winter;
   // rain and snow fill the air, but the overcast takes the beams away
   fn forest_shaft_density(season: f64, hour: f64, p: f64) -> f64 {
-    0.0075 * forest_beam(season, hour) * forest_seasonal(season, 0.9, 1, 1.15, 0.75) * (1 + 1.5 * p) *
+    0.0075 * forest_beam(season, hour) * forest_seasonal(season, 0.9, 1, 1.15,
+      0.75) * (1 + 1.5 * p) *
       (1 - 0.9 * min(1, p * 1.6))
   }
 

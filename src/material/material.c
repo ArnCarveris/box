@@ -9,6 +9,7 @@
 
 ECS_TAG_DECLARE(DynamicMaterial);
 ECS_TAG_DECLARE(TextureFrame);
+ECS_TAG_DECLARE(TextureLengths);
 ECS_TAG_DECLARE(NoShadow);
 ECS_TAG_DECLARE(LightFixture);
 
@@ -385,6 +386,8 @@ static void box_material_hooks(
         .branch_frequency = BOX_MATERIAL_SWAY_BRANCH_FREQUENCY });
     box_types_default(world, VertexOcclusion, { .channel = BOX_MATERIAL_OCCLUSION_CHANNEL,
         .strength = 1.0f });
+    box_types_default(world, ParallaxOcclusion, { .depth = BOX_MATERIAL_PARALLAX_DEPTH,
+        .steps = BOX_MATERIAL_PARALLAX_STEPS, .distance = BOX_MATERIAL_PARALLAX_DISTANCE });
     box_types_default(world, TextureLayer, {
         .amount = BOX_MATERIAL_LAYER_AMOUNT,
         .direction = { 0.0f, 1.0f, 0.0f },
@@ -396,6 +399,11 @@ static void box_material_hooks(
     box_types_default(world, MaterialId, {
         .value = UINT32_MAX
     });
+    box_types_default(world, TextureVariation, {
+        .tiling = BOX_MATERIAL_VARIATION_TILING,
+        .rotation = BOX_MATERIAL_VARIATION_ROTATION,
+        .macro = BOX_MATERIAL_VARIATION_MACRO,
+        .macro_scale = BOX_MATERIAL_VARIATION_MACRO_SCALE });
 }
 
 void BoxMaterialImport(
@@ -432,6 +440,7 @@ void BoxMaterialImport(
     ECS_META_COMPONENT(world, WindSway);
     ECS_META_COMPONENT(world, VertexReveal);
     ECS_META_COMPONENT(world, VertexOcclusion);
+    ECS_META_COMPONENT(world, ParallaxOcclusion);
     ECS_META_COMPONENT(world, BlendMode);
     ECS_META_COMPONENT(world, MeshShader);
     ECS_META_COMPONENT(world, BackFaceMode);
@@ -450,10 +459,13 @@ void BoxMaterialImport(
     ECS_META_COMPONENT(world, TextureFit);
     ecs_add_id(world, ecs_id(TextureFit), RuntimeState);
     ECS_META_COMPONENT(world, TextureBlend);
+    ECS_META_COMPONENT(world, TextureVariation);
     ECS_META_COMPONENT(world, TextureLayerBlend);
     ECS_META_COMPONENT(world, TextureLayer);
     ECS_META_COMPONENT(world, TextureLayers);
     ECS_TAG_DEFINE(world, TextureFrame);
+    ECS_TAG_DEFINE(world, TextureLengths);
+    ecs_add_id(world, TextureLengths, RuntimeState);
     ecs_set_name_prefix(world, NULL);
     ecs_set_scope(world, module);
 
@@ -464,20 +476,22 @@ void BoxMaterialImport(
     ecs_add_pair(world, ecs_id(WaterCaustics), EcsOnInstantiate, EcsInherit);
     ecs_add_pair(world, ecs_id(WaterSpectrum), EcsOnInstantiate, EcsInherit);
     ecs_add_pair(world, ecs_id(TextureFit), EcsWith, ecs_id(MaterialId));
+    ecs_add_pair(world, TextureLengths, EcsWith, ecs_id(MaterialId));
     ecs_add_pair(world, ecs_id(MaterialId), EcsOnInstantiate, EcsInherit);
     ecs_add_pair(world, ecs_id(PbrTextures), EcsOnInstantiate, EcsInherit);
     ecs_add_pair(world, ecs_id(TextureBlend), EcsOnInstantiate, EcsInherit);
+    ecs_add_pair(world, ecs_id(TextureVariation), EcsOnInstantiate, EcsInherit);
     ecs_add_pair(world, ecs_id(TextureLayers), EcsOnInstantiate, EcsInherit);
 
-    ecs_entity_t materials[18] = {
+    ecs_entity_t materials[19] = {
         ecs_id(Rgb), ecs_id(PbrMaterial), ecs_id(Emissive), ecs_id(TextureTransform),
         ecs_id(AlphaCutoff), ecs_id(Transmission), ecs_id(ClearCoat), ecs_id(SpecularAnisotropy),
         ecs_id(Sheen), ecs_id(DiffuseTransmission), ecs_id(TextureMapping), ecs_id(TextureScroll),
         ecs_id(Fresnel), ecs_id(Water), ecs_id(Distortion), ecs_id(WindSway),
-        ecs_id(VertexReveal), ecs_id(VertexOcclusion)
+        ecs_id(VertexReveal), ecs_id(VertexOcclusion), ecs_id(ParallaxOcclusion)
     };
     int32_t i;
-    for (i = 0; i < 18; i ++) {
+    for (i = 0; i < 19; i ++) {
         ecs_add_pair(world, materials[i], EcsOnInstantiate, EcsInherit);
         ecs_add_pair(world, materials[i], EcsWith, ecs_id(MaterialId));
     }

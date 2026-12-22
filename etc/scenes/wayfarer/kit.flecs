@@ -220,5 +220,4 @@ assets {
     Rgb: {255, 255, 255}
     box.spatial.Ignore
   }
-
 }

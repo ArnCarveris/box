@@ -21,6 +21,12 @@
                 "testcases": [
                     "capture"
                 ]
+            },
+            {
+                "id": "Benchmark",
+                "testcases": [
+                    "terrain_without_surface"
+                ]
             }
         ]
     }

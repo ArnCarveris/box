@@ -7,6 +7,7 @@
 #include <bake_test.h>
 #include "render.h"
 #include <box_render_null.h>
+#include <stdio.h>
 
 /** Width of the surface of the tests in points */
 #define FPS_W (640)
@@ -171,6 +172,54 @@ void FpsPanelInput_reaches_game(void) {
     test_assert(!fps_in_scope(world, status->handler, BOX_FPS_UI));
     test_flt(scroll, 3);
     test_int(((const Mut*)ecs_get_id(world, wall, mut))->scrolls, 1);
+
+    ecs_fini(world);
+}
+
+void FpsPanelInput_close_buttons(void) {
+    // fps/panel
+    ecs_entity_t game;
+    ecs_world_t *world = fps_world(&game);
+    ecs_singleton_set(world, FpsPanel, { .open = true, .interval = BOX_FPS_INTERVAL });
+    ecs_singleton_set(world, LoadPanel, {
+        .open = true, .interval = BOX_FPS_INTERVAL,
+        .closed = { .main = true, .render = true, .audio = true, .jobs = true }
+    });
+    ecs_singleton_set(world, GpuPanel, { .open = true, .interval = BOX_GPU_INTERVAL });
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+
+    const char *panels[3] = { BOX_FPS_PANEL, BOX_LOAD_GPU, BOX_GPU_PANEL };
+    ecs_entity_t s = ecs_shell_session_init(world, NULL);
+    for (int32_t i = 0; i < 3; i ++) {
+        ecs_entity_t panel = ecs_lookup(world, panels[i]);
+        test_assert(panel != 0);
+        ecs_entity_t heading = ecs_lookup_child(world, panel, "heading");
+        ecs_entity_t close = ecs_lookup_child(world, heading, "close");
+        test_assert(close != 0);
+        test_assert(ecs_has(world, close, Interactive));
+        const Position *pp = ecs_get(world, panel, Position);
+        const Position *hp = ecs_get(world, heading, Position);
+        const Position *cp = ecs_get(world, close, Position);
+        float x = FPS_W * 0.5f + pp->x + hp->x + cp->x;
+        float y = FPS_H * 0.5f - (pp->y + hp->y + cp->y);
+        char cmd[64];
+        snprintf(cmd, sizeof(cmd), "mouse_click left [%d, %d]", (int)x, (int)y);
+        ecs_os_free(box_command_run(world, s, cmd, NULL));
+        while (box_input_pending(world)) {
+            ecs_progress(world, 0);
+        }
+
+        ecs_progress(world, 0);
+        ecs_progress(world, 0);
+        test_assert(ecs_lookup(world, panels[i]) == 0);
+    }
+
+    test_bool(ecs_singleton_get(world, FpsPanel)->open, false);
+    test_bool(ecs_singleton_get(world, LoadPanel)->open, false);
+    test_bool(ecs_singleton_get(world, GpuPanel)->open, false);
+    test_assert(ecs_lookup(world, BOX_FPS_VIEW) == 0);
 
     ecs_fini(world);
 }

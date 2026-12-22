@@ -12,7 +12,7 @@ import os
 import shutil
 import tempfile
 
-from box_client import parse_value
+from box_client import Failure, parse_value
 
 APP = "apps/boxrun"
 ARGS = ["--edit", "test/assets/editor/scenes/scripted.flecs"]
@@ -83,8 +83,10 @@ def tile(app, path):
         view_top, view_bottom = extent(app, area)
         if top <= view_top + 0.5 and bottom >= view_bottom - 0.5:
             return entity
+        step = value(app.exec("get %s box.toolkit.ScrollArea.step" % area))
+        distance = bottom - view_bottom if bottom < view_bottom else top - view_top
         app.exec("mouse_move [%d, %d]" % center(app, area))
-        app.exec("mouse_scroll 0 %d" % (-1 if bottom < view_bottom else 1))
+        app.exec("mouse_scroll 0 %g" % (distance / step))
         app.wait_input()
         app.wait_frames(2)
         entity = find_tile(app, path)
@@ -136,7 +138,7 @@ def type_at_end(app, text):
 
 
 def editor_button(app, label):
-    out = app.wait_for("query box.editor.Button", lambda out: any(
+    out = app.wait_for("query box.toolkit.Button", lambda out: any(
         inner(r)["label"] == label and
         ".code." in r["entity"] for r in parse_value(out)), what="the button %s" % label)
     for r in parse_value(out):
@@ -217,6 +219,26 @@ def test_switching_shows_other_script(app):
               "the script of lamp.flecs is still open")
 
 
+def test_using_in_a_scope_names_file_and_line(app):
+    app.exec("edit.edit_line %s 1" % LAMP)
+    wait_shown(app, text_of(LAMP), "the code of lamp.flecs")
+    code = text_of(LAMP) + "\nspot {\n  using box.material\n}\n"
+    line = code.split("\n").index("  using box.material") + 1
+    try:
+        app.exec('edit.script_edit_apply "%s"' % code.replace("\\", "\\\\")
+                 .replace('"', '\\"').replace("\n", "\\n"))
+        app.fail("applying a 'using' in a scope did not fail")
+    except Failure as e:
+        app.check("lamp.flecs: %d:" % line in (e.output or ""), "the error is %s" % e.output)
+    rejected = state(app, "script_rejected")
+    app.check(rejected.startswith("lamp.flecs: %d:" % line) and "root scope" in rejected,
+              "the error is %r, not the 'using' on line %d of lamp.flecs" % (rejected, line))
+    app.check(value(app.exec('eval "box.editor.error_line(box.editor.state.script_rejected)"'))
+              == line, "the editor shows the error on another line than %d" % line)
+    app.check(text_of(LAMP).count("using") == 2, "lamp.flecs was written")
+    wait_shown(app, code, "the code that was rejected")
+
+
 def test_save_writes_file(app):
     folder = tempfile.mkdtemp(prefix="box_editor_scripts.")
     try:
@@ -235,7 +257,7 @@ def test_save_writes_file(app):
         app.wait_for('eval "box.editor.state.status"', lambda out: "Saved" in value(out),
                      what="the saved status")
         app.check(text_of(path) == "first {}\nsecond {}", "the file has %r" % text_of(path))
-        app.wait_for("get %s box.editor.Button.enabled" % entity, "false",
+        app.wait_for("get %s box.toolkit.Button.enabled" % entity, "false",
                      what="Save disabled after the save")
     finally:
         shutil.rmtree(folder, ignore_errors=True)

@@ -8,6 +8,101 @@
 #include <math.h>
 #include "mesh_cache.h"
 
+void Mesh3_reduce_two_sided(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, BoxGeometry);
+    box_mesh_cache_t *cache = box_mesh_cache_of(world);
+    Mesh3 m = {0};
+    for (int32_t piece = 0; piece < 2; piece ++) {
+        for (int32_t i = 0; i < 25; i ++) {
+            vec3 *p = ecs_vec_append_t(NULL, &m.vertices, vec3);
+            glm_vec3_copy((vec3){i % 5, i / 5, piece}, *p);
+            if (i % 5 && i >= 5) {
+                uint32_t v = (uint32_t)(piece * 25 + i);
+                const uint32_t triangles[] = {v - 6, v - 5, v, v - 6, v, v - 1};
+                ecs_os_memcpy_n(ecs_vec_grow_t(NULL, &m.indices, uint32_t, 6),
+                    triangles, uint32_t, 6);
+            }
+        }
+    }
+
+    for (int32_t i = 0; i < 192; i += 3) {
+        uint32_t *rev = ecs_vec_grow_t(NULL, &m.indices, uint32_t, 3);
+        const uint32_t *src = ecs_vec_get_t(&m.indices, uint32_t, i);
+        rev[0] = src[1];
+        rev[1] = src[0];
+        rev[2] = src[2];
+    }
+
+    ecs_entity_t e = ecs_new(world);
+    ecs_set_ptr(world, e, Mesh3, &m);
+    ecs_vec_fini_t(NULL, &m.vertices, vec3);
+    ecs_vec_fini_t(NULL, &m.indices, uint32_t);
+    uint32_t id = ecs_get(world, e, ShapeMesh)->mesh;
+    box_mesh_cache_keep(cache, id);
+    ecs_delete(world, e);
+    const box_mesh_t *original = box_mesh_cache_get(cache, id);
+    test_int(original->index_count, 384);
+
+    for (int32_t l = 1; l < BOX_LOD_LEVELS_MAX; l ++) {
+        uint32_t lod = box_mesh_cache_lod(cache, id, l);
+        test_uint(box_mesh_cache_lod(cache, id, l), lod);
+        const box_mesh_t *mesh = box_mesh_cache_get(cache, lod);
+        test_assert(mesh->index_count < 192);
+        float area[2][2] = {{0}};
+        for (int32_t i = 0; i < mesh->index_count; i += 3) {
+            box_vertex_t *a = &mesh->vertices[mesh->indices[i]];
+            box_vertex_t *b = &mesh->vertices[mesh->indices[i + 1]];
+            box_vertex_t *c = &mesh->vertices[mesh->indices[i + 2]];
+            int32_t piece = (int32_t)a->position[2];
+            test_assert(piece == 0 || piece == 1);
+            test_flt(b->position[2], piece);
+            test_flt(c->position[2], piece);
+            vec3 ab, ac, cross;
+            glm_vec3_sub(b->position, a->position, ab);
+            glm_vec3_sub(c->position, a->position, ac);
+            glm_vec3_cross(ab, ac, cross);
+            test_assert(cross[2] * a->normal[2] > 0);
+            area[piece][a->normal[2] > 0] += 0.5f * fabsf(cross[2]);
+        }
+
+        for (int32_t piece = 0; piece < 2; piece ++) {
+            test_flt(area[piece][0], 16);
+            test_flt(area[piece][1], 16);
+        }
+    }
+
+    test_int(box_mesh_cache_get(cache, id)->index_count, 384);
+    box_mesh_cache_release(cache, id);
+    test_int(box_mesh_cache_count(cache), 0);
+    ecs_fini(world);
+}
+
+void Mesh3_preserve_channels(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, BoxGeometry);
+    box_mesh_cache_t *cache = box_mesh_cache_of(world);
+    Mesh3 m = {0};
+    for (int32_t i = 0; i < 6; i ++) {
+        vec3 *p = ecs_vec_append_t(NULL, &m.vertices, vec3);
+        glm_vec3_copy((vec3){i % 3, i / 3, 0}, *p);
+        vec2 *uv = ecs_vec_append_t(NULL, &m.uvs, vec2);
+        glm_vec2_copy((vec2){0.5f * (i % 3), i / 3}, *uv);
+    }
+
+    const uint32_t tris[] = {0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4};
+    ecs_os_memcpy_n(ecs_vec_grow_t(NULL, &m.indices, uint32_t, 12), tris, uint32_t, 12);
+    ecs_entity_t e = ecs_new(world);
+    ecs_set_ptr(world, e, Mesh3, &m);
+    ecs_vec_fini_t(NULL, &m.vertices, vec3);
+    ecs_vec_fini_t(NULL, &m.uvs, vec2);
+    ecs_vec_fini_t(NULL, &m.indices, uint32_t);
+    uint32_t id = ecs_get(world, e, ShapeMesh)->mesh;
+    test_uint(box_mesh_cache_lod(cache, id, 3), id);
+    test_int(box_mesh_cache_count(cache), 1);
+    ecs_fini(world);
+}
+
 void Mesh3_with_normals(void) {
     // renderer/meshes
     ecs_world_t *world = ecs_init();

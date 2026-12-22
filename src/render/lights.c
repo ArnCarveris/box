@@ -988,6 +988,8 @@ static void box_lights_send(
             continue;
         }
 
+        box_render_redraw_scope_t scope = box_render_redraw_push(
+            p, BOX_RENDER_REDRAW_SCENE, s->scene);
         for (k = 0; k < BOX_LIGHTS_LISTS; k ++) {
             box_light_list_t *list = &s->lists[k];
             bool used = (s->has_lights || s->atmos_unlit) && (k == BOX_LIGHTS_VIEW ||
@@ -998,6 +1000,8 @@ static void box_lights_send(
                 box_lights_release(l, list, p);
             }
         }
+
+        box_render_redraw_pop(p, scope);
 
         if (s->has_lights) {
             l->stats.scenes ++;
@@ -1037,7 +1041,11 @@ static void box_lights_views(
                 glm_vec3_copy(sun->position, out->sun);
                 glm_vec3_copy(sun->color, out->sun_color);
                 box_render_cookie_resolve(world,
-                    *ecs_vec_first_t(&list->entities, ecs_entity_t), p->game_time, &out->cookie);
+                    *ecs_vec_first_t(&list->entities, ecs_entity_t), p->game_time,
+                    p->effect_time, &out->cookie);
+                if (out->cookie.projection == BOX_RENDER_COOKIE_CLOUDS) {
+                    box_render_packet_use(p, BOX_RENDER_SHADER_CLOUD_COOKIE);
+                }
             }
         } else {
             box_lights_send_default(l, p);

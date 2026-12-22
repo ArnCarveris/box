@@ -1,0 +1,4 @@
+stone {
+  stone_albedo { box.texture.Path: {path: "test/assets/textures/tiles_variants.png"} }
+  box.material.PbrTextures: {albedo: stone_albedo}
+}

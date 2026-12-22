@@ -531,3 +531,27 @@ void MeshLod_subdivide_levels(void) {
     box_mg_value_release(e);
     ecs_fini(world);
 }
+
+void MeshLod_equal_cost_levels(void) {
+    ecs_world_t *world = test_world();
+    ecs_entity_t stem = lod_stem(world, "stem", 4);
+    ecs_entity_t narrow = lod_node(world, "narrow", ecs_id(MeshTube), &(MeshTube){
+        .curves = stem, .radius = 1, .sides = 6, .lod_sides = -1, .lod_rings = -1, .lod_thin = -1 });
+    ecs_entity_t wide = lod_node(world, "wide", ecs_id(MeshTube), &(MeshTube){
+        .curves = stem, .radius = 2, .sides = 6, .lod_sides = -1, .lod_rings = -1, .lod_thin = -1 });
+    ecs_entity_t detail = lod_node(world, "detail", ecs_id(MeshDetail), &(MeshDetail){
+        .levels = BOX_VEC_VIEW(ecs_entity_t, narrow, wide) });
+    ecs_entity_t shape = test_named(world, "shape");
+    ecs_set(world, shape, MeshGraph, {.output = detail, .levels = 2});
+    test_int(test_wait(world, shape)->load.state, LoadReady);
+    ecs_progress(world, 0);
+    box_mesh_cache_t *cache = box_mesh_cache_of(world);
+    uint32_t base = ecs_get(world, shape, ShapeMesh)->mesh;
+    uint32_t other = box_mesh_cache_lod(cache, base, 1);
+    test_assert(base != other);
+    const box_mesh_t *a = box_mesh_cache_get(cache, base);
+    const box_mesh_t *b = box_mesh_cache_get(cache, other);
+    test_int(a->index_count, b->index_count);
+    test_assert(b->max[0] > a->max[0]);
+    ecs_fini(world);
+}

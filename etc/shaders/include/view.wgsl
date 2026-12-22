@@ -1,8 +1,29 @@
 // Uniforms of a view: its camera and projection, ambient light, the cluster grid of its lights,
 // its shadows, fog, water and temporal state. The light and cluster members are described in
 // lights.wgsl, the shadow members in shadow.wgsl, spot_shadow.wgsl and point_shadow.wgsl, the
-// cookie members in cookie.wgsl. The includer declares the View uniform as view.
+// cookie members in cookie.wgsl, the height fog in height_fog.wgsl. The includer declares the
+// View uniform as view.
 #pragma once
+
+struct HeightFog {
+    // rgb: linear fog color, a: density
+    color: vec4f,
+    // falloff, base height, max opacity, 1 when lit
+    params: vec4f,
+    // xyz: direction toward the sun, w: 1 when the scene has one
+    sun: vec4f,
+    // rgb: sun radiance times its inscatter
+    sun_color: vec4f,
+    // rgb: ambient light times its inscatter
+    ambient: vec4f,
+    // 1 when the color comes from the atmosphere, phase g, sun and ambient inscatter
+    atmos: vec4f,
+    // x: the fragments that fog themselves (HEIGHT_FOG_ALL, HEIGHT_FOG_BLENDED), 0 without a fog
+    mode: vec4u,
+    // The ambient (xy) and the glow toward the main light (zw) of the sky a fog colored by the
+    // atmosphere takes, the RGBA16F texels of its fog color, copied in by the view
+    sky: vec4u,
+};
 
 struct View {
     view_proj: mat4x4f,
@@ -51,16 +72,23 @@ struct View {
     spot_config: vec4u,
     // x: depth bias, y: normal offset at grazing light, both in texels of a tile
     spot_bias: vec4f,
-    // Light cookie of the first directional light, see cookie.wgsl: x one over its size, y the
-    // height of its plane, z its threshold, w its softness
+    // Light cookie of the first directional light, see cookie.wgsl: x one over the world units
+    // its texture repeats over, y the height of its plane, z its threshold, w its softness
     cookie: vec4f,
-    // x, y: its offset in world units, wrapped to [0, size), z: its strength
+    // x, y: its offset in world units, wrapped to the units its texture repeats over, z: its
+    // strength, w: the density of its clouds
     cookie_offset: vec4f,
     // Local X and Y axes of the light in world space, of the light projection
     cookie_x: vec4f,
     cookie_y: vec4f,
-    // x: 1 when the view applies the cookie, y: its projection, 0 plane and 1 light
+    // x: 1 when the view applies the cookie, y: its projection, 0 plane, 1 light and 2 the
+    // clouds of a CloudLayer, z: per window of the clouds it reads a byte, finest in the lowest,
+    // of its layer in the low 4 bits and the halvings of its texels from the finest in the high
+    // 4, w: those windows
     cookie_config: vec4u,
+    // Per window of the clouds, with c the coordinate of the finest scaled to it: xy what c adds
+    // to give its coordinate, zw what c adds to give the place in the window, 0 to 1
+    cookie_levels: array<vec4f, 4>,
     // Inverse of view_proj, clip space of the target to world
     inv_view_proj: mat4x4f,
     // Per planar reflection slot (gpu_planar.c): x its distortion, y, z the share of the width
@@ -120,6 +148,7 @@ struct View {
     ground: vec4f,
     // x: local height of world height 0, the ground outside the ground map; y, z, w: unused
     ground_plane: vec4f,
+    height_fog: HeightFog,
 };
 
 // World position of a uv of the image, (0, 0) at its top left, at a clip depth.

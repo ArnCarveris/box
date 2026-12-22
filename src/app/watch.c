@@ -24,6 +24,10 @@
 /** Longest path of a folder that a file is searched in */
 #define BOX_FILE_PATH_MAX (4096)
 
+/** Folder that the root of a project holds: the root is the nearest of the working directory
+ * and its ancestors with it */
+#define BOX_FILE_PROJECT_DIR "etc"
+
 /** Seconds a headless frame waits for the pass in flight before its completion runs */
 #define BOX_FILE_WATCH_HEADLESS_WAIT (10.0)
 
@@ -244,6 +248,324 @@ char* box_file_locate(
     {
         result = box_file_search(dir, path);
     }
+
+    return result;
+}
+
+/** Compare the first bytes of two paths, without case on Windows.
+ *
+ * @param a The first path
+ * @param b The second path
+ * @param len Bytes to compare
+ * @return 0 when the bytes are equal
+ */
+static int box_file_ncmp(
+    const char *a,
+    const char *b,
+    size_t len)
+{
+#ifdef _WIN32
+    return _strnicmp(a, b, len);
+#else
+    return strncmp(a, b, len);
+#endif
+}
+
+/** Whether a character separates the components of a path: a slash, or a backslash on Windows.
+ *
+ * @param c The character
+ * @return Whether it is a separator
+ */
+static bool box_file_sep(
+    char c)
+{
+#ifdef _WIN32
+    return c == '/' || c == '\\';
+#else
+    return c == '/';
+#endif
+}
+
+/** Clean a path: separators become single slashes, "." components go and a ".." component takes
+ * away the name before it.
+ *
+ * @param path The path
+ * @return The clean path, "." for a relative path that names the folder it is relative to
+ */
+static char* box_file_clean(
+    const char *path)
+{
+    size_t len = strlen(path), root = 0;
+    char *result = ecs_os_malloc((ecs_size_t)len + 2);
+    char *out = result;
+    const char *p = path;
+#ifdef _WIN32
+    if (len > 1 && path[1] == ':') {
+        *out ++ = path[0];
+        *out ++ = ':';
+        p += 2;
+    }
+#endif
+
+    if (box_file_sep(p[0])) {
+        *out ++ = '/';
+    }
+
+    root = (size_t)(out - result);
+    while (p[0]) {
+        const char *end = p;
+        size_t n;
+        while (end[0] && !box_file_sep(end[0])) {
+            end ++;
+        }
+
+        n = (size_t)(end - p);
+        if (n == 2 && p[0] == '.' && p[1] == '.') {
+            char *last = out;
+            while (last > result + root && last[-1] != '/') {
+                last --;
+            }
+
+            if (out > result + root && !(out - last == 2 && last[0] == '.' && last[1] == '.')) {
+                out = last > result + root ? last - 1 : last;
+            } else if (!root) {
+                if (out > result) {
+                    *out ++ = '/';
+                }
+
+                *out ++ = '.';
+                *out ++ = '.';
+            }
+        } else if (n && !(n == 1 && p[0] == '.')) {
+            if (out > result + root) {
+                *out ++ = '/';
+            }
+
+            memcpy(out, p, n);
+            out += n;
+        }
+
+        p = end[0] ? end + 1 : end;
+    }
+
+    if (out == result && len) {
+        *out ++ = '.';
+    }
+
+    out[0] = '\0';
+
+    return result;
+}
+
+/** The part of a path under a folder.
+ *
+ * @param path The path, clean
+ * @param dir The folder, clean
+ * @return The part of path after the folder and a slash, NULL when the folder does not hold it
+ */
+static const char* box_file_under(
+    const char *path,
+    const char *dir)
+{
+    size_t len = strlen(dir);
+    if (len && dir[len - 1] == '/') {
+        len --;
+    }
+
+    return !box_file_ncmp(path, dir, len) && path[len] == '/' && path[len + 1] ?
+        path + len + 1 : NULL;
+}
+
+/** Whether two paths name one file or folder.
+ *
+ * @param a The first path
+ * @param b The second path
+ * @return Whether both exist and resolve to the same path
+ */
+static bool box_file_same(
+    const char *a,
+    const char *b)
+{
+    char ra[BOX_FILE_PATH_MAX], rb[BOX_FILE_PATH_MAX];
+    bool result = false;
+    if (box_file_exists(a) && box_file_exists(b) && realpath(a, ra) && realpath(b, rb)) {
+        char *ca = box_file_clean(ra), *cb = box_file_clean(rb);
+        result = !box_file_ncmp(ca, cb, strlen(ca) + 1);
+        ecs_os_free(ca);
+        ecs_os_free(cb);
+    }
+
+    return result;
+}
+
+/** Whether box_file_locate_cwd finds a file by a relative path, or for a file that does not
+ * exist, its folder by the folder of the path.
+ *
+ * @param rel The relative path
+ * @param abs The absolute path of the file, clean
+ * @return Whether the relative path names the file
+ */
+static bool box_file_names(
+    const char *rel,
+    const char *abs)
+{
+    char *found = box_file_locate_cwd(rel);
+    bool result = false;
+    if (found || box_file_exists(abs)) {
+        result = found && box_file_same(found, abs);
+    } else {
+        char *rel_dir = ecs_os_strdup(rel), *abs_dir = ecs_os_strdup(abs);
+        char *rel_slash = strrchr(rel_dir, '/'), *abs_slash = strrchr(abs_dir, '/');
+        if (rel_slash) {
+            rel_slash[0] = '\0';
+        } else {
+            ecs_os_strset(&rel_dir, ".");
+        }
+
+        if (abs_slash) {
+            abs_slash[abs_slash == abs_dir || abs_slash[-1] == ':'] = '\0';
+            found = box_file_locate_cwd(rel_dir);
+            result = found && box_file_same(found, abs_dir);
+        }
+
+        ecs_os_free(rel_dir);
+        ecs_os_free(abs_dir);
+    }
+
+    ecs_os_free(found);
+
+    return result;
+}
+
+/** Find the root of the project: the nearest of the working directory and its ancestors that
+ * holds a BOX_FILE_PROJECT_DIR folder.
+ *
+ * @param cwd The working directory, receives the root
+ */
+static void box_file_project(
+    char *cwd)
+{
+    char dir[BOX_FILE_PATH_MAX];
+    ecs_os_strcpy(dir, cwd);
+    do {
+        char *mark = flecs_asprintf("%s/%s", dir, BOX_FILE_PROJECT_DIR);
+        struct stat st;
+        bool found = !stat(mark, &st) && S_ISDIR(st.st_mode);
+        ecs_os_free(mark);
+        if (found) {
+            ecs_os_strcpy(cwd, dir);
+            break;
+        }
+    } while (box_file_parent(dir));
+}
+
+/** Name an absolute path relative to the root of the project, when box_file_locate_cwd finds
+ * the file by that name.
+ *
+ * @param abs The path, clean
+ * @param cwd The working directory
+ * @param root The root of the project
+ * @return The relative path, NULL when the root does not hold the path or the name finds another
+ * file
+ */
+static char* box_file_in_project(
+    const char *abs,
+    const char *cwd,
+    const char *root)
+{
+    const char *rel = box_file_under(abs, root);
+    char *result = NULL;
+    if (rel && (!strcmp(cwd, root) || box_file_names(rel, abs))) {
+        result = ecs_os_strdup(rel);
+    }
+
+    return result;
+}
+
+/** Find the absolute path of a relative path as box_file_locate_cwd finds it, or for a file that
+ * does not exist, of the file in the folder box_file_locate_cwd finds.
+ *
+ * @param rel The path, clean
+ * @param cwd The working directory
+ * @return The clean absolute path, NULL when neither the file nor its folder is found
+ */
+static char* box_file_absolute(
+    const char *rel,
+    const char *cwd)
+{
+    char *found = box_file_locate_cwd(rel), *joined = NULL, *result = NULL;
+    const char *slash = strrchr(rel, '/');
+    if (!found && slash) {
+        char *dir = ecs_os_strdup(rel);
+        dir[slash - rel] = '\0';
+        char *located = box_file_locate_cwd(dir);
+        found = located ? flecs_asprintf("%s/%s", located, slash + 1) : NULL;
+        ecs_os_free(located);
+        ecs_os_free(dir);
+    } else if (!found) {
+        found = ecs_os_strdup(rel);
+    }
+
+    if (found) {
+        joined = BOX_POSIX_ABSOLUTE(found) ? ecs_os_strdup(found) :
+            flecs_asprintf("%s/%s", cwd, found);
+        result = box_file_clean(joined);
+    }
+
+    ecs_os_free(joined);
+    ecs_os_free(found);
+
+    return result;
+}
+
+char* box_file_relative(
+    const char *path)
+{
+    char cwd[BOX_FILE_PATH_MAX], root[BOX_FILE_PATH_MAX], real[BOX_FILE_PATH_MAX];
+    char *clean = NULL, *abs = NULL, *result = NULL;
+    bool parent;
+    if (!path) {
+        goto done;
+    }
+
+    clean = box_file_clean(path);
+    parent = !strcmp(clean, "..") || !strncmp(clean, "../", 3);
+    if (!clean[0] || !getcwd(cwd, sizeof(cwd))) {
+        goto done;
+    }
+
+    ecs_os_strcpy(root, cwd);
+    box_file_project(root);
+    if (BOX_POSIX_ABSOLUTE(clean)) {
+        abs = ecs_os_strdup(clean);
+    } else if (parent) {
+        char *joined = flecs_asprintf("%s/%s", cwd, clean);
+        abs = box_file_clean(joined);
+        ecs_os_free(joined);
+    } else {
+        abs = box_file_absolute(clean, cwd);
+    }
+
+    result = abs ? box_file_in_project(abs, cwd, root) : NULL;
+    if (!result && abs && realpath(abs, real)) {
+        char *resolved = box_file_clean(real);
+        result = box_file_in_project(resolved, cwd, root);
+        ecs_os_free(resolved);
+    }
+
+    if (!result && abs && (BOX_POSIX_ABSOLUTE(clean) || parent)) {
+        result = abs;
+        abs = NULL;
+    }
+
+done:
+    if (!result && clean) {
+        result = clean;
+        clean = NULL;
+    }
+
+    ecs_os_free(clean);
+    ecs_os_free(abs);
 
     return result;
 }
@@ -909,7 +1231,7 @@ static void BoxFileWatchPoll(
     float interval = settings ? settings->interval : BOX_FILE_WATCH_INTERVAL;
     const App *app = ecs_singleton_get(world, App);
     int32_t i;
-    if (!w || interval < 0 || (app && app->benchmark)) {
+    if (!w || interval < 0 || (app && (app->benchmark || app->no_hot_reload))) {
         goto done;
     }
 

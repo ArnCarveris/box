@@ -131,10 +131,8 @@ void box_gpu_debug_begin(
 bool box_gpu_debug_enabled(
     const box_render_view_t *v);
 
-/** Upload the edge adjacency of a mesh for its wire draws (debug_wire.wgsl) from a
- * BOX_RENDER_MESH_EDGES create: its indices, then the neighbor of each, into one storage buffer
- * of the mesh. Ignored for a mesh the backend does not have, one that cannot be wired
- * (box_gpu_mesh_t.wireable) or one with another index count.
+/** Upload indices followed by edge neighbors from BOX_RENDER_MESH_EDGES to a storage buffer for
+ * debug_wire.wgsl. Skip absent meshes, meshes without wire support and index count mismatches.
  *
  * @param gpu The backend
  * @param handle The mesh handle

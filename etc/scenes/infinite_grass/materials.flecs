@@ -2,6 +2,7 @@ using flecs.script
 using flecs.script.math
 using box.material
 using box.texture
+using box.terrain
 using state
 
 state {
@@ -160,7 +161,7 @@ assets {
       orm: ground_meadow_orm
     }
 
-    texture.Transform: {scale_x: 40, scale_y: 40}
+    TerrainMaterial: {size: GROUND_MAP_SIZE / 40, sharpness: 4}
   }
 
   ground_short {
@@ -170,7 +171,7 @@ assets {
       orm: ground_short_orm
     }
 
-    texture.Transform: {scale_x: 48, scale_y: 48}
+    TerrainMaterial: {size: GROUND_MAP_SIZE / 48, sharpness: 4}
   }
 
   ground_sparse {
@@ -180,12 +181,12 @@ assets {
       orm: ground_sparse_orm
     }
 
-    texture.Transform: {scale_x: 48, scale_y: 48}
+    TerrainMaterial: {size: GROUND_MAP_SIZE / 48, sharpness: 4}
   }
 
   ground_soil {
     PbrTextures: {albedo: ground_soil_albedo, normal: ground_soil_normal, orm: ground_soil_orm}
-    texture.Transform: {scale_x: 56, scale_y: 56}
+    TerrainMaterial: {size: GROUND_MAP_SIZE / 56, sharpness: 4}
   }
 
   grass_clouds {

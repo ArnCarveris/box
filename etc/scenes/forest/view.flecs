@@ -20,8 +20,10 @@ camera {
 
 // The field of ripples and foam of the brook (brook.flecs) stays centered on the camera. It is on
 // the pool, so the water both above the cascade and CASCADE_DROP below it lies within its height
-// band. Ripples stay subtle and fade soon; foam fades slowly so the trails off the stones and
-// the cascade reach several meters downstream before they thin out
+// band.
+
+// Ripples stay subtle and fade soon; foam fades slowly so the trails off the stones and the cascade
+// reach several meters downstream before they thin out
 forest {
   brook {
     pool {
@@ -39,14 +41,16 @@ forest {
   }
 }
 
-// Round shapes, sweeps and the trees (their mesh graphs) drop detail with distance (lod), the
-// trees from a few meters on.
-// A filmic chain: ambient occlusion, the height fog of the sky, bloom, auto exposure into the
-// Tony McMapface tone map, a grade that follows the season (fresh and a little green in spring,
-// warm in summer, warmer and richer in autumn, cool and muted in winter, see forest_seasonal),
+// Round shapes, sweeps and the trees (their mesh graphs) drop detail with distance (lod), the trees
+// from a few meters on.
+
+// A filmic chain: ambient occlusion, the height fog of the sky, bloom, auto exposure into the Tony
+// McMapface tone map, a grade that follows the season (fresh and a little green in spring, warm in
+// summer, warmer and richer in autumn, cool and muted in winter, see forest_seasonal),
+
 // grayer and cooler under the overcast of rain and snow (precipitation), a subtle vignette and
-// SMAA. The ambient light of the environment is a little lower under the dark canopy of summer
-// and autumn than in the bright, bare winter forest
+// SMAA. The ambient light of the environment is a little lower under the dark canopy of summer and
+// autumn than in the bright, bare winter forest
 view {
   occlusion { Gtao: {radius: 0.7, final_value_power: 1.8, quality: GtaoHigh} }
   bloom { Bloom: {intensity: 0.12, threshold: 1.2, threshold_softness: 0.5} }
@@ -72,6 +76,7 @@ view {
       lift: {0, 0, forest_seasonal(season, 0, 0, 0, 0.012)}
     }
   }
+
   vignette { Vignette: {intensity: 0.2, radius: 0.8, smoothness: 0.5} }
   edges { Smaa: {} }
 
@@ -84,13 +89,13 @@ view {
       baked: false,
       reflections: true,
       atmosphere: true,
-      environment: {source: sky, intensity: forest_seasonal(season, 1.04, 1, 0.97, 1.08), background: false}
+      environment: {source: sky, intensity: forest_seasonal(season, 1.04, 1, 0.97, 1.08),
+        background: false}
     },
     shadows: {
       enabled: true,
       cascades: 3,
       resolution: 2048,
-      interval: [1, 2, 2],
       max_distance: 120,
       split_lambda: 0.8,
       filter_size: 5,

@@ -1,0 +1,41 @@
+using box.surface
+using box.transform
+using box.geometry
+using box.material
+using box.texture
+using box.tiles
+
+window {
+  Surface: {width: 1280, height: 720, vsync: true}
+}
+
+shaders {
+  opaque { MeshShader: {surfaces: true} }
+  ground { MeshShader: {texture_blend: true} }
+}
+
+meadow_albedo { Path: {path: "test/assets/textures/tiles_base.png"} }
+road_albedo { Path: {path: "test/assets/textures/tiles_variants.png"} }
+meadow { PbrTextures: {albedo: meadow_albedo} }
+road { PbrTextures: {albedo: road_albedo} }
+
+field {
+  Position: {0, 0, 0}
+  TileTerrain: {
+    size: 1,
+    kinds: [{".", meadow}, {"#", road}],
+    tiles: `
+      ........
+      ........
+      ........
+      ........
+      ........
+      ........
+    `
+  }
+}
+
+crate {
+  Position: {7, 0.5, 0}
+  Box: {1, 1, 1}
+}

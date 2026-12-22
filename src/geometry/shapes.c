@@ -5,6 +5,7 @@
 
 #include "mesh_cache.h"
 #include "mesh_gen.h"
+#include "../types/hash.h"
 #include <math.h>
 #include <stddef.h>
 
@@ -335,11 +336,7 @@ static void box_key_icosphere(
 {
     const IcoSphere *v = in->value;
     int32_t segments = v->segments < 0 ? 0 : (v->segments > 6 ? 6 : v->segments);
-    if (v->smooth) {
-        segments = segments > in->level ? segments - in->level : 0;
-    }
-
-    key->i[0] = segments;
+    key->i[0] = segments > in->level ? segments - in->level : 0;
     key->i[1] = v->smooth;
 }
 
@@ -580,6 +577,89 @@ static void box_gen_frustum(
     box_mesh_gen_frustum(mesh, key->i[0], key->i[1], key->f[0], key->f[1]);
 }
 
+/** Marker in i[1] of the key of a Bevel whose edges share one radius */
+#define BOX_BEVEL_UNIFORM (1)
+
+/** Marker in i[1] of the key of a Bevel with a radius per edge */
+#define BOX_BEVEL_PER_EDGE (2)
+
+/** Key of a Bevel of a Box */
+typedef struct box_bevel_key_t {
+    box_shape_key_t base;          /**< Segments, marker and quantized proportions */
+    float radii[BOX_BEVEL_EDGES];  /**< Quantized edge radii, zero for a shared radius */
+} box_bevel_key_t;
+
+/** Reduce a rounded edge to an even number of segments.
+ *
+ * @param segments Number of curve segments
+ * @param level Level of detail
+ * @return Segments or zero for a flat edge
+ */
+static int32_t box_rounded_lod_segments(
+    int32_t segments,
+    int32_t level)
+{
+    int32_t result = 0;
+    if (segments > 2 && level && box_shape_lod_even(segments, level - 1) <= 2) {
+        goto done;
+    }
+
+    result = box_shape_lod_even(segments, level);
+done:
+    return result;
+}
+
+/** Compute the projected size threshold of a rounded edge.
+ *
+ * @param key Mesh key
+ * @return Pixel limit for switching detail
+ */
+static float box_rounded_lod_limit(
+    const box_shape_key_t *key)
+{
+    float radius = key->f[3];
+    if (key->i[1] == BOX_BEVEL_PER_EDGE) {
+        const box_bevel_key_t *k = (const box_bevel_key_t*)key;
+        for (int32_t i = 0; i < BOX_BEVEL_EDGES; i ++) {
+            radius = glm_max(radius, k->radii[i]);
+        }
+    }
+
+    int32_t steps = (key->i[0] + 1) / 2;
+    float diameter = sqrtf(key->f[0] * key->f[0] + key->f[1] * key->f[1] + key->f[2] * key->f[2]);
+
+    return steps > 1 && radius > 0 ? 0.5f * diameter * steps / radius : 0;
+}
+
+/** Check whether a round shape uses distance for detail selection.
+ *
+ * @param key Mesh key
+ * @return True for distance selection
+ */
+static bool box_round_distance_lod(
+    const box_shape_key_t *key)
+{
+    return key->i[1] != 0;
+}
+
+/** Compute the projected subdivision threshold of an icosphere.
+ *
+ * @param key Mesh key
+ * @return Pixel limit for the next level
+ */
+static float box_icosphere_lod_limit(
+    const box_shape_key_t *key)
+{
+    float result = 0;
+    if (!key->i[0]) {
+        goto done;
+    }
+
+    result = key->i[1] ? 16.0f : 6.0f * (float)(1 << (key->i[0] - 1));
+done:
+    return result;
+}
+
 /** Key of a box with rounded edges of one radius, as a RoundedBox and a uniform Bevel have.
  *
  * @param size The size of the box
@@ -602,7 +682,7 @@ static void box_key_rounded(
     }
 
     radius = glm_clamp(box_ratio(radius, max, 0.0f), 0.0f, 0.5f * smallest);
-    key->f[3] = glm_min(box_shape_quantize(radius), 0.5f * smallest);
+    key->f[3] = segments ? glm_min(box_shape_quantize(radius), 0.5f * smallest) : 0.0f;
     key->i[0] = segments;
 }
 
@@ -617,7 +697,7 @@ static void box_key_rounded_box(
 {
     const RoundedBox *v = in->value;
     box_key_rounded((vec3){ v->x, v->y, v->z }, v->radius,
-        box_shape_lod_even(box_round_segments(v->segments), in->level), key);
+        box_rounded_lod_segments(box_round_segments(v->segments), in->level), key);
 }
 
 /** Scale of a RoundedBox.
@@ -647,12 +727,6 @@ static void box_gen_rounded_box(
     (void)in;
     box_mesh_gen_rounded_box(mesh, key->f, key->f[3], key->i[0]);
 }
-
-/** Marker in i[1] of the key of a Bevel whose edges share one radius */
-#define BOX_BEVEL_UNIFORM (1)
-
-/** Marker in i[1] of the key of a Bevel with a radius per edge */
-#define BOX_BEVEL_PER_EDGE (2)
 
 /** Get a radius that applies, with negative and non-finite radii as 0.
  *
@@ -757,12 +831,6 @@ float box_bevel_rim(
     return box_bevel_radius(bevel->radius != 0.0f ? bevel->radius : rim);
 }
 
-/** Key of a Bevel of a Box */
-typedef struct box_bevel_key_t {
-    box_shape_key_t base;          /**< Segments, marker and quantized proportions */
-    float radii[BOX_BEVEL_EDGES];  /**< Quantized edge radii, zero for a shared radius */
-} box_bevel_key_t;
-
 /** Key of a level of a Bevel: the key of a RoundedBox when the edges share a radius, else the
  * quantized proportions and edge radii.
  *
@@ -774,9 +842,9 @@ static void box_key_bevel(
     box_shape_key_t *key)
 {
     const box_bevel_value_t *v = in->value;
-    int32_t segments = box_shape_lod_even(box_bevel_segments(&v->bevel), in->level);
-    float radius;
-    if (box_bevel_uniform(&v->bevel, &radius)) {
+    int32_t segments = box_rounded_lod_segments(box_bevel_segments(&v->bevel), in->level);
+    float radius = 0.0f;
+    if (!segments || box_bevel_uniform(&v->bevel, &radius)) {
         box_key_rounded((vec3){ v->box.x, v->box.y, v->box.z }, radius, segments, key);
         key->i[1] = BOX_BEVEL_UNIFORM;
     } else {
@@ -1162,7 +1230,7 @@ static uint64_t box_hash_vec(
     int32_t count = ecs_vec_count(vec);
     hash = box_hash_bytes(hash, &count, ECS_SIZEOF(count));
 
-    return box_hash_bytes(hash, ecs_vec_first(vec), count * size);
+    return box_xxh64(hash, ecs_vec_first(vec), (size_t)count * size);
 }
 
 /** Key of a Mesh3, a hash of its contents.
@@ -1189,6 +1257,7 @@ static void box_key_mesh3(
     key->i[1] = (int32_t)(uint32_t)(hash >> 32);
     key->i[2] = ecs_vec_count(&v->vertices);
     key->i[3] = ecs_vec_count(&v->indices);
+    key->f[0] = (float)in->level;
 }
 
 /** Generate the mesh of a Mesh3.
@@ -1202,8 +1271,69 @@ static void box_gen_mesh3(
     const box_shape_key_t *key,
     box_mesh_t *mesh)
 {
-    (void)key;
-    box_mesh_gen_mesh3(mesh, in->value);
+    box_mesh_gen_mesh3(mesh, in->value, (int32_t)key->f[0]);
+}
+
+/** Check whether a Mesh3 provides lower detail geometry.
+ *
+ * @param value Component value
+ * @return Whether the mesh has detail levels
+ */
+static bool box_mesh3_has_lod(
+    const void *value)
+{
+    const Mesh3 *m = value;
+
+    return ecs_vec_count(&m->vertices) >= 4 && ecs_vec_count(&m->indices) >= 12 &&
+        !ecs_vec_count(&m->normals) && !ecs_vec_count(&m->uvs) && !ecs_vec_count(&m->colors) &&
+        !ecs_vec_count(&m->data0) && !ecs_vec_count(&m->data1) &&
+        !ecs_vec_count(&m->data2) && !ecs_vec_count(&m->data3);
+}
+
+/** Copy the owned arrays of a mesh used to generate detail levels.
+ *
+ * @param dst Destination storage
+ * @param src Source data
+ */
+static void box_mesh3_copy(
+    void *dst,
+    const void *src)
+{
+    const Mesh3 *from = src;
+    Mesh3 *to = dst;
+    *to = (Mesh3){
+        .vertices = ecs_vec_copy_t(NULL, &from->vertices, vec3),
+        .indices = ecs_vec_copy_t(NULL, &from->indices, uint32_t)
+    };
+}
+
+/** Release the owned arrays of a cached mesh value.
+ *
+ * @param value Component value
+ */
+static void box_mesh3_fini(
+    void *value)
+{
+    Mesh3 *m = value;
+    ecs_vec_fini_t(NULL, &m->vertices, vec3);
+    ecs_vec_fini_t(NULL, &m->indices, uint32_t);
+}
+
+/** Register mesh generation and ownership callbacks for Mesh3.
+ *
+ * @param world The world
+ */
+static void box_mesh3_register(
+    ecs_world_t *world)
+{
+    box_shape_register(world, &(box_shape_desc_t){
+        .component = ecs_id(Mesh3), .key = box_key_mesh3, .generate = box_gen_mesh3,
+        .lod = true, .lod_pixels = 64.0f
+    });
+    box_shape_t *shape = box_mesh_cache_shape(box_mesh_cache_of(world), ecs_id(Mesh3));
+    shape->has_lod = box_mesh3_has_lod;
+    shape->value_copy = box_mesh3_copy;
+    shape->value_fini = box_mesh3_fini;
 }
 
 /** Register one built-in shape.
@@ -1228,7 +1358,8 @@ static void box_shape_builtin(
         .key = key,
         .generate = generate,
         .scale = scale,
-        .lod = lod
+        .lod = lod,
+        .lod_pixels = lod ? 16.0f : 0.0f
     });
 }
 
@@ -1279,7 +1410,7 @@ void box_geometry_shapes_init(
         });
     }
 
-    box_shape_builtin(world, ecs_id(Mesh3), box_key_mesh3, box_gen_mesh3, NULL, false);
+    box_mesh3_register(world);
     box_shape_builtin(world, ecs_id(NGon), box_key_ngon, box_gen_ngon, box_scale_ngon, false);
     box_shape_builtin(world, ecs_id(Sphere), box_key_sphere, box_gen_sphere,
         box_scale_sphere, true);
@@ -1314,11 +1445,17 @@ void box_geometry_shapes_init(
     box_types_default(world, RoundedBox, { .segments = BOX_ROUNDED_BOX_SEGMENTS });
     box_types_default(world, Bevel, { .segments = BOX_ROUNDED_BOX_SEGMENTS });
 
-    box_geometry_bevel_host(world, &(box_shape_desc_t){
+    box_shape_t *bevel = box_geometry_bevel_host(world, &(box_shape_desc_t){
         .key = box_key_bevel, .generate = box_gen_bevel, .scale = box_scale_bevel,
         .lod = true, .key_size = ECS_SIZEOF(box_bevel_key_t) },
         ecs_id(Box), ECS_SIZEOF(Box), (ecs_size_t)offsetof(box_bevel_value_t, bevel),
         ECS_SIZEOF(box_bevel_value_t), box_bevel_box_flat);
+    bevel->lod_limit = box_rounded_lod_limit;
+    box_mesh_cache_t *cache = box_mesh_cache_of(world);
+    box_mesh_cache_shape(cache, ecs_id(RoundedBox))->lod_limit = box_rounded_lod_limit;
+    box_shape_t *ico = box_mesh_cache_shape(cache, ecs_id(IcoSphere));
+    ico->lod_limit = box_icosphere_lod_limit;
+    ico->distance_lod = box_round_distance_lod;
     box_bevel_round_variant(world, ecs_id(Cylinder), &box_bevel_cylinder_host,
         ECS_SIZEOF(Cylinder), ECS_SIZEOF(box_bevel_cylinder_t), box_scale_cylinder);
     box_bevel_round_variant(world, ecs_id(Cone), &box_bevel_cone_host,

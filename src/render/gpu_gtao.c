@@ -16,8 +16,19 @@
 
 #ifdef BOX_RENDER_WGPU
 
-/** Format of the depth mips, AO terms, edges and AO image of Gtao, a core storage format */
+/** Format of the depth mips of Gtao, a core storage format */
 #define BOX_GPU_GTAO_FORMAT (WGPUTextureFormat_R32Float)
+
+/** Format of the AO terms of Gtao, the term in the low 16 bits and the packed edges above them,
+ * a core storage format */
+#define BOX_GPU_GTAO_TERM_FORMAT (WGPUTextureFormat_R32Uint)
+
+/** Format of the AO image the forward pass reads: the AO term and the view depth of each working
+ * pixel as two halfs, a core storage format */
+#define BOX_GPU_GTAO_AO_FORMAT (WGPUTextureFormat_R32Uint)
+
+/** The texel of the AO image of a view without Gtao: an AO of 1 (a half) and a depth of 0 */
+#define BOX_GPU_GTAO_WHITE (0x3c00u)
 
 /** Mips of the view depth of Gtao (XE_GTAO_DEPTH_MIP_LEVELS) */
 #define BOX_GPU_GTAO_MIPS (5)
@@ -55,8 +66,12 @@ typedef enum box_gpu_gtao_pass_t {
 typedef enum box_gpu_gtao_binding_t {
     BOX_GPU_GTAO_UNIFORMS,          /**< The uniforms */
     BOX_GPU_GTAO_DEPTH,             /**< The depth of the target */
-    BOX_GPU_GTAO_READ,              /**< An R32Float image read with textureLoad */
-    BOX_GPU_GTAO_WRITE              /**< An R32Float storage image */
+    BOX_GPU_GTAO_READ,              /**< The depth mips read with textureLoad */
+    BOX_GPU_GTAO_WRITE,             /**< A depth mip as storage */
+    BOX_GPU_GTAO_SAMPLER,           /**< The sampler that gathers the AO terms */
+    BOX_GPU_GTAO_READ_TERM,         /**< AO terms read with textureGather */
+    BOX_GPU_GTAO_WRITE_TERM,        /**< AO terms as storage */
+    BOX_GPU_GTAO_WRITE_AO           /**< The AO image as storage */
 } box_gpu_gtao_binding_t;
 
 /** Uniforms of the Gtao passes, matching Gtao in etc/shaders/gtao.wgsl */
@@ -74,9 +89,8 @@ typedef struct box_gpu_gtao_uniforms_t {
                                      *   unused */
 } box_gpu_gtao_uniforms_t;
 
-/** Images of the ambient occlusion of a view in a target: R32Float at the working resolution,
- * the render size or half of it rounded up, except the AO image the forward pass reads at the
- * render size */
+/** Images of the ambient occlusion of a view in a target at the working resolution, the render
+ * size or half of it rounded up */
 typedef struct box_gpu_gtao_view_t {
     int64_t frame;                  /**< Frame of the last packet that used the images */
     WGPUBuffer uniforms;            /**< Uniforms of the passes */
@@ -87,11 +101,11 @@ typedef struct box_gpu_gtao_view_t {
     WGPUTexture depth;              /**< View depth and its mips, at least BOX_GPU_GTAO_MIN_EDGE */
     WGPUTextureView depth_view;     /**< View of every mip */
     WGPUTextureView depth_mips[BOX_GPU_GTAO_MIPS]; /**< View of each mip */
-    WGPUTexture terms[2];           /**< AO terms the main pass and denoise alternate between */
+    WGPUTexture terms[2];           /**< AO terms and edges the main pass and denoise alternate
+                                     *   between */
     WGPUTextureView term_views[2];  /**< Views of the terms */
-    WGPUTexture edges;              /**< Packed edges of the main pass */
-    WGPUTextureView edges_view;     /**< View of the edges */
-    WGPUTexture ao;                 /**< AO image at the render size */
+    WGPUTexture ao;                 /**< AO term and view depth of every working pixel, which the
+                                     *   forward pass upsamples (view_occlusion) */
     WGPUTextureView ao_view;        /**< View of the AO image */
     WGPUTextureView source;         /**< Depth of the target the bind groups read */
     WGPUBindGroup prefilter;        /**< Bindings of the prefilter to mip 3 */
@@ -99,18 +113,15 @@ typedef struct box_gpu_gtao_view_t {
     WGPUBindGroup main_pass;        /**< Bindings of the main pass */
     WGPUBindGroup denoise[2];       /**< Bindings of a denoise of term i into the other term */
     WGPUBindGroup denoise_ao[2];    /**< Bindings of a denoise of term i into the AO image */
-    WGPUBindGroup upsample[2];      /**< Bindings of the upsample of term i */
 } box_gpu_gtao_view_t;
 
 struct box_gpu_gtao_t {
     WGPUBindGroupLayout layouts[BOX_GPU_GTAO_PASSES]; /**< Bindings of each compute pass */
     WGPUPipelineLayout pipeline_layouts[BOX_GPU_GTAO_PASSES]; /**< Pipeline layouts of those */
     box_gpu_compute_set_t pipelines; /**< Pipeline of each compute pass */
-    WGPUBindGroupLayout upsample_layout; /**< Bindings of the bilateral upsample */
-    WGPUPipelineLayout upsample_pipeline_layout; /**< Pipeline layout of the upsample */
-    box_gpu_render_stage_t upsample; /**< Bilateral upsample of a half resolution term */
-    WGPUTextureView white_view;     /**< One texel R32Float of 1, the AO of a view without
-                                     *   Gtao */
+    WGPUTextureView white_view;     /**< One texel of the AO image format holding an AO of 1, the
+                                     *   AO of a view without Gtao */
+    WGPUSampler sampler;            /**< Nearest sampler, clamped to the edges, of the gathers */
 };
 
 /** Entry point of each compute pass in etc/shaders/gtao.wgsl */
@@ -141,6 +152,23 @@ static WGPUBindGroupLayoutEntry box_gpu_gtao_entry(
         break;
     case BOX_GPU_GTAO_READ:
         result = box_gpu_entry_texture(binding, stage, WGPUTextureSampleType_UnfilterableFloat,
+            WGPUTextureViewDimension_2D);
+        break;
+    case BOX_GPU_GTAO_SAMPLER:
+        result = box_gpu_entry_sampler(binding, stage, WGPUSamplerBindingType_NonFiltering);
+        break;
+    case BOX_GPU_GTAO_READ_TERM:
+        result = box_gpu_entry_texture(binding, stage, WGPUTextureSampleType_Uint,
+            WGPUTextureViewDimension_2D);
+        break;
+    case BOX_GPU_GTAO_WRITE_TERM:
+        result = box_gpu_entry_storage_texture(binding, stage,
+            WGPUStorageTextureAccess_WriteOnly, BOX_GPU_GTAO_TERM_FORMAT,
+            WGPUTextureViewDimension_2D);
+        break;
+    case BOX_GPU_GTAO_WRITE_AO:
+        result = box_gpu_entry_storage_texture(binding, stage,
+            WGPUStorageTextureAccess_WriteOnly, BOX_GPU_GTAO_AO_FORMAT,
             WGPUTextureViewDimension_2D);
         break;
     case BOX_GPU_GTAO_WRITE:
@@ -180,7 +208,6 @@ void box_gpu_gtao_init(
 {
     box_gpu_gtao_t *g = ecs_os_calloc_t(box_gpu_gtao_t);
     WGPUShaderStage comp = WGPUShaderStage_Compute;
-    WGPUShaderStage frag = WGPUShaderStage_Fragment;
     WGPUBindGroupLayoutEntry prefilter[6] = {
         box_gpu_gtao_entry(0, comp, BOX_GPU_GTAO_UNIFORMS),
         box_gpu_gtao_entry(1, comp, BOX_GPU_GTAO_DEPTH),
@@ -194,39 +221,48 @@ void box_gpu_gtao_init(
         box_gpu_gtao_entry(6, comp, BOX_GPU_GTAO_READ),
         box_gpu_gtao_entry(7, comp, BOX_GPU_GTAO_WRITE)
     };
-    WGPUBindGroupLayoutEntry main_pass[4] = {
+    WGPUBindGroupLayoutEntry main_pass[3] = {
         box_gpu_gtao_entry(0, comp, BOX_GPU_GTAO_UNIFORMS),
         box_gpu_gtao_entry(8, comp, BOX_GPU_GTAO_READ),
-        box_gpu_gtao_entry(9, comp, BOX_GPU_GTAO_WRITE),
-        box_gpu_gtao_entry(10, comp, BOX_GPU_GTAO_WRITE)
+        box_gpu_gtao_entry(9, comp, BOX_GPU_GTAO_WRITE_TERM)
     };
     WGPUBindGroupLayoutEntry denoise[4] = {
         box_gpu_gtao_entry(0, comp, BOX_GPU_GTAO_UNIFORMS),
-        box_gpu_gtao_entry(11, comp, BOX_GPU_GTAO_READ),
-        box_gpu_gtao_entry(12, comp, BOX_GPU_GTAO_READ),
-        box_gpu_gtao_entry(13, comp, BOX_GPU_GTAO_WRITE)
+        box_gpu_gtao_entry(10, comp, BOX_GPU_GTAO_SAMPLER),
+        box_gpu_gtao_entry(11, comp, BOX_GPU_GTAO_READ_TERM),
+        box_gpu_gtao_entry(13, comp, BOX_GPU_GTAO_WRITE_TERM)
     };
-    WGPUBindGroupLayoutEntry upsample[4] = {
-        box_gpu_gtao_entry(0, frag, BOX_GPU_GTAO_UNIFORMS),
-        box_gpu_gtao_entry(1, frag, BOX_GPU_GTAO_DEPTH),
-        box_gpu_gtao_entry(8, frag, BOX_GPU_GTAO_READ),
-        box_gpu_gtao_entry(11, frag, BOX_GPU_GTAO_READ)
+    WGPUBindGroupLayoutEntry denoise_final[5] = {
+        box_gpu_gtao_entry(0, comp, BOX_GPU_GTAO_UNIFORMS),
+        box_gpu_gtao_entry(8, comp, BOX_GPU_GTAO_READ),
+        box_gpu_gtao_entry(10, comp, BOX_GPU_GTAO_SAMPLER),
+        box_gpu_gtao_entry(11, comp, BOX_GPU_GTAO_READ_TERM),
+        box_gpu_gtao_entry(14, comp, BOX_GPU_GTAO_WRITE_AO)
     };
     g->layouts[BOX_GPU_GTAO_PREFILTER] = box_gpu_gtao_layout(gpu, prefilter, 6,
         &g->pipeline_layouts[BOX_GPU_GTAO_PREFILTER]);
     g->layouts[BOX_GPU_GTAO_PREFILTER_LAST] = box_gpu_gtao_layout(gpu, last, 3,
         &g->pipeline_layouts[BOX_GPU_GTAO_PREFILTER_LAST]);
-    g->layouts[BOX_GPU_GTAO_MAIN] = box_gpu_gtao_layout(gpu, main_pass, 4,
+    g->layouts[BOX_GPU_GTAO_MAIN] = box_gpu_gtao_layout(gpu, main_pass, 3,
         &g->pipeline_layouts[BOX_GPU_GTAO_MAIN]);
     g->layouts[BOX_GPU_GTAO_DENOISE] = box_gpu_gtao_layout(gpu, denoise, 4,
         &g->pipeline_layouts[BOX_GPU_GTAO_DENOISE]);
-    g->layouts[BOX_GPU_GTAO_DENOISE_FINAL] = g->layouts[BOX_GPU_GTAO_DENOISE];
-    g->pipeline_layouts[BOX_GPU_GTAO_DENOISE_FINAL] = g->pipeline_layouts[BOX_GPU_GTAO_DENOISE];
-    g->upsample_layout = box_gpu_gtao_layout(gpu, upsample, 4, &g->upsample_pipeline_layout);
+    g->layouts[BOX_GPU_GTAO_DENOISE_FINAL] = box_gpu_gtao_layout(gpu, denoise_final, 5,
+        &g->pipeline_layouts[BOX_GPU_GTAO_DENOISE_FINAL]);
     g->white_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
-        .format = BOX_GPU_GTAO_FORMAT,
-        .size = sizeof(float),
-        .texel.f32 = { 1.0f }
+        .format = BOX_GPU_GTAO_AO_FORMAT,
+        .size = sizeof(uint32_t),
+        .texel.u32 = { BOX_GPU_GTAO_WHITE }
+    });
+    g->sampler = box_gpu_sampler(gpu, &(WGPUSamplerDescriptor){
+        .addressModeU = WGPUAddressMode_ClampToEdge,
+        .addressModeV = WGPUAddressMode_ClampToEdge,
+        .addressModeW = WGPUAddressMode_ClampToEdge,
+        .magFilter = WGPUFilterMode_Nearest,
+        .minFilter = WGPUFilterMode_Nearest,
+        .mipmapFilter = WGPUMipmapFilterMode_Nearest,
+        .lodMaxClamp = 32.0f,
+        .maxAnisotropy = 1
     });
     gpu->gtao = g;
 }
@@ -245,7 +281,6 @@ static void box_gpu_gtao_groups_free(
     for (i = 0; i < 2; i ++) {
         BOX_GPU_RELEASE(s->denoise[i], wgpuBindGroupRelease);
         BOX_GPU_RELEASE(s->denoise_ao[i], wgpuBindGroupRelease);
-        BOX_GPU_RELEASE(s->upsample[i], wgpuBindGroupRelease);
     }
 
     s->source = NULL;
@@ -267,7 +302,6 @@ static void box_gpu_gtao_images_free(
     box_gpu_texture_release(&s->depth, &s->depth_view);
     box_gpu_texture_release(&s->terms[0], &s->term_views[0]);
     box_gpu_texture_release(&s->terms[1], &s->term_views[1]);
-    box_gpu_texture_release(&s->edges, &s->edges_view);
     box_gpu_texture_release(&s->ao, &s->ao_view);
     s->width = 0;
     s->height = 0;
@@ -303,14 +337,11 @@ void box_gpu_gtao_fini(
     }
 
     box_gpu_compute_set_release(&g->pipelines);
-    box_gpu_render_stage_release(&g->upsample);
-    for (i = 0; i < BOX_GPU_GTAO_DENOISE_FINAL; i ++) {
+    for (i = 0; i < BOX_GPU_GTAO_PASSES; i ++) {
         wgpuPipelineLayoutRelease(g->pipeline_layouts[i]);
         wgpuBindGroupLayoutRelease(g->layouts[i]);
     }
 
-    wgpuPipelineLayoutRelease(g->upsample_pipeline_layout);
-    wgpuBindGroupLayoutRelease(g->upsample_layout);
     ecs_os_free(g);
     gpu->gtao = NULL;
 done:
@@ -339,26 +370,17 @@ static bool box_gpu_gtao_pipelines(
         entries[i] = (box_gpu_compute_entry_t){ g->pipeline_layouts[i], box_gpu_gtao_entries[i] };
     }
 
-    bool compute = box_gpu_compute_set_update(gpu, &g->pipelines, BOX_RENDER_SHADER_GTAO,
+    return box_gpu_compute_set_update(gpu, &g->pipelines, BOX_RENDER_SHADER_GTAO,
         entries, BOX_GPU_GTAO_PASSES);
-    WGPURenderPipeline upsample = box_gpu_render_stage(gpu, &g->upsample,
-        &(box_gpu_pass_desc_t){
-            .shader = BOX_RENDER_SHADER_GTAO,
-            .layout = g->upsample_pipeline_layout,
-            .fragment = "upsample",
-            .format = BOX_GPU_GTAO_FORMAT
-        });
-
-    return compute && upsample;
 }
 
-/** Create an R32Float image the Gtao passes write and read.
+/** Create an image the Gtao passes write and read.
  *
  * @param gpu The backend
  * @param width Width in pixels
  * @param height Height in pixels
  * @param mips Mip levels
- * @param usage Usage besides storage and texture binding
+ * @param format BOX_GPU_GTAO_FORMAT, BOX_GPU_GTAO_TERM_FORMAT or BOX_GPU_GTAO_AO_FORMAT
  * @param view Receives the view of every mip
  * @return The texture
  */
@@ -367,14 +389,14 @@ static WGPUTexture box_gpu_gtao_texture(
     uint32_t width,
     uint32_t height,
     uint32_t mips,
-    WGPUTextureUsage usage,
+    WGPUTextureFormat format,
     WGPUTextureView *view)
 {
     WGPUTexture result = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
-        .usage = WGPUTextureUsage_StorageBinding | WGPUTextureUsage_TextureBinding | usage,
+        .usage = WGPUTextureUsage_StorageBinding | WGPUTextureUsage_TextureBinding,
         .dimension = WGPUTextureDimension_2D,
         .size = { width ? width : 1, height ? height : 1, 1 },
-        .format = BOX_GPU_GTAO_FORMAT,
+        .format = format,
         .mipLevelCount = mips,
         .sampleCount = 1
     });
@@ -424,7 +446,7 @@ static void box_gpu_gtao_images(
     s->work_width = ww;
     s->work_height = wh;
     s->depth = box_gpu_gtao_texture(gpu, box_gpu_gtao_edge(ww), box_gpu_gtao_edge(wh),
-        BOX_GPU_GTAO_MIPS, WGPUTextureUsage_None, &s->depth_view);
+        BOX_GPU_GTAO_MIPS, BOX_GPU_GTAO_FORMAT, &s->depth_view);
     for (i = 0; i < BOX_GPU_GTAO_MIPS; i ++) {
         s->depth_mips[i] = wgpuTextureCreateView(s->depth, &(WGPUTextureViewDescriptor){
             .format = BOX_GPU_GTAO_FORMAT,
@@ -437,12 +459,11 @@ static void box_gpu_gtao_images(
     }
 
     for (i = 0; i < 2; i ++) {
-        s->terms[i] = box_gpu_gtao_texture(gpu, ww, wh, 1, WGPUTextureUsage_None,
+        s->terms[i] = box_gpu_gtao_texture(gpu, ww, wh, 1, BOX_GPU_GTAO_TERM_FORMAT,
             &s->term_views[i]);
     }
 
-    s->edges = box_gpu_gtao_texture(gpu, ww, wh, 1, WGPUTextureUsage_None, &s->edges_view);
-    s->ao = box_gpu_gtao_texture(gpu, w, h, 1, WGPUTextureUsage_RenderAttachment, &s->ao_view);
+    s->ao = box_gpu_gtao_texture(gpu, ww, wh, 1, BOX_GPU_GTAO_AO_FORMAT, &s->ao_view);
 done:
     return;
 }
@@ -589,34 +610,32 @@ static void box_gpu_gtao_groups(
         { .binding = 6, .textureView = s->depth_mips[BOX_GPU_GTAO_MIPS - 2] },
         { .binding = 7, .textureView = s->depth_mips[BOX_GPU_GTAO_MIPS - 1] }
     };
-    WGPUBindGroupEntry main_pass[4] = {
+    WGPUBindGroupEntry main_pass[3] = {
         uniforms,
         { .binding = 8, .textureView = s->depth_view },
-        { .binding = 9, .textureView = s->term_views[0] },
-        { .binding = 10, .textureView = s->edges_view }
+        { .binding = 9, .textureView = s->term_views[0] }
     };
     s->prefilter = box_gpu_gtao_group(gpu, g->layouts[BOX_GPU_GTAO_PREFILTER], prefilter, 6);
     s->prefilter_last = box_gpu_gtao_group(gpu, g->layouts[BOX_GPU_GTAO_PREFILTER_LAST],
         last, 3);
-    s->main_pass = box_gpu_gtao_group(gpu, g->layouts[BOX_GPU_GTAO_MAIN], main_pass, 4);
+    s->main_pass = box_gpu_gtao_group(gpu, g->layouts[BOX_GPU_GTAO_MAIN], main_pass, 3);
     for (i = 0; i < 2; i ++) {
         WGPUBindGroupEntry denoise[4] = {
             uniforms,
+            { .binding = 10, .sampler = g->sampler },
             { .binding = 11, .textureView = s->term_views[i] },
-            { .binding = 12, .textureView = s->edges_view },
             { .binding = 13, .textureView = s->term_views[i ^ 1] }
         };
-        WGPUBindGroupEntry upsample[4] = {
+        WGPUBindGroupEntry denoise_final[5] = {
             uniforms,
-            { .binding = 1, .textureView = t->depth_view },
             { .binding = 8, .textureView = s->depth_view },
-            { .binding = 11, .textureView = s->term_views[i] }
+            { .binding = 10, .sampler = g->sampler },
+            { .binding = 11, .textureView = s->term_views[i] },
+            { .binding = 14, .textureView = s->ao_view }
         };
         s->denoise[i] = box_gpu_gtao_group(gpu, g->layouts[BOX_GPU_GTAO_DENOISE], denoise, 4);
-        denoise[3].textureView = s->ao_view;
-        s->denoise_ao[i] = box_gpu_gtao_group(gpu, g->layouts[BOX_GPU_GTAO_DENOISE],
-            denoise, 4);
-        s->upsample[i] = box_gpu_gtao_group(gpu, g->upsample_layout, upsample, 4);
+        s->denoise_ao[i] = box_gpu_gtao_group(gpu, g->layouts[BOX_GPU_GTAO_DENOISE_FINAL],
+            denoise_final, 5);
     }
 
 done:
@@ -645,28 +664,6 @@ static void box_gpu_gtao_dispatch(
     box_gpu_compute_dispatch(cp, x ? x : 1, y ? y : 1, 1);
 }
 
-/** Record the bilateral upsample of a half resolution term into the AO image.
- *
- * @param gpu The backend
- * @param encoder The encoder of the frame
- * @param s The state
- * @param term Index of the term that holds the denoised result
- */
-static void box_gpu_gtao_upsample(
-    box_gpu_t *gpu,
-    WGPUCommandEncoder encoder,
-    const box_gpu_gtao_view_t *s,
-    int32_t term)
-{
-    box_gpu_fullscreen_pass(gpu, encoder, &(box_gpu_fullscreen_t){
-        .view = s->ao_view,
-        .load = WGPULoadOp_Clear,
-        .pipeline = box_gpu_pipeline_render(gpu->gtao->upsample.current),
-        .group = s->upsample[term],
-        .label = "gtao upsample"
-    });
-}
-
 void box_gpu_gtao_record(
     box_gpu_t *gpu,
     box_gpu_target_t *t,
@@ -679,7 +676,6 @@ void box_gpu_gtao_record(
         goto done;
     }
 
-    bool half = s->work_width != s->width || s->work_height != s->height;
     uint32_t ww = s->work_width, wh = s->work_height, group = BOX_GPU_GTAO_GROUP;
     uint32_t last_w = box_gpu_gtao_edge(ww) >> (BOX_GPU_GTAO_MIPS - 1);
     uint32_t last_h = box_gpu_gtao_edge(wh) >> (BOX_GPU_GTAO_MIPS - 1);
@@ -698,16 +694,12 @@ void box_gpu_gtao_record(
         bool final = i == passes - 1;
         box_gpu_gtao_dispatch(gpu, cp,
             final ? BOX_GPU_GTAO_DENOISE_FINAL : BOX_GPU_GTAO_DENOISE,
-            final && !half ? s->denoise_ao[current] : s->denoise[current],
+            final ? s->denoise_ao[current] : s->denoise[current],
             (ww + group * 2 - 1) / (group * 2), (wh + group - 1) / group);
         current ^= 1;
     }
 
     box_gpu_compute_pass_end(cp);
-    if (half) {
-        box_gpu_gtao_upsample(gpu, encoder, s, current);
-    }
-
 done:
     return;
 }

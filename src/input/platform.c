@@ -311,6 +311,22 @@ done:
     return result;
 }
 
+/** Check whether the browser keeps a Ctrl or Cmd shortcut of a key: paste, which the paste
+ * event of the canvas brings in, reload, the address bar, the developer tools, tabs and zoom.
+ *
+ * The page does not act on the others, such as select all, save, print or going back.
+ *
+ * @param k The key
+ * @return Whether the page acts on the shortcut
+ */
+static bool box_input_dom_browser_shortcut(
+    Key k)
+{
+    return k == KeyV || k == KeyR || k == KeyL || k == KeyI || k == KeyJ || k == KeyT ||
+        k == KeyW || k == KeyN || k == KeyQ || k == KeyTab || k == KeyMinus || k == KeyEqual ||
+        (k >= KeyNum0 && k <= KeyNum9);
+}
+
 bool box_input_dom_on_key(
     ecs_world_t *world,
     ecs_entity_t surface,
@@ -329,7 +345,7 @@ bool box_input_dom_on_key(
             .kind = InputText, .surface = surface, .code = text });
     }
 
-    return k != KeyNone && !function && !shortcut;
+    return k != KeyNone && !function && (!shortcut || !box_input_dom_browser_shortcut(k));
 }
 
 void box_input_dom_on_wheel(

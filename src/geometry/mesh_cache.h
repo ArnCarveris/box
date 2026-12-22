@@ -53,6 +53,11 @@ typedef struct box_shape_t {
     box_bevel_flat_fn flat;  /**< Whether a variant value rounds nothing */
     struct box_shape_t *bevel; /**< Bevel variant of a host shape, which resolves the entities
                               *   of the host that have a Bevel, NULL for other shapes */
+    bool authored_lods;         /**< Whether the shape supplies its own detail levels */
+    float (*lod_limit)(const box_shape_key_t *key); /**< Maximum detail reduction for this key */
+    bool (*distance_lod)(const box_shape_key_t *key); /**< Use distance to select detail for this
+                                 *   key */
+    bool (*has_lod)(const void *value); /**< Test whether the value supports detail reduction */
     box_shape_value_copy_fn value_copy; /**< Deep copy of a value kept to generate its levels
                                          *   of detail from, NULL to copy its bytes */
     box_shape_value_fini_fn value_fini; /**< Frees a value copied with value_copy */
@@ -61,15 +66,82 @@ typedef struct box_shape_t {
 /** Storage for a key of any registered size, with the surface of a baked mesh after it */
 typedef union box_shape_key_buf_t {
     box_shape_key_t key;                 /**< The key */
-    char bytes[BOX_SHAPE_KEY_SIZE_MAX + 20 * ECS_SIZEOF(vec4)]; /**< Room for the largest key and
+    char bytes[BOX_SHAPE_KEY_SIZE_MAX + 20 * ECS_SIZEOF(vec4) +
+        ECS_SIZEOF(Courses) + ECS_SIZEOF(Box)]; /**< Room for the largest key and
                                           *   the surface vectors of a baked mesh */
 } box_shape_key_buf_t;
+
+/** Shape and optional masonry settings used for mesh generation */
+typedef struct box_shape_value_t {
+    const void *ptr;            /**< Value of the shape component */
+    const Courses *courses;     /**< Masonry settings, NULL for a plain mesh */
+    ecs_entity_t entity;        /**< Entity supplying the shape */
+} box_shape_value_t;
+
+/** Inputs to the cached key of a mesh with optional courses */
+typedef struct box_mesh_key_t {
+    box_shape_key_buf_t *buf;   /**< Storage for the shape key */
+    const Courses *courses;     /**< Masonry settings included in the key */
+} box_mesh_key_t;
+
+/** Append the masonry for a shape to its base mesh.
+ *
+ * @param in Input shape and generation settings
+ * @param component Type of the host shape
+ * @param courses Masonry settings
+ * @param mesh Mesh data
+ */
+void box_mesh_courses(
+    const box_shape_input_t *in,
+    ecs_entity_t component,
+    const Courses *courses,
+    box_mesh_t *mesh);
 
 /** Mesh and instance scale an entity's shape resolved to; holds a reference to the mesh */
 typedef struct ShapeMesh {
     uint32_t mesh; /**< Mesh handle, 0 for none */
     vec3 scale;    /**< Instance scale applied to the unit mesh */
+    uint32_t cuts;              /**< Offset of the cutout list, 0 for none */
 } ShapeMesh;
+
+enum { BoxCutPage = 4096 / sizeof(vec4) };
+
+/** Shared table of cutouts applied to meshes in the world */
+typedef struct BoxCutTable {
+    ecs_vec_t data;             /**< Packed headers, bounds and shape records */
+    ecs_vec_t sources;          /**< Source entities indexed by record */
+    ecs_vec_t masks;            /**< Retained projection masks */
+    ecs_vec_t pages;            /**< Change revisions by page */
+    uint64_t revision;          /**< Revision of the published table */
+} BoxCutTable;
+
+extern ECS_COMPONENT_DECLARE(BoxCutTable);
+
+/** Test whether a point has been cut out of a target.
+ *
+ * @param w The world
+ * @param offset Offset in the cutout table
+ * @param world Point in world space
+ * @return True inside any cutout
+ */
+bool box_cut_contains(
+    const ecs_world_t *w,
+    uint32_t offset,
+    const vec3 world);
+
+/** Test for cutouts excluding those below a given source.
+ *
+ * @param w The world
+ * @param offset Offset in the cutout table
+ * @param world Point in world space
+ * @param ignore Source entity to skip
+ * @return True inside an included cutout
+ */
+bool box_cut_contains_except(
+    const ecs_world_t *w,
+    uint32_t offset,
+    const vec3 world,
+    ecs_entity_t ignore);
 
 /** Component id of ShapeMesh */
 extern ECS_COMPONENT_DECLARE(ShapeMesh);
@@ -175,7 +247,7 @@ uint32_t box_mesh_cache_acquire(
 uint32_t box_mesh_cache_acquire_surface(
     box_mesh_cache_t *cache,
     const box_shape_t *shape,
-    const void *value,
+    box_shape_value_t value,
     box_surface_data_t *surface,
     vec3 min,
     vec3 max);
@@ -220,6 +292,15 @@ void box_mesh_cache_unhold(
     box_mesh_cache_t *cache,
     uint32_t handle);
 
+/** Get the references dropped from the meshes of a cache since it was created, which change
+ * when a mesh may have lost its last user.
+ *
+ * @param cache The cache
+ * @return The references dropped
+ */
+uint64_t box_mesh_cache_releases(
+    const box_mesh_cache_t *cache);
+
 /** Get the number of references to a mesh that are not holds: the shapes that use it.
  *
  * @param cache The cache
@@ -250,6 +331,20 @@ uint32_t box_mesh_cache_lod(
     box_mesh_cache_t *cache,
     uint32_t handle,
     int32_t level);
+
+/** Choose the mesh for a requested view detail level.
+ *
+ * @param cache Mesh cache
+ * @param handle Resource handle
+ * @param level Level of detail
+ * @param projected Whether to use projected size
+ * @return Resolved mesh handle
+ */
+uint32_t box_mesh_cache_lod_for_view(
+    box_mesh_cache_t *cache,
+    uint32_t handle,
+    int32_t level,
+    bool projected);
 
 /** Get the key a cached mesh was generated from.
  *
@@ -503,6 +598,13 @@ void box_geometry_star_init(
 void box_geometry_architecture_init(
     ecs_world_t *world);
 
+/** Register the Roof shape and the script functions roof_edge and roof_height.
+ *
+ * @param world The world
+ */
+void box_geometry_roof_init(
+    ecs_world_t *world);
+
 void box_shape_mesh_release(box_mesh_cache_t *cache, const ShapeMesh *shape);
 void box_geometry_surfaces_init(ecs_world_t *world);
 void box_surface_build_frames(const box_surface_data_t *data, vec4 *frames, int steps);
@@ -566,6 +668,19 @@ float box_surface_profile_length(const box_surface_data_t *data, int inner);
 float box_surface_profile_parameter(const box_surface_data_t *data, float s, int inner);
 void box_surface_sample(const box_surface_data_t *data, int region,
     float u, float v, box_surface_sample_t *sample);
+
+/** Position and unit normal of a point on a parametric surface, box_surface_sample without the
+ * tangent.
+ *
+ * @param data The surface data
+ * @param region The region of the surface
+ * @param u The first surface parameter
+ * @param v The second surface parameter
+ * @param position Receives the position
+ * @param normal Receives the unit normal
+ */
+void box_surface_point(const box_surface_data_t *data, int region,
+    float u, float v, vec3 position, vec3 normal);
 void box_surface_vertex(const ShapeSurface *shape, const box_vertex_t *vertex, vec3 position);
 void box_surface_materials_apply(const ecs_world_t *world, ecs_entity_t e, ShapeSurface *shape);
 void box_surface_materials_init(ecs_world_t *world);
@@ -601,6 +716,40 @@ void box_geometry_uses(
 void box_geometry_attachments_init(ecs_world_t *world);
 bool box_profile_contains(const box_surface_data_t *d, float x, float z);
 bool box_surface_enclosed(const ShapeSurface *shape, const box_mesh_t *mesh, const vec3 point);
+
+/** Check whether a mesh already contains masonry.
+ *
+ * @param w The world
+ * @param e Entity to inspect
+ * @return True if courses were baked
+ */
+bool box_courses_baked(
+    const ecs_world_t *w,
+    ecs_entity_t e);
+
+/** Generate a repeatable sample for a primitive.
+ *
+ * @param seed Random seed
+ * @param i Sample index
+ * @return Pseudorandom fraction
+ */
+float box_primitive_rand(
+    int seed,
+    int i);
+
+/** Register the procedural primitive generators.
+ *
+ * @param w The world
+ */
+void box_primitive_import(
+    ecs_world_t *w);
+
+/** Register cutout tracking and the cutout update system.
+ *
+ * @param w The world
+ */
+void box_cut_import(
+    ecs_world_t *w);
 
 #ifdef __cplusplus
 }

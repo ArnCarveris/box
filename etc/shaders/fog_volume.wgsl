@@ -29,8 +29,8 @@
 // which fogs the surface as it fogs an opaque one at its depth. The part between depths a and b
 // is T(b) / T(a) and (L(b) - L(a)) / T(a) of two lookups.
 //
-// When the first effect of a view without transmissive draws is a HeightFog, the apply draw
-// applies it after the volumes (include/height_fog.wgsl), and the view skips the fog pass: the
+// The apply draw of the whole ray, or of the part behind the glass, applies the HeightFog of the
+// view after the volumes (include/height_fog.wgsl), so the opaque image does not fog itself: the
 // volumes take the image c to c T + L and the fog that to (c T + L) (1 - f) + I f.
 #include "include/lights.wgsl"
 #include "include/shadow.wgsl"
@@ -121,10 +121,6 @@ struct FogVolume {
 // Injected cells of the previous frame of the view, and their clamping trilinear sampler.
 @group(1) @binding(11) var history: texture_3d<f32>;
 @group(1) @binding(12) var history_sampler: sampler;
-// HeightFog of the view the apply draw applies after the volumes when Froxel.segment.y is 1,
-// and the color of the sky it takes (fog.wgsl).
-@group(1) @binding(13) var<uniform> height: HeightFog;
-@group(1) @binding(14) var height_sky: texture_2d<f32>;
 
 // Distance of a point of the local frame of a volume inside its box, negative outside.
 fn inside(fog: FogVolume, q: vec3f) -> f32 {
@@ -169,7 +165,7 @@ fn volume_local(fog: FogVolume, p: vec3f) -> vec3f {
 // Share of the density of a volume left at a height q.y of its local frame by its
 // height_falloff: 1 at the bottom of the box, thinning out exponentially above it. An unbounded
 // volume measures it from its center as HeightFog does from its base height, growing below it,
-// the exponent clamped as fog.wgsl does.
+// the exponent clamped as include/height_fog.wgsl does.
 fn height_share(fog: FogVolume, q: vec3f) -> f32 {
     if (fog.height_falloff <= 0.0) {
         return 1.0;
@@ -235,7 +231,8 @@ fn light_cell(p: vec3f) {
     cell_sun_dir = up;
     if (view.lights.x > 0u) {
         cell_sun_dir = normalize(lights[0].position);
-        cell_sun = lights[0].color / PI * light_cookie(p, cell_sun_dir, up);
+        cookie_pixel(p);
+        cell_sun = lights[0].color / PI * light_cookie(p, cell_sun_dir);
     }
 }
 
@@ -297,8 +294,8 @@ fn light_cell_local(p: vec3f) {
         return;
     }
 
-    let cluster = cluster_index(view, cluster_view_position(view, p));
-    let first = 1u + 2u * cluster_count(view) + clusters[1u + 2u * cluster];
+    let cluster = cluster_index(cluster_view_position(p));
+    let first = 1u + 2u * cluster_count() + clusters[1u + 2u * cluster];
     let count = min(cluster_lights(clusters[2u + 2u * cluster]), FOG_LIGHTS);
     for (var i = 0u; i < count; i++) {
         let light = lights[clusters[first + i]];
@@ -673,7 +670,7 @@ fn fs(in: FullscreenOut) -> @location(0) vec4f {
     }
 
     if (froxel.segment.y != 0u) {
-        let f = height_fog(height, uv, depth, height_sky);
+        let f = height_fog(uv, depth);
         result = vec4f(mix(result.rgb, f.rgb, f.a), result.a * (1.0 - f.a));
     }
 

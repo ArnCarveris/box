@@ -8,7 +8,7 @@
  * could not be loaded maps by PBR Neutral, as the tone map pass does.
  *
  * The exposure adapts on the GPU, so the scale the last frame adapted to is copied from the
- * exposure of the view into its uniforms (the second float of Exposure in tonemap.wgsl).
+ * exposure of the view into its uniforms (the second float of Exposure in tonemap_curve.wgsl).
  */
 
 #include "gpu_display.h"

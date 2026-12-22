@@ -54,8 +54,15 @@ rock_albedo {
   Graph: {output: color, width: 256}
 }
 
-soil { PbrTextures: {albedo: soil_albedo} }
-rock { PbrTextures: {albedo: rock_albedo} }
+soil {
+  PbrTextures: {albedo: soil_albedo}
+  TerrainMaterial: {size: 6, sharpness: 0, variation: {tiling: 0, macro: 0}}
+}
+
+rock {
+  PbrTextures: {albedo: rock_albedo}
+  TerrainMaterial: {size: 6, sharpness: 0, variation: {tiling: 0, macro: 0}}
+}
 
 hills {
   broad  { nodes.Noise: {frequency: 0.002, octaves: 4, seed: 3} }
@@ -64,18 +71,15 @@ hills {
   bare   {
     nodes.Smoothstep: {input: spots, edge0_value: {0.62, 0, 0, 0}, edge1_value: {0.7, 0, 0, 0}}
   }
-  grown  { nodes.Subtract: {a_value: {1, 1, 1, 1}, b: bare} }
-  masks  { nodes.Combine: {r: grown, g: bare, b_value: 0, a_value: 0} }
+  ground { Biome: {layers: [{material: soil}, {material: rock, weight: bare}]} }
   Position: {0, -6, 0}
-  Terrain: {height: height, masks: masks, tile_size: 32, resolution: 65, levels: 7,
+  Terrain: {height: height, biome: ground, tile_size: 32, resolution: 65, levels: 7,
     lod_distance: 128, min_height: -10, max_height: 20, budget: 96}
-  texture.Blend: {layers: [soil, rock]}
-  texture.Mapping: {mode: MappingWorld, size: 6}
   Rgb: {255, 255, 255}
   PbrMaterial: {roughness: 0.95}
 }
 
 meadow {
-  Grass: {terrain: hills, mask: 0, density: 48, min_height: 0.3, max_height: 0.7,
+  Grass: {terrain: hills, materials: [{soil, 1}], density: 48, min_height: 0.3, max_height: 0.7,
     lod: [20, 60, 200], variation: 0.8}
 }

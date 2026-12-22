@@ -10,27 +10,33 @@ using assets
 using trees
 
 // The leaves of the forest trees and shrubs. The card textures are those of the tree library
-// (trees/cards): data per level, an albedo that is a light, nearly neutral detail with the
-// coverage as alpha, and the normals. The color comes from the Rgb of the leaf prefab, so the
-// season recolors every leaf of a species by changing its prefab (the B prefabs a little
-// later), and thins a crown card by card by the VertexReveal of its prefab, which hides the
-// cards whose seed (TREE_CHANNEL_SEED) is below its threshold.
+// (trees/cards): data per level, an albedo that is a light, nearly neutral detail with the coverage
+// as alpha, and the normals.
+
+// The color comes from the Rgb of the leaf prefab, so the season recolors every leaf of a species
+// by changing its prefab (the B prefabs a little later), and thins a crown card by card by the
+// VertexReveal of its prefab, which hides the cards whose seed (TREE_CHANNEL_SEED)
+
+// is below its threshold.
 state {
   // The leaf colors of the broadleaf species (0, OAK, BIRCH) by channel: fresh lime
   // in spring, deep green in summer, copper beech, russet oak and golden birch in autumn
   fn forest_leaf_r(species: f64, season: f64) -> f64 {
     species < 0.5 ? forest_foliage(season, 138, 86, 190, 120) : (
-      species < 1.5 ? forest_foliage(season, 124, 66, 160, 112) : forest_foliage(season, 150, 104, 222, 156))
+      species < 1.5 ? forest_foliage(season, 124, 66, 160, 112) : forest_foliage(season, 150, 104,
+        222, 156))
   }
 
   fn forest_leaf_g(species: f64, season: f64) -> f64 {
     species < 0.5 ? forest_foliage(season, 180, 126, 94, 74) : (
-      species < 1.5 ? forest_foliage(season, 164, 102, 106, 80) : forest_foliage(season, 188, 144, 176, 122))
+      species < 1.5 ? forest_foliage(season, 164, 102, 106, 80) : forest_foliage(season, 188, 144,
+        176, 122))
   }
 
   fn forest_leaf_b(species: f64, season: f64) -> f64 {
     species < 0.5 ? forest_foliage(season, 58, 44, 26, 38) : (
-      species < 1.5 ? forest_foliage(season, 52, 36, 34, 42) : forest_foliage(season, 66, 50, 40, 58))
+      species < 1.5 ? forest_foliage(season, 52, 36, 34, 42) : forest_foliage(season, 66, 50, 40,
+        58))
   }
 
   // The share of the cards of a crown of a species the season hides: a few while the leaves come
@@ -38,14 +44,16 @@ state {
   // all in winter
   fn forest_leaf_thin(species: f64, season: f64) -> f64 {
     species < 0.5 ? forest_seasonal(season, 0.12, 0, 0.2, LEAF_BARE) : (
-      species < 1.5 ? forest_seasonal(season, 0.16, 0, 0.14, LEAF_BARE) : forest_seasonal(season, 0.1, 0, 0.28, LEAF_BARE))
+      species < 1.5 ? forest_seasonal(season, 0.16, 0, 0.14, LEAF_BARE) : forest_seasonal(season,
+        0.1, 0, 0.28, LEAF_BARE))
   }
 
   // The AlphaCutoff of the leaves of a species, which thins the cards that are left leaf by
   // leaf: small leaves while they come out in spring, full in summer, dropping in autumn
   fn forest_leaf_cutoff(species: f64, season: f64) -> f64 {
     species < 0.5 ? forest_seasonal(season, 0.6, LEAF_FULL, 0.78, LEAF_KEEP_MIN) : (
-      species < 1.5 ? forest_seasonal(season, 0.7, LEAF_FULL, 0.7, LEAF_KEEP_MIN) : forest_seasonal(season, 0.55, LEAF_FULL, 0.82, LEAF_KEEP_MIN))
+      species < 1.5 ? forest_seasonal(season, 0.7, LEAF_FULL, 0.7,
+        LEAF_KEEP_MIN) : forest_seasonal(season, 0.55, LEAF_FULL, 0.82, LEAF_KEEP_MIN))
   }
 
   // The B clusters of a crown turn and drop a little later than the others, so an autumn crown
@@ -64,13 +72,12 @@ state {
   fn forest_leaf_glow_b(season: f64) -> f64 {
     forest_seasonal(season, 150, 140, 110, 180)
   }
-
 }
 
 assets {
-  // Three cards from one stem, for the leaves of the shrubs (undergrowth.flecs): a card and two more, a
-  // little smaller, turned 60 degrees to either side about the stem and tilted and spun off it,
-  // so a cluster has depth from every side. Its origin is the stem of all three
+  // Three cards from one stem, for the leaves of the shrubs (undergrowth.flecs): a card and two
+  // more, a little smaller, turned 60 degrees to either side about the stem and tilted and spun off
+  // it, so a cluster has depth from every side. Its origin is the stem of all three
   prefab ForestCardTripleMesh {
     Mesh3: {
       vertices: [
@@ -123,34 +130,44 @@ assets {
       ],
       indices: [
         0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4, 3, 4, 7, 3, 7, 6, 4, 5, 8, 4, 8, 7,
-        9, 13, 10, 9, 12, 13, 10, 14, 11, 10, 13, 14, 12, 16, 13, 12, 15, 16, 13, 17, 14, 13, 16, 17,
-        18, 19, 22, 18, 22, 21, 19, 20, 23, 19, 23, 22, 21, 22, 25, 21, 25, 24, 22, 23, 26, 22, 26, 25,
-        27, 31, 28, 27, 30, 31, 28, 32, 29, 28, 31, 32, 30, 34, 31, 30, 33, 34, 31, 35, 32, 31, 34, 35,
-        36, 37, 40, 36, 40, 39, 37, 38, 41, 37, 41, 40, 39, 40, 43, 39, 43, 42, 40, 41, 44, 40, 44, 43,
-        45, 49, 46, 45, 48, 49, 46, 50, 47, 46, 49, 50, 48, 52, 49, 48, 51, 52, 49, 53, 50, 49, 52, 53
+        9, 13, 10, 9, 12, 13, 10, 14, 11, 10, 13, 14, 12, 16, 13, 12, 15, 16, 13, 17, 14, 13, 16,
+        17,
+        18, 19, 22, 18, 22, 21, 19, 20, 23, 19, 23, 22, 21, 22, 25, 21, 25, 24, 22, 23, 26, 22, 26,
+        25,
+        27, 31, 28, 27, 30, 31, 28, 32, 29, 28, 31, 32, 30, 34, 31, 30, 33, 34, 31, 35, 32, 31, 34,
+        35,
+        36, 37, 40, 36, 40, 39, 37, 38, 41, 37, 41, 40, 39, 40, 43, 39, 43, 42, 40, 41, 44, 40, 44,
+        43,
+        45, 49, 46, 45, 48, 49, 46, 50, 47, 46, 49, 50, 48, 52, 49, 48, 51, 52, 49, 53, 50, 49, 52,
+        53
       ]
     }
   }
 
   // The foliage of the trees of each species: the materials of the foliage shapes of the trees
-  // (trees.flecs), from the leaf and needle materials of the tree library. The season recolors
-  // and thins a species through the Rgb, AlphaCutoff, DiffuseTransmission and VertexReveal of
-  // its prefabs; the B prefabs, on every other tree, lag behind a little. The prefabs the season
-  // changes are NoBake: the reflection probes would otherwise look up every shape that inherits
-  // a changed material, every frame the slider moves
+  // (trees.flecs), from the leaf and needle materials of the tree library.
+
+  // The season recolors and thins a species through the Rgb, AlphaCutoff, DiffuseTransmission and
+  // VertexReveal of its prefabs; the B prefabs, on every other tree, lag behind a little.
+
+  // The prefabs the season changes are NoBake: the reflection probes would otherwise look up every
+  // shape that inherits a changed material, every frame the slider moves
   prefab ForestLeafBeech : TreeLeafBeech {
     Rgb: {forest_leaf_r(0, season), forest_leaf_g(0, season), forest_leaf_b(0, season)}
     AlphaCutoff: {forest_leaf_cutoff(0, season)}
     VertexReveal: {channel: TREE_CHANNEL_SEED, threshold: forest_leaf_thin(0, season), softness: 0}
-    DiffuseTransmission: {factor: 0.65, color: {forest_leaf_glow_r(season), forest_leaf_glow_g(season), forest_leaf_glow_b(season)}}
+    DiffuseTransmission: {factor: 0.65,
+      color: {forest_leaf_glow_r(season), forest_leaf_glow_g(season), forest_leaf_glow_b(season)}}
     texture.Layers: {layers: [layer_wet_foliage, layer_snow_foliage]}
     NoBake
   }
 
   prefab ForestLeafBeechB : ForestLeafBeech {
-    Rgb: {forest_leaf_r(0, season - LEAF_LAG), forest_leaf_g(0, season - LEAF_LAG), forest_leaf_b(0, season - LEAF_LAG)}
+    Rgb: {forest_leaf_r(0, season - LEAF_LAG), forest_leaf_g(0, season - LEAF_LAG),
+      forest_leaf_b(0, season - LEAF_LAG)}
     AlphaCutoff: {forest_leaf_cutoff(0, season - LEAF_LAG)}
-    VertexReveal: {channel: TREE_CHANNEL_SEED, threshold: forest_leaf_thin(0, season - LEAF_LAG), softness: 0}
+    VertexReveal: {channel: TREE_CHANNEL_SEED, threshold: forest_leaf_thin(0, season - LEAF_LAG),
+      softness: 0}
     PbrTextures: {albedo: leaf_beech_b_albedo, normal: leaf_beech_b_normal}
     NoBake
   }
@@ -159,15 +176,18 @@ assets {
     Rgb: {forest_leaf_r(1, season), forest_leaf_g(1, season), forest_leaf_b(1, season)}
     AlphaCutoff: {forest_leaf_cutoff(1, season)}
     VertexReveal: {channel: TREE_CHANNEL_SEED, threshold: forest_leaf_thin(1, season), softness: 0}
-    DiffuseTransmission: {factor: 0.5, color: {forest_leaf_glow_r(season), forest_leaf_glow_g(season), forest_leaf_glow_b(season)}}
+    DiffuseTransmission: {factor: 0.5,
+      color: {forest_leaf_glow_r(season), forest_leaf_glow_g(season), forest_leaf_glow_b(season)}}
     texture.Layers: {layers: [layer_wet_foliage, layer_snow_foliage]}
     NoBake
   }
 
   prefab ForestLeafOakB : ForestLeafOak {
-    Rgb: {forest_leaf_r(1, season - LEAF_LAG), forest_leaf_g(1, season - LEAF_LAG), forest_leaf_b(1, season - LEAF_LAG)}
+    Rgb: {forest_leaf_r(1, season - LEAF_LAG), forest_leaf_g(1, season - LEAF_LAG),
+      forest_leaf_b(1, season - LEAF_LAG)}
     AlphaCutoff: {forest_leaf_cutoff(1, season - LEAF_LAG)}
-    VertexReveal: {channel: TREE_CHANNEL_SEED, threshold: forest_leaf_thin(1, season - LEAF_LAG), softness: 0}
+    VertexReveal: {channel: TREE_CHANNEL_SEED, threshold: forest_leaf_thin(1, season - LEAF_LAG),
+      softness: 0}
     PbrTextures: {albedo: leaf_oak_b_albedo, normal: leaf_oak_b_normal}
     NoBake
   }
@@ -176,15 +196,18 @@ assets {
     Rgb: {forest_leaf_r(2, season), forest_leaf_g(2, season), forest_leaf_b(2, season)}
     AlphaCutoff: {forest_leaf_cutoff(2, season)}
     VertexReveal: {channel: TREE_CHANNEL_SEED, threshold: forest_leaf_thin(2, season), softness: 0}
-    DiffuseTransmission: {factor: 0.7, color: {forest_leaf_glow_r(season), forest_leaf_glow_g(season), forest_leaf_glow_b(season)}}
+    DiffuseTransmission: {factor: 0.7,
+      color: {forest_leaf_glow_r(season), forest_leaf_glow_g(season), forest_leaf_glow_b(season)}}
     texture.Layers: {layers: [layer_wet_foliage, layer_snow_foliage]}
     NoBake
   }
 
   prefab ForestLeafBirchB : ForestLeafBirch {
-    Rgb: {forest_leaf_r(2, season - LEAF_LAG), forest_leaf_g(2, season - LEAF_LAG), forest_leaf_b(2, season - LEAF_LAG)}
+    Rgb: {forest_leaf_r(2, season - LEAF_LAG), forest_leaf_g(2, season - LEAF_LAG),
+      forest_leaf_b(2, season - LEAF_LAG)}
     AlphaCutoff: {forest_leaf_cutoff(2, season - LEAF_LAG)}
-    VertexReveal: {channel: TREE_CHANNEL_SEED, threshold: forest_leaf_thin(2, season - LEAF_LAG), softness: 0}
+    VertexReveal: {channel: TREE_CHANNEL_SEED, threshold: forest_leaf_thin(2, season - LEAF_LAG),
+      softness: 0}
     PbrTextures: {albedo: leaf_birch_b_albedo, normal: leaf_birch_b_normal}
     NoBake
   }

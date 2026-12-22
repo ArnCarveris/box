@@ -101,17 +101,16 @@ fn shadow_box_edge(index: u32, world: vec3f) -> f32 {
     return select(edge, -1.0, p.z > 1.0);
 }
 
-// Fraction of light that reaches a position with a geometric normal through one cascade. The
-// 2 by 2 taps of a width of 3 and the 3 by 3 taps of a width of 5 are read in a straight line,
-// those of the other widths in loops with a constant bound that stop at the first weight of 0. The
-// offsets and weights rotate instead of being indexed by the loop: D3D compilers turn a local
-// indexed at run time into an indexable copy and are slow on loops with a run time bound.
 fn shadow_cascade(index: u32, world: vec3f, normal: vec3f, l: vec3f) -> f32 {
     let offset = world + shadow_normal_offset(normal, l, view.shadow_offset[index]);
     let p = view.shadow_matrix[index] * vec4f(offset, 1.0);
     let uv = p.xy * vec2f(0.5, -0.5) + vec2f(0.5);
     let depth = p.z + view.shadow_bias[index];
     let texel = vec2f(view.shadow_params.z);
+    if (view.shadow_config.y <= 1u) {
+        return textureSampleCompareLevel(shadow_map, shadow_sampler, uv, index, depth);
+    }
+
     if (view.shadow_config.y == 3u) {
         let q = shadow_filter_taps(uv, texel, 3u);
         let a = textureSampleCompareLevel(shadow_map, shadow_sampler,
@@ -150,22 +149,14 @@ fn shadow_cascade(index: u32, world: vec3f, normal: vec3f, l: vec3f) -> f32 {
         return q.wy.x * r0 + q.wy.y * r1 + q.wy.z * r2;
     }
 
-    let t = shadow_filter_taps(uv, texel, view.shadow_config.y);
+    let t = shadow_filter_taps(uv, texel, 7u);
     var sum = 0.0;
     var y = t.y;
     var wy = t.wy;
     for (var j = 0u; j < 4u; j++) {
-        if (wy.x == 0.0) {
-            break;
-        }
-
         var x = t.x;
         var wx = t.wx;
         for (var i = 0u; i < 4u; i++) {
-            if (wx.x == 0.0) {
-                break;
-            }
-
             let tap = t.base + vec2f(x.x, y.x);
             let lit = textureSampleCompareLevel(shadow_map, shadow_sampler, tap, index, depth);
             sum += wx.x * wy.x * lit;

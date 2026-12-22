@@ -1,0 +1,65 @@
+using box.transform
+using box.material
+using box.texture
+using box.terrain
+using box.camera
+using box.view
+using box.light
+using box.world
+
+terrain_biome {
+  Scene: {terrain: {texture_blend: true, triplanar: true}}
+
+  camera {
+    Position: {0, 120, 0}
+    Rotation: {-1.5707964, 0, 0}
+    Camera: {fov: 60, near_: 0.5, far_: 4000}
+    WorldFocus
+  }
+
+  view {
+    View: {camera: camera, clear: {enabled: true, color: {255, 0, 255, 255}}}
+  }
+
+  sun {
+    Rotation: {-1.5707964, 0, 0}
+    DirectionalLight: {intensity: 2}
+  }
+
+  ambient {
+    AmbientLight: {intensity: 0.5}
+  }
+
+  warm_color { nodes.Constant: {value: {0.8, 0.45, 0.2, 1}} }
+  cool_color { nodes.Constant: {value: {0.2, 0.5, 0.7, 1}} }
+  warm_albedo { Graph: {output: warm_color, width: 4} }
+  cool_albedo { Graph: {output: cool_color, width: 4} }
+
+  warm {
+    PbrTextures: {albedo: warm_albedo}
+    TerrainMaterial: {size: 2, variation: {tiling: 0, macro: 0}}
+  }
+
+  cool {
+    PbrTextures: {albedo: cool_albedo}
+    TerrainMaterial: {size: 2, variation: {tiling: 0, macro: 0}}
+  }
+
+  land {
+    flat { nodes.Constant: {value: {0, 0, 0, 0}} }
+    local { nodes.Coords: {scale: 1} }
+    twice { nodes.Coords: {scale: 2} }
+    world { nodes.Subtract: {a: twice, b: local} }
+    x { nodes.Split: {input: world, channel: ChannelR} }
+    east { nodes.Step: {input: x} }
+
+    meadow {
+      Biome: {layers: [{material: warm}, {material: cool, weight: east}]}
+    }
+
+    Terrain: {height: flat, biome: meadow, tile_size: 64, resolution: 17, levels: 3,
+      lod_distance: 400, min_height: -10, max_height: 80, budget: 512}
+    Rgb: {255, 255, 255}
+    PbrMaterial: {roughness: 1}
+  }
+}

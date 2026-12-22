@@ -1,0 +1,1825 @@
+include bailey_yard
+
+using box.transform
+using box.geometry
+using box.material
+using box.texture
+
+@tree ChildOf
+prefab townv2_Smithy {
+  floor : townv2_Flags { Position: {0, 0.04, 2.4}; Box: {8.4, 0.08, 5}; Rgb: {104, 96, 92} }
+  end_l : RubbleStone {
+    Position: {-4.2, 1.35, 2.4}
+    Box: {0.4, 2.7, 5.4}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.03}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+  }
+
+  end_l_gable : RubbleStone {
+    Position: {-4.2, 3.2, 2.4}
+    Rotation: {0, -1.571, 0}
+    RightTrianglePrism: {5.4, 1, 0.4}
+    Rgb: {240, 226, 204}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+  }
+
+  soot : townv2_Iron { Position: {-2.6, 1.2, -0.31}; Box: {1.5, 1.6, 0.05}; Rgb: {34, 30, 30} }
+  breast_l : RubbleStone {
+    Position: {-3.6, 0.85, 0.65}
+    Box: {0.6, 1.7, 1.3}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.04}
+  }
+
+  breast_r : RubbleStone {
+    Position: {-1.6, 0.85, 0.65}
+    Box: {0.6, 1.7, 1.3}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.04}
+  }
+
+  hearth : DressedStone {
+    Position: {-2.6, 0.25, 0.6}
+    Box: {1.4, 0.5, 1.2}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  lintel : DressedStone {
+    Position: {-2.6, 1.85, 0.7}
+    Box: {2.7, 0.3, 1.4}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.04}
+  }
+
+  breast : RubbleStone {
+    Position: {-2.6, 2.85, 0.6}
+    Box: {2.3, 1.7, 1.2}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.04}
+  }
+
+  flue : RubbleStone {
+    Position: {-2.6, 4.9, 0.5}
+    Box: {1.5, 2.7, 1}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.04}
+  }
+
+  cap : DressedStone {
+    Position: {-2.6, 6.35, 0.5}
+    Box: {1.8, 0.22, 1.3}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  embers : townv2_Iron {
+    Position: {-2.6, 0.53, 0.55}
+    Box: {1, 0.06, 0.7}
+    Rgb: {210, 80, 24}
+    Emissive: {2.5, {255, 96, 24}}
+  }
+
+  fire : ForgeFire { Position: {-2.6, 0.7, 0.55} }
+  smoke : ChimneySmoke { Position: {-2.6, 6.6, 0.5} }
+  bellows : Forge.bellows { Position: {-2.6, 0, 2.55}; Rotation: {0, -1.571, 0} }
+  anvil : Forge.anvil { Position: {-1.1, 0, 2.5} }
+  trough : Forge.trough { Position: {0.9, 0, 0.55} }
+  bench : Forge.workbench { Position: {3.1, 0, 0.75} }
+  rack : townv2_WeaponRack { Position: {-0.1, 0, 0.1} }
+  stand : townv2_ArmourStand { Position: {2, 0, 3.3}; Rotation: {0, 0.3, 0} }
+  wheel_l : townv2_Wood { Position: {0.6, 0.4, 3.9}; Box: {0.1, 0.8, 0.1}; Rgb: {112, 80, 56} }
+  wheel_r : townv2_Wood { Position: {0.9, 0.4, 3.9}; Box: {0.1, 0.8, 0.1}; Rgb: {112, 80, 56} }
+  grind : DressedStone {
+    Position: {0.75, 0.82, 3.9}
+    Rotation: {0, 0, 1.571}
+    Cylinder: {segments: 18, smooth: true, length: 0.1, radius: 0.3}
+    Rgb: {214, 202, 184}
+  }
+
+  sack : Sack { Position: {-3.6, 0, 2.7} }
+  sack_1 : SackLying { Position: {-3.4, 0, 3.4}; Rotation: {0, 0.6, 0} }
+  bucket : Bucket { Position: {-0.4, 0, 3.2} }
+  post : townv2_Wood {
+    Position: {-1.4, 1.2, 5}
+    Box: {0.26, 2.4, 0.26}
+    Rgb: {112, 80, 56}
+    Bevel: {radius: 0.03}
+  }
+
+  post_1 : townv2_Wood {
+    Position: {1.4, 1.2, 5}
+    Box: {0.26, 2.4, 0.26}
+    Rgb: {112, 80, 56}
+    Bevel: {radius: 0.03}
+  }
+
+  post_2 : townv2_Wood {
+    Position: {4.2, 1.2, 5}
+    Box: {0.26, 2.4, 0.26}
+    Rgb: {112, 80, 56}
+    Bevel: {radius: 0.03}
+  }
+
+  plate : townv2_Wood {
+    Position: {0, 2.5, 5}
+    Box: {8.8, 0.24, 0.3}
+    Rgb: {112, 80, 56}
+    Bevel: {radius: 0.03}
+  }
+
+  rafter : townv2_Wood {
+    Position: {-3.95, 3.06, 2.35}
+    Rotation: {0.197, 0, 0}
+    Box: {0.14, 0.16, 5.609}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_1 : townv2_Wood {
+    Position: {-2.963, 3.06, 2.35}
+    Rotation: {0.197, 0, 0}
+    Box: {0.14, 0.16, 5.609}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_2 : townv2_Wood {
+    Position: {-1.975, 3.06, 2.35}
+    Rotation: {0.197, 0, 0}
+    Box: {0.14, 0.16, 5.609}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_3 : townv2_Wood {
+    Position: {-0.987, 3.06, 2.35}
+    Rotation: {0.197, 0, 0}
+    Box: {0.14, 0.16, 5.609}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_4 : townv2_Wood {
+    Position: {0, 3.06, 2.35}
+    Rotation: {0.197, 0, 0}
+    Box: {0.14, 0.16, 5.609}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_5 : townv2_Wood {
+    Position: {0.987, 3.06, 2.35}
+    Rotation: {0.197, 0, 0}
+    Box: {0.14, 0.16, 5.609}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_6 : townv2_Wood {
+    Position: {1.975, 3.06, 2.35}
+    Rotation: {0.197, 0, 0}
+    Box: {0.14, 0.16, 5.609}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_7 : townv2_Wood {
+    Position: {2.963, 3.06, 2.35}
+    Rotation: {0.197, 0, 0}
+    Box: {0.14, 0.16, 5.609}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_8 : townv2_Wood {
+    Position: {3.95, 3.06, 2.35}
+    Rotation: {0.197, 0, 0}
+    Box: {0.14, 0.16, 5.609}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  roof : Roof {
+    Position: {0, 3.17, 2.497}
+    Rotation: {0.197, 0, 0}
+    Box: {9, 0.14, 5.909}
+    Bevel: {radius: 0.03}
+    box.material.texture.Mapping: {mode: MappingObject, size: 1.5}
+  }
+
+  fascia : townv2_Wood {
+    Position: {0, 2.65, 5.374}
+    Box: {9, 0.18, 0.1}
+    Rgb: {104, 76, 52}
+    Bevel: {radius: 0.02}
+  }
+
+  ridge : Roof {
+    Position: {0, 3.8, -0.37}
+    Rotation: {0, 0, 1.571}
+    Cylinder: {segments: 8, smooth: true, length: 9, radius: 0.11}
+    box.material.texture.Mapping: {mode: MappingObject, size: 1.5}
+  }
+}
+
+@tree ChildOf
+prefab townv2_Bakehouse {
+  plinth : RubbleStone {
+    Position: {0, 0.25, 2.4}
+    Box: {6.76, 0.5, 5.1}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.04}
+  }
+
+  front_col : Walls {
+    Position: {-2.65, 1.75, 4.82}
+    Box: {1.3, 2.5, 0.36}
+    Rgb: {246, 236, 214}
+    Bevel: {radius: 0.03}
+  }
+
+  front_sill : Walls {
+    Position: {-1.5, 0.75, 4.82}
+    Box: {1, 0.5, 0.36}
+    Rgb: {246, 236, 214}
+    Bevel: {radius: 0.03}
+  }
+
+  front_head : Walls {
+    Position: {-1.5, 2.525, 4.82}
+    Box: {1, 0.95, 0.36}
+    Rgb: {246, 236, 214}
+    Bevel: {radius: 0.03}
+  }
+
+  front_col_1 : Walls {
+    Position: {-0.075, 1.75, 4.82}
+    Box: {1.85, 2.5, 0.36}
+    Rgb: {246, 236, 214}
+    Bevel: {radius: 0.03}
+  }
+
+  front_head_1 : Walls {
+    Position: {1.6, 2.725, 4.82}
+    Box: {1.5, 0.55, 0.36}
+    Rgb: {246, 236, 214}
+    Bevel: {radius: 0.03}
+  }
+
+  front_col_2 : Walls {
+    Position: {2.825, 1.75, 4.82}
+    Box: {0.95, 2.5, 0.36}
+    Rgb: {246, 236, 214}
+    Bevel: {radius: 0.03}
+  }
+
+  end_l : Walls {
+    Position: {-3.12, 1.5, 2.17}
+    Box: {0.36, 3, 4.94}
+    Rgb: {246, 236, 214}
+    Bevel: {radius: 0.03}
+  }
+
+  end_l_gable : Walls {
+    Position: {-3.12, 3.4, 2.17}
+    Rotation: {0, -1.571, 0}
+    RightTrianglePrism: {4.94, 0.8, 0.36}
+    Rgb: {246, 236, 214}
+  }
+
+  end_r : Walls {
+    Position: {3.12, 1.5, 2.17}
+    Box: {0.36, 3, 4.94}
+    Rgb: {246, 236, 214}
+    Bevel: {radius: 0.03}
+  }
+
+  end_r_gable : Walls {
+    Position: {3.12, 3.4, 2.17}
+    Rotation: {0, -1.571, 0}
+    RightTrianglePrism: {4.94, 0.8, 0.36}
+    Rgb: {246, 236, 214}
+  }
+
+  back : Walls { Position: {0, 1.9, -0.25}; Box: {6.6, 3.8, 0.1}; Rgb: {236, 226, 204} }
+  quoin : DressedStone {
+    Position: {-3.15, 0.75, 5.035}
+    Box: {0.62, 0.46, 0.55}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_1 : DressedStone {
+    Position: {-3.15, 1.25, 5.145}
+    Box: {0.62, 0.46, 0.33}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_2 : DressedStone {
+    Position: {-3.15, 1.75, 5.035}
+    Box: {0.62, 0.46, 0.55}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_3 : DressedStone {
+    Position: {-3.15, 2.25, 5.145}
+    Box: {0.62, 0.46, 0.33}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_4 : DressedStone {
+    Position: {-3.15, 2.75, 5.035}
+    Box: {0.62, 0.46, 0.55}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_5 : DressedStone {
+    Position: {3.15, 0.75, 5.145}
+    Box: {0.62, 0.46, 0.33}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_6 : DressedStone {
+    Position: {3.15, 1.25, 5.035}
+    Box: {0.62, 0.46, 0.55}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_7 : DressedStone {
+    Position: {3.15, 1.75, 5.145}
+    Box: {0.62, 0.46, 0.33}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_8 : DressedStone {
+    Position: {3.15, 2.25, 5.035}
+    Box: {0.62, 0.46, 0.55}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_9 : DressedStone {
+    Position: {3.15, 2.75, 5.145}
+    Box: {0.62, 0.46, 0.33}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  door : Door { Position: {1.6, 0.5, 5} }
+  window : Window { Position: {-1.5, 1.52, 5} }
+  flowers : FlowerBox { Position: {-1.5, 0.82, 5.12} }
+  shutter_l : townv2_Wood {
+    Position: {-2.4, 1.52, 5.03}
+    Rotation: {0, -0.2, 0}
+    Box: {0.5, 1.1, 0.05}
+    Rgb: {80, 110, 76}
+    Bevel: {radius: 0.02}
+  }
+
+  shutter_r : townv2_Wood {
+    Position: {-0.6, 1.52, 5.03}
+    Rotation: {0, 0.2, 0}
+    Box: {0.5, 1.1, 0.05}
+    Rgb: {80, 110, 76}
+    Bevel: {radius: 0.02}
+  }
+
+  chimney_base : RubbleStone {
+    Position: {-1.2, 4.5, 0.55}
+    Box: {1.3, 3, 1.1}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.04}
+  }
+
+  chimney_top : RubbleStone {
+    Position: {-1.2, 6.7, 0.5}
+    Box: {1, 1.4, 0.9}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.04}
+  }
+
+  chimney_cap : DressedStone {
+    Position: {-1.2, 7.5, 0.5}
+    Box: {1.3, 0.2, 1.2}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  smoke : ChimneySmoke { Position: {-1.2, 7.8, 0.5}; Scale: {1.2, 1.2, 1.2} }
+  oven : RubbleStone {
+    Position: {4.25, 0, 2.2}
+    Scale: {1, 0.95, 1}
+    HemiSphere: {segments: 16, smooth: true, radius: 1.15}
+    Rgb: {240, 226, 204}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2}
+  }
+
+  oven_mouth : townv2_Iron {
+    Position: {4.25, 0.35, 3.3}
+    Rotation: {0, 0.25, 0}
+    Arch: {x: 0.7, y: 0.7, z: 0.12, opening: 0.7, spring: 0.55}
+    Rgb: {30, 26, 26}
+  }
+
+  oven_glow : townv2_Iron {
+    Position: {4.25, 0.12, 3.35}
+    Rotation: {0, 0.25, 0}
+    Box: {0.4, 0.04, 0.1}
+    Rgb: {210, 80, 24}
+    Emissive: {2, {255, 110, 30}}
+  }
+
+  oven_roof : Roof {
+    Position: {4.3, 1.95, 2.2}
+    Rotation: {0, 0, -0.35}
+    Box: {2.8, 0.1, 3}
+    box.material.texture.Mapping: {mode: MappingObject, size: 1.5}
+  }
+
+  oven_post : townv2_Wood { Position: {5.5, 1, 0.8}; Box: {0.18, 2, 0.18}; Rgb: {112, 80, 56} }
+  oven_post_1 : townv2_Wood { Position: {5.5, 1, 3.6}; Box: {0.18, 2, 0.18}; Rgb: {112, 80, 56} }
+  rafter : townv2_Wood {
+    Position: {-3.05, 3.61, 2.35}
+    Rotation: {0.18, 0, 0}
+    Box: {0.14, 0.16, 5.59}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_1 : townv2_Wood {
+    Position: {-2.033, 3.61, 2.35}
+    Rotation: {0.18, 0, 0}
+    Box: {0.14, 0.16, 5.59}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_2 : townv2_Wood {
+    Position: {-1.017, 3.61, 2.35}
+    Rotation: {0.18, 0, 0}
+    Box: {0.14, 0.16, 5.59}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_3 : townv2_Wood {
+    Position: {0, 3.61, 2.35}
+    Rotation: {0.18, 0, 0}
+    Box: {0.14, 0.16, 5.59}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_4 : townv2_Wood {
+    Position: {1.017, 3.61, 2.35}
+    Rotation: {0.18, 0, 0}
+    Box: {0.14, 0.16, 5.59}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_5 : townv2_Wood {
+    Position: {2.033, 3.61, 2.35}
+    Rotation: {0.18, 0, 0}
+    Box: {0.14, 0.16, 5.59}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_6 : townv2_Wood {
+    Position: {3.05, 3.61, 2.35}
+    Rotation: {0.18, 0, 0}
+    Box: {0.14, 0.16, 5.59}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  roof : Roof {
+    Position: {0, 3.72, 2.498}
+    Rotation: {0.18, 0, 0}
+    Box: {7.2, 0.14, 5.89}
+    Bevel: {radius: 0.03}
+    box.material.texture.Mapping: {mode: MappingObject, size: 1.5}
+  }
+
+  fascia : townv2_Wood {
+    Position: {0, 3.25, 5.375}
+    Box: {7.2, 0.18, 0.1}
+    Rgb: {104, 76, 52}
+    Bevel: {radius: 0.02}
+  }
+
+  ridge : Roof {
+    Position: {0, 4.3, -0.37}
+    Rotation: {0, 0, 1.571}
+    Cylinder: {segments: 8, smooth: true, length: 7.2, radius: 0.11}
+    box.material.texture.Mapping: {mode: MappingObject, size: 1.5}
+  }
+
+  bench : Bench { Position: {-0.2, 0.5, 5.5} }
+  bread : BreadLoaves { Position: {-0.2, 0.98, 5.5} }
+  woodpile : Woodpile { Position: {-4.5, 0.5, 2}; Rotation: {0, 1.571, 0} }
+  sack : Sack { Position: {3, 0.5, 5.5} }
+  barrel : BarrelClosed { Position: {2.4, 0.5, 5.7} }
+}
+
+@tree ChildOf
+prefab townv2_Barracks {
+  plinth : RubbleStone {
+    Position: {0, 0.25, 3}
+    Box: {13.2, 0.5, 6.3}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.04}
+  }
+
+  front_low_col : RubbleStone {
+    Position: {-6, 1.75, 5.95}
+    Box: {1, 2.5, 0.5}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.03}
+  }
+
+  front_low_sill : RubbleStone {
+    Position: {-5, 0.75, 5.95}
+    Box: {1, 0.5, 0.5}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.03}
+  }
+
+  front_low_head : RubbleStone {
+    Position: {-5, 2.55, 5.95}
+    Box: {1, 0.9, 0.5}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.03}
+  }
+
+  front_low_col_1 : RubbleStone {
+    Position: {-3.625, 1.75, 5.95}
+    Box: {1.75, 2.5, 0.5}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.03}
+  }
+
+  front_low_head_1 : RubbleStone {
+    Position: {-2, 2.725, 5.95}
+    Box: {1.5, 0.55, 0.5}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.03}
+  }
+
+  front_low_col_2 : RubbleStone {
+    Position: {-1.075, 1.75, 5.95}
+    Box: {0.35, 2.5, 0.5}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.03}
+  }
+
+  front_low_sill_1 : RubbleStone {
+    Position: {-0.4, 0.75, 5.95}
+    Box: {1, 0.5, 0.5}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.03}
+  }
+
+  front_low_head_2 : RubbleStone {
+    Position: {-0.4, 2.55, 5.95}
+    Box: {1, 0.9, 0.5}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.03}
+  }
+
+  front_low_col_3 : RubbleStone {
+    Position: {3.3, 1.75, 5.95}
+    Box: {6.4, 2.5, 0.5}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.03}
+  }
+
+  front_up_col : Walls {
+    Position: {-6, 4.25, 5.95}
+    Box: {1, 2.5, 0.5}
+    Rgb: {240, 230, 208}
+    Bevel: {radius: 0.03}
+  }
+
+  front_up_sill : Walls {
+    Position: {-5, 3.35, 5.95}
+    Box: {1, 0.7, 0.5}
+    Rgb: {240, 230, 208}
+    Bevel: {radius: 0.03}
+  }
+
+  front_up_head : Walls {
+    Position: {-5, 5.15, 5.95}
+    Box: {1, 0.7, 0.5}
+    Rgb: {240, 230, 208}
+    Bevel: {radius: 0.03}
+  }
+
+  front_up_col_1 : Walls {
+    Position: {-3.75, 4.25, 5.95}
+    Box: {1.5, 2.5, 0.5}
+    Rgb: {240, 230, 208}
+    Bevel: {radius: 0.03}
+  }
+
+  front_up_sill_1 : Walls {
+    Position: {-2.5, 3.35, 5.95}
+    Box: {1, 0.7, 0.5}
+    Rgb: {240, 230, 208}
+    Bevel: {radius: 0.03}
+  }
+
+  front_up_head_1 : Walls {
+    Position: {-2.5, 5.15, 5.95}
+    Box: {1, 0.7, 0.5}
+    Rgb: {240, 230, 208}
+    Bevel: {radius: 0.03}
+  }
+
+  front_up_col_2 : Walls {
+    Position: {-1.25, 4.25, 5.95}
+    Box: {1.5, 2.5, 0.5}
+    Rgb: {240, 230, 208}
+    Bevel: {radius: 0.03}
+  }
+
+  front_up_sill_2 : Walls {
+    Position: {0, 3.35, 5.95}
+    Box: {1, 0.7, 0.5}
+    Rgb: {240, 230, 208}
+    Bevel: {radius: 0.03}
+  }
+
+  front_up_head_2 : Walls {
+    Position: {0, 5.15, 5.95}
+    Box: {1, 0.7, 0.5}
+    Rgb: {240, 230, 208}
+    Bevel: {radius: 0.03}
+  }
+
+  front_up_col_3 : Walls {
+    Position: {1.2, 4.25, 5.95}
+    Box: {1.4, 2.5, 0.5}
+    Rgb: {240, 230, 208}
+    Bevel: {radius: 0.03}
+  }
+
+  front_up_sill_3 : Walls {
+    Position: {2.4, 3.35, 5.95}
+    Box: {1, 0.7, 0.5}
+    Rgb: {240, 230, 208}
+    Bevel: {radius: 0.03}
+  }
+
+  front_up_head_3 : Walls {
+    Position: {2.4, 5.15, 5.95}
+    Box: {1, 0.7, 0.5}
+    Rgb: {240, 230, 208}
+    Bevel: {radius: 0.03}
+  }
+
+  front_up_col_4 : Walls {
+    Position: {3.675, 4.25, 5.95}
+    Box: {1.55, 2.5, 0.5}
+    Rgb: {240, 230, 208}
+    Bevel: {radius: 0.03}
+  }
+
+  front_up_head_4 : Walls {
+    Position: {5.2, 5.25, 5.95}
+    Box: {1.5, 0.5, 0.5}
+    Rgb: {240, 230, 208}
+    Bevel: {radius: 0.03}
+  }
+
+  front_up_col_5 : Walls {
+    Position: {6.225, 4.25, 5.95}
+    Box: {0.55, 2.5, 0.5}
+    Rgb: {240, 230, 208}
+    Bevel: {radius: 0.03}
+  }
+
+  end_l : RubbleStone {
+    Position: {-6.25, 1.5, 2.7}
+    Box: {0.5, 3, 6}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.03}
+  }
+
+  end_l_gable : RubbleStone {
+    Position: {-6.25, 4.75, 2.7}
+    Rotation: {0, -1.571, 0}
+    RightTrianglePrism: {6, 3.5, 0.5}
+    Rgb: {240, 226, 204}
+  }
+
+  end_r : RubbleStone {
+    Position: {6.25, 1.5, 2.7}
+    Box: {0.5, 3, 6}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.03}
+  }
+
+  end_r_gable : RubbleStone {
+    Position: {6.25, 4.75, 2.7}
+    Rotation: {0, -1.571, 0}
+    RightTrianglePrism: {6, 3.5, 0.5}
+    Rgb: {240, 226, 204}
+  }
+
+  up_l : Walls {
+    Position: {-6.25, 2.75, 2.7}
+    Box: {0.5, 5.5, 6}
+    Rgb: {240, 230, 208}
+    Bevel: {radius: 0.03}
+  }
+
+  up_l_gable : Walls {
+    Position: {-6.25, 6, 2.7}
+    Rotation: {0, -1.571, 0}
+    RightTrianglePrism: {6, 1, 0.5}
+    Rgb: {240, 230, 208}
+  }
+
+  up_r : Walls {
+    Position: {6.25, 2.75, 2.7}
+    Box: {0.5, 5.5, 6}
+    Rgb: {240, 230, 208}
+    Bevel: {radius: 0.03}
+  }
+
+  up_r_gable : Walls {
+    Position: {6.25, 6, 2.7}
+    Rotation: {0, -1.571, 0}
+    RightTrianglePrism: {6, 1, 0.5}
+    Rgb: {240, 230, 208}
+  }
+
+  floor_beam : townv2_Wood { Position: {0, 2.85, 2.75}; Box: {13.2, 0.3, 5.7}; Rgb: {112, 80, 56} }
+  course : DressedStone {
+    Position: {0, 3, 6}
+    Box: {13.2, 0.2, 0.6}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin : DressedStone {
+    Position: {-6.35, 0.75, 6.235}
+    Box: {0.62, 0.46, 0.55}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_1 : DressedStone {
+    Position: {-6.35, 1.25, 6.345}
+    Box: {0.62, 0.46, 0.33}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_2 : DressedStone {
+    Position: {-6.35, 1.75, 6.235}
+    Box: {0.62, 0.46, 0.55}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_3 : DressedStone {
+    Position: {-6.35, 2.25, 6.345}
+    Box: {0.62, 0.46, 0.33}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_4 : DressedStone {
+    Position: {-6.35, 2.75, 6.235}
+    Box: {0.62, 0.46, 0.55}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_5 : DressedStone {
+    Position: {-6.35, 3.25, 6.345}
+    Box: {0.62, 0.46, 0.33}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_6 : DressedStone {
+    Position: {-6.35, 3.75, 6.235}
+    Box: {0.62, 0.46, 0.55}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_7 : DressedStone {
+    Position: {-6.35, 4.25, 6.345}
+    Box: {0.62, 0.46, 0.33}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_8 : DressedStone {
+    Position: {-6.35, 4.75, 6.235}
+    Box: {0.62, 0.46, 0.55}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_9 : DressedStone {
+    Position: {-6.35, 5.25, 6.345}
+    Box: {0.62, 0.46, 0.33}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_10 : DressedStone {
+    Position: {6.35, 0.75, 6.345}
+    Box: {0.62, 0.46, 0.33}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_11 : DressedStone {
+    Position: {6.35, 1.25, 6.235}
+    Box: {0.62, 0.46, 0.55}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_12 : DressedStone {
+    Position: {6.35, 1.75, 6.345}
+    Box: {0.62, 0.46, 0.33}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_13 : DressedStone {
+    Position: {6.35, 2.25, 6.235}
+    Box: {0.62, 0.46, 0.55}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_14 : DressedStone {
+    Position: {6.35, 2.75, 6.345}
+    Box: {0.62, 0.46, 0.33}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_15 : DressedStone {
+    Position: {6.35, 3.25, 6.235}
+    Box: {0.62, 0.46, 0.55}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_16 : DressedStone {
+    Position: {6.35, 3.75, 6.345}
+    Box: {0.62, 0.46, 0.33}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_17 : DressedStone {
+    Position: {6.35, 4.25, 6.235}
+    Box: {0.62, 0.46, 0.55}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_18 : DressedStone {
+    Position: {6.35, 4.75, 6.345}
+    Box: {0.62, 0.46, 0.33}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_19 : DressedStone {
+    Position: {6.35, 5.25, 6.235}
+    Box: {0.62, 0.46, 0.55}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  stud : townv2_Wood { Position: {-6.2, 4.27, 6.25}; Box: {0.14, 2.35, 0.1}; Rgb: {112, 80, 56} }
+  stud_1 : townv2_Wood { Position: {-3.75, 4.27, 6.25}; Box: {0.14, 2.35, 0.1}; Rgb: {112, 80, 56} }
+  stud_2 : townv2_Wood { Position: {-1.25, 4.27, 6.25}; Box: {0.14, 2.35, 0.1}; Rgb: {112, 80, 56} }
+  stud_3 : townv2_Wood { Position: {1.2, 4.27, 6.25}; Box: {0.14, 2.35, 0.1}; Rgb: {112, 80, 56} }
+  stud_4 : townv2_Wood { Position: {3.8, 4.27, 6.25}; Box: {0.14, 2.35, 0.1}; Rgb: {112, 80, 56} }
+  stud_5 : townv2_Wood { Position: {6.2, 4.27, 6.25}; Box: {0.14, 2.35, 0.1}; Rgb: {112, 80, 56} }
+  rail : townv2_Wood { Position: {0, 5.35, 6.25}; Box: {12.6, 0.14, 0.1}; Rgb: {112, 80, 56} }
+  door : Door { Position: {-2, 0.5, 6.2} }
+  window : Window { Position: {-5, 1.55, 6.2} }
+  window_1 : Window { Position: {1.4, 1.55, 6.2} }
+  window_2 : Window { Position: {-5, 4.25, 6.2} }
+  shutter_l : townv2_Wood {
+    Position: {-5.9, 4.25, 6.23}
+    Rotation: {0, -0.2, 0}
+    Box: {0.5, 1.1, 0.05}
+    Rgb: {128, 44, 40}
+    Bevel: {radius: 0.02}
+  }
+
+  shutter_r : townv2_Wood {
+    Position: {-4.1, 4.25, 6.23}
+    Rotation: {0, 0.2, 0}
+    Box: {0.5, 1.1, 0.05}
+    Rgb: {128, 44, 40}
+    Bevel: {radius: 0.02}
+  }
+
+  window_3 : Window { Position: {-2.5, 4.25, 6.2} }
+  shutter_l_1 : townv2_Wood {
+    Position: {-3.4, 4.25, 6.23}
+    Rotation: {0, -0.2, 0}
+    Box: {0.5, 1.1, 0.05}
+    Rgb: {128, 44, 40}
+    Bevel: {radius: 0.02}
+  }
+
+  shutter_r_1 : townv2_Wood {
+    Position: {-1.6, 4.25, 6.23}
+    Rotation: {0, 0.2, 0}
+    Box: {0.5, 1.1, 0.05}
+    Rgb: {128, 44, 40}
+    Bevel: {radius: 0.02}
+  }
+
+  window_4 : Window { Position: {0, 4.25, 6.2} }
+  shutter_l_2 : townv2_Wood {
+    Position: {-0.9, 4.25, 6.23}
+    Rotation: {0, -0.2, 0}
+    Box: {0.5, 1.1, 0.05}
+    Rgb: {128, 44, 40}
+    Bevel: {radius: 0.02}
+  }
+
+  shutter_r_2 : townv2_Wood {
+    Position: {0.9, 4.25, 6.23}
+    Rotation: {0, 0.2, 0}
+    Box: {0.5, 1.1, 0.05}
+    Rgb: {128, 44, 40}
+    Bevel: {radius: 0.02}
+  }
+
+  window_5 : Window { Position: {2.4, 4.25, 6.2} }
+  shutter_l_3 : townv2_Wood {
+    Position: {1.5, 4.25, 6.23}
+    Rotation: {0, -0.2, 0}
+    Box: {0.5, 1.1, 0.05}
+    Rgb: {128, 44, 40}
+    Bevel: {radius: 0.02}
+  }
+
+  shutter_r_3 : townv2_Wood {
+    Position: {3.3, 4.25, 6.23}
+    Rotation: {0, 0.2, 0}
+    Box: {0.5, 1.1, 0.05}
+    Rgb: {128, 44, 40}
+    Bevel: {radius: 0.02}
+  }
+
+  door_up : Door { Position: {5.2, 3, 6.2} }
+  landing : townv2_Wood {
+    Position: {5, 2.92, 6.9}
+    Box: {2, 0.16, 1.4}
+    Rgb: {186, 146, 108}
+    Bevel: {radius: 0.02}
+  }
+
+  flight : townv2_Wood {
+    Position: {2.2, 1.5, 7}
+    Rotation: {0, -1.571, 0}
+    Stairs: {x: 1.2, y: 3, z: 3.4, steps: 14}
+    Rgb: {186, 146, 108}
+  }
+
+  landing_post : townv2_Wood {
+    Position: {6, 3.55, 7.55}
+    Box: {0.16, 1.1, 0.16}
+    Rgb: {112, 80, 56}
+  }
+
+  landing_post_1 : townv2_Wood {
+    Position: {4.1, 3.55, 7.55}
+    Box: {0.16, 1.1, 0.16}
+    Rgb: {112, 80, 56}
+  }
+
+  landing_rail : townv2_Wood {
+    Position: {5.05, 4.05, 7.55}
+    Box: {2.1, 0.1, 0.1}
+    Rgb: {112, 80, 56}
+  }
+
+  flight_rail : townv2_Wood {
+    Position: {2.35, 2.55, 7.55}
+    Rotation: {0, 0, 0.78}
+    Box: {3.7, 0.1, 0.1}
+    Rgb: {112, 80, 56}
+  }
+
+  chimney_base : RubbleStone {
+    Position: {7.15, 3, 2.6}
+    Box: {1.3, 6, 1.3}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.04}
+  }
+
+  chimney_top : RubbleStone {
+    Position: {7.15, 7.1, 2.6}
+    Box: {1, 2.2, 1}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.04}
+  }
+
+  chimney_cap : DressedStone {
+    Position: {7.15, 8.3, 2.6}
+    Box: {1.3, 0.2, 1.3}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  smoke : ChimneySmoke { Position: {7.15, 8.6, 2.6} }
+  rafter : townv2_Wood {
+    Position: {-6.25, 5.91, 3.05}
+    Rotation: {0.172, 0, 0}
+    Box: {0.14, 0.16, 7.004}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_1 : townv2_Wood {
+    Position: {-5, 5.91, 3.05}
+    Rotation: {0.172, 0, 0}
+    Box: {0.14, 0.16, 7.004}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_2 : townv2_Wood {
+    Position: {-3.75, 5.91, 3.05}
+    Rotation: {0.172, 0, 0}
+    Box: {0.14, 0.16, 7.004}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_3 : townv2_Wood {
+    Position: {-2.5, 5.91, 3.05}
+    Rotation: {0.172, 0, 0}
+    Box: {0.14, 0.16, 7.004}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_4 : townv2_Wood {
+    Position: {-1.25, 5.91, 3.05}
+    Rotation: {0.172, 0, 0}
+    Box: {0.14, 0.16, 7.004}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_5 : townv2_Wood {
+    Position: {0, 5.91, 3.05}
+    Rotation: {0.172, 0, 0}
+    Box: {0.14, 0.16, 7.004}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_6 : townv2_Wood {
+    Position: {1.25, 5.91, 3.05}
+    Rotation: {0.172, 0, 0}
+    Box: {0.14, 0.16, 7.004}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_7 : townv2_Wood {
+    Position: {2.5, 5.91, 3.05}
+    Rotation: {0.172, 0, 0}
+    Box: {0.14, 0.16, 7.004}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_8 : townv2_Wood {
+    Position: {3.75, 5.91, 3.05}
+    Rotation: {0.172, 0, 0}
+    Box: {0.14, 0.16, 7.004}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_9 : townv2_Wood {
+    Position: {5, 5.91, 3.05}
+    Rotation: {0.172, 0, 0}
+    Box: {0.14, 0.16, 7.004}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_10 : townv2_Wood {
+    Position: {6.25, 5.91, 3.05}
+    Rotation: {0.172, 0, 0}
+    Box: {0.14, 0.16, 7.004}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  roof : RoofSlate {
+    Position: {0, 6.02, 3.247}
+    Rotation: {0.172, 0, 0}
+    Box: {13.8, 0.14, 7.404}
+    Bevel: {radius: 0.03}
+    box.material.texture.Mapping: {mode: MappingObject, size: 1.5}
+  }
+
+  fascia : townv2_Wood {
+    Position: {0, 5.45, 6.874}
+    Box: {13.8, 0.18, 0.1}
+    Rgb: {104, 76, 52}
+    Bevel: {radius: 0.02}
+  }
+
+  ridge : RoofSlate {
+    Position: {0, 6.7, -0.37}
+    Rotation: {0, 0, 1.571}
+    Cylinder: {segments: 8, smooth: true, length: 13.8, radius: 0.11}
+    box.material.texture.Mapping: {mode: MappingObject, size: 1.5}
+  }
+
+  rack : townv2_WeaponRack { Position: {-5.2, 0.5, 6.7}; Rotation: {0, 0.15, 0} }
+  bench : Bench { Position: {0, 0.5, 6.7} }
+  barrel : BarrelClosed { Position: {-3.4, 0.5, 6.7} }
+}
+
+@tree ChildOf
+prefab townv2_Storehouse {
+  floor : townv2_Wood {
+    Position: {0, 0.06, 2.2}
+    Box: {8, 0.12, 4.6}
+    Rgb: {186, 146, 108}
+    PbrTextures: {albedo: prop_grain_v, normal: prop_grain_v_n}
+  }
+
+  front_col : townv2_Wood {
+    Position: {-3.15, 1.71, 4.45}
+    Box: {1.7, 3.18, 0.3}
+    Rgb: {206, 172, 136}
+    Bevel: {radius: 0.01}
+  }
+
+  front_head : townv2_Wood {
+    Position: {-1, 2.95, 4.45}
+    Box: {2.6, 0.7, 0.3}
+    Rgb: {206, 172, 136}
+    Bevel: {radius: 0.01}
+  }
+
+  front_col_1 : townv2_Wood {
+    Position: {1.3, 1.71, 4.45}
+    Box: {2, 3.18, 0.3}
+    Rgb: {206, 172, 136}
+    Bevel: {radius: 0.01}
+  }
+
+  front_sill : townv2_Wood {
+    Position: {2.7, 1.21, 4.45}
+    Box: {0.8, 2.18, 0.3}
+    Rgb: {206, 172, 136}
+    Bevel: {radius: 0.01}
+  }
+
+  front_head_1 : townv2_Wood {
+    Position: {2.7, 3.2, 4.45}
+    Box: {0.8, 0.2, 0.3}
+    Rgb: {206, 172, 136}
+    Bevel: {radius: 0.01}
+  }
+
+  front_col_2 : townv2_Wood {
+    Position: {3.55, 1.71, 4.45}
+    Box: {0.9, 3.18, 0.3}
+    Rgb: {206, 172, 136}
+    Bevel: {radius: 0.01}
+  }
+
+  end_l : townv2_Wood {
+    Position: {-3.85, 1.65, 2}
+    Box: {0.3, 3.3, 4.6}
+    Rgb: {196, 160, 124}
+    Bevel: {radius: 0.01}
+    PbrTextures: {albedo: prop_grain_v, normal: prop_grain_v_n}
+  }
+
+  end_l_gable : townv2_Wood {
+    Position: {-3.85, 3.75, 2}
+    Rotation: {0, -1.571, 0}
+    RightTrianglePrism: {4.6, 0.9, 0.3}
+    Rgb: {196, 160, 124}
+    PbrTextures: {albedo: prop_grain_v, normal: prop_grain_v_n}
+  }
+
+  end_r : townv2_Wood {
+    Position: {3.85, 1.65, 2}
+    Box: {0.3, 3.3, 4.6}
+    Rgb: {196, 160, 124}
+    Bevel: {radius: 0.01}
+    PbrTextures: {albedo: prop_grain_v, normal: prop_grain_v_n}
+  }
+
+  end_r_gable : townv2_Wood {
+    Position: {3.85, 3.75, 2}
+    Rotation: {0, -1.571, 0}
+    RightTrianglePrism: {4.6, 0.9, 0.3}
+    Rgb: {196, 160, 124}
+    PbrTextures: {albedo: prop_grain_v, normal: prop_grain_v_n}
+  }
+
+  sill : DressedStone {
+    Position: {0, 0.25, 2.2}
+    Box: {8.2, 0.5, 4.7}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  post : townv2_Wood {
+    Position: {-4, 1.7, 4.7}
+    Box: {0.24, 3.4, 0.2}
+    Rgb: {112, 80, 56}
+    Bevel: {radius: 0.02}
+  }
+
+  post_1 : townv2_Wood {
+    Position: {-2.3, 1.7, 4.7}
+    Box: {0.24, 3.4, 0.2}
+    Rgb: {112, 80, 56}
+    Bevel: {radius: 0.02}
+  }
+
+  post_2 : townv2_Wood {
+    Position: {0.3, 1.7, 4.7}
+    Box: {0.24, 3.4, 0.2}
+    Rgb: {112, 80, 56}
+    Bevel: {radius: 0.02}
+  }
+
+  post_3 : townv2_Wood {
+    Position: {4, 1.7, 4.7}
+    Box: {0.24, 3.4, 0.2}
+    Rgb: {112, 80, 56}
+    Bevel: {radius: 0.02}
+  }
+
+  beam : townv2_Wood {
+    Position: {0, 3.35, 4.7}
+    Box: {8.3, 0.22, 0.2}
+    Rgb: {112, 80, 56}
+    Bevel: {radius: 0.02}
+  }
+
+  door_l : townv2_Wood {
+    Position: {-1.64, 1.35, 4.68}
+    Box: {1.28, 2.45, 0.1}
+    Rgb: {186, 146, 108}
+    Bevel: {radius: 0.01}
+    PbrTextures: {albedo: prop_grain_v, normal: prop_grain_v_n}
+  }
+
+  strap : townv2_Iron { Position: {-1.64, 0.7, 4.75}; Box: {1.28, 0.1, 0.03} }
+  strap_1 : townv2_Iron { Position: {-1.64, 2.1, 4.75}; Box: {1.28, 0.1, 0.03} }
+  door_r : townv2_Wood {
+    Position: {0.19, 1.35, 5.35}
+    Rotation: {0, 1, 0}
+    Box: {1.28, 2.45, 0.1}
+    Rgb: {186, 146, 108}
+    Bevel: {radius: 0.01}
+    PbrTextures: {albedo: prop_grain_v, normal: prop_grain_v_n}
+  }
+
+  hatch : townv2_Wood {
+    Position: {2.7, 2.7, 4.66}
+    Box: {0.8, 0.8, 0.06}
+    Rgb: {186, 146, 108}
+    Bevel: {radius: 0.01}
+    PbrTextures: {albedo: prop_grain_v, normal: prop_grain_v_n}
+  }
+
+  hoist : townv2_Wood {
+    Position: {2.7, 3.5, 5.3}
+    Box: {0.18, 0.18, 1.5}
+    Rgb: {112, 80, 56}
+    Bevel: {radius: 0.02}
+  }
+
+  hoist_brace : townv2_Wood {
+    Position: {2.7, 3, 5.1}
+    Rotation: {-0.7, 0, 0}
+    Box: {0.12, 0.12, 1.1}
+    Rgb: {112, 80, 56}
+  }
+
+  rope : townv2_Wood {
+    Position: {2.7, 2.9, 5.95}
+    Cylinder: {segments: 6, smooth: true, length: 1, radius: 0.015}
+    Rgb: {180, 150, 100}
+  }
+
+  hook : townv2_Iron {
+    Position: {2.7, 2.35, 5.95}
+    Rotation: {0, 1.571, 0}
+    Torus: {segments: 10, rings: 8, smooth: true, radius: 0.06, tube: 0.015}
+  }
+
+  sack : Sack { Position: {-3.3, 0.12, 1.2} }
+  sack_1 : Sack { Position: {-2.7, 0.12, 0.8} }
+  sack_2 : SackLying { Position: {-3.2, 0.12, 2.3}; Rotation: {0, 0.4, 0} }
+  barrel : BarrelClosed { Position: {-0.2, 0.12, 0.8} }
+  barrel_1 : BarrelClosed { Position: {0.7, 0.12, 0.9} }
+  crate : CrateLarge { Position: {2.6, 0.12, 0.9} }
+  crate_1 : CrateSmall { Position: {2.6, 1.3, 0.9}; Rotation: {0, 0.3, 0} }
+  crate_2 : CrateLarge { Position: {3.4, 0.12, 2.2}; Rotation: {0, 0.2, 0} }
+  rafter : townv2_Wood {
+    Position: {-3.75, 3.71, 2.15}
+    Rotation: {0.156, 0, 0}
+    Box: {0.14, 0.16, 5.162}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_1 : townv2_Wood {
+    Position: {-2.679, 3.71, 2.15}
+    Rotation: {0.156, 0, 0}
+    Box: {0.14, 0.16, 5.162}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_2 : townv2_Wood {
+    Position: {-1.607, 3.71, 2.15}
+    Rotation: {0.156, 0, 0}
+    Box: {0.14, 0.16, 5.162}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_3 : townv2_Wood {
+    Position: {-0.536, 3.71, 2.15}
+    Rotation: {0.156, 0, 0}
+    Box: {0.14, 0.16, 5.162}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_4 : townv2_Wood {
+    Position: {0.536, 3.71, 2.15}
+    Rotation: {0.156, 0, 0}
+    Box: {0.14, 0.16, 5.162}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_5 : townv2_Wood {
+    Position: {1.607, 3.71, 2.15}
+    Rotation: {0.156, 0, 0}
+    Box: {0.14, 0.16, 5.162}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_6 : townv2_Wood {
+    Position: {2.679, 3.71, 2.15}
+    Rotation: {0.156, 0, 0}
+    Box: {0.14, 0.16, 5.162}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  rafter_7 : townv2_Wood {
+    Position: {3.75, 3.71, 2.15}
+    Rotation: {0.156, 0, 0}
+    Box: {0.14, 0.16, 5.162}
+    Rgb: {116, 84, 58}
+    Bevel: {radius: 0.02}
+  }
+
+  roof : Roof {
+    Position: {0, 3.82, 2.298}
+    Rotation: {0.156, 0, 0}
+    Box: {8.6, 0.14, 5.462}
+    Bevel: {radius: 0.03}
+    box.material.texture.Mapping: {mode: MappingObject, size: 1.5}
+  }
+
+  fascia : townv2_Wood {
+    Position: {0, 3.45, 4.976}
+    Box: {8.6, 0.18, 0.1}
+    Rgb: {104, 76, 52}
+    Bevel: {radius: 0.02}
+  }
+
+  ridge : Roof {
+    Position: {0, 4.3, -0.37}
+    Rotation: {0, 0, 1.571}
+    Cylinder: {segments: 8, smooth: true, length: 8.6, radius: 0.11}
+    box.material.texture.Mapping: {mode: MappingObject, size: 1.5}
+  }
+}
+
+@tree ChildOf
+prefab townv2_Chapel {
+  plinth : RubbleStone {
+    Position: {0, 0.2, 0}
+    Box: {5.7, 0.4, 8.3}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.04}
+  }
+
+  front_col : RubbleStone {
+    Position: {-1.75, 1.85, 3.75}
+    Box: {1.9, 2.9, 0.5}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.03}
+  }
+
+  front_head : RubbleStone {
+    Position: {0, 3.05, 3.75}
+    Box: {1.6, 0.5, 0.5}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.03}
+  }
+
+  front_col_1 : RubbleStone {
+    Position: {1.75, 1.85, 3.75}
+    Box: {1.9, 2.9, 0.5}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.03}
+  }
+
+  back : RubbleStone {
+    Position: {0, 1.85, -3.75}
+    Box: {5.4, 2.9, 0.5}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.04}
+  }
+
+  gable_f : RubbleStone {
+    Position: {0, 4.4, 3.75}
+    TrianglePrism: {5.4, 2.2, 0.5}
+    Rgb: {240, 226, 204}
+  }
+
+  gable_b : RubbleStone {
+    Position: {0, 4.4, -3.75}
+    TrianglePrism: {5.4, 2.2, 0.5}
+    Rgb: {240, 226, 204}
+  }
+
+  side : RubbleStone {
+    Position: {-2.45, 1.85, 0}
+    Box: {0.5, 2.9, 7}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.04}
+  }
+
+  win_surround : DressedStone {
+    Position: {-2.71, 2.1, -2.6}
+    Rotation: {0, -1.571, 0}
+    ArchPanel: {0.9, 1.9, 0.12}
+    Rgb: {214, 202, 184}
+  }
+
+  win_glass : DressedStone {
+    Position: {-2.76, 2.05, -2.6}
+    Rotation: {0, -1.571, 0}
+    ArchPanel: {0.5, 1.6, 0.06}
+    Rgb: {34, 30, 28}
+    PbrMaterial: {roughness: 0.9}
+  }
+
+  win_surround_1 : DressedStone {
+    Position: {-2.71, 2.1, 0.1}
+    Rotation: {0, -1.571, 0}
+    ArchPanel: {0.9, 1.9, 0.12}
+    Rgb: {214, 202, 184}
+  }
+
+  win_glass_1 : DressedStone {
+    Position: {-2.76, 2.05, 0.1}
+    Rotation: {0, -1.571, 0}
+    ArchPanel: {0.5, 1.6, 0.06}
+    Rgb: {34, 30, 28}
+    PbrMaterial: {roughness: 0.9}
+  }
+
+  win_surround_2 : DressedStone {
+    Position: {-2.71, 2.1, 2.8}
+    Rotation: {0, -1.571, 0}
+    ArchPanel: {0.9, 1.9, 0.12}
+    Rgb: {214, 202, 184}
+  }
+
+  win_glass_2 : DressedStone {
+    Position: {-2.76, 2.05, 2.8}
+    Rotation: {0, -1.571, 0}
+    ArchPanel: {0.5, 1.6, 0.06}
+    Rgb: {34, 30, 28}
+    PbrMaterial: {roughness: 0.9}
+  }
+
+  buttress : RubbleStone {
+    Position: {-2.9, 1.4, -1.25}
+    Box: {0.5, 2.8, 0.5}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.04}
+  }
+
+  buttress_cap : DressedStone {
+    Position: {-2.9, 2.85, -1.25}
+    Box: {0.58, 0.14, 0.58}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  buttress_1 : RubbleStone {
+    Position: {-2.9, 1.4, 1.45}
+    Box: {0.5, 2.8, 0.5}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.04}
+  }
+
+  buttress_cap_1 : DressedStone {
+    Position: {-2.9, 2.85, 1.45}
+    Box: {0.58, 0.14, 0.58}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  side_1 : RubbleStone {
+    Position: {2.45, 1.85, 0}
+    Box: {0.5, 2.9, 7}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.04}
+  }
+
+  win_surround_3 : DressedStone {
+    Position: {2.71, 2.1, -2.6}
+    Rotation: {0, 1.571, 0}
+    ArchPanel: {0.9, 1.9, 0.12}
+    Rgb: {214, 202, 184}
+  }
+
+  win_glass_3 : DressedStone {
+    Position: {2.76, 2.05, -2.6}
+    Rotation: {0, 1.571, 0}
+    ArchPanel: {0.5, 1.6, 0.06}
+    Rgb: {34, 30, 28}
+    PbrMaterial: {roughness: 0.9}
+  }
+
+  win_surround_4 : DressedStone {
+    Position: {2.71, 2.1, 0.1}
+    Rotation: {0, 1.571, 0}
+    ArchPanel: {0.9, 1.9, 0.12}
+    Rgb: {214, 202, 184}
+  }
+
+  win_glass_4 : DressedStone {
+    Position: {2.76, 2.05, 0.1}
+    Rotation: {0, 1.571, 0}
+    ArchPanel: {0.5, 1.6, 0.06}
+    Rgb: {34, 30, 28}
+    PbrMaterial: {roughness: 0.9}
+  }
+
+  win_surround_5 : DressedStone {
+    Position: {2.71, 2.1, 2.8}
+    Rotation: {0, 1.571, 0}
+    ArchPanel: {0.9, 1.9, 0.12}
+    Rgb: {214, 202, 184}
+  }
+
+  win_glass_5 : DressedStone {
+    Position: {2.76, 2.05, 2.8}
+    Rotation: {0, 1.571, 0}
+    ArchPanel: {0.5, 1.6, 0.06}
+    Rgb: {34, 30, 28}
+    PbrMaterial: {roughness: 0.9}
+  }
+
+  buttress_2 : RubbleStone {
+    Position: {2.9, 1.4, -1.25}
+    Box: {0.5, 2.8, 0.5}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.04}
+  }
+
+  buttress_cap_2 : DressedStone {
+    Position: {2.9, 2.85, -1.25}
+    Box: {0.58, 0.14, 0.58}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  buttress_3 : RubbleStone {
+    Position: {2.9, 1.4, 1.45}
+    Box: {0.5, 2.8, 0.5}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.04}
+  }
+
+  buttress_cap_3 : DressedStone {
+    Position: {2.9, 2.85, 1.45}
+    Box: {0.58, 0.14, 0.58}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  east_surround : DressedStone {
+    Position: {0, 2.4, -4.02}
+    Rotation: {0, 3.142, 0}
+    ArchPanel: {1.1, 2.4, 0.12}
+    Rgb: {214, 202, 184}
+  }
+
+  east_glass : DressedStone {
+    Position: {0, 2.35, -4.07}
+    Rotation: {0, 3.142, 0}
+    ArchPanel: {0.6, 2, 0.06}
+    Rgb: {34, 30, 28}
+    PbrMaterial: {roughness: 0.9}
+  }
+
+  quoin : DressedStone {
+    Position: {-2.55, 0.65, 4.035}
+    Box: {0.62, 0.46, 0.55}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_1 : DressedStone {
+    Position: {-2.55, 1.15, 4.145}
+    Box: {0.62, 0.46, 0.33}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_2 : DressedStone {
+    Position: {-2.55, 1.65, 4.035}
+    Box: {0.62, 0.46, 0.55}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_3 : DressedStone {
+    Position: {-2.55, 2.15, 4.145}
+    Box: {0.62, 0.46, 0.33}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_4 : DressedStone {
+    Position: {-2.55, 2.65, 4.035}
+    Box: {0.62, 0.46, 0.55}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_5 : DressedStone {
+    Position: {2.55, 0.65, 4.145}
+    Box: {0.62, 0.46, 0.33}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_6 : DressedStone {
+    Position: {2.55, 1.15, 4.035}
+    Box: {0.62, 0.46, 0.55}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_7 : DressedStone {
+    Position: {2.55, 1.65, 4.145}
+    Box: {0.62, 0.46, 0.33}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_8 : DressedStone {
+    Position: {2.55, 2.15, 4.035}
+    Box: {0.62, 0.46, 0.55}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  quoin_9 : DressedStone {
+    Position: {2.55, 2.65, 4.145}
+    Box: {0.62, 0.46, 0.33}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  door_arch : DressedStone {
+    Position: {0, 1.9, 4.06}
+    Arch: {x: 2.4, y: 3.4, z: 0.6, opening: 0.6, spring: 0.6}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.05}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+  }
+
+  door : townv2_Wood { Position: {0, 1.78, 3.8}; ArchPanel: {1.5, 2.75, 0.12}; Rgb: {110, 66, 38} }
+  hinge : townv2_Iron { Position: {0, 1.2, 3.88}; Box: {1.3, 0.08, 0.03} }
+  hinge_1 : townv2_Iron { Position: {0, 2, 3.88}; Box: {1.3, 0.08, 0.03} }
+  step_a : DressedStone {
+    Position: {0, 0.1, 4.55}
+    Box: {2.8, 0.2, 0.8}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  step_b : DressedStone {
+    Position: {0, 0.3, 4.3}
+    Box: {2.2, 0.2, 0.5}
+    Rgb: {214, 202, 184}
+    Bevel: {radius: 0.03}
+  }
+
+  roof : RoofSlate {
+    Position: {-1.525, 4.34, 0}
+    Rotation: {0, 0, 0.654}
+    Box: {3.944, 0.16, 8.9}
+    Bevel: {radius: 0.03}
+    box.material.texture.Mapping: {mode: MappingObject, size: 1.5}
+  }
+
+  roof_1 : RoofSlate {
+    Position: {1.525, 4.34, 0}
+    Rotation: {0, 0, -0.654}
+    Box: {3.944, 0.16, 8.9}
+    Bevel: {radius: 0.03}
+    box.material.texture.Mapping: {mode: MappingObject, size: 1.5}
+  }
+
+  ridge : RoofSlate {
+    Position: {0, 5.58, 0}
+    Rotation: {1.571, 0, 0}
+    Cylinder: {segments: 8, smooth: true, length: 8.9, radius: 0.13}
+    box.material.texture.Mapping: {mode: MappingObject, size: 1.5}
+  }
+
+  bell_base : RubbleStone {
+    Position: {0, 6.05, 3.7}
+    Box: {1, 1.5, 0.6}
+    Rgb: {240, 226, 204}
+    Bevel: {radius: 0.04}
+  }
+
+  bell_hole : DressedStone {
+    Position: {0, 6.2, 3.98}
+    ArchPanel: {0.5, 0.9, 0.2}
+    Rgb: {34, 30, 28}
+  }
+
+  bell : townv2_Iron {
+    Position: {0, 6.2, 3.7}
+    Frustum: {segments: 14, smooth: true, length: 0.4, radius_bottom: 0.2, radius_top: 0.1}
+    Rgb: {190, 140, 60}
+    PbrMaterial: {metallic: 0.9, roughness: 0.35}
+  }
+
+  bell_cap : RoofSlate {
+    Position: {0, 7.15, 3.7}
+    TrianglePrism: {1.3, 0.7, 0.8}
+    box.material.texture.Mapping: {mode: MappingObject, size: 1.2}
+  }
+
+  cross_v : townv2_Iron { Position: {0, 7.9, 3.7}; Box: {0.08, 0.8, 0.08}; Rgb: {222, 176, 64} }
+  cross_h : townv2_Iron { Position: {0, 8.05, 3.7}; Box: {0.45, 0.08, 0.08}; Rgb: {222, 176, 64} }
+  cross_back : townv2_Iron {
+    Position: {0, 5.85, -3.75}
+    Box: {0.08, 0.7, 0.08}
+    Rgb: {222, 176, 64}
+  }
+
+  cross_back_h : townv2_Iron {
+    Position: {0, 6, -3.75}
+    Box: {0.4, 0.08, 0.08}
+    Rgb: {222, 176, 64}
+  }
+}

@@ -2,6 +2,7 @@ using flecs.script
 using flecs.script.math
 using box.material
 using box.texture
+using box.terrain
 using state
 
 assets {
@@ -196,8 +197,9 @@ assets {
 
   terrain_cliff {
     PbrTextures: {
-      albedo: terrain_cliff_albedo, normal: terrain_cliff_normal, orm: terrain_cliff_orm
+      albedo: terrain_cliff_albedo, normal: terrain_cliff_normal, orm: terrain_cliff_orm,
+      height: terrain_cliff_height
     }
-    texture.Transform: {scale_x: 8, scale_y: 8}
+    TerrainMaterial: {size: 20, sharpness: 6, triplanar: true}
   }
 }

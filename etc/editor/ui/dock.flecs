@@ -13,6 +13,7 @@ using box.material
 using box.text
 using box.picking
 using box.ui
+using box.toolkit
 
 // The open panels of a dock
 fn dock_panels(panels: PanelSlot[], side: string) -> PanelSlot[] {
@@ -33,7 +34,8 @@ fn panel_slot_of(name: string) -> PanelSlot {
 // The icon of a panel by its name
 fn panel_icon(name: string) -> string {
   name == "hierarchy" ? "hierarchy" : name == "inspector" ? "inspector" : name == "assets" ?
-    "folder" : name == "script" ? "script" : name == "console" ? "console" : "layout_1"
+    "folder" : name == "script" ? "script" : name == "console" ? "console" : name == "jobs" ?
+    "refresh" : "layout_1"
 }
 
 // The content of a panel by its name
@@ -54,11 +56,13 @@ template PanelBody {
     ScriptEditor code()
   } else if name == "console" {
     ConsolePanel console()
+  } else if name == "jobs" {
+    JobsPanel jobs()
   }
 }
 
 // The part of a panel it is dragged by: a tab of a dock or the header of a floating panel
-template PanelHandle : Hot {
+template PanelHandle : box.toolkit.Hot {
   prop name: string = ""
 
   mut dragged: f32 = 0
@@ -123,8 +127,8 @@ template DockTab : PanelHandle {
     }
   }
 
-  Icon glyph(name: panel_icon(name), size: 14, color: active ? skin.accent : skin.faint)
-  Label caption(text: title, color: active || hover ? skin.text : skin.muted)
+  box.toolkit.Icon glyph(name: panel_icon(name), size: 14, color: active ? skin.accent : skin.faint)
+  box.toolkit.Label caption(text: title, color: active || hover ? skin.text : skin.muted)
 }
 
 // A dock: the tabs of its panels over the content of the panel it shows
@@ -152,19 +156,19 @@ template Dock {
       DockTab "tab_{i}"(name: list[i].name, title: list[i].title, active: list[i].name == active)
     }
 
-    Spring gap()
-    IconButton more(icon: "more_h", size: 22, flat: true, tip: "Panel options",
+    box.toolkit.Spring gap()
+    box.toolkit.IconButton more(icon: "more_h", size: 22, flat: true, tip: "Panel options",
       command: "edit.panel_popup {active}")
-    CloseButton close(command: "edit.panel {active}")
-    Gap pad(size: 2)
+    box.toolkit.CloseButton close(command: "edit.panel {active}")
+    box.toolkit.Gap pad(size: 2)
   }
 
-  Divider line()
+  box.toolkit.Divider line()
 
   if active != "" {
     PanelBody body(name: active)
   } else {
-    Label empty(text: "No panels", color: skin.faint)
+    box.toolkit.Label empty(text: "No panels", color: skin.faint)
   }
 }
 
@@ -196,18 +200,18 @@ template FloatPanel {
       Item: {width: {mode: Grow}, height: {mode: Grow}}
       Layout: {direction: Row, v: Middle, padding: {0, 0, 8, 8}, spacing: 6}
       Cursor: {CursorMove}
-      Icon glyph(name: panel_icon(slot.name), size: 14, color: skin.accent)
-      Label caption(text: slot.title, color: skin.text)
+      box.toolkit.Icon glyph(name: panel_icon(slot.name), size: 14, color: skin.accent)
+      box.toolkit.Label caption(text: slot.title, color: skin.text)
     }
 
-    CloseButton close(command: "edit.panel {slot.name}")
+    box.toolkit.CloseButton close(command: "edit.panel {slot.name}")
   }
 
-  Divider line()
+  box.toolkit.Divider line()
 
   PanelBody body(name: slot.name)
 
-  Hot corner() {
+  box.toolkit.Hot corner() {
     Float: {h: Right, v: Bottom, anchor_h: Right, anchor_v: Bottom, clip: true}
     Item: {width: {mode: Fixed, value: 14}, height: {mode: Fixed, value: 14}}
     Cursor: {CursorResizeH}
@@ -261,7 +265,7 @@ template DropHint {
       Rect: {1, 1}
       Rgb: skin.accent
       Opacity: {0.22}
-      Border: {width: 2, radius: 6, color: solid(skin.accent_text)}
+      Border: {width: 2, radius: 6, color: box.toolkit.solid(skin.accent_text)}
     }
 
     badge {
@@ -271,10 +275,10 @@ template DropHint {
       Item: {height: {mode: Fixed, value: 30}}
       Rect: {1, 1}
       Rgb: skin.popup
-      Border: {width: 1, radius: 15, color: solid(skin.accent)}
+      Border: {width: 1, radius: 15, color: box.toolkit.solid(skin.accent)}
 
-      Icon glyph(name: float ? "layout_1" : "layout_2", size: 16, color: skin.accent)
-      Label caption(text: float ? "Float here" : "Dock {zone}", color: skin.text)
+      box.toolkit.Icon glyph(name: float ? "layout_1" : "layout_2", size: 16, color: skin.accent)
+      box.toolkit.Label caption(text: float ? "Float here" : "Dock {zone}", color: skin.text)
     }
   }
 }
@@ -293,10 +297,10 @@ template DragGhost {
   if name != "" && slot.dock != "float" {
     Rect: {1, 1}
     Rgb: skin.popup
-    Border: {width: 1, radius: 5, color: solid(skin.accent)}
+    Border: {width: 1, radius: 5, color: box.toolkit.solid(skin.accent)}
     BoxShadow: {offset_y: -6, blur: 18, color: {0, 0, 0, 150}}
 
-    Icon glyph(name: panel_icon(name), size: 14, color: skin.accent)
-    Label caption(text: slot.title, color: skin.text)
+    box.toolkit.Icon glyph(name: panel_icon(name), size: 14, color: skin.accent)
+    box.toolkit.Label caption(text: slot.title, color: skin.text)
   }
 }

@@ -99,6 +99,48 @@ void TerrainDraw_tiles_one_batch(void) {
     box_render_null_free(null);
 }
 
+void TerrainDraw_morph_shadows(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_null_t *null = box_render_null_new();
+    box_render_backend_t backend = box_render_null_backend(null);
+    box_render_set_backend(world, &backend);
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
+    ecs_set(world, camera, Position, {0, 8, 0});
+    ecs_add_id(world, camera, WorldFocus);
+    ecs_set(world, ecs_new(world), View, {.camera = camera});
+    ecs_entity_t node = ecs_new(world);
+    ecs_set(world, node, TexConstant, {.value = {2, 2, 2, 2}});
+    ecs_entity_t terrain = ecs_new(world);
+    ecs_set(world, terrain, Terrain, {.height = node, .tile_size = 16, .resolution = 17,
+        .levels = 2, .lod_distance = 48, .budget = 1000});
+    ecs_progress(world, 0);
+    int32_t count;
+    box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
+    for (int i = 0; i < count; i ++) {
+        ecs_set(world, tiles[i]->shape.texture, TextureStatus, {.state = LoadReady, .revision = 1});
+        ecs_set(world, tiles[i]->shape.rough, TextureStatus, {.state = LoadReady, .revision = 1});
+    }
+    for (int step = 0; step < 2; step ++) {
+        ecs_set(world, camera, Position, {step * 4, 8, 0});
+        ecs_progress(world, 0);
+        box_render_sync(world);
+        int casters = 0;
+        for (int i = 0; i < ecs_vec_count(&null->last.batches); i ++) {
+            const box_render_batch_t *b = ecs_vec_get_t(&null->last.batches, box_render_batch_t, i);
+            if (b->view == -1 && box_render_is_terrain(b->pipeline)) {
+                test_assert(b->shadow);
+                test_assert(b->moving);
+                casters += b->instance_count;
+            }
+        }
+        test_assert(casters > 0);
+    }
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
 void TerrainDraw_key_and_material_of_terrain(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);

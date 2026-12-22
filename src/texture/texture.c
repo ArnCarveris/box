@@ -241,6 +241,7 @@ static void box_texture_gen_complete(
         ecs_err("%s", job->error);
     }
 
+    box_texture_cache_gen_store(world, t, job);
     for (i = 0; i < job->output_count; i ++) {
         ecs_entity_t e = job->entities[i];
         box_texture_t *tex = box_texture_entry(t, e);
@@ -273,6 +274,10 @@ static void box_texture_complete(
     box_texture_job_t *job = ctx;
     box_textures_t *t = box_textures_get(world);
     box_texture_t *tex = box_texture_entry(t, job->entity);
+    if (job->error) {
+        box_job_fail(world, job->error);
+    }
+
     if (job->graph) {
         box_texture_gen_complete(world, t, job);
         goto done;
@@ -312,6 +317,11 @@ static void box_texture_job_free(
         ecs_os_free(job->outputs[i].pixels);
     }
 
+    for (i = 0; job->cache && i < job->output_count; i ++) {
+        ecs_os_free(job->cache[i]);
+    }
+
+    ecs_os_free(job->cache);
     ecs_os_free(job->outputs);
     ecs_os_free(job->entities);
     ecs_os_free(job->requests);
@@ -744,12 +754,17 @@ static void box_texture_gen_submit(
 
         ecs_os_free(error);
         box_texture_job_free(job);
-    } else if (box_job_submit(world, &(box_job_desc_t){
+        goto done;
+    }
+
+    box_texture_cache_gen_files(world, t, field, job);
+    if (box_job_submit(world, &(box_job_desc_t){
         .work = box_texture_work,
         .complete = box_texture_complete,
         .ctx_free = box_texture_job_free,
         .ctx = job,
-        .group = t->gens
+        .group = t->gens,
+        .target = field
     })) {
         for (i = 0; i < count; i ++) {
             box_texture_cancel(world, t, entities[i]);
@@ -759,6 +774,9 @@ static void box_texture_gen_submit(
 
         box_texture_job_free(job);
     }
+
+done:
+    return;
 }
 
 /** Order texture entities by the entity with their layers.
@@ -941,6 +959,7 @@ void box_textures_reload(
     while (ecs_query_next(&it)) {
         const TextureEntry *entries = ecs_field(&it, TextureEntry, 0);
         for (i = 0; i < it.count; i ++) {
+            t->bind_serial += entries[i].texture->sent;
             entries[i].texture->sent = false;
             *ecs_vec_append_t(NULL, &entities, ecs_entity_t) = it.entities[i];
         }
@@ -1323,6 +1342,7 @@ static void BoxTextureUpdate(
     if (t) {
         box_textures_quality_update(it->world, t);
         box_textures_gen_update(it->world, t);
+        box_texture_caches_update(t);
     }
 }
 
@@ -1454,6 +1474,9 @@ static void box_texture_register(
     ECS_META_COMPONENT(world, TexCells);
     ECS_META_COMPONENT(world, TexRipples);
     ECS_META_COMPONENT(world, TexBlocks);
+    BOX_TEXTURE_COMPONENT(world, TextureRubbleOutput, "RubbleOutput");
+    ECS_META_COMPONENT(world, TexRubble);
+    ECS_META_COMPONENT(world, TexHash);
     BOX_TEXTURE_COMPONENT(world, TextureChannel, "Channel");
     ECS_META_COMPONENT(world, TexSplit);
     ECS_META_COMPONENT(world, TexCombine);
@@ -1473,6 +1496,7 @@ static void box_texture_register(
     ECS_META_COMPONENT(world, TexNormal);
     ECS_META_COMPONENT(world, TexSlope);
     ECS_META_COMPONENT(world, TexGradient);
+    ECS_META_COMPONENT(world, TexCurvature);
     ECS_META_COMPONENT(world, TexFlow);
     ECS_META_COMPONENT(world, TexErosion);
     ECS_META_COMPONENT(world, TexTransmittance);
@@ -1481,6 +1505,9 @@ static void box_texture_register(
     ECS_META_COMPONENT(world, TexFootprintShape);
     ECS_META_COMPONENT(world, TexFootprint);
     ECS_META_COMPONENT(world, TexWindShadow);
+    BOX_TEXTURE_COMPONENT(world, TextureShapeKind, "ShapeKind");
+    ECS_META_COMPONENT(world, TexAreaDistance);
+    ECS_META_COMPONENT(world, TexPathValue);
 
     ecs_set_scope(world, module);
     ecs_set_name_prefix(world, "Texture");
@@ -1526,6 +1553,10 @@ static void box_texture_defaults(
     box_types_default(world, TexGradient, {
         .strength = 1
     });
+    box_types_default(world, TexCurvature, {
+        .strength = 1,
+        .radius = 1
+    });
     box_types_default(world, TexFlow, {
         .length_value = 1
     });
@@ -1553,6 +1584,10 @@ static void box_texture_defaults(
         .per_course = 4,
         .softness = -1
     });
+    box_types_default(world, TexRubble, {
+        .courses = 6,
+        .per_course = 4
+    });
     box_types_default(world, TexCells, {
         .count = 64,
         .jitter = 1,
@@ -1561,6 +1596,12 @@ static void box_texture_defaults(
     box_types_default(world, TexFootprint, {
         .slice = 1,
         .min_size = 0.5f,
+        .range = 64
+    });
+    box_types_default(world, TexAreaDistance, {
+        .range = 64
+    });
+    box_types_default(world, TexPathValue, {
         .range = 64
     });
     box_types_default(world, TexWindShadow, {
@@ -1621,6 +1662,9 @@ void BoxTextureImport(
     box_owned_hooks(world, TexCurve, BOX_OWNED_CURVE(TexCurve, curve));
     box_owned_hooks(world, TexFootprint,
         BOX_OWNED_VEC(TexFootprint, shapes, TexFootprintShape));
+    box_owned_hooks(world, TexAreaDistance, BOX_OWNED_VEC(TexAreaDistance, points, vec2),
+        BOX_OWNED_VEC(TexAreaDistance, scales, float));
+    box_owned_hooks(world, TexPathValue, BOX_OWNED_VEC(TexPathValue, points, vec3));
     box_texture_defaults(world);
     box_owned_hooks(world, TextureNodePort, BOX_OWNED_STR(TextureNodePort, name),
         BOX_OWNED_STR(TextureNodePort, value));

@@ -169,6 +169,7 @@ fn grab(view: i32, axis: i32) -> i32 {
   mut entities = none
   mut values = no_values
   mut axes = no_values
+  mut bounds = no_values
 
   for e in state.selection {
     if state.playing {
@@ -182,6 +183,12 @@ fn grab(view: i32, axis: i32) -> i32 {
       values.push(reflect.get(e, component, "x").to_number())
       values.push(reflect.get(e, component, "y").to_number())
       values.push(reflect.get(e, component, "z").to_number())
+
+      const b = box.spatial.bounds(e)
+      bounds.push(b.valid ? b.min.y : 0)
+      bounds.push(b.valid ? b.max.y : 0)
+      bounds.push(b.valid ? (b.min.x + b.max.x) / 2 : 0)
+      bounds.push(b.valid ? (b.min.z + b.max.z) / 2 : 0)
 
       if turn {
         const a = state.space == "local" ? unit_axis(axis) : parent_axis(e, unit_axis(axis))
@@ -197,6 +204,7 @@ fn grab(view: i32, axis: i32) -> i32 {
   state.grab_entities = entities
   state.grab_values = values
   state.grab_axes = axes
+  state.grab_bounds = bounds
   state.grab_total = 0
   state.grab_delta = {0, 0, 0}
   state.grab_view = view
@@ -222,6 +230,51 @@ fn snapped(value: f32, step: f32) -> f32 {
   state.snap && step > 0 ? round(value / step) * step : value
 }
 
+// A vector of the world in the space of the parent of an entity: the space its Position is in
+fn to_parent(e: entity, v: vec3) -> vec3 {
+  mut p = e.parent()
+  mut result = v
+
+  while p != 0 && !p.has(box.transform.WorldTransform) {
+    p = p.parent()
+  }
+
+  if p != 0 {
+    const m = p[box.transform.WorldTransform].basis.v
+    mut out: f32[] = []
+
+    for k in 0..3 {
+      const cx: f32 = m[k * 3]
+      const cy: f32 = m[k * 3 + 1]
+      const cz: f32 = m[k * 3 + 2]
+      const len2: f32 = max(cx * cx + cy * cy + cz * cz, 0.00000001)
+      out.push((cx * v.x + cy * v.y + cz * v.z) / len2)
+    }
+
+    result = {out[0], out[1], out[2]}
+  }
+
+  result
+}
+
+// The movement of a grabbed entity that drops it on the ground below where the movement of
+// the drag takes it: the bottom of its bounds on the ground below its center, from its top
+fn ground_shift(i: i32, d: vec3) -> vec3 {
+  const e = state.grab_entities[i]
+  const b = state.grab_bounds
+  const bottom: f32 = b[i * 4]
+  const top: f32 = b[i * 4 + 1]
+  const g = box.picking.ground(e, {b[i * 4 + 2] + d.x, top + d.y + 0.01, b[i * 4 + 3] + d.z})
+  mut result = d
+
+  if g.valid && top > bottom {
+    const up = to_parent(e, {0, g.point.y - (bottom + d.y), 0})
+    result = {d.x + up.x, d.y + up.y, d.z + up.z}
+  }
+
+  result
+}
+
 // A vector as the text of a script value
 fn vec_text(x: f32, y: f32, z: f32) -> string {
   "\{x: {str.number(x, 4)}, y: {str.number(y, 4)}, z: {str.number(z, 4)}}"
@@ -238,7 +291,10 @@ fn grab_value(i: i32, axis: i32, delta: vec3, amount: f32) -> string {
 
   if state.tool == "move" {
     const s = state.snap_move
-    text = vec_text(x + snapped(delta.x, s), y + snapped(delta.y, s), z + snapped(delta.z, s))
+    const d: vec3 = {snapped(delta.x, s), snapped(delta.y, s), snapped(delta.z, s)}
+    const moved = d.x != 0 || d.y != 0 || d.z != 0
+    const g = moved && state.snap_ground ? ground_shift(i, d) : d
+    text = vec_text(x + g.x, y + g.y, z + g.z)
   } else if state.tool == "rotate" {
     const d = snapped(amount, state.snap_rotate * PI / 180)
     const a = state.grab_axes
@@ -346,4 +402,478 @@ fn drop() -> bool {
   state.grab_total = 0
   state.grab_axis = -1
   moved
+}
+
+// A point of a path in the world
+fn path_world(path: entity, local: vec3) -> vec3 {
+  const pose = box.transform.world(path)
+  const m = pose.basis.v
+  {pose.position.x + m[0] * local.x + m[3] * local.y + m[6] * local.z,
+    pose.position.y + m[1] * local.x + m[4] * local.y + m[7] * local.z,
+    pose.position.z + m[2] * local.x + m[5] * local.y + m[8] * local.z}
+}
+
+// The entity whose points the point handles of an entity edit: the path of its PathPlace when
+// that is another entity, else the entity itself. 0 for none
+fn point_owner(e: entity) -> entity {
+  const alive = reflect.alive(e)
+  const placed: entity = alive && e.has(box.world.PathPlace) ? e[box.world.PathPlace].path : 0
+  placed != 0 && reflect.alive(placed) ? placed : alive ? e : 0
+}
+
+// Whether the Path2D the point handles of an entity edit lies in XZ, as a PathPlace reads it
+fn point_xz(e: entity) -> bool {
+  reflect.alive(e) && e.has(box.world.PathPlace)
+}
+
+// Whether a component that holds points is a path
+fn point_path(component: entity) -> bool {
+  const name = reflect.id(component)
+  name == "box.geometry.Path3D" || name == "box.geometry.Path2D"
+}
+
+// The text of a point in the space of its entity, as the member that holds it writes it
+fn point_text(component: entity, xz: bool, p: vec3) -> string {
+  const name = reflect.id(component)
+  const x = str.number(p.x, 4)
+
+  name == "box.geometry.Path3D" ? vec_text(p.x, p.y, p.z) :
+    name == "box.geometry.Path2D" ?
+      "\{{x}, {str.number(xz ? p.z : p.y, 4)}}" :
+      "\{x: {x}, z: {str.number(p.z, 4)}}"
+}
+
+// The point of an entity at an index of a list, as edit_points lists it
+fn point_find(e: entity, component: entity, list: string, index: i32, xz: bool)
+  -> box.geometry.EditPoint
+{
+  const none: box.geometry.EditPoint = {index: -1}
+  const found = box.geometry.edit_points(e, xz).filter((p) -> {
+    p.component == component && p.list == list && p.index == index
+  })
+  found.count() > 0 ? found[0] : none
+}
+
+// Set a list of points, as one step of the undo history. A path is set as its start and its
+// segments, so that the script keeps how it writes the rest
+fn points_set(e: entity, component: entity, member: string, value: string, label: string)
+  -> bool
+{
+  begin(label, "")
+
+  if member != "" {
+    assign(e, component, member, value, "")
+  } else {
+    const before = reflect.get(e, component, "")
+    reflect.set(e, component, "", value)
+    const start = reflect.get(e, component, "start")
+    const segments = reflect.get(e, component, "segments")
+    reflect.set(e, component, "", before)
+
+    if start != reflect.get(e, component, "start") {
+      assign(e, component, "start", start, "")
+    }
+
+    assign(e, component, "segments", segments, "")
+  }
+
+  commit()
+  true
+}
+
+// Start a drag of a point of an entity in a viewport, see box.geometry.edit_points
+fn path_grab(view: i32, path: entity, component: entity, list: string, index: i32, xz: bool)
+  -> bool
+{
+  const p = point_find(path, component, list, index, xz)
+  const ok = !state.playing && p.index >= 0 && editable_member(path, component, p.member)
+
+  if state.playing {
+    say("The game is playing")
+  } else if p.index >= 0 && !ok {
+    say("The points of {path.path()} are computed by its script")
+  }
+
+  if ok {
+    state.path_entity = path
+    state.path_point = index
+    state.path_component = component
+    state.path_list = list
+    state.path_member = p.member
+    state.path_xz = xz
+    state.path_from = p.point
+    state.grab_view = view
+    state.grab_start = path_world(path, p.point)
+    view_use(view)
+  }
+
+  ok
+}
+
+// Insert a point before a point of an entity at the middle of the edge to it and start a drag
+// of the new point. The drop makes the insert and the move one step of the undo history
+fn path_insert_grab(view: i32, path: entity, component: entity, list: string, index: i32,
+  xz: bool) -> bool
+{
+  mut ok = false
+
+  if !state.playing && reflect.alive(path) {
+    const change = box.geometry.edit_points_insert(path, component, list, index)
+    const member = point_path(component) ? "" : list
+
+    if change.value != "" && editable_member(path, component, member) {
+      const before = reflect.get(path, component, member)
+      reflect.set(path, component, member, change.value)
+      ok = path_grab(view, path, component, list, index, xz)
+
+      if ok {
+        state.path_before = before
+      } else {
+        reflect.set(path, component, member, before)
+      }
+    }
+  }
+
+  ok
+}
+
+// Where the drag of a point is now in the space of its entity: where the pointer ray meets the
+// level plane through the point the drag started from, or the plane across the Z axis of the
+// entity for a Path2D in XY
+fn path_local(view: i32) -> vec3 {
+  const ray = view_ray(view)
+  const o = state.grab_start
+  const f = state.path_from
+  const m = box.transform.world(state.path_entity).basis.v
+  const x: vec3 = {m[0], m[1], m[2]}
+  const y: vec3 = {m[3], m[4], m[5]}
+  const z: vec3 = {m[6], m[7], m[8]}
+  const xy = reflect.id(state.path_component) == "box.geometry.Path2D" && !state.path_xz
+  const n: vec3 = xy ? z : {0, 1, 0}
+  mut p: vec3 = o
+
+  if ray.valid {
+    const hit = box.picking.ray_plane(ray.origin, ray.dir, o, n)
+
+    if hit.valid {
+      p = hit.point
+    }
+  }
+
+  const d: vec3 = {snapped(p.x - o.x, state.snap_move), snapped(p.y - o.y, state.snap_move),
+    snapped(p.z - o.z, state.snap_move)}
+  const lx = dot(d, x) / max(dot(x, x), 0.000001)
+  const ly = dot(d, y) / max(dot(y, y), 0.000001)
+  const lz = dot(d, z) / max(dot(z, z), 0.000001)
+  const plan = !point_path(state.path_component) || state.path_xz
+
+  {f.x + lx, plan ? f.y : f.y + ly, xy ? f.z : f.z + lz}
+}
+
+// Continue the drag of a point where the pointer is now. Shows the change in the world
+fn path_drag() -> bool {
+  mut ok = false
+
+  if state.path_point >= 0 && reflect.alive(state.path_entity) {
+    const p = path_local(state.grab_view)
+    ok = preview(state.path_entity, state.path_component, state.path_member,
+      point_text(state.path_component, state.path_xz, p))
+  }
+
+  ok
+}
+
+// End the drag of a point where the pointer is: make the change as one step of the undo
+// history, with the insert of the point when the drag inserted it
+fn path_drop() -> bool {
+  mut moved = false
+
+  if state.path_point >= 0 && reflect.alive(state.path_entity) {
+    const e = state.path_entity
+    const c = state.path_component
+    const xz = state.path_xz
+    const p = path_local(state.grab_view)
+    const value = point_text(c, xz, p)
+    const before = point_text(c, xz, state.path_from)
+
+    if state.path_before != "" {
+      const member = point_path(c) ? "" : state.path_list
+      reflect.set(e, c, state.path_member, value)
+      const after = reflect.get(e, c, member)
+      reflect.set(e, c, member, state.path_before)
+      moved = points_set(e, c, member, after, "Insert Point")
+    } else {
+      moved = value != before
+      reflect.set(e, c, state.path_member, before)
+
+      if moved {
+        begin("Move Point", "")
+        assign(e, c, state.path_member, value, "")
+        commit()
+      }
+    }
+  }
+
+  state.path_point = -1
+  state.path_before = ""
+  moved
+}
+
+// The point of the path of an entity, or of the path of its PathPlace, at an index
+fn path_point_of(e: entity, index: i32) -> box.geometry.EditPoint {
+  const o = point_owner(e)
+  const xz = point_xz(e)
+  const none: box.geometry.EditPoint = {index: -1}
+  const found = box.geometry.edit_points(o, xz).filter((p) -> {
+    point_path(p.component) && p.index == index
+  })
+
+  if !reflect.alive(o) || found.count() == 0 {
+    fail("{e.path()} has no point {index}")
+  }
+
+  found.count() > 0 ? found[0] : none
+}
+
+// Move a point of the Path3D or the Path2D of an entity, or of the path of its PathPlace, to a
+// position in the space of the path, as one step of the undo history. A Path2D takes x and z
+// for a PathPlace, else x and y
+fn path_move(path: entity, index: i32, x: f32, y: f32, z: f32) -> bool {
+  expect_editing()
+  expect_alive(path)
+  const p = path_point_of(path, index)
+  begin("Move Point", "")
+  assign(point_owner(path), p.component, p.member, point_text(p.component, point_xz(path),
+    {x, y, z}), "")
+  commit()
+  true
+}
+
+// Insert a point into a list of points of an entity before a point, at the middle of the edge
+// to it, as one step of the undo history. The list is empty for a path
+fn points_insert(e: entity, component: entity, list: string, index: i32) -> bool {
+  expect_editing()
+  expect_alive(e)
+  const change = box.geometry.edit_points_insert(e, component, list, index)
+
+  if change.value == "" {
+    fail("Cannot insert a point before point {index} of {e.path()}")
+  }
+
+  points_set(e, component, point_path(component) ? "" : list, change.value, "Insert Point")
+}
+
+// Remove a point from a list of points of an entity, as one step of the undo history. A path
+// keeps two points, a closed path three, a plan three
+fn points_remove(e: entity, component: entity, list: string, index: i32) -> bool {
+  expect_editing()
+  expect_alive(e)
+  const change = box.geometry.edit_points_remove(e, component, list, index)
+
+  if change.value == "" {
+    fail("Cannot remove point {index} of {e.path()}")
+  }
+
+  points_set(e, component, point_path(component) ? "" : list, change.value, "Remove Point")
+}
+
+// Insert a point into the path of an entity, or of its PathPlace, before a point
+fn path_insert(path: entity, index: i32) -> bool {
+  const p = path_point_of(path, index)
+  points_insert(point_owner(path), p.component, "", index)
+}
+
+// Remove a point of the path of an entity, or of its PathPlace
+fn path_remove(path: entity, index: i32) -> bool {
+  const p = path_point_of(path, index)
+  points_remove(point_owner(path), p.component, "", index)
+}
+
+// Remove the point under the pointer, else delete the selected entities
+fn erase() -> i32 {
+  const o = point_owner(state.active)
+  const hovered = state.path_hover >= 0 && reflect.alive(o)
+  const ok = hovered &&
+    points_remove(o, state.path_hover_component, state.path_hover_list, state.path_hover)
+  state.path_hover = -1
+  hovered ? (ok ? 1 : 0) : delete()
+}
+
+// Turn dropping the entities the move tool moves on the ground on or off
+fn toggle_snap_ground() -> bool {
+  state.snap_ground = !state.snap_ground
+  say(state.snap_ground ? "Snap to ground while moving on" : "Snap to ground while moving off")
+  state.snap_ground
+}
+
+// Ask to drop the selected entities on the ground, turned to its normal when align is set, once
+// the terrains below them are resident (editor.flecs)
+fn ground_ask(align: bool) -> i32 {
+  mut paths: string[] = []
+
+  for e in state.selection {
+    if state.playing {
+      say("The game is playing")
+    } else if reflect.alive(e) && editable(e, box.transform.Position) &&
+      (!align || editable(e, box.transform.Rotation)) && box.spatial.bounds(e).valid
+    {
+      paths.push(e.path())
+    } else if reflect.alive(e) {
+      say("The transform of {e.path()} is computed by its script")
+    }
+  }
+
+  state.ground_align = align
+  state.ground_paths = paths
+  paths.count()
+}
+
+// Drop the selected entities on the ground below them: the bottom of the bounds of each on the
+// highest surface below it, of the terrains of the scene or of the shapes, in one undo step
+fn snap_to_ground() -> i32 {
+  ground_ask(false)
+}
+
+// Drop the selected entities on the ground below them, turned so their up axis is the normal
+// of the ground below their center, in one undo step
+fn snap_to_ground_aligned() -> i32 {
+  ground_ask(true)
+}
+
+// The rectangle of the world below entities: min x, min z, max x and max z of their bounds
+fn ground_rect(paths: string[]) -> f32[] {
+  const root: entity = 0
+  mut r: f32[] = [0, 0, 0, 0]
+  mut first = true
+
+  for p in paths {
+    const b = box.spatial.bounds(root.lookup(p))
+
+    if b.valid {
+      r = first ? [b.min.x, b.min.z, b.max.x, b.max.z] :
+        [min(r[0], b.min.x), min(r[1], b.min.z), max(r[2], b.max.x), max(r[3], b.max.z)]
+      first = false
+    }
+  }
+
+  r
+}
+
+// The ground below one of the five points an entity is dropped by: its center for 0 and its
+// corners for 1 to 4, from its top
+fn ground_probe(e: entity, k: i32) -> box.picking.GroundHit {
+  const b = box.spatial.bounds(e)
+  const cx: f32 = (b.min.x + b.max.x) / 2
+  const cz: f32 = (b.min.z + b.max.z) / 2
+  const hx: f32 = (b.max.x - b.min.x) * 0.49
+  const hz: f32 = (b.max.z - b.min.z) * 0.49
+  const sx: f32 = k == 0 ? 0 : (k == 1 || k == 3 ? -1 : 1)
+  const sz: f32 = k == 0 ? 0 : (k < 3 ? -1 : 1)
+  box.picking.ground(e, {cx + sx * hx, b.max.y + 0.01, cz + sz * hz})
+}
+
+// Whether the terrains below entities are resident at the points they are dropped by, so the
+// drop reads their finest heights. A point that is not is asked for
+fn ground_known(paths: string[]) -> bool {
+  const root: entity = 0
+  mut known = true
+
+  for p in paths {
+    const e = root.lookup(p)
+
+    if reflect.alive(e) && box.spatial.bounds(e).valid {
+      for k in 0..5 {
+        known = ground_probe(e, k).known && known
+      }
+    }
+  }
+
+  known
+}
+
+// The highest ground below the bottom of the bounds of an entity: below its center and its
+// corners, from its top
+fn ground_below(e: entity) -> f32 {
+  const b = box.spatial.bounds(e)
+  mut y: f32 = b.min.y
+  mut found = false
+
+  for k in 0..5 {
+    const g = ground_probe(e, k)
+
+    if g.valid && (!found || g.point.y > y) {
+      y = g.point.y
+      found = true
+    }
+  }
+
+  y
+}
+
+// Drop entities on the ground in one undo step, turned to its normal when align is set
+fn ground_drop(paths: string[], align: bool) -> i32 {
+  const root: entity = 0
+  mut positions: string[] = []
+  mut rotations: string[] = []
+  mut targets: string[] = []
+
+  for p in paths {
+    const e = root.lookup(p)
+
+    if reflect.alive(e) && box.spatial.bounds(e).valid {
+      const b = box.spatial.bounds(e)
+      const pos = e[box.transform.WorldTransform].position
+      const x: f32 = reflect.get(e, box.transform.Position, "x").to_number()
+      const y: f32 = reflect.get(e, box.transform.Position, "y").to_number()
+      const z: f32 = reflect.get(e, box.transform.Position, "z").to_number()
+      mut shift: vec3 = {0, ground_below(e) - b.min.y, 0}
+
+      if align {
+        const g = box.picking.ground(e, {(b.min.x + b.max.x) / 2, b.max.y + 0.01,
+          (b.min.z + b.max.z) / 2})
+        const up = entity_axis(e, 1)
+        const n = g.valid ? g.normal : up
+        const foot: f32 = pos.y - b.min.y
+        const axis: vec3 = {up.y * n.z - up.z * n.y, up.z * n.x - up.x * n.z,
+          up.x * n.y - up.y * n.x}
+        const s: f32 = length(axis)
+        const angle: f32 = atan2(s, dot(up, n))
+        mut r: box.transform.Rotation = {reflect.get(e, box.transform.Rotation, "x").to_number(),
+          reflect.get(e, box.transform.Rotation, "y").to_number(),
+          reflect.get(e, box.transform.Rotation, "z").to_number()}
+
+        if g.valid {
+          shift = {g.point.x + n.x * foot - pos.x, g.point.y + n.y * foot - pos.y,
+            g.point.z + n.z * foot - pos.z}
+        }
+
+        if s > 0.000001 {
+          r = box.transform.rotate(r, parent_axis(e, {axis.x / s, axis.y / s, axis.z / s}),
+            angle)
+        }
+
+        rotations.push(vec_text(r.x, r.y, r.z))
+      }
+
+      const local = to_parent(e, shift)
+      positions.push(vec_text(x + local.x, y + local.y, z + local.z))
+      targets.push(p)
+    }
+  }
+
+  if targets.count() > 0 {
+    begin("Snap to Ground", "")
+
+    for i in 0..targets.count() {
+      assign(root.lookup(targets[i]), box.transform.Position, "", positions[i], "")
+
+      if align {
+        assign(root.lookup(targets[i]), box.transform.Rotation, "", rotations[i], "")
+      }
+    }
+
+    commit()
+  }
+
+  targets.count()
 }

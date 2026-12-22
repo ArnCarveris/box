@@ -501,7 +501,7 @@ int box_app_views(
 {
     int result = 0;
     const App *app = ecs_singleton_get(world, App);
-    if (!app->design && !app->camera && !app->camera_at && !app->out) {
+    if (!app->design && !app->camera && !app->camera_at && !app->out && !app->benchmark) {
         goto done;
     }
 

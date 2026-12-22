@@ -70,7 +70,11 @@ fn edit_menu(undo: string, redo: string, selected: i32, clipboard: bool) -> Menu
     item_if("Paste", "edit.paste", "Ctrl+V", "paste", clipboard),
     item_if("Duplicate", "edit.duplicate", "Ctrl+D", "duplicate", selected > 0),
     item_if("Rename", "edit.rename_selected", "F2", "rename", selected == 1),
-    item_if("Delete", "edit.delete", "Delete", "trash", selected > 0),
+    item_if("Delete", "edit.erase", "Delete", "trash", selected > 0),
+    sep(),
+    item_if("Snap to Ground", "edit.snap_to_ground", "End", "", selected > 0),
+    item_if("Snap to Ground Aligned", "edit.snap_to_ground_aligned", "Shift+End", "",
+      selected > 0),
     sep(),
     item("Select All", "edit.select_all", "Ctrl+A", ""),
     item_if("Deselect", "edit.deselect", "Esc", "", selected > 0),
@@ -150,13 +154,57 @@ fn door_menu(path: string) -> MenuItem[] {
   items
 }
 
+fn tile_kind_menu(path: string) -> MenuItem[] {
+  mut files: string[] = tile_kind_assets.map((k) -> { k.file })
+  mut items: MenuItem[] = []
+
+  for a in state.asset_index.filter((a) -> { a.kind == "tiles" }) {
+    if !files.contains(a.path) {
+      files.push(a.path)
+    }
+  }
+
+  for f in files {
+    items.push(item(fs.stem(f), "edit.terrain_kind_add {path} {str.quote(f)}", "", "tiles"))
+  }
+
+  items.push(sep())
+  items.push(item("New Kind", "edit.terrain_kind_new {path}", "", "plus"))
+  items
+}
+
+// The scripts of the scene an entity can be moved to, other than the one that declares it
+fn move_menu(path: string) -> MenuItem[] {
+  const root: entity = 0
+  const e = root.lookup(path)
+  const owner = box.std.reflect.alive(e) ?
+    flecs.script.shell.commands.script.script_get(e, flecs.core.Identifier).script : root
+  mut items: MenuItem[] = []
+
+  for s in editable_scripts() {
+    const file = script_file(s)
+
+    if s != owner && file != "" {
+      items.push(item(fs.base(file), "edit.move_to_file {path} {file}", "", "script"))
+    }
+  }
+
+  if items.count() == 0 {
+    items.push(heading("No other script"))
+  }
+
+  items
+}
+
 // The items of a submenu by its key: create, or create.<group> for a group of create_kinds,
 // followed by the path of the parent of the entities they create after a space, prefabs for
-// the prefabs the selection can be replaced with, or door and the path of an Arch
+// the prefabs the selection can be replaced with, door and the path of an Arch, or files and
+// the path of an entity for the scripts it can be moved to
 fn submenu_items(key: string) -> MenuItem[] {
   const parts = key.split(" ")
   const parent = parts.count() > 1 ? parts[1] : ""
   parts[0] == "prefabs" ? prefab_replace_menu() : parts[0] == "door" ? door_menu(parent) :
+  parts[0] == "files" ? move_menu(parent) :
   parts[0] == "create" ? create_menu(parent) :
     create_group_menu(parts[0].replace("create.", ""), parent)
 }
@@ -202,8 +250,8 @@ fn prefab_items(e: entity) -> MenuItem[] {
   items
 }
 
-fn view_menu(tool: string, space: string, snap: bool, grid: bool, engine: bool, views: i32,
-  playing: bool, paused: bool) -> MenuItem[]
+fn view_menu(tool: string, space: string, snap: bool, grid: bool, effects: bool,
+  snap_ground: bool, engine: bool, views: i32, playing: bool, paused: bool) -> MenuItem[]
 {
   const items: MenuItem[] = [
     check("Select Tool", "edit.tool select", "Q", tool == "select"),
@@ -214,6 +262,8 @@ fn view_menu(tool: string, space: string, snap: bool, grid: bool, engine: bool, 
     check("Local Space", "edit.toggle_space", "X", space == "local"),
     check("Snapping", "edit.toggle_snap", "N", snap),
     check("Grid", "edit.toggle_grid", "G", grid),
+    check("Effects", "edit.toggle_effects", "", effects),
+    check("Snap to Ground While Moving", "edit.toggle_snap_ground", "", snap_ground),
     sep(),
     check("One Viewport", "edit.viewports 1", "", views == 1),
     check("Two Viewports", "edit.viewports 2", "", views == 2),
@@ -243,7 +293,7 @@ fn help_menu() -> MenuItem[] {
   const items: MenuItem[] = [
     item("Command Palette...", "edit.palette", "Ctrl+Shift+P", "search"),
     item("Keyboard Shortcuts", "edit.shortcuts", "", "keyboard"),
-    item("Show Console", "edit.panel console", "", "console")
+    item("Show Console", "edit.panel_show console", "", "console")
   ]
   items
 }
@@ -255,8 +305,8 @@ fn menu_items(title: string) -> MenuItem[] {
     state.redo.count() > 0 ? state.redo.last().label : "", state.selection.count(),
     state.clipboard != ""), prefab_items(state.active)) :
   title == "Create" ? create_menu("") :
-  title == "View" ? view_menu(state.tool, state.space, state.snap, state.grid, state.show_engine,
-    state.viewports, state.playing, state.paused) :
+  title == "View" ? view_menu(state.tool, state.space, state.snap, state.grid, state.effects,
+    state.snap_ground, state.show_engine, state.viewports, state.playing, state.paused) :
   title == "Window" ? window_menu(state.panels) :
   help_menu()
 }
@@ -269,11 +319,12 @@ fn entity_menu(e: entity) -> MenuItem[] {
     item("Duplicate", "edit.duplicate", "Ctrl+D", "duplicate"),
     item("Copy", "edit.copy", "Ctrl+C", "copy"),
     item_if("Paste as Child", "edit.paste_in {p}", "", "paste", state.clipboard != ""),
-    item("Delete", "edit.delete", "Delete", "trash"),
+    item("Delete", "edit.erase", "Delete", "trash"),
     sep(),
     sub("Create Child", "create {p}", "plus"),
     item("Frame", "edit.frame", "F", "focus"),
     item("Copy Path", "edit.copy_path {p}", "", "link"),
+    sub("Move to File", "files {p}", "script"),
     sep(),
     item("Expand All", "edit.expand_all {p}", "", "chevron_down"),
     item("Collapse All", "edit.collapse_all", "", "chevron_right")
@@ -354,24 +405,24 @@ fn asset_menu(path: string, kind: string, file: string, used: bool, includable: 
   const p = str.quote(path)
   const items: MenuItem[] = [
     item_if(kind == "scene" ? "Open Scene" : kind == "dir" ? "Open Folder" :
-      declared ? "Open Script" : "Open", "edit.asset_open {path} {kind}", "", "open",
+      declared ? "Open Script" : "Open", "edit.asset_open {p} {kind}", "", "open",
       kind == "scene" || kind == "script" || kind == "dir" || entity || kind == "shader"),
-    item_if("Open as Scene", "edit.open_scene {path}", "", "scene", kind == "script"),
-    item_if("Add to Scene", "edit.asset_drop {path} {kind} -1 -1", "", "plus", declared),
+    item_if("Open as Scene", "edit.open_scene {p}", "", "scene", kind == "script"),
+    item_if("Add to Scene", "edit.asset_drop {p} {kind} -1 -1", "", "plus", declared),
     item_if("Apply to Selection", "edit.material_apply_selection {path}", "", "material",
       kind == "material" && state.selection.any((e) -> { has_surface(e) && !is_material(e) })),
     item_if("Edit Script", "edit.edit_script {path}", "", "script", kind == "material"),
     item_if("Include in Scene", "edit.asset_include {p}", "", "link",
       (kind == "script" || kind == "scene") && includable),
-    item_if("Show in Folder", "edit.browse {dir}", "", "folder", dir != ""),
+    item_if("Show in Folder", "edit.browse {str.quote(dir)}", "", "folder", dir != ""),
     sep(),
     item_if("Rename", "edit.asset_rename_begin {p}", "", "rename", !entity && !used),
     item_if("Duplicate", "edit.asset_duplicate {p}", "", "duplicate", !entity),
     item_if("Delete", "edit.asset_delete_ask {p}", "", "trash", !entity && !used),
     sep(),
-    item("Copy Path", "edit.copy_text {path}", "", "link"),
-    item_if("Copy File Path", "edit.copy_text {file}", "", "file", entity && file != ""),
-    item("Refresh", "edit.asset_scan", "", "refresh")
+    item("Copy Path", "edit.copy_text {p}", "", "link"),
+    item_if("Copy File Path", "edit.copy_text {str.quote(file)}", "", "file", entity && file != ""),
+    item("Refresh", "edit.refresh", "", "refresh")
   ]
   items
 }
@@ -382,7 +433,7 @@ fn asset_folder_menu(dir: string) -> MenuItem[] {
     item("New Script", "edit.asset_new_script {d}", "", "script"),
     item("New Folder", "edit.asset_new_folder {d}", "", "folder"),
     sep(),
-    item("Refresh", "edit.asset_scan", "", "refresh")
+    item("Refresh", "edit.refresh", "", "refresh")
   ]
   items
 }

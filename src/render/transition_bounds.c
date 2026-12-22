@@ -332,6 +332,11 @@ void box_draws_range_region(
         out))
     {
         out->scene = b->key.scene;
+        out->dynamic = box_draws_dynamic_caster(b);
+        out->reach[0] = b->key.wind ? b->wind_reach : 0.0f;
+        out->reach[1] = FLT_MAX;
+        out->change = 0;
+        out->caster = 0;
         glm_vec3_fill(out->min, -FLT_MAX);
         glm_vec3_fill(out->max, FLT_MAX);
     }

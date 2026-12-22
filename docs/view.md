@@ -12,7 +12,7 @@ Rendering itself lives in `box.render`.
 | `camera` | entity | 0: a view without a camera is skipped |
 | `clear` | `ClearSettings {enabled, color}` | off |
 | `lighting` | `LightSettings` | enabled, baked, reflections, depth_prepass, atmosphere, fog_volumes on; environment intensity 1 |
-| `shadows` | `ShadowSettings` | **disabled**; cascades 4, resolution 2048, max_distance 200, split_lambda 0.7, depth_bias 2, normal_offset 2, filter_size 3, fade 0.2, blend 0.1, interval {1,1,1,1} |
+| `shadows` | `ShadowSettings` | **disabled**; cascades 4, resolution 2048, max_distance 200, split_lambda 0.7, depth_bias 2, normal_offset 2, filter_size 3, fade 0.2, blend 0.1, refresh_budget 2 |
 | `culling` | `CullSettings {enabled, occlusion, min_dimension_px, bounds}` | enabled, occlusion, 1 px, bounds |
 | `effects` | `[{enabled, effect}]` | empty; entries are enabled by default, applied in list order |
 | `debug` | `ViewDebug` | nothing drawn |
@@ -50,9 +50,10 @@ hud_view { View: {camera: hud.camera, lighting: {enabled: false}, culling: {enab
   `depth_prepass` draws opaque meshes depth only first, then shades with an Equal test; `Gtao` needs it.
 - `ShadowSettings`: cascades of the first directional light plus tiles of shadow casting spot lights.
   `cascades` max 4. `filter_size` 1..7 (even rounds up). `min_caster_texels` needs culling enabled.
-  `interval[i]` renders cascade i every n frames (offset by index); all re-render on the first frame
-  and on light direction, camera projection, resolution, cascades, max_distance, split_lambda or
-  min_caster_texels change.
+  Cascades keep the static casters they rendered and render only what changed: casters that move,
+  are added or removed, and the strips a moving camera brings in; casters with wind, skinning, a
+  `DynamicTransform` or a `DrawRange` render in every frame. While the light direction changes,
+  `refresh_budget` cascades render again whole per frame (0 for all).
 - `CullSettings`: occlusion tests against what the view drew first in the same frame. Cascades cull by
   frustum only. `bounds` also skips whole batches whose world box is out of the frustum.
 - `LodSettings`: shapes with segment counts (round shapes, RoundedBox, Bevel, Sweep, Loft, Lathe,

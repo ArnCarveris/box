@@ -8,6 +8,50 @@
 
 #include "draw.h"
 #include "draw_batch.h"
+#include <float.h>
+
+/** Compute a shared radius for a small batch with uniform scale.
+ *
+ * @param b Draw batch
+ * @param mesh Mesh data
+ * @param count Number of instances in the batch
+ * @return World radius or zero
+ */
+static float box_draws_lod_radius(
+    const box_draw_batch_t *b,
+    const box_mesh_t *mesh,
+    int32_t count)
+{
+    float result = 0;
+    if (count >= BOX_LOD_BATCH_MIN || b->key.mover || !count ||
+        ecs_vec_count(&b->streams[BOX_RENDER_STREAM_TRANSFORM]) != count)
+    {
+        goto done;
+    }
+
+    const box_render_transform_t *t = ecs_vec_first(&b->streams[BOX_RENDER_STREAM_TRANSFORM]);
+    float smallest = FLT_MAX, largest = 0.0f;
+    for (int32_t i = 0; i < count; i ++) {
+        float scale = 0.0f;
+        for (int32_t j = 0; j < 3; j ++) {
+            float x = t[i].rows[0][j], y = t[i].rows[1][j], z = t[i].rows[2][j];
+            scale = glm_max(scale, x * x + y * y + z * z);
+        }
+
+        smallest = glm_min(smallest, scale);
+        largest = glm_max(largest, scale);
+    }
+
+    if (largest > smallest * 1.0001f) {
+        goto done;
+    }
+
+    vec3 extent;
+    glm_vec3_sub(ECS_CONST_CAST(float*, mesh->max), ECS_CONST_CAST(float*, mesh->min), extent);
+    result = 0.5f * sqrtf(glm_vec3_norm2(extent) * largest);
+done:
+    return result;
+}
 
 bool box_draws_mesh_send(
     box_render_packet_t *p,
@@ -94,6 +138,26 @@ int32_t box_draws_lod_levels(
     return result > 1 ? result : 0;
 }
 
+#define BOX_LOD_VARIANT_INDICES (3 * 512)
+#define BOX_LOD_TOTAL_INDICES (3 * 4096)
+
+void box_draws_lod_collect(
+    box_render_draws_t *d,
+    const box_mesh_cache_t *cache,
+    const box_draw_batch_t *b)
+{
+    if (!b->key.surface && b->key.blend == Opaque && !b->key.impostor &&
+        box_render_is_mesh(b->key.pipeline))
+    {
+        const box_mesh_t *mesh = box_mesh_cache_get(cache, b->key.mesh);
+        if (mesh && mesh->index_count >= BOX_LOD_VARIANT_INDICES) {
+            ecs_entity_t component = box_mesh_cache_component(cache, b->key.mesh);
+            *ecs_map_ensure(&d->lod_indices, component) +=
+                (uint64_t)mesh->index_count * ecs_vec_count(&b->entities);
+        }
+    }
+}
+
 void box_draws_lods(
     box_render_packet_t *p,
     box_render_draws_t *d,
@@ -102,6 +166,9 @@ void box_draws_lods(
     int32_t levels)
 {
     int32_t l;
+    bool projected = !levels;
+    b->lod_pixels = 0;
+    b->lod_radius = 0;
     ecs_os_memset_n(b->lods, 0, uint32_t, BOX_LOD_LEVELS_MAX);
     if (!b->ready || b->key.blend != Opaque || !box_render_is_mesh(b->key.pipeline) ||
         b->key.impostor)
@@ -109,9 +176,34 @@ void box_draws_lods(
         goto done;
     }
 
+    int32_t count = ecs_vec_count(&b->entities);
+    if (!b->key.surface) {
+        const box_mesh_t *mesh = box_mesh_cache_get(cache, b->key.mesh);
+        if (mesh && mesh->index_count >= 72) {
+            bool heavy = (int64_t)mesh->index_count * count >= BOX_LOD_TOTAL_INDICES;
+            bool variant = projected && count < BOX_LOD_BATCH_MIN &&
+                mesh->index_count >= BOX_LOD_VARIANT_INDICES;
+            ecs_entity_t component = heavy || variant
+                ? box_mesh_cache_component(cache, b->key.mesh) : 0;
+            const ecs_map_val_t *indices = variant ? ecs_map_get(&d->lod_indices, component) : NULL;
+            const box_shape_t *shape = component ? box_mesh_cache_shape(cache, component) : NULL;
+            if (shape && ((heavy && (count >= BOX_LOD_BATCH_MIN || shape->authored_lods)) ||
+                (indices && *indices >= BOX_LOD_TOTAL_INDICES)))
+            {
+                b->lod_pixels = shape->lod_limit ?
+                    shape->lod_limit(box_mesh_cache_key(cache, b->key.mesh)) :
+                    shape->desc.lod_pixels;
+                if (b->lod_pixels > 0.0f) {
+                    b->lod_radius = box_draws_lod_radius(b, mesh, count);
+                    levels = BOX_LOD_LEVELS_MAX;
+                }
+            }
+        }
+    }
+
     b->lods[0] = b->key.mesh;
     for (l = 1; l < levels; l ++) {
-        uint32_t handle = box_mesh_cache_lod(cache, b->key.mesh, l);
+        uint32_t handle = box_mesh_cache_lod_for_view(cache, b->key.mesh, l, projected);
         bool sent = handle && box_draws_mesh_send(p, d, cache, handle);
         b->lods[l] = sent ? handle : b->lods[l - 1];
     }
@@ -127,6 +219,13 @@ void box_draws_meshes_release(
 {
     int32_t i;
     ecs_vec_clear(&d->released);
+    if (d->meshes_releases == box_mesh_cache_releases(cache) &&
+        d->meshes_checked == (int32_t)ecs_map_count(&d->meshes))
+    {
+        goto done;
+    }
+
+    d->meshes_releases = box_mesh_cache_releases(cache);
     ecs_map_iter_t it = ecs_map_iter(&d->meshes);
     while (ecs_map_next(&it)) {
         uint32_t handle = (uint32_t)ecs_map_key(&it);
@@ -141,4 +240,8 @@ void box_draws_meshes_release(
         box_mesh_cache_unhold(cache, handle);
         ecs_map_remove(&d->meshes, handle);
     }
+
+    d->meshes_checked = ecs_vec_count(&d->released) ? -1 : (int32_t)ecs_map_count(&d->meshes);
+done:
+    return;
 }

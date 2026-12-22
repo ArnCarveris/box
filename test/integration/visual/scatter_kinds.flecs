@@ -1,0 +1,166 @@
+using box.transform
+using box.geometry
+using box.material
+using box.texture
+using box.camera
+using box.view
+using box.light
+using box.tiles
+using box.world
+
+// Scatters filtered by the kinds of a flat TileTerrain: trees keep off the road and the sand,
+// reeds stand on the sand and a little beyond its edge, posts line the road.
+//
+// frames: 60
+shaders {
+  plain { MeshShader: {} }
+  ground { MeshShader: {texture_blend: true} }
+}
+
+camera {
+  Position: {0, 28, 30}
+  Rotation: {-0.8, 0, 0}
+  Camera: {fov: 50}
+}
+
+main_view {
+  View: {camera: camera, clear: {enabled: true, color: {150, 170, 200, 255}},
+    shadows: {enabled: true}}
+}
+
+$ {
+  AmbientLight: {sky: {150, 170, 200}, ground: {70, 64, 56}, intensity: 0.6}
+}
+
+sun {
+  Rotation: {0.8, 0.6, 0}
+  DirectionalLight: {intensity: 1.4 * flecs.script.math.PI}
+  Rgb: {255, 245, 230}
+}
+
+focus {
+  Position: {0, 0, 0}
+  WorldFocus
+}
+
+// A kind: a 4 by 4 atlas of the variants of a tile whose corners cover what is below with a
+// ragged edge, a mottled color around r, g, b and bumps
+template Kind {
+  prop seed: i32 = 1
+  prop r: f32 = 128
+  prop g: f32 = 128
+  prop b: f32 = 128
+
+  uv { nodes.Coords: {} }
+  grid { nodes.Multiply: {a: uv, b_value: {4, 4, 1, 1}} }
+  cell { nodes.Floor: {input: grid} }
+  local { nodes.Fract: {input: grid} }
+  half { nodes.Multiply: {a: cell, b_value: {0.5, 0.5, 0, 0}} }
+  high { nodes.Floor: {input: half} }
+  twice { nodes.Multiply: {a: high, b_value: {2, 2, 0, 0}} }
+  low { nodes.Subtract: {a: cell, b: twice} }
+  fx { nodes.Split: {input: local, channel: ChannelR} }
+  fy { nodes.Split: {input: local, channel: ChannelG} }
+  top_left { nodes.Split: {input: low, channel: ChannelR} }
+  top_right { nodes.Split: {input: high, channel: ChannelR} }
+  bottom_left { nodes.Split: {input: low, channel: ChannelG} }
+  bottom_right { nodes.Split: {input: high, channel: ChannelG} }
+  top { nodes.Mix: {a: top_left, b: top_right, factor: fx} }
+  bottom { nodes.Mix: {a: bottom_left, b: bottom_right, factor: fx} }
+  corners { nodes.Mix: {a: top, b: bottom, factor: fy} }
+  ragged { nodes.Noise: {coords: grid, frequency: 3, octaves: 4, seed: seed} }
+  shift { nodes.Remap: {input: ragged, from_min: 0, from_max: 1, to_min: -0.3, to_max: 0.3} }
+  edge { nodes.Add: {a: corners, b: shift} }
+  cover {
+    nodes.Smoothstep: {input: edge, edge0_value: {0.46, 0, 0, 0}, edge1_value: {0.54, 0, 0, 0}}
+  }
+  growth { nodes.Noise: {coords: grid, frequency: 6, octaves: 4, seed: seed + 100} }
+  color {
+    nodes.Ramp: {
+      input: growth, keys: [
+        {0.3, {r * 0.6, g * 0.6, b * 0.6}}, {0.7, {r, g, b}}
+      ]
+    }
+  }
+  opaque { nodes.Multiply: {a: color, b_value: {1, 1, 1, 0}} }
+  alpha { nodes.Combine: {a: cover} }
+  tinted { nodes.Add: {a: opaque, b: alpha} }
+  bumps { nodes.Normal: {height: growth, strength: 1.5} }
+  albedo { Graph: {output: tinted, width: 256} }
+  normal { Graph: {output: bumps, width: 256, format: GraphLinear} }
+  PbrTextures: {albedo: albedo, normal: normal}
+}
+
+Kind grass(seed: 1, r: 86, g: 150, b: 60)
+Kind road(seed: 2, r: 150, g: 128, b: 96)
+Kind sand(seed: 3, r: 214, g: 190, b: 130)
+
+prefab Tree {
+  Cone: {segments: 8, smooth: true, length: 3.2, radius: 0.9}
+  Rgb: {38, 96, 52}
+  PbrMaterial: {roughness: 0.9}
+}
+
+prefab Reed {
+  Cylinder: {segments: 6, smooth: true, length: 1.8, radius: 0.09}
+  Rgb: {196, 176, 70}
+  PbrMaterial: {roughness: 0.8}
+}
+
+prefab Post {
+  Box: {0.5, 2.6, 0.5}
+  Rgb: {200, 50, 40}
+  PbrMaterial: {roughness: 0.6}
+}
+
+field {
+  Position: {0, 0, 0}
+  Rgb: {255, 255, 255}
+  PbrMaterial: {roughness: 0.95}
+  TileTerrain: {
+    size: 2,
+    kinds: [
+      {symbol: "g", textures: grass},
+      {symbol: "r", textures: road},
+      {symbol: "s", textures: sand}
+    ],
+    tiles: `
+      gggggggggggggggggggggggg
+      gggggggggggggggggggggggg
+      ggggggggggggggggrrrrrrgg
+      ggggggggggggggrrrrrrrrrr
+      rrggggggggggrrrrrrrrrrrr
+      rrrrggggggrrrrrrggggggrr
+      rrrrrrrrrrrrrrgggggggggg
+      ggrrrrrrrrrrgggggggggggg
+      ggggrrrrrrgggggggggggggg
+      ggggggggggggggsssssssggg
+      gggggggggggggsssssssssgg
+      gggggggggggggsssssssssgg
+      gggggggggggggsssssssssgg
+      gggggggggggggsssssssssgg
+      ggggggggggggggsssssssggg
+      gggggggggggggggggggggggg
+    `
+  }
+}
+
+trees {
+  Position: {-24, 0, -16}
+  Scatter: {items: [{Tree, 1}], density: 6, spacing: 2.2, mode: ScatterPoisson, seed: 4,
+    extent: [48, 32], tiles: field, exclude_kinds: [road, sand], yaw: 360, scale_min: 0.7,
+    scale_max: 1.3}
+}
+
+reeds {
+  Position: {-24, 0, -16}
+  Scatter: {items: [{Reed, 1}], density: 80, spacing: 0.35, mode: ScatterPoisson, seed: 5,
+    extent: [48, 32], tiles: field, kinds: [sand], kind_edge: 1.5, scale_min: 0.6,
+    scale_max: 1.2}
+}
+
+posts {
+  Position: {-24, 0, -16}
+  Scatter: {items: [{Post, 1}], density: 4, spacing: 2.5, mode: ScatterPoisson, seed: 6,
+    extent: [48, 32], tiles: field, kinds: [road]}
+}

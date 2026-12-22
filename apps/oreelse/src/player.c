@@ -218,10 +218,9 @@ static void OrePlayerFx(
  * On the ground a moving astronaut swings them sin(cycle + phase) * swing, a standing one holds
  * them straight.
  *
- * In the air they trail OrePlayerConfig.air_trail times their swing behind while it moves (times
- * the run multiplier while running, at most OrePlayerConfig.air_trail_max) and dangle
- * OrePlayerConfig.air_dangle times their swing at OrePlayerConfig.air_dangle_rate radians a
- * second of play.
+ * In flight, the limbs trail by air_trail times their swing, scaled by the run multiplier and
+ * capped at air_trail_max. They dangle by air_dangle times their swing at air_dangle_rate radians
+ * per second of play. OrePlayerConfig sets these values.
  *
  * @param it Iterator over the limbs of the players, with OreClock and OrePlayerConfig, while
  * playing

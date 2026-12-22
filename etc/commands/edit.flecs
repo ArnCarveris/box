@@ -15,8 +15,7 @@ edit {
 
   // Unload the editor script and with it the scripts it includes, also after it failed to load
   fn unload() {
-    const root: entity = 0
-    const editor = root.lookup("etc.editor.editor\\.flecs")
+    const editor = script_of("etc/editor/editor.flecs")
 
     if editor != 0 {
       script_unload(editor)

@@ -429,3 +429,92 @@ void TextureGraphWorld_null_backend_window(void) {
     ecs_fini(world);
     box_render_null_free(null);
 }
+
+void TextureGraphWorld_independent_window_hashes(void) {
+    ecs_world_t *world = tw_world();
+    ecs_entity_t a = ecs_new(world), b = ecs_new(world);
+    ecs_entity_t sum = ecs_new(world), tex = ecs_new(world);
+    ecs_set(world, a, TexNoise, {.frequency = 0.1f, .octaves = 1, .channels = 1});
+    ecs_set(world, b, TexNoise, {.frequency = 0.2f, .octaves = 1, .channels = 1});
+    ecs_set(world, sum, TexAdd, {.a = a, .b = b});
+    ecs_set(world, tex, TextureGraph, {.output = sum, .width = 33, .domain = DomainWorld,
+        .format = GraphFloat, .window = {.x = 1000, .z = -10, .width = 64}});
+    const box_texture_graph_t *graph = tw_graph(world, tex);
+    test_int(graph->node_count, 3);
+    uint64_t first = graph->nodes[0].param_hash, second = graph->nodes[1].param_hash;
+    uint64_t hash = graph->param_hash;
+    int32_t offset = graph->nodes[1].window;
+    test_assert(offset > graph->nodes[0].window);
+    uint32_t phase;
+    ecs_os_memcpy_t(&phase, graph->params + offset, uint32_t);
+
+    ecs_get_mut(world, b, TexNoise)->frequency = 0.125f;
+    ecs_modified(world, b, TexNoise);
+    graph = tw_graph(world, tex);
+    uint32_t changed;
+    ecs_os_memcpy_t(&changed, graph->params + offset, uint32_t);
+    test_assert(phase != changed);
+    test_assert(graph->nodes[0].param_hash == first);
+    test_assert(graph->nodes[1].param_hash != second);
+    test_assert(graph->param_hash != hash);
+    ecs_fini(world);
+}
+
+void TextureGraphWorld_compact_variable_arrays(void) {
+    ecs_world_t *world = tw_world();
+    ecs_entity_t a = ecs_new(world), b = ecs_new(world);
+    ecs_entity_t sum = ecs_new(world), tex = ecs_new(world);
+    ecs_entity_t noise = ecs_new(world), product = ecs_new(world);
+    for (int i = 0; i < 2; i ++) {
+        ecs_entity_t path = i ? b : a;
+        TexAreaDistance *d = ecs_ensure(world, path, TexAreaDistance);
+        d->kind = ShapePolyline;
+        d->range = 1;
+        for (int j = 0; j <= 1; j ++) {
+            float *point = *ecs_vec_append_t(NULL, &d->points, vec2);
+            point[0] = j;
+            point[1] = i;
+        }
+        ecs_modified(world, path, TexAreaDistance);
+    }
+
+    ecs_set(world, sum, TexAdd, {.a = a, .b = b});
+    ecs_set(world, noise, TexNoise, {.frequency = 0.2f, .octaves = 1, .channels = 1});
+    ecs_set(world, product, TexMultiply, {.a = sum, .b = noise});
+    ecs_set(world, tex, TextureGraph, {.output = product, .width = 17, .domain = DomainWorld,
+        .format = GraphFloat, .window = {.width = 16}});
+    const box_texture_graph_t *graph = tw_graph(world, tex);
+    test_int(graph->node_count, 5);
+    test_assert(graph->param_size < 1024);
+    int32_t size = graph->param_size;
+    uint64_t structure = graph->structure_hash;
+    uint64_t first = graph->nodes[0].param_hash, second = graph->nodes[1].param_hash;
+    int32_t window = graph->nodes[3].window;
+    test_assert(window > 0);
+    uint32_t header[2];
+    ecs_os_memcpy(header, graph->params + graph->nodes[1].params + 32, ECS_SIZEOF(header));
+    test_int(header[1], 3);
+    int32_t origin = (int32_t)header[0];
+
+    TexAreaDistance *d = ecs_get_mut(world, a, TexAreaDistance);
+    float *point = *ecs_vec_append_t(NULL, &d->points, vec2);
+    point[0] = 2;
+    point[1] = 3;
+    ecs_modified(world, a, TexAreaDistance);
+    graph = tw_graph(world, tex);
+    test_int(graph->param_size, size + 16);
+    test_assert(graph->structure_hash == structure);
+    test_int(graph->nodes[3].window, window);
+    test_assert(graph->nodes[0].param_hash != first);
+    test_assert(graph->nodes[1].param_hash == second);
+    ecs_os_memcpy(header, graph->params + graph->nodes[1].params + 32, ECS_SIZEOF(header));
+    test_int(header[0], origin + 1);
+    test_int(header[1], 3);
+    float segment[4];
+    ecs_os_memcpy(segment, graph->params + (header[0] + 2) * 16, ECS_SIZEOF(segment));
+    test_flt(segment[0], 0);
+    test_flt(segment[1], 1);
+    test_flt(segment[2], 1);
+    test_flt(segment[3], 1);
+    ecs_fini(world);
+}

@@ -16,6 +16,12 @@
  * instance streams of every pass that draws meshes. */
 #define BOX_RENDER_BUFFER_MATERIALS (3)
 
+/** Fewest steps of the march of a ParallaxOcclusion */
+#define BOX_RENDER_PARALLAX_STEPS_MIN (4)
+
+/** Most steps of the march of a ParallaxOcclusion */
+#define BOX_RENDER_PARALLAX_STEPS_MAX (64)
+
 /** Records the material table holds at least, doubling from there */
 #define BOX_RENDER_MATERIALS_MIN (64)
 
@@ -39,6 +45,11 @@
 /** TextureScroll (MeshShader.texture_scroll): the shader samples the normal map at the offset
  * of its normal_velocity (BOX_TEXTURE_SCROLL) */
 #define BOX_RENDER_FEATURE_TEXTURE_SCROLL (1u << 19)
+
+/** ParallaxOcclusion (MeshShader.parallax): the fragments march the PbrTextures.height map of their
+ * material (BOX_PARALLAX), which the material group binds */
+#define BOX_RENDER_FEATURE_PARALLAX (1u << 30)
+#define BOX_RENDER_FEATURE_VERTEX_COLORS (1u << 31)
 
 /** Distortion (MeshShader.distortion): its shapes draw transmissive, and the shader offsets
  * the snapshot by its noise (BOX_DISTORTION) */
@@ -87,7 +98,8 @@
     BOX_RENDER_FEATURE_WIND | BOX_RENDER_FEATURE_TEXTURE_LAYERS | \
     BOX_RENDER_FEATURE_SURFACES | BOX_RENDER_FEATURE_VERTEX_DATA | \
     BOX_RENDER_FEATURE_DRAW_RANGE | BOX_RENDER_FEATURE_IMPOSTORS | \
-    BOX_RENDER_FEATURE_DOUBLE_SIDED)
+    BOX_RENDER_FEATURE_DOUBLE_SIDED | BOX_RENDER_FEATURE_PARALLAX | \
+    BOX_RENDER_FEATURE_VERTEX_COLORS)
 
 /** The features of a MeshShader whose shapes are transmissive: they sample the opaque snapshot,
  * do not blend and do not write depth */
@@ -98,7 +110,8 @@
  * is transmissive: a shader with one cannot draw a shape without it */
 #define BOX_RENDER_FEATURE_EXACT (BOX_RENDER_FEATURE_WATER | BOX_RENDER_FEATURE_TEXTURE_BLEND | \
     BOX_RENDER_FEATURE_TEXTURE_LAYERS | BOX_RENDER_FEATURE_VERTEX_DATA | \
-    BOX_RENDER_FEATURE_IMPOSTORS | BOX_RENDER_FEATURE_DOUBLE_SIDED)
+    BOX_RENDER_FEATURE_IMPOSTORS | BOX_RENDER_FEATURE_DOUBLE_SIDED | \
+    BOX_RENDER_FEATURE_VERTEX_COLORS)
 
 /** The features of a shader that change its depth prepass: the others are compiled out of its
  * depth module, so the shaders that only differ in them share one */
@@ -112,7 +125,7 @@
 #define BOX_RENDER_FEATURE_SCENE (BOX_RENDER_FEATURE_LIGHTING | BOX_RENDER_FEATURE_PLANET_LIGHT)
 
 /** Features a define of the mesh shaders exists for */
-#define BOX_RENDER_FEATURE_DEFINES (30)
+#define BOX_RENDER_FEATURE_DEFINES (32)
 
 /** Get the define of the mesh shaders of a feature: a shader with the feature is preprocessed
  * with it, so the code of a feature that is off is not part of its module.
@@ -127,10 +140,10 @@ static inline const char* box_render_feature_define(
         "BOX_BAKED", "BOX_REFLECTIONS", "BOX_PUNCTUAL_SHADOWS", "BOX_COOKIES",
         "BOX_ENVIRONMENT", "BOX_AERIAL", "BOX_SHEEN", "BOX_CLEAR_COAT", "BOX_ANISOTROPY",
         "BOX_DIFFUSE_TRANSMISSION", "BOX_TRIPLANAR", "BOX_FRESNEL", "BOX_TRANSMISSION",
-        "BOX_TEXTURE_BLEND", "BOX_ALPHA_CUTOUT", "BOX_BLENDED", NULL, "BOX_WATER", "BOX_PLANAR",
+        "BOX_TEXTURE_BLEND", "BOX_CUTOUT", "BOX_BLENDED", NULL, "BOX_WATER", "BOX_PLANAR",
         "BOX_TEXTURE_SCROLL", "BOX_PLANET_LIGHT", "BOX_DISTORTION", "BOX_WIND",
         "BOX_TEXTURE_LAYERS", "BOX_SURFACES", "BOX_VERTEX_DATA", "BOX_DRAW_RANGE",
-        "BOX_IMPOSTORS", NULL, "BOX_IMPOSTOR_BAKE"
+        "BOX_IMPOSTORS", NULL, "BOX_IMPOSTOR_BAKE", "BOX_PARALLAX", "BOX_VERTEX_COLORS"
     };
 
     return defines[bit];
@@ -385,15 +398,18 @@ typedef struct box_render_material_t {
     float motion_branch;    /**< WindSway.branch_frequency with BOX_RENDER_WIND_PIVOTS, cycles
                              *   per second of the wind clock of wind_branch_phase, 0 without */
     float motion_pad[3];    /**< 0, pads the record to a multiple of 16 bytes */
+    float parallax_depth;   /**< Parallax depth, 0 if absent, negative or nonfinite */
+    float parallax_steps;   /**< Steps clamped to BOX_RENDER_PARALLAX_STEPS_MIN..MAX */
+    float parallax_distance; /**< Fade distance, 0 if absent, negative or nonfinite */
+    float parallax_pad;     /**< 0, pads the record to a multiple of 16 bytes */
 } box_render_material_t;
 
 /** The clock of a frame, which the 16 motion words of record 0 of the material table hold on
  * the GPU (the default material never moves).
  *
- * The words of a record that change with the time are packed for the epoch of the table, and
- * material_fetch of material.wgsl moves them on by their motion words times the seconds since.
- * It is uploaded in each frame it changed, so a frame in which no material changed uploads no
- * record. */
+ * Pack time-dependent values at the epoch of the table. In material.wgsl, material_fetch
+ * advances them by the motion values times elapsed seconds. Upload records only in frames in
+ * which they change. */
 typedef struct box_render_material_clock_t {
     float time;             /**< Seconds of render time since the epoch of the table */
     float clock;            /**< Seconds of the wind clock (WindStatus.clock) since the epoch */

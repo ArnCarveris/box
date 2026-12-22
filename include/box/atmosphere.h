@@ -151,13 +151,13 @@ ECS_STRUCT(PlanetAtmosphereStatus, {
 /** A horizontal plane of clouds at an altitude, drawn from a tileable texture in the sky of the
  * Atmosphere of its scene. Place it on any entity of a scene with an Atmosphere, one per entity.
  *
- * The sky pass draws layers far to near behind every mesh: texture value t gives coverage c =
- * saturate((t - threshold) / (2 * softness) + 0.5) and opacity saturate(c * density), lit by the
- * sun, moon and sky. Views rendering the atmosphere draw the first BOX_CLOUD_LAYER_MAX by id.
+ * The sky draws the first BOX_CLOUD_LAYER_MAX layers by id from far to near. Add weather sampled
+ * at 32 times the scale to t. Thickness h = clamp((t - threshold) / (2 * softness) + 0.5, 0, 1.5)
+ * gives optical depth 3 * density * h^2, increasing toward the horizon.
  *
  * The environment cubemap shows the layers from X, Z 0 at sea_level, rendered again on a change or
- * when a moving layer moved 1/64 of size; probes keep their last capture. A sun LightCookie with
- * the Plane projection and the same texture and values casts the shadows of these clouds.
+ * when a moving layer moved 1/64 of size; probes keep their last capture. A sun LightCookie whose
+ * clouds is the entity of the layer casts the shadows of these clouds.
  */
 ECS_STRUCT(CloudLayer, {
     ecs_entity_t texture;   /**< Any texture entity, a TextureGen (GenHeight is ideal) or a
@@ -171,10 +171,11 @@ ECS_STRUCT(CloudLayer, {
     vec2 velocity;          /**< Wind: world units per second the pattern moves along X and Z,
                              *   default 0; offset plus velocity times the total time is
                              *   computed in double precision and wrapped to size */
-    float threshold;        /**< Value at which the coverage is one half, default 0.55 */
-    float softness;         /**< Half the range of values the coverage ramps over, default
-                             *   0.15; 0 is a hard step at threshold */
-    float density;          /**< Opacity of fully covered clouds, default 1, 0 for none */
+    float threshold;        /**< Value at which the thickness is one half, default 0.55 */
+    float softness;         /**< Half the range of values the thickness ramps from 0 to 1 over,
+                             *   default 0.15; 0 is a hard step at threshold */
+    float density;          /**< Scale of the optical depth of the clouds, default 1, 0 for
+                             *   none */
     rgb tint;               /**< Display encoded color the lit cloud is multiplied by, default
                              *   {255, 255, 255} */
 });

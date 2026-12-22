@@ -398,6 +398,7 @@ static void box_gpu_capture_map(
     ecs_os_mutex_lock(gpu->lock);
     ecs_vec_append_t(NULL, &gpu->captures, box_gpu_capture_t*)[0] = capture;
     ecs_os_mutex_unlock(gpu->lock);
+    gpu->pending.maps[BOX_RENDER_MAP_CAPTURE] ++;
     wgpuBufferMapAsync(capture->buffer, WGPUMapMode_Read, 0, (size_t)capture->size,
         (WGPUBufferMapCallbackInfo){
             .mode = WGPUCallbackMode_AllowSpontaneous,

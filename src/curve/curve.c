@@ -6,6 +6,8 @@
 #define BOX_CURVE_IMPL
 #include <box.h>
 #include <math.h>
+#include <string.h>
+#include "functions.h"
 
 /** Iterations of Newton's method before falling back to bisection */
 #define BOX_CURVE_NEWTON_STEPS (8)
@@ -438,6 +440,156 @@ done:
     return result;
 }
 
+/** Slope of a curve at a time, from the values a key gap before and after it.
+ *
+ * @param curve The curve
+ * @param time The time
+ * @return The slope in value per unit of time, 0 without keys
+ */
+static float box_curve_slope_at(
+    const Curve *curve,
+    float time)
+{
+    float h = BOX_CURVE_KEY_GAP;
+    float result = 0.0f;
+    if (ecs_vec_count(&curve->keys) > 1) {
+        result = (box_curve_value(curve, time + h, 0.0f) -
+            box_curve_value(curve, time - h, 0.0f)) / (2.0f * h);
+    }
+
+    return isfinite(result) ? result : 0.0f;
+}
+
+int32_t box_curve_insert(
+    Curve *curve,
+    float time,
+    float value)
+{
+    CurveKey *keys = ecs_vec_first_t(&curve->keys, CurveKey);
+    int32_t count = ecs_vec_count(&curve->keys), i, at = 0;
+    int32_t result = -1;
+    if (!isfinite(time) || !isfinite(value)) {
+        goto done;
+    }
+
+    for (i = 0; i < count; i ++) {
+        if (fabsf(keys[i].time - time) < BOX_CURVE_KEY_GAP) {
+            keys[i].value = value;
+            result = i;
+            goto done;
+        }
+
+        if (keys[i].time < time) {
+            at = i + 1;
+        }
+    }
+
+    float slope = curve->kind == CurveBezier ? box_curve_slope_at(curve, time) : 0.0f;
+    ecs_vec_append_t(NULL, &curve->keys, CurveKey);
+    keys = ecs_vec_first_t(&curve->keys, CurveKey);
+    for (i = count; i > at; i --) {
+        keys[i] = keys[i - 1];
+    }
+
+    keys[at] = (CurveKey){ .time = time, .value = value, .in = slope, .out = slope };
+    result = at;
+done:
+    return result;
+}
+
+void box_curve_move(
+    Curve *curve,
+    int32_t index,
+    float time,
+    float value)
+{
+    CurveKey *keys = ecs_vec_first_t(&curve->keys, CurveKey);
+    int32_t count = ecs_vec_count(&curve->keys);
+    if (index < 0 || index >= count || !isfinite(time) || !isfinite(value)) {
+        goto done;
+    }
+
+    float lo = index > 0 ? keys[index - 1].time + BOX_CURVE_KEY_GAP : -INFINITY;
+    float hi = index < count - 1 ? keys[index + 1].time - BOX_CURVE_KEY_GAP : INFINITY;
+    if (lo <= hi) {
+        keys[index].time = time < lo ? lo : time > hi ? hi : time;
+    }
+
+    keys[index].value = value;
+done:
+    return;
+}
+
+void box_curve_erase(
+    Curve *curve,
+    int32_t index)
+{
+    CurveKey *keys = ecs_vec_first_t(&curve->keys, CurveKey);
+    int32_t count = ecs_vec_count(&curve->keys), i;
+    if (index >= 0 && index < count) {
+        for (i = index; i < count - 1; i ++) {
+            keys[i] = keys[i + 1];
+        }
+
+        ecs_vec_remove_last(&curve->keys);
+    }
+}
+
+bool box_curve_list_find(
+    const ecs_world_t *world,
+    ecs_entity_t entity,
+    ecs_id_t component,
+    const char *member,
+    const char *list,
+    ecs_entity_t elem,
+    box_curve_list_t *out)
+{
+    ecs_entity_t type = entity && ecs_is_alive(world, entity) && component &&
+        ecs_id_is_valid(world, component) ? ecs_get_typeid(world, component) : 0;
+    const void *value = type && ecs_has_id(world, entity, component) ?
+        ecs_get_id(world, entity, component) : NULL;
+    const CurveKind *kind = NULL;
+    const ecs_vec_t *keys = NULL;
+    ecs_entity_t keys_type = 0;
+    bool result = false;
+    if (!value || !type) {
+        goto done;
+    }
+
+    if (member && member[0]) {
+        ecs_meta_cursor_t cur = ecs_meta_cursor(world, type, ECS_CONST_CAST(void*, value));
+        int level = ecs_log_set_level(-4);
+        bool found = !ecs_meta_push(&cur) && !ecs_meta_try_dotmember(&cur, member);
+        ecs_log_set_level(level);
+        type = found ? ecs_meta_get_type(&cur) : 0;
+        value = found ? ecs_meta_get_ptr(&cur) : NULL;
+    }
+
+    const EcsStruct *st = type ? ecs_get(world, type, EcsStruct) : NULL;
+    const ecs_member_t *members = st ? ecs_vec_first_t(&st->members, ecs_member_t) : NULL;
+    int32_t i, count = st ? ecs_vec_count(&st->members) : 0;
+    for (i = 0; i < count; i ++) {
+        const ecs_member_t *m = &members[i];
+        const EcsVector *v = ecs_get(world, m->type, EcsVector);
+        if (!strcmp(m->name, "kind") && m->type == ecs_id(CurveKind) && m->count <= 1) {
+            kind = ECS_OFFSET(value, m->offset);
+        } else if (!strcmp(m->name, list) && v && v->type == elem) {
+            keys = ECS_OFFSET(value, m->offset);
+            keys_type = m->type;
+        }
+    }
+
+    if (kind && keys) {
+        out->type = keys_type;
+        out->kind = *kind;
+        out->keys = keys;
+        result = true;
+    }
+
+done:
+    return result;
+}
+
 void BoxCurveImport(
     ecs_world_t *world)
 {
@@ -451,4 +603,5 @@ void BoxCurveImport(
     ecs_set_name_prefix(world, NULL);
     ECS_META_COMPONENT(world, Curve);
     box_owned_hooks(world, Curve, BOX_OWNED_VEC(Curve, keys, CurveKey));
+    box_curve_functions_init(world);
 }

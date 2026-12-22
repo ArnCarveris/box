@@ -18,6 +18,7 @@ using box.material
 using box.text
 using box.picking
 using box.ui
+using box.toolkit
 
 // The assets the browser shows: the folders and files of a folder, the assets of a kind in
 // every folder, or every asset whose name or file contains the filter
@@ -67,6 +68,11 @@ fn folder_rows(out: FolderRow[], dir: string, depth: i32, open: string[], index:
   rows
 }
 
+export const tile_thumb: f32 = 96
+export const tile_pad: f32 = 4
+export const tile_caption: f32 = 16
+export const tile_gap: f32 = 4
+
 // The picture of an asset: the image itself, the preview of a template or prefab once it is
 // rendered, or the icon of its kind on a tile
 template AssetIcon {
@@ -82,13 +88,13 @@ template AssetIcon {
   if preview {
     checker {
       Rect: {size, size}
-      Image: {texture: images.lookup("checker")}
+      Image: {texture: box.toolkit.images.lookup("checker")}
       Rgb: {90, 94, 104}
       Border: {radius: 4}
 
       picture {
         Position: {0, 0, 0.1}
-        texture { box.texture.Path: {path: asset.path, width: 128} }
+        texture { box.texture.Path: {path: asset.path, width: 256} }
         Rect: {size, size}
         Image: {texture: texture}
         Border: {radius: 4}
@@ -97,47 +103,52 @@ template AssetIcon {
   } else if asset.kind == "material" {
     MaterialSwatch swatch(e: root_lookup(asset.path), size: size)
   } else if asset.kind == "dir" {
-    Icon glyph(name: "folder_fill", size: size * 0.9, color: tint_folder)
+    box.toolkit.Icon glyph(name: "folder_fill", size: size * 0.8, color: tint_folder)
   } else if is_declared(asset.kind) && asset.file != "" {
     const shot = box.asset.preview(asset.file, asset.path)
-    const ready = shot?[box.asset.PreviewStatus] ?
-      shot[box.asset.PreviewStatus].state == LoadReady : false
+    const state = shot?[box.asset.PreviewStatus] ? shot[box.asset.PreviewStatus].state : LoadPending
 
+    (box.asset.Shows, $shot)
     Rect: {1, 1}
     Rgb: skin.field
     Border: {radius: 6}
 
-    if ready {
+    if state == LoadReady {
       picture {
         Position: {0, 0, 0.1}
         Rect: {size, size}
         Image: {texture: shot}
         Border: {radius: 6}
       }
+    } else if state == LoadFailed {
+      box.toolkit.Icon failed(name: "warning", size: size * 0.4, color: skin.warn)
     } else {
-      Icon glyph(name: asset_icon(asset.kind), size: size * 0.5, color: asset_tint(asset.kind))
+      box.toolkit.Icon glyph(name: asset_icon(asset.kind), size: size * 0.5,
+        color: asset_tint(asset.kind))
     }
   } else {
     Rect: {1, 1}
     Rgb: skin.field
     Border: {radius: 6}
-    Icon glyph(name: asset_icon(asset.kind), size: size * 0.5, color: asset_tint(asset.kind))
+    box.toolkit.Icon glyph(name: asset_icon(asset.kind), size: size * 0.5,
+      color: asset_tint(asset.kind))
   }
 }
 
 template AssetRenameField {
   prop path: string = ""
   prop row: bool = false
+  prop width: f32 = tile_thumb
 
   Layout: {direction: Row, v: Middle, padding: {0, 0, 4, 4}}
   Rect: {1, 1}
   Rgb: skin.field
-  Border: {width: 1, radius: 3, color: solid(skin.accent)}
+  Border: {width: 1, radius: 3, color: box.toolkit.solid(skin.accent)}
 
   if row {
     Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.row - 2}}
   } else {
-    Item: {width: {mode: Fixed, value: 84}, height: {mode: Fixed, value: skin.row - 2}}
+    Item: {width: {mode: Fixed, value: width}, height: {mode: Fixed, value: tile_caption}}
   }
 
   input {
@@ -174,7 +185,7 @@ template AssetRenameField {
     while true {
       const event = await on.blur(this)
 
-      if !within(event.related, this) {
+      if !reflect.within(event.related, this) {
         box.command.commands.edit.asset_rename_end()
       }
     }
@@ -195,16 +206,19 @@ fn drop_row(x: f32, y: f32) -> entity {
 // template or prefab where it is dropped, a material or an image on the shape it is dropped on.
 // A row of the hierarchy takes a template or prefab as a child and a material or an image on
 // its shape, and a texture slot takes an image. A click opens a script
-template AssetTile : Hot {
+template AssetTile : box.toolkit.Hot {
   prop asset: Asset = {}
   prop row: bool = false
+  prop size: f32 = tile_thumb
 
   mut dragged: f32 = 0
 
   const chosen = state.asset == asset.path
   const declared = is_declared(asset.kind)
   const renaming = state.asset_renaming == asset.path && !declared && asset.kind != "material"
-  const title = !row && asset.name.len() > 14 ? "{asset.name.sub(0, 13)}…" : asset.name
+  const fits = max(flecs.script.math.floor(size / 7), 4)
+  const cut = !row && asset.name.len() > fits
+  const title = cut ? "{asset.name.sub(0, fits - 1)}…" : asset.name
 
   Cursor: {CursorPointer}
   Rect: {1, 1}
@@ -214,31 +228,44 @@ template AssetTile : Hot {
   if row {
     Layout: {direction: Row, v: Middle, padding: {0, 0, 8, 8}, spacing: 8}
     Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.row}}
-    Icon row_glyph(name: asset_icon(asset.kind), size: 14, color: asset_tint(asset.kind))
+    box.toolkit.Icon row_glyph(name: asset_icon(asset.kind), size: 14,
+      color: asset_tint(asset.kind))
 
     if renaming {
       AssetRenameField rename(path: asset.path, row: true)
     } else {
-      Label row_caption(text: asset.name, color: chosen ? skin.text : skin.muted)
-      Spring row_gap()
-      Label row_where(text: declared ? "{asset.file}:{asset.line}" : asset.dir,
+      box.toolkit.Label row_caption(text: asset.name, color: chosen ? skin.text : skin.muted)
+      box.toolkit.Spring row_gap()
+      box.toolkit.Label row_where(text: declared ? "{asset.file}:{asset.line}" : asset.dir,
         size: skin.small, color: skin.faint)
     }
   } else {
-    Layout: {direction: Column, h: Center, padding: {8, 6, 4, 4}, spacing: 6}
-    Item: {width: {mode: Fixed, value: 92}, height: {mode: Fixed, value: 96}}
-    AssetIcon tile_picture(asset: asset)
+    Layout: {direction: Column, h: Center, padding: {tile_pad, tile_pad, tile_pad, tile_pad},
+      spacing: 2}
+    Item: {width: {mode: Fixed, value: size + tile_pad * 2},
+      height: {mode: Fixed, value: size + tile_caption + tile_pad * 2 + 2}}
+    AssetIcon tile_picture(asset: asset, size: size)
 
     if renaming {
-      AssetRenameField rename(path: asset.path)
+      AssetRenameField rename(path: asset.path, width: size)
     } else {
-      Label tile_caption(text: title, size: skin.small, color: chosen ? skin.text : skin.muted)
+      caption {
+        Layout: {direction: Row, h: cut ? Left : Center, v: Middle}
+        Item: {width: {mode: Fixed, value: size}, height: {mode: Fixed, value: tile_caption}}
+        ClipChildren
+        box.toolkit.Label tile_caption(text: title, size: skin.small,
+          color: chosen ? skin.text : skin.muted)
+      }
     }
   }
 
   if declared {
     const props = asset.props != "" ? " ({asset.props})" : ""
-    Tip hint(text: "{asset.path}{props} in {asset.file}:{asset.line}")
+    const shot = box.asset.preview(asset.file, asset.path)
+    const failed = shot?[box.asset.PreviewStatus] ?
+      shot[box.asset.PreviewStatus].state == LoadFailed : false
+    const why = failed ? "\n" + shot[box.asset.PreviewStatus].error.split("\n")[0] : ""
+    box.toolkit.Tip hint(text: "{asset.path}{props} in {asset.file}:{asset.line}{why}")
   }
 
   async {
@@ -261,7 +288,7 @@ template AssetTile : Hot {
       }
 
       if e.buttons == 1 && dragged >= 6 &&
-        (declared || asset.kind == "material" || asset.kind == "image")
+        (declared || asset.kind == "material" || asset.kind == "image" || asset.kind == "tiles")
       {
         const row = drop_row(e.screen_x, e.screen_y)
         box.command.commands.edit.tree_drop(row != 0 ? row[TreeRow].e : row)
@@ -325,9 +352,9 @@ template AssetTile : Hot {
   }
 }
 
-// The assets as tiles in rows that fill the width of the scroll area it is in, or as a list.
-// Only the rows that can be seen are made, each named by its row, so a row that stays in view
-// while the list scrolls keeps its tiles and their pictures.
+// The assets as tiles of at least tile_thumb that grow to fill the rows of the scroll area it is
+// in, or as a list. Only the rows that can be seen are made, each named by its row, so a row
+// that stays in view while the list scrolls keeps its tiles and their pictures.
 //
 // The area scrolls the asset reveal into view when it changes, which makes its tile
 template AssetGrid {
@@ -338,18 +365,22 @@ template AssetGrid {
   mut revealed = ""
 
   const area = this.parent()
-  const columns = row ? 1 : max(flecs.script.math.floor((area[layout.Bounds].width - 16) / 96), 1)
-  const pitch: f32 = row ? skin.row + 1 : 100
+  const width: f32 = area[layout.Bounds].width - 16
+  const columns = row ? 1 :
+    max(flecs.script.math.floor((width + tile_gap) / (tile_thumb + tile_pad * 2 + tile_gap)), 1)
+  const cell: f32 = flecs.script.math.floor((width - (columns - 1) * tile_gap) / columns)
+  const size: f32 = max(cell - tile_pad * 2, 24)
+  const pitch: f32 = row ? skin.row + 1 : size + tile_caption + tile_pad * 2 + 2 + tile_gap
   const rows = ceil(assets.count() / columns)
   const top: f32 = area[Content].y
   const first = flecs.script.math.clamp(flecs.script.math.floor(top / pitch), 0, max(rows - 1, 0))
   const shown = min(ceil(area[layout.Bounds].height / pitch) + 1, rows - first)
 
-  Layout: {direction: Column, padding: {6, 6, 8, 8}, spacing: row ? 1 : 4}
+  Layout: {direction: Column, padding: {6, 6, 8, 8}, spacing: row ? 1 : tile_gap}
   Item: {width: {mode: Grow}, height: {mode: Fixed, value: rows * pitch + 12}}
 
   async {
-    const i = assets.map((a) -> { a.path }).index_of(reveal)
+    const i = reveal != revealed ? assets.map((a) -> { a.path }).index_of(reveal) : -1
 
     if reveal != revealed && (reveal == "" || i >= 0) {
       revealed = reveal
@@ -362,9 +393,9 @@ template AssetGrid {
         const bottom: f32 = top + pitch + 12
 
         if top < at {
-          area[ScrollArea.mut].y = flecs.script.math.clamp(top, 0, most)
+          area[box.toolkit.ScrollArea.mut].y = flecs.script.math.clamp(top, 0, most)
         } else if bottom > at + view {
-          area[ScrollArea.mut].y = flecs.script.math.clamp(bottom - view, 0, most)
+          area[box.toolkit.ScrollArea.mut].y = flecs.script.math.clamp(bottom - view, 0, most)
         }
       }
     }
@@ -374,14 +405,14 @@ template AssetGrid {
 
   for r in first..first + shown {
     "line_{r}" {
-      Layout: {direction: Row, spacing: 4}
+      Layout: {direction: Row, spacing: tile_gap}
       Item: {width: {mode: Grow}}
 
       for c in 0..columns {
         const i = r * columns + c
 
         if i < assets.count() {
-          AssetTile "tile_{c}"(asset: assets[i], row: row)
+          AssetTile "tile_{c}"(asset: assets[i], row: row, size: size)
         }
       }
     }
@@ -389,7 +420,7 @@ template AssetGrid {
 }
 
 // A kind of asset in the sidebar
-template KindRow : Hot {
+template KindRow : box.toolkit.Hot {
   prop kind: string = ""
   prop count: i32 = -1
 
@@ -401,14 +432,14 @@ template KindRow : Hot {
   Rgb: chosen ? skin.select : hover ? skin.hover : skin.header
   Cursor: {CursorPointer}
 
-  Icon glyph(name: kind == "all" ? "folder" : asset_icon(kind), size: 14,
+  box.toolkit.Icon glyph(name: kind == "all" ? "folder" : asset_icon(kind), size: 14,
     color: kind == "all" ? tint_folder : asset_tint(kind))
-  Label caption(text: kind == "all" ? "Folders" : kind_title(kind),
+  box.toolkit.Label caption(text: kind == "all" ? "Folders" : kind_title(kind),
     color: chosen ? skin.text : skin.muted)
-  Spring gap()
+  box.toolkit.Spring gap()
 
   if count >= 0 {
-    Label number(text: "{count}", size: skin.small, color: skin.faint)
+    box.toolkit.Label number(text: "{count}", size: skin.small, color: skin.faint)
   }
 
   async {
@@ -420,7 +451,7 @@ template KindRow : Hot {
 }
 
 // A folder of the folder tree
-template FolderRowView : Hot {
+template FolderRowView : box.toolkit.Hot {
   prop folder: FolderRow = {}
 
   const chosen = state.asset_kind == "all" && state.asset_dir == folder.path
@@ -431,14 +462,15 @@ template FolderRowView : Hot {
   Rgb: chosen ? skin.select : hover ? skin.hover : skin.header
   Cursor: {CursorPointer}
 
-  Hot arrow() {
+  box.toolkit.Hot arrow() {
     Layout: {direction: Row, h: Center, v: Middle}
     Item: {width: {mode: Fixed, value: 14}, height: {mode: Fixed, value: 14}}
-    Icon glyph(name: folder.open ? "caret_down" : "caret_right", size: 10, color: skin.faint)
+    box.toolkit.Icon glyph(name: folder.open ? "caret_down" : "caret_right", size: 10,
+      color: skin.faint)
   }
 
-  Icon glyph(name: folder.open ? "folder" : "folder_fill", size: 14, color: tint_folder)
-  Label caption(text: fs.base(folder.path), color: chosen ? skin.text : skin.muted)
+  box.toolkit.Icon glyph(name: folder.open ? "folder" : "folder_fill", size: 14, color: tint_folder)
+  box.toolkit.Label caption(text: fs.base(folder.path), color: chosen ? skin.text : skin.muted)
 
   async {
     while true {
@@ -463,18 +495,18 @@ template AssetSidebar {
   Rect: {1, 1}
   Rgb: skin.header
 
-  ScrollArea list() {
-    Gap top(size: 6)
-    Label kinds(text: "  KINDS", size: skin.small, color: skin.faint)
-    Gap space(size: 4)
+  box.toolkit.ScrollArea list() {
+    box.toolkit.Gap top(size: 6)
+    box.toolkit.Label kinds(text: "  KINDS", size: skin.small, color: skin.faint)
+    box.toolkit.Gap space(size: 4)
 
     for k in asset_kinds {
       KindRow "kind_{k}"(kind: k, count: index.count() > 0 ? kind_count(index, k) : -1)
     }
 
-    Gap space_b(size: 10)
-    Label folders_title(text: "  FOLDERS", size: skin.small, color: skin.faint)
-    Gap space_c(size: 4)
+    box.toolkit.Gap space_b(size: 10)
+    box.toolkit.Label folders_title(text: "  FOLDERS", size: skin.small, color: skin.faint)
+    box.toolkit.Gap space_c(size: 4)
 
     for i in 0..folders.count() {
       FolderRowView "folder_{i}"(folder: folders[i])
@@ -483,7 +515,7 @@ template AssetSidebar {
 }
 
 // A part of the path of the folder the browser shows
-template Crumb : Hot {
+template Crumb : box.toolkit.Hot {
   prop dir: string = ""
   prop last: bool = false
 
@@ -494,7 +526,7 @@ template Crumb : Hot {
   Border: {radius: skin.radius}
   Cursor: {CursorPointer}
 
-  Label caption(text: fs.base(dir), color: last ? skin.text : skin.muted)
+  box.toolkit.Label caption(text: fs.base(dir), color: last ? skin.text : skin.muted)
 
   async {
     while true {
@@ -530,9 +562,9 @@ template AssetBrowser {
       Layout: {direction: Row, v: Middle, padding: {5, 5, 6, 6}, spacing: 2}
       Item: {width: {mode: Grow, content_min: false}}
 
-      IconButton up(icon: "up", size: 24, tip: "Up", command: "edit.browse_up",
+      box.toolkit.IconButton up(icon: "up", size: 24, tip: "Up", command: "edit.browse_up",
         enabled: !by_kind && state.asset_dir != state.asset_root)
-      Gap pad_a(size: 4)
+      box.toolkit.Gap pad_a(size: 4)
 
       heading {
         Layout: {direction: Row, v: Middle, spacing: 0}
@@ -540,14 +572,15 @@ template AssetBrowser {
         ClipChildren
 
         if by_kind {
-          Icon glyph(name: asset_icon(state.asset_kind), size: 14,
+          box.toolkit.Icon glyph(name: asset_icon(state.asset_kind), size: 14,
             color: asset_tint(state.asset_kind))
-          Gap pad(size: 6)
-          Label title(text: "All {kind_title(state.asset_kind).lower()}", color: skin.text)
+          box.toolkit.Gap pad(size: 6)
+          box.toolkit.Label title(text: "All {kind_title(state.asset_kind).lower()}",
+            color: skin.text)
         } else {
           for i in 0..chain.count() {
             if i > 0 {
-              Icon "sep_{i}"(name: "chevron_right", size: 11, color: skin.faint)
+              box.toolkit.Icon "sep_{i}"(name: "chevron_right", size: 11, color: skin.faint)
             }
 
             Crumb "crumb_{i}"(dir: chain[i], last: i == chain.count() - 1)
@@ -558,34 +591,37 @@ template AssetBrowser {
       search {
         Layout: {direction: Row}
         Item: {width: {mode: Fixed, value: 200}}
-        Field field(placeholder: "Search all assets", icon: "search", value: state.asset_filter,
+        box.toolkit.Field field(placeholder: "Search all assets", icon: "search",
+          value: state.asset_filter,
           live: true, clear: true)
       }
 
-      Gap pad_c(size: 4)
-      Segment views() {
-        IconButton grid(icon: "tiles", size: 22, active: !as_rows, tip: "Tiles",
+      box.toolkit.Gap pad_c(size: 4)
+      box.toolkit.Segment views() {
+        box.toolkit.IconButton grid(icon: "tiles", size: 22, active: !as_rows, tip: "Tiles",
           command: "edit.asset_view false")
-        IconButton rows(icon: "list", size: 22, active: as_rows, tip: "List",
+        box.toolkit.IconButton rows(icon: "list", size: 22, active: as_rows, tip: "List",
           command: "edit.asset_view true")
       }
 
-      IconButton add(icon: "plus", size: 24, tip: "Create", command: "edit.asset_folder_popup")
-      IconButton refresh(icon: "refresh", size: 24, tip: "Refresh", command: "edit.asset_scan")
+      box.toolkit.IconButton add(icon: "plus", size: 24, tip: "Create",
+        command: "edit.asset_folder_popup")
+      box.toolkit.IconButton refresh(icon: "refresh", size: 24, tip: "Refresh",
+        command: "edit.refresh")
     }
 
-    Divider line()
+    box.toolkit.Divider line()
 
-    ScrollArea list(step: 60) {
+    box.toolkit.ScrollArea list() {
       AssetGrid grid(assets: assets, row: as_rows, reveal: state.asset_renaming)
 
       if assets.count() == 0 {
         empty {
           Layout: {direction: Column, h: Center, padding: {30, 0, 12, 12}, spacing: 8}
           Item: {width: {mode: Grow}}
-          Icon glyph(name: "search", size: 28, color: skin.edge)
-          Label hint(text: state.asset_filter != "" ? "No asset matches" : "This folder is empty",
-            color: skin.faint)
+          box.toolkit.Icon glyph(name: "search", size: 28, color: skin.edge)
+          box.toolkit.Label hint(text: state.asset_filter != "" ? "No asset matches" :
+            "This folder is empty", color: skin.faint)
         }
       }
     }
@@ -596,10 +632,10 @@ template AssetBrowser {
       Rect: {1, 1}
       Rgb: skin.header
       ClipChildren
-      Label count(text: "{assets.count()} items", size: skin.small, color: skin.faint)
+      box.toolkit.Label count(text: "{assets.count()} items", size: skin.small, color: skin.faint)
 
       if state.asset != "" {
-        Label chosen(text: "·  {state.asset}", size: skin.small, color: skin.muted)
+        box.toolkit.Label chosen(text: "·  {state.asset}", size: skin.small, color: skin.muted)
       }
     }
   }
@@ -608,8 +644,8 @@ template AssetBrowser {
     while true {
       const e = await on.change(main)
 
-      if e.widget.has(Field) {
-        box.command.commands.edit.asset_filter(e.widget[Field.mut].current)
+      if e.widget.has(box.toolkit.Field) {
+        box.command.commands.edit.asset_filter(e.widget[box.toolkit.Field.mut].current)
       }
     }
   }
@@ -623,7 +659,7 @@ template AssetBrowser {
 
       while at != 0 && at != main {
         tile = tile || at.has(AssetTile)
-        area = area || at.has(ScrollArea)
+        area = area || at.has(box.toolkit.ScrollArea)
         at = at.parent()
       }
 
@@ -639,7 +675,7 @@ template AssetBrowser {
 template AssetGhost {
   const path = state.drag_asset
   const kind = state.drag_asset_kind
-  const ok = is_declared(kind) || kind == "material" || kind == "image"
+  const ok = is_declared(kind) || kind == "material" || kind == "image" || kind == "tiles"
 
   Position: {0, 0, 96}
   Layout: {direction: Row, v: Middle, padding: {0, 0, 8, 10}, spacing: 6}
@@ -651,14 +687,14 @@ template AssetGhost {
       x: cursor.x + 14, y: -(cursor.y + 12)}
     Rect: {1, 1}
     Rgb: skin.popup
-    Border: {width: 1, radius: 5, color: solid(ok ? skin.accent : skin.edge)}
+    Border: {width: 1, radius: 5, color: box.toolkit.solid(ok ? skin.accent : skin.edge)}
     BoxShadow: {offset_y: -6, blur: 18, color: {0, 0, 0, 150}}
 
-    Icon glyph(name: asset_icon(kind), size: 14, color: asset_tint(kind))
-    Label caption(text: fs.base(path), color: skin.text)
+    box.toolkit.Icon glyph(name: asset_icon(kind), size: 14, color: asset_tint(kind))
+    box.toolkit.Label caption(text: fs.base(path), color: skin.text)
 
     if !ok {
-      Label note(text: "cannot be dropped", size: skin.small, color: skin.faint)
+      box.toolkit.Label note(text: "cannot be dropped", size: skin.small, color: skin.faint)
     }
   }
 }

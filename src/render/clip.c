@@ -990,6 +990,103 @@ static void box_draws_float_record(
     }
 }
 
+/** Copy a range of cutout vectors to the packet.
+ *
+ * @param p Render packet
+ * @param dst Destination storage
+ * @param src Source data
+ * @param base First cutout vector in material storage
+ * @param first First index of the range
+ * @param end Exclusive end of the range
+ */
+static void box_cut_upload_range(
+    box_render_packet_t *p,
+    vec4 *dst,
+    const vec4 *src,
+    int base,
+    int first,
+    int end)
+{
+    size_t bytes = (end - first) * sizeof(vec4);
+    memcpy(dst + first, src + first, bytes);
+    memcpy(box_render_packet_upload(
+               p, BOX_RENDER_BUFFER_CLIPS, (first + base) * sizeof(vec4), bytes),
+        src + first, bytes);
+}
+
+/** Upload changed pages of the cutout table.
+ *
+ * @param table Shared cutout table
+ * @param m Material table
+ * @param p Render packet
+ * @param base First cutout vector in material storage
+ * @param n Number of vectors to upload
+ * @param fresh Whether the table needs a full upload
+ */
+static void box_cut_upload(
+    const BoxCutTable *table,
+    box_draw_materials_t *m,
+    box_render_packet_t *p,
+    int base,
+    int n,
+    bool fresh)
+{
+    if (n <= 1) {
+        goto done;
+    }
+
+    int prev = ecs_vec_count(&m->cut_data);
+    bool reset = fresh || !prev || m->cut_base != base || m->cut_revision > table->revision;
+    if (!reset && m->cut_revision == table->revision) {
+        goto done;
+    }
+
+    uint64_t revision = m->cut_revision;
+    m->cut_base = base;
+    m->cut_revision = table->revision;
+    ecs_vec_set_count_t(NULL, &m->cut_data, vec4, n);
+    vec4 *dst = ecs_vec_first(&m->cut_data);
+    const vec4 *src = ecs_vec_first(&table->data);
+    if (reset) {
+        box_cut_upload_range(p, dst, src, base, 0, n);
+        goto done;
+    }
+
+    const uint64_t *pages = ecs_vec_first(&table->pages);
+    int first = 0, end = 0;
+    for (int i = 0; i < n; i += BoxCutPage) {
+        int left = i, right = i + BoxCutPage < n ? i + BoxCutPage : n;
+        if (right <= prev && (pages[i / BoxCutPage] <= revision ||
+                !memcmp(dst + left, src + left, (right - left) * sizeof(vec4)))) {
+            continue;
+        }
+        while (left < prev && left < right && !memcmp(dst[left], src[left], sizeof(vec4))) {
+            left++;
+        }
+        while (right <= prev && right > left &&
+            !memcmp(dst[right - 1], src[right - 1], sizeof(vec4))) {
+            right--;
+        }
+
+        if (end && left - end > BoxCutPage) {
+            box_cut_upload_range(p, dst, src, base, first, end);
+            end = 0;
+        }
+
+        if (!end) {
+            first = left;
+        }
+
+        end = right;
+    }
+
+    if (end) {
+        box_cut_upload_range(p, dst, src, base, first, end);
+    }
+done:
+    return;
+}
+
 void box_draws_clips_send(
     const ecs_world_t *world,
     box_render_draws_t *d,
@@ -1048,9 +1145,13 @@ void box_draws_clips_send(
     box_draws_polygons_update(world, d);
     d->stats.clips = (int32_t)ecs_map_count(&c->index);
     uint32_t count = (uint32_t)ecs_vec_count(&c->records);
-    if (count > 1 && count > c->capacity) {
+    const BoxCutTable *table = ecs_singleton_get(world, BoxCutTable);
+    int32_t cuts = table ? ecs_vec_count(&table->data) : 0;
+    uint32_t total = count + (cuts > 1 ? (uint32_t)(cuts + 2) / 3 : 0);
+    bool fresh = total > 1 && total > c->capacity;
+    if (fresh) {
         uint32_t capacity = c->capacity ? c->capacity : BOX_DRAWS_MIN_CLIPS;
-        while (capacity < count) {
+        while (capacity < total) {
             capacity *= 2;
         }
 
@@ -1060,6 +1161,14 @@ void box_draws_clips_send(
         desc->usage = BOX_RENDER_BUFFER_STORAGE;
         c->capacity = capacity;
         c->dirty = true;
+    }
+
+    if (cuts > 1) {
+        box_render_clip_t *head = ecs_vec_first(&c->records);
+        uint32_t base = count * 3;
+        c->dirty |= head->x[0] != (float)base;
+        head->x[0] = (float)base;
+        box_cut_upload(table, &d->materials, p, (int32_t)base, cuts, fresh);
     }
 
     uint32_t first = 0;

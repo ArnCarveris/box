@@ -6,7 +6,9 @@
 #include "include/instance.wgsl"
 #include "include/draw_range.wgsl"
 #include "include/cull_instance.wgsl"
+#include "include/surface_data.wgsl"
 #include "include/hiz_test.wgsl"
+#include "include/receivers.wgsl"
 
 struct Cull {
     jobs: vec4u,
@@ -21,17 +23,21 @@ struct Cull {
     lod: vec4f,
     // The render origin as box_gpu_origin_split packs it (render_origin.wgsl)
     origin: vec4i,
+    projection: vec4f,
 };
 
 struct Frustum {
     planes: array<vec4f, 6>,
     clip_w: vec4f,
     size: vec4f,
-    // Index of its counters, its flags, the first vec4 of its portal visibility block in
-    // portals (0 for none), unused.
+    // x: first word of the counters of its view in args (drawn, frustum culled, range culled),
+    // y: its flags, z: first word of its receiver mask in receivers plus one, 0 for none, w: the
+    // first vec4 of its portal visibility block in portals, 0 for none.
     flags: vec4u,
     // World position of the light of a shadow tile, w 1, w 0 for a frustum without a light.
     light: vec4f,
+    // Rows of the light space x and y of a cascade with a receiver mask, from -1 to 1 over it.
+    axes: array<vec4f, 2>,
 };
 
 struct Job {
@@ -59,6 +65,15 @@ struct Job {
     // job of cull_lod w is the levels it adds to the level of an instance, without a crossfade,
     // 1 for the casters of a shadow, whose texels do not resolve the finer level.
     range: vec4f,
+    // 1 for a batch whose bounds hold the local bounds of the parametric surfaces of its
+    // instances: an instance with a surface is tested with its own bounds (p[22] and p[23] of
+    // its surface), the others with those of the job.
+    surfaces: u32,
+    // Distance a job of cull_lod picks the level of every instance at, the static casters of a
+    // cascade; 0 for the distance of the instance to the camera.
+    lod: f32,
+    view_height: f32,
+    range_limit: f32,
 };
 
 // Words of the arguments of a draw: its indexed indirect draw arguments, the instance count the
@@ -76,9 +91,6 @@ struct Visible {
     owner: u32,
 };
 
-// Words of the counters of a cull view: drawn, frustum culled, range culled and one unused.
-const COUNTERS: u32 = 4u;
-
 // Job without history: a blended draw, or a draw of a view without occlusion.
 const NONE: u32 = 0xffffffffu;
 
@@ -86,6 +98,9 @@ const NONE: u32 = 0xffffffffu;
 const PHASE_ALL: u32 = 0u;
 const PHASE_EARLY: u32 = 1u;
 const PHASE_LATE: u32 = 2u;
+
+// Words of the mask a caster reads at most; a caster that covers more is kept.
+const RECEIVER_READS: u32 = 64u;
 
 // Frustums of a cull group at most, one bit each of a job's mask.
 const GROUP_VIEWS: u32 = 32u;
@@ -98,8 +113,9 @@ const LOD_LEVELS: u32 = 4u;
 const FRUSTUM_HISTORY: u32 = 4u;
 
 // Words of a table entry: job, first scan word, workgroups, draw arguments, first visible entry,
-// counters, then for a late entry with a history its early draw arguments plus one and first
-// early visible entry, which it appends what it keeps to, else two zeros.
+// first word of its counters in args, then for a late entry with a history its early draw
+// arguments plus one and first early visible entry, which it appends what it keeps to, else two
+// zeros.
 const ENTRY_WORDS: u32 = 8u;
 
 // Words of a workgroup of the cull_instances list: job, first scan word of the job, first table
@@ -110,12 +126,13 @@ const LIST_WORDS: u32 = 4u;
 @group(0) @binding(1) var<storage, read> jobs: array<Job>;
 @group(0) @binding(2) var<storage, read_write> visible_slots: array<Visible>;
 @group(0) @binding(3) var<storage, read_write> args: array<atomic<u32>>;
-@group(0) @binding(4) var<storage, read_write> counters: array<atomic<u32>>;
+@group(0) @binding(4) var receivers: texture_2d<u32>;
 @group(0) @binding(5) var<storage, read> slot_lists: array<u32>;
 @group(0) @binding(6) var<storage, read_write> scan_words: array<u32>;
 @group(0) @binding(7) var<uniform> frustums: array<Frustum, 32>;
 @group(0) @binding(14) var<uniform> portals: array<vec4f, 2048>;
 @group(1) @binding(0) var<storage, read> transforms: array<InstanceTransform>;
+@group(1) @binding(3) var<storage, read> surfaces: array<SurfaceData>;
 @group(2) @binding(0) var<storage, read_write> history: array<u32>;
 @group(2) @binding(1) var pyramid: texture_2d<f32>;
 
@@ -137,10 +154,21 @@ var<workgroup> group_ranged: array<atomic<u32>, 32>;
 var<workgroup> scan_sums: array<u32, 256>;
 var<workgroup> hiz_tile: array<f32, 64>;
 
-// The box around the bounds of a job moved into world space by a model matrix, grown by the
-// reach of a swaying batch.
-fn bounds(job: Job, m: mat4x4f) -> InstanceBox {
-    var result = instance_box(m, job.center, job.extent);
+// The local bounds an instance of a job is tested with: those of its surface for a job with
+// surfaces and an instance with one, else those of the job.
+fn local_bounds(job: Job, slot: u32) -> InstanceBox {
+    var result = InstanceBox(job.center, job.extent);
+    if (job.surfaces != 0u && surfaces[slot].p[0].x != 0.0) {
+        result = InstanceBox(surfaces[slot].p[22].xyz, surfaces[slot].p[23].xyz);
+    }
+
+    return result;
+}
+
+// The box around the local bounds of an instance moved into world space by its model matrix,
+// grown by the reach of a swaying batch.
+fn bounds(job: Job, own_box: InstanceBox, m: mat4x4f) -> InstanceBox {
+    var result = instance_box(m, own_box.center, own_box.extent);
     if (job.reach != 0u) {
         result.extent += vec3f(bitcast<f32>(job.reach));
     }
@@ -204,7 +232,7 @@ fn portal_sector_sees(b: InstanceBox, base: u32, sector: u32) -> bool {
 // box is seen when an entry of one of them sees it. A code of 0 and a frustum without a block
 // see every box.
 fn portal_visible(b: InstanceBox, f: u32, owner: u32) -> bool {
-    let base = frustums[f].flags.z;
+    let base = frustums[f].flags.w;
     if (base == 0u || owner == 0u) {
         return true;
     }
@@ -222,24 +250,56 @@ fn portal_visible(b: InstanceBox, f: u32, owner: u32) -> bool {
 // The size is the diameter of the sphere around the box in pixels, tested only when the box is
 // in front of the camera (w beyond the radius); size.z is 0 for orthographic projections and
 // size.y 0 for a frustum that does not test it.
-fn visible(b: InstanceBox, f: u32, owner: u32) -> bool {
-    var result = true;
+fn visible(b: InstanceBox, f: u32) -> bool {
     for (var i = 0u; i < 6u; i++) {
         let p = frustums[f].planes[i];
         if (dot(p.xyz, b.center) + p.w + dot(abs(p.xyz), b.extent) < 0.0) {
-            result = false;
+            return false;
         }
     }
 
     let size = frustums[f].size;
+    if (size.y <= 0.0) {
+        return true;
+    }
     let radius = length(b.extent);
     let w = dot(frustums[f].clip_w, vec4f(b.center, 1.0));
+    return w <= radius * size.z || 2.0 * radius * size.x >= size.y * w;
+}
 
-    if (result && size.y > 0.0 && w > radius * size.z) {
-        result = 2.0 * radius * size.x >= size.y * w;
+// Whether a world space box casts a shadow a frustum with a receiver mask needs: the light
+// travels along the depth of its cascade, so the shadow of the box falls in the texels its x and
+// y cover, and it is needed when one of them holds a surface the view drew. True for a frustum
+// without a mask and for a box that covers more than RECEIVER_READS words.
+fn receives(b: InstanceBox, f: u32) -> bool {
+    let first = frustums[f].flags.z;
+    if (first == 0u) {
+        return true;
     }
 
-    return result && portal_visible(b, f, owner);
+    let ax = frustums[f].axes[0];
+    let ay = frustums[f].axes[1];
+    let c = vec2f(dot(ax.xyz, b.center) + ax.w, dot(ay.xyz, b.center) + ay.w);
+    let e = vec2f(dot(abs(ax.xyz), b.extent), dot(abs(ay.xyz), b.extent));
+    let t = vec4u(receiver_texels(c - e, c + e));
+    let w0 = t.x / 32u;
+    let w1 = t.z / 32u;
+    if ((t.w - t.y + 1u) * (w1 - w0 + 1u) > RECEIVER_READS) {
+        return true;
+    }
+
+    for (var y = t.y; y <= t.w; y++) {
+        for (var w = w0; w <= w1; w++) {
+            let word = first - 1u + y * RECEIVER_ROW + w;
+            let mask = textureLoad(receivers,
+                vec2u(word % RECEIVER_STRIDE, word / RECEIVER_STRIDE), 0).x;
+            if ((mask & receiver_bits(w, t.x, t.z)) != 0u) {
+                return true;
+            }
+        }
+    }
+
+    return false;
 }
 
 // Whether the box of an instance is behind the depth pyramid. The eight corners of the box
@@ -247,9 +307,9 @@ fn visible(b: InstanceBox, f: u32, owner: u32) -> bool {
 // level whose texels are a third of the rectangle covers it with at most four by four texels,
 // and the instance is hidden when its nearest depth is farther than the farthest depth they
 // hold. A box that reaches behind the camera or in front of the near plane is never hidden.
-fn occluded(job: Job, m: mat4x4f) -> bool {
-    let local_center = job.center;
-    let local_extent = job.extent;
+fn occluded(job: Job, own_box: InstanceBox, m: mat4x4f) -> bool {
+    let local_center = own_box.center;
+    let local_extent = own_box.extent;
     var center = m[0].xyz * local_center.x + m[1].xyz * local_center.y + m[2].xyz * local_center.z +
         m[3].xyz;
     var ax = m[0].xyz * local_extent.x;
@@ -257,7 +317,7 @@ fn occluded(job: Job, m: mat4x4f) -> bool {
     var az = m[2].xyz * local_extent.z;
     // A swaying instance tests the world box around its moved vertices.
     if (job.reach != 0u) {
-        let b = bounds(job, m);
+        let b = bounds(job, own_box, m);
         center = b.center;
         ax = vec3f(b.extent.x, 0.0, 0.0);
         ay = vec3f(0.0, b.extent.y, 0.0);
@@ -298,7 +358,28 @@ fn occluded(job: Job, m: mat4x4f) -> bool {
 fn range_at(job: Job, m: mat4x4f) -> vec2u {
     var result = vec2u(255u, 0u);
     if (cull.camera.w != 0.0 && range_set(job.range)) {
-        result = range_thresholds(job.range, length(m[3].xyz - cull.camera.xyz));
+        var limits = job.range;
+        if (job.view_height > 0.0) {
+            if (cull.projection.y > 0.0) {
+                let edge = job.view_height * cull.projection.y;
+                if (job.range.y == 0.0) {
+                    limits.z *= edge / limits.x;
+                    limits.x = edge;
+                } else {
+                    limits.z *= edge / limits.y;
+                    limits.y = edge;
+                }
+            } else if (cull.projection.x < job.view_height) {
+                if (job.range.y == 0.0) {
+                    return vec2u(0u);
+                }
+                limits.y = job.range_limit;
+            }
+            if (job.range_limit > 0.0) {
+                limits.y = min(limits.y, job.range_limit);
+            }
+        }
+        result = range_thresholds(limits, length(m[3].xyz - cull.camera.xyz));
     }
     return result;
 }
@@ -330,15 +411,17 @@ fn phase_of(f: u32) -> u32 {
 // Whether a frustum draws an instance in its phase, and whether it is outside the frustum. An
 // instance out of its draw range (ranged) is never drawn, the callers count it as range culled.
 // The late phase writes the history of a job that has one.
-fn decide(job: Job, slot: u32, m: mat4x4f, b: InstanceBox, f: u32, ranged: bool) -> vec2<bool> {
+fn decide(job: Job, slot: u32, m: mat4x4f, own_box: InstanceBox, b: InstanceBox, f: u32,
+    ranged: bool) -> vec2<bool>
+{
     let phase = phase_of(f);
-    let framed = visible(b, f, u32(job.range.w)) && slot + 1u != job.exclude;
-    let inside = framed && !ranged;
+    let inside = !ranged && slot + 1u != job.exclude && visible(b, f) &&
+        portal_visible(b, f, u32(job.range.w)) && receives(b, f);
     var draw = inside;
     if (phase == PHASE_EARLY) {
         draw = inside && (job.history == NONE || history[job.history + slot] == 0u);
     } else if (phase == PHASE_LATE) {
-        let now = inside && !occluded(job, m);
+        let now = inside && !occluded(job, own_box, m);
         draw = now;
         if (job.history != NONE) {
             draw = now && history[job.history + slot] != 0u;
@@ -346,7 +429,7 @@ fn decide(job: Job, slot: u32, m: mat4x4f, b: InstanceBox, f: u32, ranged: bool)
         }
     }
 
-    return vec2<bool>(draw, !framed);
+    return vec2<bool>(draw, !ranged && !inside);
 }
 
 @compute @workgroup_size(64)
@@ -381,7 +464,8 @@ fn cull_instances(
     if (index < job.count) {
         let slot = listed_slot(job.first, job.list, index);
         let m = instance_model(transforms[slot], cull.origin);
-        let b = bounds(job, m);
+        let own_box = local_bounds(job, slot);
+        let b = bounds(job, own_box, m);
         var drawn = 0u;
         var culled = 0u;
         var ranged = 0u;
@@ -394,7 +478,7 @@ fn cull_instances(
             bits &= bits - 1u;
             var d = vec2<bool>(false, true);
             if (!fixture || !holds(b, f)) {
-                d = decide(job, slot, m, b, f, hidden);
+                d = decide(job, slot, m, own_box, b, f, hidden);
             }
             if (d.x) {
                 drawn |= 1u << f;
@@ -461,7 +545,8 @@ fn cull_instances(
             let e = entry + k * ENTRY_WORDS;
             atomicStore(&args[scan_words[e + 3u] * ARGS + 1u], total);
             if (total > 0u) {
-                atomicAdd(&counters[scan_words[e + 5u] * COUNTERS], total);
+                atomicAdd(&args[scan_words[e + 5u]], total);
+                mark_seen(scan_words[e + 3u]);
             }
 
             let early = scan_words[e + 6u];
@@ -477,13 +562,21 @@ fn cull_instances(
 
         let culled = atomicLoad(&group_culled[local]);
         if (culled > 0u) {
-            atomicAdd(&counters[frustums[local].flags.x * COUNTERS + 1u], culled);
+            atomicAdd(&args[frustums[local].flags.x + 1u], culled);
         }
 
         let ranged = atomicLoad(&group_ranged[local]);
         if (ranged > 0u) {
-            atomicAdd(&counters[frustums[local].flags.x * COUNTERS + 2u], ranged);
+            atomicAdd(&args[frustums[local].flags.x + 2u], ranged);
         }
+    }
+}
+
+// Sets the bit of the draw arguments of a draw that kept an instance, in the words from
+// cull.jobs.w on in a group with a history, which the read back of its draws reads; 0 for none.
+fn mark_seen(draw: u32) {
+    if (cull.jobs.w != 0u) {
+        atomicOr(&args[cull.jobs.w + draw / 32u], 1u << (draw % 32u));
     }
 }
 
@@ -537,7 +630,11 @@ fn cull_scan(
     if (local == 255u) {
         let total = scan_sums[255];
         atomicStore(&args[scan_words[entry + 3u] * ARGS + 1u], total);
-        atomicAdd(&counters[scan_words[entry + 5u] * COUNTERS], total);
+        atomicAdd(&args[scan_words[entry + 5u]], total);
+        if (total > 0u) {
+            mark_seen(scan_words[entry + 3u]);
+        }
+
         let early = scan_words[entry + 6u];
         if (early != 0u && total > 0u) {
             atomicAdd(&args[(early - 1u) * ARGS + 1u], total);
@@ -546,8 +643,8 @@ fn cull_scan(
 }
 
 // Writes the drawn slots of the jobs of more than one workgroup of a table at their offsets, in
-// slot order: a workgroup per workgroup of the cull_instances list of the table (scan.z, scan.w
-// of them), over each frustum of its job.
+// slot order: a workgroup per workgroup of those jobs, which the table lists after the
+// cull_instances list (scan.z, scan.w of them), over each frustum of its job.
 @compute @workgroup_size(64)
 fn cull_write(
     @builtin(local_invocation_index) local: u32,
@@ -565,7 +662,7 @@ fn cull_write(
     let job = jobs[scan_words[at]];
     let part = scan_words[at + 3u];
     let index = part * 64u + local;
-    if (job_groups == 1u || index >= job.count) {
+    if (index >= job.count) {
         return;
     }
 
@@ -629,7 +726,8 @@ fn cull_ordered(
             let m = instance_model(transforms[slot], cull.origin);
             let range = range_at(job, m);
             let hidden = range_hidden(range);
-            let d = decide(job, slot, m, bounds(job, m), f, hidden);
+            let own_box = local_bounds(job, slot);
+            let d = decide(job, slot, m, own_box, bounds(job, own_box, m), f, hidden);
             draw = d.x;
             packed = ranged_slot(slot, range);
             if (draw) {
@@ -658,11 +756,11 @@ fn cull_ordered(
     }
 
     if (local == 0u) {
-        let counter = frustums[f].flags.x * COUNTERS;
+        let counter = frustums[f].flags.x;
         atomicStore(&args[job.args * ARGS + 1u], count);
-        atomicAdd(&counters[counter], count);
-        atomicAdd(&counters[counter + 1u], atomicLoad(&group_culled[0]));
-        atomicAdd(&counters[counter + 2u], atomicLoad(&group_ranged[0]));
+        atomicAdd(&args[counter], count);
+        atomicAdd(&args[counter + 1u], atomicLoad(&group_culled[0]));
+        atomicAdd(&args[counter + 2u], atomicLoad(&group_ranged[0]));
     }
 }
 
@@ -716,11 +814,32 @@ fn cull_lod(
         let center = (m * vec4f(job.center, 1.0)).xyz;
         let scale = max(max(length(m[0].xyz), length(m[1].xyz)), length(m[2].xyz));
         let radius = length(job.extent) * scale;
-        let distance = max(length(center - cull.camera.xyz) - radius, 0.0);
+        var distance = max(length(center - cull.camera.xyz) - radius, 0.0);
         var level = 0u;
-        for (var l = 1u; l < levels; l++) {
-            if (distance >= cull.lod[l]) {
-                level = l;
+        if (cull.projection.z > 0.0) {
+            var pixels = job.lod;
+            if (pixels == 0.0) {
+                pixels = cull.projection.z;
+                if (cull.projection.y > 0.0) {
+                    let depth = (cull.view_proj * vec4f(center, 1.0)).w;
+                    pixels /= max(depth - radius, 0.001);
+                }
+            }
+            var limit = job.view_height;
+            for (var l = 1u; l < levels; l++) {
+                if (radius * pixels <= limit) {
+                    level = l;
+                }
+                limit *= 0.5;
+            }
+        } else {
+            if (job.lod > 0.0) {
+                distance = job.lod;
+            }
+            for (var l = 1u; l < levels; l++) {
+                if (distance >= cull.lod[l]) {
+                    level = l;
+                }
             }
         }
 
@@ -748,6 +867,32 @@ fn cull_lod(
                 lod_append(job, edge, slot | (range_code(vec2u(t, 0u)) << RANGE_SLOT_BITS));
             }
         }
+    }
+}
+
+// Appends the instances a run of a draw kept to the run of its pool, a job (jobs.y of them from
+// jobs.x) per row of workgroups that stride over its instances, whose entries hold the header of
+// the mesh of the run in place of its asset base and the asset base in place of its base vertex
+// (pool_vertex.wgsl). The job reads its fields as:
+//   first, count, args: first visible entry, entries at most and arguments of the run
+//   base, list: first visible entry and arguments of the pool; mask: the header of the mesh
+@compute @workgroup_size(64)
+fn cull_pool(
+    @builtin(local_invocation_index) local: u32,
+    @builtin(workgroup_id) group: vec3u,
+    @builtin(num_workgroups) groups: vec3u)
+{
+    if (group.y >= cull.jobs.y) {
+        return;
+    }
+
+    let job = jobs[cull.jobs.x + group.y];
+    let total = min(atomicLoad(&args[job.args * ARGS + 1u]), job.count);
+    for (var i = group.x * 64u + local; i < total; i += groups.x * 64u) {
+        let at = atomicAdd(&args[job.list * ARGS + 1u], 1u);
+        let entry = visible_slots[job.first + i];
+        visible_slots[job.base + at] = Visible(entry.slot, job.mask, entry.asset_base,
+            entry.owner);
     }
 }
 

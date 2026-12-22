@@ -53,6 +53,185 @@ fn orm_grad(uv: vec2f, gx: vec2f, gy: vec2f) -> vec3f {
     return textureSampleGrad(orm_map, material_sampler, uv, gx, gy).rgb;
 }
 
+#ifdef BOX_PARALLAX
+// Height map of the material (PbrTextures.height), its red the height, 1 at the surface and 0
+// the depth of its ParallaxOcclusion below it; white without one.
+@group(1) @binding(18) var height_map: texture_2d<f32>;
+
+// Fewest steps of the march (BOX_RENDER_PARALLAX_STEPS_MIN).
+const PARALLAX_STEPS_MIN: f32 = 4.0;
+
+// Texels of the sampled level of the height map the ray crosses per step of the march.
+const PARALLAX_STEP_REACH: f32 = 2.0;
+
+// Most halvings of the step in which the ray meets the height field, which stop once the step
+// is below half a texel of the sampled level.
+const PARALLAX_REFINE: f32 = 6.0;
+
+// Anisotropic samples of the material samplers by default (AnisotropyDefault): the level of the
+// height map is that of the layers, the longer axis of the footprint over this many samples.
+const PARALLAX_ANISOTROPY: f32 = 4.0;
+
+// Cosine between the view and the normal at which the parallax has faded out, and from which it
+// is full.
+const PARALLAX_GRAZING_START: f32 = 0.05;
+const PARALLAX_GRAZING_END: f32 = 0.15;
+
+// Texels of the sampled level the ray crosses below which the fragment does not march.
+const PARALLAX_MIN_REACH: f32 = 0.5;
+
+// Gradients of u and v over the plane of the surface with normal n, from the screen derivatives
+// of the position (dp1, dp2) and of the UVs (duv1, duv2): a displacement d in the plane moves
+// the UVs by (dot(u, d), dot(v, d)).
+struct UvGradient {
+    u: vec3f,
+    v: vec3f,
+};
+
+fn uv_gradient(n: vec3f, dp1: vec3f, dp2: vec3f, duv1: vec2f, duv2: vec2f) -> UvGradient {
+    let dp2perp = cross(dp2, n);
+    let dp1perp = cross(n, dp1);
+    let det = dot(dp1, dp2perp);
+    let inv = select(0.0, 1.0 / det, abs(det) > 1e-30);
+    return UvGradient((dp2perp * duv1.x + dp1perp * duv2.x) * inv,
+        (dp2perp * duv1.y + dp1perp * duv2.y) * inv);
+}
+
+fn uv_along(g: UvGradient, d: vec3f) -> vec2f {
+    return vec2f(dot(g.u, d), dot(g.v, d));
+}
+
+// World displacement along the surface with normal n of the view ray of a fragment from the
+// surface down to the depth of its ParallaxOcclusion, faded at grazing angles and with the
+// distance.
+fn parallax_travel(f: VertexOut, n: vec3f) -> vec3f {
+    let to_eye = view.camera.xyz - f.world;
+    let distance = length(to_eye);
+    let back = vec3f(view.view[0].z, view.view[1].z, view.view[2].z);
+    let v = select(to_eye / max(distance, 1e-6), normalize(back), view.lights.w == 1u);
+    let ndv = dot(n, v);
+    var fade = smoothstep(PARALLAX_GRAZING_START, PARALLAX_GRAZING_END, ndv);
+    if (f.parallax.z > 0.0) {
+        fade *= 1.0 - smoothstep(0.75 * f.parallax.z, f.parallax.z, distance);
+    }
+    return -(v - n * ndv) / max(ndv, PARALLAX_GRAZING_START) * f.parallax.x * fade;
+}
+
+fn parallax_height(uv: vec2f, lod: f32) -> f32 {
+    return textureSampleLevel(height_map, material_sampler, uv, lod).r;
+}
+
+// Level of detail of the height map for a footprint with the UV gradients gx and gy, that at
+// which the layers sample it: the shorter axis, or the longer over PARALLAX_ANISOTROPY samples.
+fn parallax_lod(gx: vec2f, gy: vec2f) -> f32 {
+    let size = vec2f(textureDimensions(height_map));
+    let a = length(gx * size);
+    let b = length(gy * size);
+    return max(log2(max(max(min(a, b), max(a, b) / PARALLAX_ANISOTROPY), 1e-6)), 0.0);
+}
+
+// Fraction of travel, the UVs the ray moves by down to height 0, at which the ray from uv meets
+// the height field, sampled at the level of parallax_lod: steps of PARALLAX_STEP_REACH texels of
+// that level, between PARALLAX_STEPS_MIN and steps, sampled four at a time so their fetches
+// overlap, then halvings of the step it crossed in down to half a texel and the secant of the
+// last one; it meets height 0 at the end at the latest. 0 for a ray that crosses less than
+// PARALLAX_MIN_REACH texels.
+fn parallax_march(uv: vec2f, travel: vec2f, gx: vec2f, gy: vec2f, steps: f32) -> f32 {
+    let lod = parallax_lod(gx, gy);
+    let reach = length(travel * vec2f(textureDimensions(height_map))) * exp2(-lod);
+    var gap_lo = 1.0 - parallax_height(uv, lod);
+    if (reach < PARALLAX_MIN_REACH || gap_lo <= 0.0) {
+        return 0.0;
+    }
+    let n = clamp(ceil(reach / PARALLAX_STEP_REACH), PARALLAX_STEPS_MIN, steps);
+    let dt = 1.0 / n;
+    var lo = 0.0;
+    var hi = 1.0;
+    var gap_hi = 0.0;
+    var hit = false;
+    for (var i = 0.0; i < n && !hit; i += 4.0) {
+        let t = min((vec4f(1.0, 2.0, 3.0, 4.0) + i) * dt, vec4f(1.0));
+        let gap = vec4f(1.0) - t - vec4f(parallax_height(uv + travel * t.x, lod),
+            parallax_height(uv + travel * t.y, lod), parallax_height(uv + travel * t.z, lod),
+            parallax_height(uv + travel * t.w, lod));
+        for (var k = 0u; k < 4u && !hit; k++) {
+            if (gap[k] <= 0.0) {
+                hi = t[k];
+                gap_hi = gap[k];
+                hit = true;
+            } else {
+                lo = t[k];
+                gap_lo = gap[k];
+            }
+        }
+    }
+    let halvings = clamp(ceil(log2(2.0 * reach / n)), 0.0, PARALLAX_REFINE);
+    for (var k = 0.0; k < halvings; k += 1.0) {
+        let t = 0.5 * (lo + hi);
+        let gap = 1.0 - parallax_height(uv + travel * t, lod) - t;
+        if (gap <= 0.0) {
+            hi = t;
+            gap_hi = gap;
+        } else {
+            lo = t;
+            gap_lo = gap;
+        }
+    }
+    return lo + (hi - lo) * gap_lo / max(gap_lo - gap_hi, 1e-6);
+}
+
+// The layers of a ParallaxOcclusion fragment without a triplanar blend at uv, as hard_layers
+// samples them, moved to where the view ray meets the height field. The gradients and the
+// tangent frame are those of uv, so the mip level and the frame do not jump at the steps of the
+// height field.
+@diagnostic(off, derivative_uniformity)
+fn parallax_layers(f: VertexOut, geometric: vec3f, uv: vec2f) -> Layers {
+    let gx = dpdx(uv);
+    let gy = dpdy(uv);
+    let dx = dpdx(f.world);
+    let dy = dpdy(f.world);
+    let travel = uv_along(uv_gradient(geometric, dx, dy, gx, gy), parallax_travel(f, geometric));
+    let at = uv + travel * parallax_march(uv, travel, gx, gy, f.parallax.y);
+    var o: Layers;
+    o.albedo = textureSampleGrad(albedo_map, material_sampler, at, gx, gy);
+    o.emissive = emissive_grad(at, gx, gy);
+    o.orm = orm_grad(at, gx, gy);
+    let m = textureSampleGrad(normal_map, material_sampler, normal_uv(f, at), gx, gy).xyz * 2.0 -
+        1.0;
+    o.frame = cotangent_frame_grad(geometric, dx, dy, gx, gy);
+    o.normal = perturb(geometric, o.frame, m);
+    return o;
+}
+
+#ifdef BOX_TRIPLANAR
+// Offsets of the UVs of the x, y and z projections of a triplanar ParallaxOcclusion fragment:
+// the ray is marched in the dominant projection, and the displacement along the surface at which
+// it meets the height field moves the others. Zero without a ParallaxOcclusion.
+@diagnostic(off, derivative_uniformity)
+fn parallax_planes(f: VertexOut, geometric: vec3f) -> mat3x2f {
+    let normal = f.object_normal.xyz;
+    let s = mapping_signs(normal);
+    var planes = mapping_planes(f.object, s);
+    var gx = mapping_planes(dpdx(f.object), s);
+    var gy = mapping_planes(dpdy(f.object), s);
+    let dx = dpdx(f.world);
+    let dy = dpdy(f.world);
+    var o = mat3x2f();
+    if (f.parallax.x > 0.0) {
+        let k = mapping_axis(normal);
+        let travel = parallax_travel(f, geometric);
+        let full = uv_along(uv_gradient(geometric, dx, dy, gx[k], gy[k]), travel);
+        let moved = travel * parallax_march(planes[k] + f.uv.xy, full, gx[k], gy[k],
+            f.parallax.y);
+        for (var j = 0u; j < 3u; j++) {
+            o[j] = uv_along(uv_gradient(geometric, dx, dy, gx[j], gy[j]), moved);
+        }
+    }
+    return o;
+}
+#endif
+#endif
+
 #ifdef BOX_TRIPLANAR
 // The layers of a fragment with a triplanar mapping of its PbrTextures: object its position and
 // normal its normal in object space, offset the offset of the mapping, normal_offset that of the
@@ -60,11 +239,11 @@ fn orm_grad(uv: vec2f, gx: vec2f, gy: vec2f) -> vec3f {
 // and rotation the rotation of the object into the world. Explicit gradients from the
 // derivatives of object, so a quad that straddles a change of the dominant axis keeps its mip
 // level. The world normals of the projections blend; the frame is that of the dominant
-// projection. Only called where every fragment of a quad takes the same path, so the
-// derivatives taken here hold.
+// projection. shifts moves the UVs of each projection (parallax_planes). Only called where every
+// fragment of a quad takes the same path, so the derivatives taken here hold.
 @diagnostic(off, derivative_uniformity)
 fn triplanar_layers(object: vec4f, normal: vec3f, offset: vec2f, normal_offset: vec2f,
-    blend: f32, rotation: vec4f, geometric: vec3f) -> Layers
+    blend: f32, rotation: vec4f, geometric: vec3f, shifts: mat3x2f) -> Layers
 {
     let dx = dpdx(object);
     let dy = dpdy(object);
@@ -83,7 +262,7 @@ fn triplanar_layers(object: vec4f, normal: vec3f, offset: vec2f, normal_offset: 
         if (w[k] == 0.0) {
             continue;
         }
-        let uv = planes[k] + offset;
+        let uv = planes[k] + offset + shifts[k];
         o.albedo += w[k] * textureSampleGrad(albedo_map, material_sampler, uv, gx[k], gy[k]);
         o.emissive += w[k] * emissive_grad(uv, gx[k], gy[k]);
         o.orm += w[k] * orm_grad(uv, gx[k], gy[k]);
@@ -107,6 +286,11 @@ fn triplanar_layers(object: vec4f, normal: vec3f, offset: vec2f, normal_offset: 
 fn hard_layers(f: VertexOut, geometric: vec3f) -> Layers {
     let uv = vo_uv(f);
     let fill = vo_screen_fill(f);
+#ifdef BOX_PARALLAX
+    if (f.parallax.x > 0.0) {
+        return parallax_layers(f, geometric, uv);
+    }
+#endif
     var o: Layers;
     o.albedo = select(textureSample(albedo_map, material_sampler, uv), vec4f(1.0), fill);
     o.emissive = select(textureSample(emissive_map, material_sampler, uv).rgb, vec3f(1.0), fill);

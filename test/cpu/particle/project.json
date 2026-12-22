@@ -148,7 +148,11 @@
                     "restart_after_stop",
                     "script_control",
                     "game_clock_pause",
-                    "game_clock_scale"
+                    "game_clock_scale",
+                    "preview_plays_while_paused",
+                    "preview_ignores_scale",
+                    "preview_paused_emitter_holds",
+                    "preview_is_runtime_state"
                 ]
             },
             {
@@ -464,6 +468,21 @@
                 "id": "Reflection",
                 "testcases": [
                     "defaults_and_script"
+                ]
+            },
+            {
+                "id": "Gradient",
+                "setup": true,
+                "testcases": [
+                    "color_without_keys",
+                    "color_blends_linear",
+                    "color_bad_is_white",
+                    "insert_keeps_color",
+                    "insert_into_empty_is_white",
+                    "move_and_erase",
+                    "curve_defaults",
+                    "script_reads_keys_and_samples",
+                    "script_edits_return_text"
                 ]
             }
         ]

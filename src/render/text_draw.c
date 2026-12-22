@@ -273,10 +273,12 @@ static float box_draws_text_spans_alpha(
     const box_text_glyph_t *glyphs,
     int32_t count)
 {
+    box_text_span_lookup_t lookup;
     uint8_t lowest = 255;
     int32_t i;
+    box_text_span_lookup_init(&lookup, spans, length);
     for (i = 0; i < count && lowest; i ++) {
-        const rgba *color = box_text_span_color(spans, length, glyphs[i].offset);
+        const rgba *color = box_text_span_lookup(&lookup, glyphs[i].offset);
         if (color && color->a < lowest) {
             lowest = color->a;
         }
@@ -409,7 +411,9 @@ static void box_draws_text_write(
     int32_t length,
     uint8_t kinds)
 {
+    box_text_span_lookup_t lookup;
     int32_t i;
+    box_text_span_lookup_init(&lookup, spans, length);
     for (i = 0; i < count; i ++) {
         const box_draw_glyph_slot_t *at = ecs_vec_get_t(&ts->slots, box_draw_glyph_slot_t, i);
         box_draw_batch_t *b = box_draws_batch(d, at->batch);
@@ -420,7 +424,7 @@ static void box_draws_text_write(
             ? box_draws_slot_shading(b, at->slot) : NULL;
         if (spans) {
             box_draws_glyph_span(t, sh, transform, &glyphs[i], material,
-                box_text_span_color(spans, length, glyphs[i].offset));
+                box_text_span_lookup(&lookup, glyphs[i].offset));
         } else {
             box_draws_glyph(t, sh, transform, &glyphs[i], material);
         }

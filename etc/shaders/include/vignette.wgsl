@@ -1,5 +1,7 @@
-// The vignette of vignette.wgsl as a function of its uniforms, which the tone map pass applies
-// too when a vignette pass follows it (tonemap.wgsl).
+// Vignette: multiplies the color by mix(1, color, v * intensity), where v is a smoothstep of the
+// distance from the center in half diagonals, with the aspect corrected by the roundness. A
+// black vignette darkens the edges, a colored one tints them. Alpha passes through. A step of
+// the resolve pass (post.wgsl).
 #pragma once
 
 struct Vignette {

@@ -445,16 +445,18 @@ static int32_t box_ui_edit_home(
  * @param world The world
  * @param ed The edit
  * @param evt The key event
+ * @param mac Whether shortcuts follow macOS, see Input.mac
  * @return Whether the key moved the caret
  */
 static bool box_ui_edit_key_move(
     ecs_world_t *world,
     box_ui_edit_t *ed,
-    const box_ui_key_t *evt)
+    const box_ui_key_t *evt,
+    bool mac)
 {
-    bool word = BOX_UI_EDIT_MAC ? evt->alt : evt->ctrl;
-    bool cmd = BOX_UI_EDIT_MAC ? evt->meta : evt->ctrl;
-    bool line = BOX_UI_EDIT_MAC && evt->meta, multi = ed->te->multiline, result = true;
+    bool word = mac ? evt->alt : evt->ctrl;
+    bool cmd = mac ? evt->meta : evt->ctrl;
+    bool line = mac && evt->meta, multi = ed->te->multiline, result = true;
     bool selected = ed->status.caret != ed->status.anchor, vertical = false;
     int32_t caret = ed->status.caret, a = ed->status.anchor;
     int32_t from = caret < a ? caret : a, to = caret < a ? a : caret;
@@ -470,10 +472,10 @@ static bool box_ui_edit_key_move(
             selected && !evt->shift ? to : box_utf8_next_at(ed->value, ed->length, caret);
         break;
     case KeyHome:
-        caret = !multi || (cmd && !BOX_UI_EDIT_MAC) ? 0 : box_ui_edit_home(ed);
+        caret = !multi || (cmd && !mac) ? 0 : box_ui_edit_home(ed);
         break;
     case KeyEnd:
-        caret = !multi || (cmd && !BOX_UI_EDIT_MAC) ? ed->length : end;
+        caret = !multi || (cmd && !mac) ? ed->length : end;
         break;
     case KeyUp:
         vertical = multi && !line;
@@ -519,16 +521,18 @@ static bool box_ui_edit_key_move(
  * @param st The module state
  * @param ed The edit
  * @param evt The key event
+ * @param mac Whether shortcuts follow macOS, see Input.mac
  */
 static void box_ui_edit_key_change(
     ecs_world_t *world,
     box_ui_state_t *st,
     box_ui_edit_t *ed,
-    const box_ui_key_t *evt)
+    const box_ui_key_t *evt,
+    bool mac)
 {
     UiChangeEvent submit = { .widget = ed->e };
-    bool word = BOX_UI_EDIT_MAC ? evt->alt : evt->ctrl;
-    bool cmd = BOX_UI_EDIT_MAC ? evt->meta : evt->ctrl, ro = ed->te->read_only;
+    bool word = mac ? evt->alt : evt->ctrl;
+    bool cmd = mac ? evt->meta : evt->ctrl, ro = ed->te->read_only;
     bool multi = ed->te->multiline;
     int32_t caret = ed->status.caret, a = ed->status.anchor;
     bool lines = multi && memchr(&ed->value[caret < a ? caret : a], '\n',
@@ -561,7 +565,7 @@ static void box_ui_edit_key_change(
 
         break;
     case KeyY:
-        if (cmd && !BOX_UI_EDIT_MAC) {
+        if (cmd && !mac) {
             box_ui_edit_undo(world, st, ed, true);
         }
 
@@ -600,13 +604,15 @@ void box_ui_text_edit_key(
     ecs_entity_t e,
     const box_ui_key_t *evt)
 {
+    const Input *in = ecs_singleton_get(world, Input);
+    bool mac = in && in->mac;
     box_ui_edit_t ed;
     if (!evt->down || !box_ui_edit_begin(world, e, &ed)) {
         goto done;
     }
 
-    if (!box_ui_edit_key_move(world, &ed, evt)) {
-        box_ui_edit_key_change(world, st, &ed, evt);
+    if (!box_ui_edit_key_move(world, &ed, evt, mac)) {
+        box_ui_edit_key_change(world, st, &ed, evt, mac);
     }
 
     box_ui_edit_end(world, st, &ed);

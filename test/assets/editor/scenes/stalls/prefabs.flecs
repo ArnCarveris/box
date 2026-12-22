@@ -1,0 +1,54 @@
+// Prefabs of the prefab e2e tests of the editor: a window, and a market stall with an awning and
+// an instance of the window with a pane of another color
+
+using box.transform
+using box.geometry
+using box.material
+
+@tree ChildOf
+prefab Window {
+  frame {
+    Position: {0, 0, 0}
+    Box: {1, 1, 0.1}
+    Rgb: {240, 240, 240}
+  }
+
+  pane {
+    Position: {0, 0, 0.05}
+    Box: {0.8, 0.8, 0.02}
+    Rgb: {120, 160, 200}
+  }
+}
+
+@tree ChildOf
+prefab Stall {
+  counter {
+    Position: {0, 0.5, 0}
+    Box: {3, 1, 1}
+    Rgb: {150, 110, 70}
+  }
+
+  awning {
+    Position: {0, 2.2, 0}
+
+    canopy {
+      Position: {0, 0.1, 0}
+      Box: {3.2, 0.1, 1.4}
+      Rgb: {230, 230, 220}
+    }
+
+    valance {
+      Position: {0, -0.1, 0.7}
+      Box: {3.2, 0.3, 0.05}
+      Rgb: {40, 120, 60}
+    }
+  }
+
+  sign : Window {
+    Position: {0, 1.5, -0.5}
+
+    pane {
+      Rgb: {250, 220, 120}
+    }
+  }
+}

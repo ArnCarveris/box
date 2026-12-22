@@ -70,8 +70,6 @@ ecs_entity_t ore_explosion(
 
     result = ore_burst(w, effect, position, scale);
     if (result) {
-        /* The root has the Scale of the play, which scales the range of its light and the
-         * square of its intensity: a peak of peak * scale and a range of range * scale */
         ecs_set(w, result, OreBlastFlash, { .peak = peak / scale, .range = range });
     }
 

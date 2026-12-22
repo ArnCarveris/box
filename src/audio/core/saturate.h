@@ -262,10 +262,9 @@ static inline void box_audio_saturate_comp(
     }
 }
 
-/** Set the constants of the clipper for a gain and a bias, with a level compensation that
- * keeps the RMS of a sine of a peak: the RMS of the sine over the RMS of the clipped sine
- * without its mean, from the points of box_audio_saturate_sine. The call is slower than
- * box_audio_saturate_curve and belongs where the gain changes seldom.
+/** Set gain and bias and compensate for the RMS change of a sine, using box_audio_saturate_sine to
+ * measure the clipped signal without its mean. Use this slower alternative to
+ * box_audio_saturate_curve for infrequent gain changes.
  *
  * @param curve Receives the constants
  * @param gain Linear gain before the clipper, positive

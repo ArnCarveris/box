@@ -1,0 +1,5 @@
+module box.toolkit
+
+include theme/theme
+include theme/skin
+include widgets

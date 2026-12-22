@@ -17,6 +17,30 @@ fn cam_put(i: i32, c: ViewCam) -> bool {
   true
 }
 
+// Put the camera of a viewport at an eye position looking at a target position, as a
+// perspective view. Looking straight up or down keeps the yaw and stops short of the target
+// along the view, as the pitch stops short of straight up or down
+fn cam_look(i: i32, ex: f32, ey: f32, ez: f32, tx: f32, ty: f32, tz: f32) -> bool {
+  expect_view(i)
+  const dx: f32 = tx - ex
+  const dy: f32 = ty - ey
+  const dz: f32 = tz - ez
+  const d: f32 = sqrt(dx * dx + dy * dy + dz * dz)
+
+  if d < 0.0001 {
+    fail("The eye and the target are at the same position")
+  }
+
+  const flat: f32 = sqrt(dx * dx + dz * dz)
+  const yaw: f32 = flat < 0.0001 * d ? view_cam(i).yaw : flecs.script.math.atan2(-dx, -dz)
+  const pitch: f32 = flecs.script.math.clamp(flecs.script.math.atan2(dy, flat),
+    -look_pitch_max, look_pitch_max)
+  const f = cam_forward({mode: "perspective", pivot: {ex, ey, ez}, yaw: yaw, pitch: pitch,
+    distance: d})
+  cam_put(i, {mode: "perspective", pivot: {ex + f.x * d, ey + f.y * d, ez + f.z * d},
+    yaw: yaw, pitch: pitch, distance: d})
+}
+
 // Make a viewport the one the editor follows, the one that was used last
 fn view_use(i: i32) -> i32 {
   expect_view(i)
@@ -60,6 +84,42 @@ fn zoom(i: i32, steps: f32) -> f32 {
   const d = flecs.script.math.clamp(c.distance * pow(0.88, steps), 0.05, 20000)
   cam_put(i, {mode: c.mode, pivot: c.pivot, yaw: c.yaw, pitch: c.pitch, distance: d})
   d
+}
+
+// Move the camera of a viewport with its pivot by x to the right of the camera, y up in the
+// world and z ahead of it along the ground, in world units. An orthographic view moves z along
+// its view and zooms by what goes along its view instead, as moving along it would not change
+// what the view shows
+fn fly(i: i32, x: f32, y: f32, z: f32) -> bool {
+  expect_view(i)
+  const c = view_cam(i)
+  const r = cam_right(c)
+  const f = cam_ortho(c) ? cam_forward(c) : cam_heading(c)
+  const m: vec3 = {r.x * x + f.x * z, y + f.y * z, r.z * x + f.z * z}
+  const along: f32 = cam_ortho(c) ? dot(m, f) : 0
+  const p = c.pivot
+  const d = cam_ortho(c) ?
+    flecs.script.math.clamp(c.distance * exp(-along / max(c.distance, 0.05)), 0.05, 20000) :
+    c.distance
+  cam_put(i, {mode: c.mode,
+    pivot: {p.x + m.x - f.x * along, p.y + m.y - f.y * along, p.z + m.z - f.z * along},
+    yaw: c.yaw, pitch: c.pitch, distance: d})
+}
+
+// Turn the camera of a viewport on the spot by dyaw to the left and dpitch up in radians, which
+// moves the pivot with the view. The pitch stops short of looking straight up or down. An
+// orthographic view turns into a perspective view
+fn look(i: i32, dyaw: f32, dpitch: f32) -> bool {
+  expect_view(i)
+  const c = view_cam(i)
+  const eye = cam_position(c)
+  const yaw = c.yaw + dyaw
+  const pitch = flecs.script.math.clamp(c.pitch + dpitch, -look_pitch_max, look_pitch_max)
+  const f = cam_forward({mode: "perspective", pivot: c.pivot, yaw: yaw, pitch: pitch,
+    distance: c.distance})
+  cam_put(i, {mode: "perspective",
+    pivot: {eye.x + f.x * c.distance, eye.y + f.y * c.distance, eye.z + f.z * c.distance},
+    yaw: yaw, pitch: pitch, distance: c.distance})
 }
 
 // Look at the pivot of a viewport from a view: perspective, top, bottom, front, back, right
@@ -119,6 +179,41 @@ fn frame_distance(i: i32, c: ViewCam, center: vec3, lo: vec3, hi: vec3) -> f32 {
   d
 }
 
+// The box around an entity to frame, the lowest and the highest corner, none for an entity with
+// no place: its bounds with the region of a Scatter and the extent of a bounded Terrain, which
+// have no shape of their own, and a point for the rest
+fn frame_box(e: entity) -> vec3[] {
+  const b = box.spatial.bounds(e)
+  const placed = reflect.alive(e) && e.has(box.transform.WorldTransform)
+  const w = placed ? e[box.transform.WorldTransform].position.x : 0
+  const p: vec3 = placed ? {w, e[box.transform.WorldTransform].position.y,
+    e[box.transform.WorldTransform].position.z} : {0, 0, 0}
+  mut lo: vec3 = b.valid ? b.min : {p.x - 0.5, p.y - 0.5, p.z - 0.5}
+  mut hi: vec3 = b.valid ? b.max : {p.x + 0.5, p.y + 0.5, p.z + 0.5}
+
+  if placed && e.has(box.world.Scatter) {
+    const extent = e[box.world.Scatter].extent
+
+    if extent[0] > 0 && extent[1] > 0 {
+      lo = {min(lo.x, p.x), min(lo.y, p.y), min(lo.z, p.z)}
+      hi = {max(hi.x, p.x + extent[0]), max(hi.y, p.y), max(hi.z, p.z + extent[1])}
+    }
+  }
+
+  if placed && e.has(box.terrain.Terrain) {
+    const t = e[box.terrain.Terrain]
+
+    if t.extent > 0 {
+      const low: f32 = t.max_height > t.min_height ? t.min_height : 0
+      const high: f32 = t.max_height > t.min_height ? t.max_height : 0
+      lo = {min(lo.x, p.x - t.extent), min(lo.y, p.y + low), min(lo.z, p.z - t.extent)}
+      hi = {max(hi.x, p.x + t.extent), max(hi.y, p.y + high), max(hi.z, p.z + t.extent)}
+    }
+  }
+
+  b.valid || placed ? [lo, hi] : []
+}
+
 // Put the selection in the middle of every viewport, at a distance that shows all of it
 fn frame() -> bool {
   mut any = false
@@ -126,18 +221,11 @@ fn frame() -> bool {
   mut hi: vec3 = {0, 0, 0}
 
   for e in state.selection {
-    const b = box.spatial.bounds(e)
+    const area = frame_box(e)
 
-    if b.valid {
-      lo = any ? {min(lo.x, b.min.x), min(lo.y, b.min.y), min(lo.z, b.min.z)} : b.min
-      hi = any ? {max(hi.x, b.max.x), max(hi.y, b.max.y), max(hi.z, b.max.z)} : b.max
-      any = true
-    } else if reflect.alive(e) && e.has(box.transform.WorldTransform) {
-      const p = e[box.transform.WorldTransform].position
-      lo = any ? {min(lo.x, p.x - 0.5), min(lo.y, p.y - 0.5), min(lo.z, p.z - 0.5)} :
-        {p.x - 0.5, p.y - 0.5, p.z - 0.5}
-      hi = any ? {max(hi.x, p.x + 0.5), max(hi.y, p.y + 0.5), max(hi.z, p.z + 0.5)} :
-        {p.x + 0.5, p.y + 0.5, p.z + 0.5}
+    if area.count() == 2 {
+      lo = any ? {min(lo.x, area[0].x), min(lo.y, area[0].y), min(lo.z, area[0].z)} : area[0]
+      hi = any ? {max(hi.x, area[1].x), max(hi.y, area[1].y), max(hi.z, area[1].z)} : area[1]
       any = true
     }
   }
@@ -162,11 +250,14 @@ fn frame() -> bool {
 // part of a template instance selects the instance, a click on a part of the active instance
 // selects the part. A click on a part of an instance of a prefab selects the instance, unless
 // the instance or one of its parts is active. While a prefab is edited only the instance it is
-// edited in can be picked. toggle adds to the selection or takes out of it
+// edited in can be picked. An instance placed on the GPU that draws without an entity becomes
+// one (box.world.pcg.promote). toggle adds to the selection or takes out of it
 fn pick(i: i32, x: f32, y: f32, toggle: bool) -> entity {
   expect_view(i)
-  const hit = box.picking.pick(scene_view_of(i), x, y).entity
+  const picked = box.picking.pick(scene_view_of(i), x, y)
   const nil: entity = 0
+  const promoted = picked.record != 0 ? box.world.pcg.promote(picked.area, picked.record) : nil
+  const hit = promoted != 0 ? promoted : picked.entity
   mut target = hit
 
   while target != 0 && target.parent() != 0 &&
@@ -229,15 +320,22 @@ fn sky_body() -> string {
 }
 
 // The statements of a new entity of a kind of create_kinds at a position
-fn kind_body(kind: string, at: string) -> string {
-  const body = kind == "sky" ? sky_body() : create_kind_of(kind).body
+fn kind_body(kind: string, at: string, parent: entity) -> string {
+  mut body = create_kind_of(kind).body
+
+  if kind == "sky" {
+    body = sky_body()
+  } else if kind == "tile_terrain" {
+    body = tile_terrain_body(parent)
+  }
+
   const pos = kind == "sky" ? "" : at
   pos != "" && body != "" ? "{pos}\n{body}" : pos != "" ? pos : body
 }
 
 // The base name of a new entity of a kind
 fn kind_name(kind: string) -> string {
-  kind == "box" ? "cube" : kind == "empty" ? "entity" : kind
+  kind == "box" ? "cube" : kind == "empty" ? "entity" : kind == "tile_terrain" ? "terrain" : kind
 }
 
 // Fail the command when there is no kind of entity with a name
@@ -273,8 +371,8 @@ fn create_kind(kind: string) -> entity {
       kind == "player" ?
       "box.transform.Position: \{{xyz}}\nbox.transform.Rotation: \{0, {str.number(c.yaw, 4)}, 0}" :
       "box.transform.Position: \{{xyz}}"
-    begin("Create {unique(0, kind_name(kind))}", "")
-    e = create_made(kind, create(0, kind_name(kind), kind_body(kind, at)))
+    begin("Create {reflect.unique_name(0, kind_name(kind))}", "")
+    e = create_made(kind, create(0, kind_name(kind), kind_body(kind, at, 0)))
     commit()
 
     if e != 0 {
@@ -292,8 +390,8 @@ fn create_in(kind: string, parent: entity) -> entity {
   if kind_known(kind) {
     const at = "box.transform.Position: \{0, 0, 0}"
     scope_script(parent)
-    begin("Create {unique(parent, kind_name(kind))}", "")
-    e = create_made(kind, create(parent, kind_name(kind), kind_body(kind, at)))
+    begin("Create {reflect.unique_name(parent, kind_name(kind))}", "")
+    e = create_made(kind, create(parent, kind_name(kind), kind_body(kind, at, parent)))
     commit()
 
     if e != 0 {

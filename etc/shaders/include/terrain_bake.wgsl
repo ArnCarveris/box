@@ -1,17 +1,11 @@
-// The bake of the material of a terrain tile into the bake atlas of its grid mesh
-// (box_gpu_terrain_bake): its texels are the fragments of the tile drawn top down into its cell,
-// which reads the heights of every tile of its terrain that draws through the terrain index
-// (box_render_terrain_index_t) for the ambient occlusion and the light of the sun. The includer
-// includes mesh_common.wgsl first.
+// The bakes of a terrain with a biome: the field of a tile into the field atlas of its grid mesh
+// (box_gpu_terrain_bake), whose texels are the fragments of the tile drawn top down into its
+// cell, and the pages of the material cache (gpu_terrain_cache.c), whose texels find the tile
+// that draws at their place. Both read the heights of every tile of the terrain that draws
+// through the terrain index (box_render_terrain_index_t), the field for the ambient occlusion and
+// the light of the sun. The includer includes mesh_common.wgsl first.
 #pragma once
 
-// A bake draw (box_gpu_terrain_bake_params_t): cell the pixel of the first texel of the cell in
-// the atlas, the texels along its edge and the morph, 0 for the tile and 1 for the next coarser
-// level; tile the corner of the tile in tiles of level 0, its edge in tiles of level 0 and the
-// grid steps its edge vertices move out; sun the direction toward the sun, w 1 with one; grid the
-// slot of the tile, the floats per row of the heights of a slot, the texels per row and the
-// vertices along an edge, as p[1] of the surface of a tile; info.x the word offset of the
-// terrain index.
 struct TerrainBakeParams {
     cell: vec4f,
     tile: vec4f,
@@ -106,6 +100,43 @@ fn terrain_index_height(p: vec2f, level: u32) -> vec2f {
     return vec2f(0.0);
 }
 
+// The finest tile that draws at a point of the terrain in tiles of level 0: its slot plus one, 0
+// where none does, its level, the point in it from 0 to 1 and its focus and morph over its size.
+struct TerrainIndexTile {
+    slot: u32,
+    level: u32,
+    uv: vec2f,
+    morph: vec4f,
+};
+
+fn terrain_index_find(p: vec2f) -> TerrainIndexTile {
+    let base = terrain_bake_params.info.x;
+    let levels = terrain_index[base];
+    for (var l = 0u; l < levels; l++) {
+        let h = base + 4u + 4u * l;
+        let first = vec2i(bitcast<i32>(terrain_index[h]), bitcast<i32>(terrain_index[h + 1u]));
+        let dims = terrain_index[h + 2u];
+        let size = vec2i(i32(dims & 0xFFFFu), i32(dims >> 16u));
+        let q = p / exp2(f32(l));
+        let c = vec2i(floor(q));
+        let r = c - first;
+        if (any(r < vec2i(0)) || any(r >= size)) {
+            continue;
+        }
+        let cell = base + terrain_index[h + 3u] + u32(r.y * size.x + r.x);
+        let e = terrain_index[cell];
+        if (e != 0u) {
+            let cells = terrain_index[base + 2u];
+            let morph = vec4f(bitcast<f32>(terrain_index[cell + cells]),
+                bitcast<f32>(terrain_index[cell + 2u * cells]),
+                bitcast<f32>(terrain_index[cell + 3u * cells]),
+                bitcast<f32>(terrain_index[cell + 4u * cells]));
+            return TerrainIndexTile(e, l, q - vec2f(c), morph);
+        }
+    }
+    return TerrainIndexTile(0u, 0u, vec2f(0.5), vec4f(0.0, 0.0, 60000.0, 65000.0));
+}
+
 // Catmull-Rom weights of the texels at -1, 0, 1 and 2 around a fraction t.
 fn terrain_cubic(t: f32) -> vec4f {
     let t2 = t * t;
@@ -138,6 +169,36 @@ fn terrain_smooth(g: vec2f, rough: bool) -> f32 {
     return sum;
 }
 
+// Derivatives of the Catmull-Rom weights of the texels at -1, 0, 1 and 2 around a fraction t.
+fn terrain_cubic_slope(t: f32) -> vec4f {
+    let t2 = t * t;
+    return vec4f(-1.5 * t2 + 2.0 * t - 0.5, 4.5 * t2 - 5.0 * t, -4.5 * t2 + 4.0 * t + 0.5,
+        1.5 * t2 - t);
+}
+
+// Height of the tile of a slot at a position on its grid in vertex steps, Catmull-Rom between its
+// heights, and its derivatives along x and z per vertex step.
+fn terrain_smooth_grad(slot: u32, g: vec2f) -> vec3f {
+    let t = g + vec2f(TERRAIN_BORDER);
+    let f = floor(t);
+    let wx = terrain_cubic(t.x - f.x);
+    let wz = terrain_cubic(t.y - f.y);
+    let sx = terrain_cubic_slope(t.x - f.x);
+    let sz = terrain_cubic_slope(t.y - f.y);
+    var o = vec3f(0.0);
+    for (var j = 0; j < 4; j++) {
+        var row = 0.0;
+        var slope = 0.0;
+        for (var i = 0; i < 4; i++) {
+            let h = terrain_bake_texel(slot, i32(f.x) + i - 1, i32(f.y) + j - 1, false);
+            row += wx[i] * h;
+            slope += sx[i] * h;
+        }
+        o += vec3f(wz[j] * row, wz[j] * slope, sz[j] * row);
+    }
+    return o;
+}
+
 // Normal of the tile of a bake at a position on its grid, from the differences of its
 // Catmull-Rom heights a quarter of a vertex step apart, or a half of one on the rough heights.
 fn terrain_smooth_normal(g: vec2f, rough: bool) -> vec3f {
@@ -162,14 +223,22 @@ fn terrain_index_level(meters: f32) -> u32 {
 // TERRAIN_AO_REACH.
 fn terrain_bake_ao(p: vec2f, h: f32, texel: f32) -> f32 {
     let size = terrain_index_size();
+    let levels = terrain_index[terrain_bake_params.info.x];
+    let start = max(texel, 0.25);
+    let first = i32(floor(log2(start / (2.0 * (size / terrain_bake_steps())))));
+    if (first >= i32(levels)) {
+        return 1.0;
+    }
+    let count = min(12u, u32(i32(levels) - first));
     var hidden = 0.0;
     for (var d = 0u; d < TERRAIN_AO_DIRECTIONS; d++) {
         let angle = (f32(d) + 0.5) * (2.0 * PI / f32(TERRAIN_AO_DIRECTIONS));
         let dir = vec2f(cos(angle), sin(angle));
         var horizon = 0.0;
-        var r = max(texel, 0.25);
-        for (var s = 0u; s < 12u && r <= TERRAIN_AO_REACH; s++) {
-            let q = terrain_index_height(p + dir * (r / size), terrain_index_level(r));
+        var r = start;
+        for (var s = 0u; s < count && r <= TERRAIN_AO_REACH; s++) {
+            let level = u32(max(first + i32(s), 0));
+            let q = terrain_index_height(p + dir * (r / size), level);
             if (q.y > 0.0) {
                 let rise = (q.x - h) / r;
                 horizon = max(horizon, rise * inverseSqrt(1.0 + rise * rise));
@@ -196,8 +265,13 @@ fn terrain_bake_sun(p: vec2f, h: f32, texel: f32) -> f32 {
     let lift = h + 0.5 * texel;
     var light = 1.0;
     var t = max(2.0 * texel, 1.0);
+    let levels = terrain_index[terrain_bake_params.info.x];
     for (var s = 0u; s < TERRAIN_SUN_STEPS && light > 0.0; s++) {
-        let q = terrain_index_height(p + dir * (t / size), terrain_index_level(t));
+        let level = terrain_index_level(t);
+        if (level >= levels) {
+            break;
+        }
+        let q = terrain_index_height(p + dir * (t / size), level);
         if (q.y > 0.0) {
             let over = lift + rise * t - q.x;
             light = min(light, clamp(0.5 + over / (t * TERRAIN_SUN_SOFTNESS * 2.0), 0.0, 1.0));
