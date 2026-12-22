@@ -847,6 +847,8 @@ void Portal_sunless_sector_skips_casters(void) {
     ecs_set(world, crate, Position, {0, 1.5f, 7});
     ecs_set(world, crate, Box, {1, 1, 1});
     ecs_set(world, crate, Rgb, {200, 200, 200});
+    // The cascades cache static casters and only test dynamic ones in every frame
+    ecs_add(world, crate, DynamicTransform);
     ecs_add_pair(world, crate, InSector, hall);
     int32_t lit = portal_gpu_casters_skipped(&t);
     test_assert(lit >= 0);
