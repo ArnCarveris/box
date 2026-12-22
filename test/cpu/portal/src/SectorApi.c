@@ -274,6 +274,16 @@ static const char *sector_api_test_apart =
     "      screen { Position: {0, 0, 0.2} }\n"
     "    }\n"
     "  }\n"
+    "  hatch {\n"
+    "    Position: {0, 1.2, 40}\n"
+    "    VisPortal: {size: {2, 2}, normal: {0, 1, 0}}\n"
+    "    cover { Position: {0, 0, 0} }\n"
+    "  }\n"
+    "  sizeless {\n"
+    "    Position: {0, 1.2, 40}\n"
+    "    VisPortal: {size: {0, 0}, normal: {0, 1, 0}}\n"
+    "    cover { Position: {0, 0, 0} }\n"
+    "  }\n"
     "}\n";
 
 /** Get the state of a sector.
@@ -308,6 +318,16 @@ void SectorApi_apart(void) {
     test_assert(box_view_sector_of(world, screen) == apart);
     test_assert(!box_view_sector_admits(world, 0, screen));
     test_assert(!box_view_sector_admits(world, room, screen));
+
+    // What stands in a portal that is no opening is the outdoors' it is in, not every sector's
+    const char *covers[2] = { "apart_test.hatch.cover", "apart_test.sizeless.cover" };
+    for (int32_t i = 0; i < 2; i ++) {
+        ecs_entity_t cover = ecs_lookup(world, covers[i]);
+        test_assert(box_view_sector_of(world, cover) == 0);
+        test_assert(box_view_sector_admits(world, 0, cover));
+        test_assert(!box_view_sector_admits(world, apart, cover));
+        test_assert(!box_view_sector_admits(world, room, cover));
+    }
 
     // The lookup never finds the world apart: the room where both stand, else the outdoors
     test_assert(box_view_sector_at(world, 0, (vec3){0, 1.5f, 5}) == room);

@@ -2,8 +2,9 @@
  * @file view/sector_mover.c
  * @brief The movers that carry sectors of the sector index, and what other indexes place on them.
  *
- * A mover is an entity with DynamicTransform, such as a ship. What it carries is built where the
- * mover stands, its rest, and kept in the rest arrays of the index.
+ * A mover is an entity with DynamicTransform, such as a ship. What it carries is built at the rest
+ * of the mover, where it stands but not turned, and kept in the rest arrays of the index: the
+ * outline and heights of a sector have the axes of the world, which a leaning ship does not.
  *
  * Point queries bring the point into the rest instead of moving the outlines. The sectors' box and
  * the boxes the cull pass tests are placed where the mover is.
@@ -51,9 +52,11 @@ ecs_entity_t box_sector_mover_of(
  *
  * @param world The world
  * @param e The mover
- * @param out Receives the transform, the identity when it has none
+ * @param out Receives the transform, the identity when it has none or one without an inverse
+ * @return Whether what the mover carries can be placed at it: not while the transform is all zero,
+ *         as it is until the transforms of movers are computed the first time
  */
-static void box_sector_mover_pose(
+static bool box_sector_mover_pose(
     const ecs_world_t *world,
     ecs_entity_t e,
     mat4 out)
@@ -61,68 +64,22 @@ static void box_sector_mover_pose(
     WorldTransform buf;
     const WorldTransform *t = box_transform_world(world, e, &buf);
 
+    bool result = true;
+
+    glm_mat4_identity(out);
+
     if (t) {
-        box_transform_mat4(t, NULL, out);
-    } else {
-        glm_mat4_identity(out);
-    }
-}
+        mat4 pose;
 
-int32_t box_sector_mover_slot(
-    const ecs_world_t *world,
-    box_sector_index_t *index,
-    ecs_entity_t e)
-{
-    ecs_entity_t mover = box_sector_mover_of(world, e);
-    box_sector_mover_t *movers = ecs_vec_first_t(&index->movers, box_sector_mover_t);
-    int32_t i, count = ecs_vec_count(&index->movers), result = -1;
+        box_transform_mat4(t, NULL, pose);
+        result = glm_mat4_det(pose) != 0;
 
-    for (i = 0; i < count && mover && result < 0; i ++) {
-        if (movers[i].entity == mover) {
-            result = i;
+        if (result) {
+            glm_mat4_copy(pose, out);
         }
     }
 
-    if (mover && result < 0) {
-        box_sector_mover_t *m = ecs_vec_append_t(NULL, &index->movers, box_sector_mover_t);
-
-        ecs_os_memset_t(m, 0, box_sector_mover_t);
-        m->entity = mover;
-        box_sector_mover_pose(world, mover, m->rest);
-        glm_mat4_copy(m->rest, m->placed);
-        glm_mat4_identity(m->delta);
-        glm_mat4_identity(m->inverse);
-        m->level = true;
-        result = count;
-    }
-
     return result;
-}
-
-/** Copy one array of the index into its rest array.
- *
- * @param from The array
- * @param to The rest array
- * @param size Size of an element
- */
-static void box_sector_movers_keep(
-    const ecs_vec_t *from,
-    ecs_vec_t *to,
-    ecs_size_t size)
-{
-    int32_t count = ecs_vec_count(from);
-
-    ecs_vec_set_count(NULL, to, size, count);
-    if (count) {
-        ecs_os_memcpy(ecs_vec_first(to), ecs_vec_first(from), size * count);
-    }
-}
-
-void box_sector_movers_rest(
-    box_sector_index_t *index)
-{
-    box_sector_movers_keep(&index->sectors, &index->rest_sectors, ECS_SIZEOF(box_sector_t));
-    box_sector_movers_keep(&index->boxes, &index->rest_boxes, ECS_SIZEOF(box_sector_box_t));
 }
 
 /** Check whether two transforms are the same.
@@ -169,6 +126,108 @@ static bool box_sector_mover_keeps_axes(
     }
 
     return result;
+}
+
+/** Get the rest of a mover: its transform without its rotation.
+ *
+ * @param pose The transform of the mover
+ * @param out Receives the rest, the pose itself when it is not turned
+ */
+static void box_sector_mover_rest(
+    mat4 pose,
+    mat4 out)
+{
+    int32_t k;
+
+    glm_mat4_identity(out);
+    glm_vec3_copy(pose[3], out[3]);
+
+    for (k = 0; k < 3; k ++) {
+        out[k][k] = glm_vec3_norm(pose[k]);
+    }
+
+    if (box_sector_mover_same(pose, out)) {
+        glm_mat4_copy(pose, out);
+    }
+}
+
+/** Put a mover at a transform.
+ *
+ * @param m The mover, its rest known
+ * @param pose Its world transform
+ */
+static void box_sector_mover_put(
+    box_sector_mover_t *m,
+    mat4 pose)
+{
+    mat4 rest_inverse;
+
+    glm_mat4_copy(pose, m->placed);
+    glm_mat4_inv(m->rest, rest_inverse);
+    glm_mat4_mul(pose, rest_inverse, m->delta);
+    glm_mat4_inv(m->delta, m->inverse);
+    m->moved = !box_sector_mover_same(pose, m->rest);
+    m->level = box_sector_mover_keeps_axes(m->delta);
+}
+
+int32_t box_sector_mover_slot(
+    const ecs_world_t *world,
+    box_sector_index_t *index,
+    ecs_entity_t e)
+{
+    ecs_entity_t mover = box_sector_mover_of(world, e);
+    box_sector_mover_t *movers = ecs_vec_first_t(&index->movers, box_sector_mover_t);
+    int32_t i, count = ecs_vec_count(&index->movers), result = -1;
+
+    for (i = 0; i < count && mover && result < 0; i ++) {
+        if (movers[i].entity == mover) {
+            result = i;
+        }
+    }
+
+    if (mover && result < 0) {
+        box_sector_mover_t *m = ecs_vec_append_t(NULL, &index->movers, box_sector_mover_t);
+        mat4 pose;
+
+        ecs_os_memset_t(m, 0, box_sector_mover_t);
+        m->entity = mover;
+        box_sector_mover_pose(world, mover, pose);
+        box_sector_mover_rest(pose, m->rest);
+        box_sector_mover_put(m, pose);
+        result = count;
+    }
+
+    return result;
+}
+
+void box_sector_mover_frame(
+    const box_sector_index_t *index,
+    int32_t slot,
+    mat4 frame)
+{
+    if (slot >= 0) {
+        const box_sector_mover_t *m = ecs_vec_get_t(&index->movers, box_sector_mover_t, slot);
+        glm_mat4_mul(ECS_CONST_CAST(vec4*, m->inverse), frame, frame);
+    }
+}
+
+/** Copy one array of the index into its rest array.
+ *
+ * @param from The array
+ * @param to The rest array
+ * @param size Size of an element
+ */
+static void box_sector_movers_keep(
+    const ecs_vec_t *from,
+    ecs_vec_t *to,
+    ecs_size_t size)
+{
+    int32_t count = ecs_vec_count(from);
+
+    ecs_vec_set_count(NULL, to, size, count);
+    if (count) {
+        ecs_os_memcpy(ecs_vec_first(to), ecs_vec_first(from), size * count);
+    }
 }
 
 /** Transform an axis aligned box and take the axis aligned box around it.
@@ -253,6 +312,27 @@ static void box_sector_movers_place_sectors(
     }
 }
 
+void box_sector_movers_rest(
+    box_sector_index_t *index)
+{
+    const box_sector_mover_t *movers = ecs_vec_first_t(&index->movers, box_sector_mover_t);
+    int32_t i, count = ecs_vec_count(&index->movers);
+    bool *changed = count ? ecs_os_calloc_n(bool, count) : NULL;
+
+    box_sector_movers_keep(&index->sectors, &index->rest_sectors, ECS_SIZEOF(box_sector_t));
+    box_sector_movers_keep(&index->boxes, &index->rest_boxes, ECS_SIZEOF(box_sector_box_t));
+
+    for (i = 0; i < count; i ++) {
+        changed[i] = movers[i].moved;
+    }
+
+    if (count) {
+        box_sector_movers_place_sectors(index, changed);
+    }
+
+    ecs_os_free(changed);
+}
+
 void box_sector_movers_place(
     const ecs_world_t *world,
     box_sector_index_t *index)
@@ -264,23 +344,19 @@ void box_sector_movers_place(
 
     for (i = 0; i < count; i ++) {
         box_sector_mover_t *m = &movers[i];
-        mat4 pose, rest_inverse;
+        mat4 pose;
 
         if (!ecs_is_alive(world, m->entity)) {
             continue;
         }
 
-        box_sector_mover_pose(world, m->entity, pose);
-        if (box_sector_mover_same(pose, m->placed)) {
+        if (!box_sector_mover_pose(world, m->entity, pose) ||
+            box_sector_mover_same(pose, m->placed))
+        {
             continue;
         }
 
-        glm_mat4_copy(pose, m->placed);
-        glm_mat4_inv(m->rest, rest_inverse);
-        glm_mat4_mul(pose, rest_inverse, m->delta);
-        glm_mat4_inv(m->delta, m->inverse);
-        m->moved = !box_sector_mover_same(pose, m->rest);
-        m->level = box_sector_mover_keeps_axes(m->delta);
+        box_sector_mover_put(m, pose);
         changed[i] = true;
         any = true;
     }

@@ -7,7 +7,7 @@
 
 // Rooms, openings and occluders are Sector, VisPortal and VisOccluder (include/box/portal.h),
 // the doors PortalDoor templates (portal/door.flecs); what is behind closed or unseen portals is
-// not drawn. Walk with WASD (Shift runs, Sector jumps, W/S climb ladders, swim in the sea, F
+// not drawn. Walk with WASD (Shift runs, Space jumps, W/S climb ladders, swim in the sea, F
 // flies).
 //
 // The doors open for the camera. The access control screen on the control room console

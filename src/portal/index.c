@@ -41,7 +41,7 @@ static void box_portal_index_release(
     if (!ref->refs) {
         box_portal_index_t *index = ref->index;
         ecs_vec_fini_t(NULL, &index->portals, box_portal_portal_t);
-        ecs_vec_fini_t(NULL, &index->dormant, box_portal_portal_t);
+        ecs_vec_fini_t(NULL, &index->skipped, box_portal_portal_t);
         ecs_vec_fini_t(NULL, &index->links, int32_t);
         ecs_vec_fini_t(NULL, &index->occluders, box_portal_occluder_t);
         ecs_vec_fini_t(NULL, &index->rest_portals, box_portal_portal_t);
@@ -216,8 +216,10 @@ static void box_portal_index_pair(
 }
 
 /** Add the portals of the world with the sectors on their two sides. A portal with the same
- * sector on both sides is skipped, with a warning unless it names that sector as its back: that
- * is a dormant warp end, which becomes a warp once a portal links to it.
+ * sector on both sides is no opening and only owns what stands in it, for that sector.
+ *
+ * It warns unless it names that sector as its back: that is a dormant warp end, which becomes a
+ * warp once a portal links to it.
  *
  * @param world The world
  * @param index The index
@@ -240,10 +242,18 @@ static void box_portal_index_portals(
             mat4 frame;
 
             ecs_os_memset_t(&p, 0, box_portal_portal_t);
+            p.entity = it.entities[i];
+            p.scene = box_view_scene_of(world, it.entities[i]);
+            p.mover = box_sector_mover_slot(world, index->sector, it.entities[i]);
             box_sector_frame(world, &index->frames, it.entities[i], frame);
+            glm_vec3_copy(frame[3], p.center);
+            box_sector_mover_frame(index->sector, p.mover, frame);
             glm_mat4_mulv3(frame, ECS_CONST_CAST(float*, src->normal), 0.0f, p.normal);
 
             if (glm_vec3_norm(p.normal) < 1e-6f || src->size[0] <= 0 || src->size[1] <= 0) {
+                glm_vec3_zero(p.normal);
+                p.front = box_portal_index_side(world, index, &p, src->front, -1.0f);
+                *ecs_vec_append_t(NULL, &index->skipped, box_portal_portal_t) = p;
                 continue;
             }
 
@@ -259,9 +269,6 @@ static void box_portal_index_portals(
                 glm_vec3_copy(y_axis, p.up);
             }
 
-            p.entity = it.entities[i];
-            p.scene = box_view_scene_of(world, it.entities[i]);
-            p.mover = box_sector_mover_slot(world, index->sector, it.entities[i]);
             glm_vec3_copy(frame[3], p.center);
             p.d = -glm_vec3_dot(p.normal, p.center);
             p.width = src->size[0];
@@ -283,6 +290,13 @@ static void box_portal_index_portals(
                 glm_vec3_maxv(p.max, p.verts[k], p.max);
             }
 
+            if (p.mover >= 0) {
+                box_portal_portal_t rest = p;
+                const box_sector_mover_t *m = ecs_vec_get_t(&index->sector->movers,
+                    box_sector_mover_t, p.mover);
+                box_portal_mover_portal(ECS_CONST_CAST(vec4*, m->delta), &rest, &p);
+            }
+
             p.front = box_portal_index_side(world, index, &p, src->front, -1.0f);
             p.back = box_portal_index_side(world, index, &p, src->back, 1.0f);
             p.open = box_portal_index_open(index, &p, src->open);
@@ -295,10 +309,9 @@ static void box_portal_index_portals(
                     char *path = ecs_get_path(world, p.entity);
                     ecs_warn("portal '%s' has the same sector on both sides, skipped", path);
                     ecs_os_free(path);
-                } else {
-                    *ecs_vec_append_t(NULL, &index->dormant, box_portal_portal_t) = p;
                 }
 
+                *ecs_vec_append_t(NULL, &index->skipped, box_portal_portal_t) = p;
                 continue;
             }
 
@@ -421,7 +434,7 @@ static void box_portal_index_build(
     box_portal_index_t *index)
 {
     ecs_vec_clear(&index->portals);
-    ecs_vec_clear(&index->dormant);
+    ecs_vec_clear(&index->skipped);
     ecs_vec_clear(&index->links);
     ecs_vec_clear(&index->occluders);
     ecs_map_clear(&index->frames);
@@ -736,7 +749,7 @@ void box_portal_index_import(
     int32_t i;
 
     ecs_vec_init_t(NULL, &index->portals, box_portal_portal_t, 0);
-    ecs_vec_init_t(NULL, &index->dormant, box_portal_portal_t, 0);
+    ecs_vec_init_t(NULL, &index->skipped, box_portal_portal_t, 0);
     ecs_vec_init_t(NULL, &index->links, int32_t, 0);
     ecs_vec_init_t(NULL, &index->occluders, box_portal_occluder_t, 0);
     ecs_vec_init_t(NULL, &index->rest_portals, box_portal_portal_t, 0);

@@ -109,8 +109,9 @@ typedef struct box_portal_links_t {
 typedef struct box_portal_index_t {
     box_sector_index_t *sector; /**< The sector index, set by box_portal_index */
     ecs_vec_t portals;      /**< box_portal_portal_t */
-    ecs_vec_t dormant;      /**< box_portal_portal_t, the dormant warp ends: no openings, only
-                             *   the owners of what stands in them, for their front */
+    ecs_vec_t skipped;      /**< box_portal_portal_t, the portals with the same sector on both
+                             *   sides, such as dormant warp ends: no openings, only the owners
+                             *   of what stands in them, for their front */
     ecs_vec_t links;        /**< int32_t, the portals of each sector */
     ecs_vec_t sector_links; /**< box_portal_links_t, by sector index: its portals in links */
     ecs_vec_t occluders;    /**< box_portal_occluder_t */
@@ -539,12 +540,23 @@ int32_t box_portal_sector_owned(
 
 /** Write the owner codes of the sectors and portals of a freshly built index: those of the
  * sectors again (box_sector_owners_index), then the pair code of each portal, the front's code for
- * a warp end, linked or dormant.
+ * a warp end and for a portal with the same sector on both sides.
  *
  * @param index The index
  */
 void box_portal_owners_index(
     box_portal_index_t *index);
+
+/** Bring a portal along with its mover.
+ *
+ * @param m The transform to apply, such as from the rest to where the mover is
+ * @param r The portal
+ * @param p The portal, receives its corners, axes, plane and box
+ */
+void box_portal_mover_portal(
+    mat4 m,
+    const box_portal_portal_t *r,
+    box_portal_portal_t *p);
 
 /** Keep the rest of the portals and occluders movers of a freshly built index carry.
  *

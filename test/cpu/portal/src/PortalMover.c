@@ -1,6 +1,7 @@
 #include "portal_test.h"
 #include "light.h"
 #include "shading.h"
+#include <float.h>
 
 /** Load the test rooms under a mover: rooms owns DynamicTransform at the origin.
  *
@@ -286,5 +287,117 @@ void PortalMover_frozen_follows_mover(void) {
     box_portal_thaw(index, view);
     box_portal_vis_fini(&seen);
     box_portal_vis_fini(&vis);
+    ecs_fini(world);
+}
+
+/** A hold 40 m long with a hatch in its deck, under a mover: a ship. */
+static const char *portal_mover_test_ship =
+    "using box.transform\n"
+    "using box.view\n"
+    "using box.portal\n"
+    "ship {\n"
+    "  Position: {0, 0, 0}\n"
+    "  Rotation: {0, 0, 0}\n"
+    "  DynamicTransform\n"
+    "  hold { Sector: {shape: [{-5, 0}, {5, 0}, {5, 40}, {-5, 40}], height: 7} }\n"
+    "  hatch {\n"
+    "    Position: {0, 7, 15}\n"
+    "    VisPortal: {kind: Hatch, size: {6, 14}, normal: {0, 1, 0}}\n"
+    "    cover { Position: {0, 0, 0} }\n"
+    "  }\n"
+    "  door {\n"
+    "    Position: {5, 1.2, 38}\n"
+    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {1, 0, 0}}\n"
+    "  }\n"
+    "}\n";
+
+/** Check that the portals of the ship are placed on it: the corners and plane of a portal, and
+ * those of its rest brought to where the ship is.
+ *
+ * @param index The index
+ * @param m The world transform of the ship
+ * @param e The portal
+ * @param corner A corner of it on the ship
+ */
+static void portal_mover_test_placed(
+    const box_portal_index_t *index,
+    mat4 m,
+    ecs_entity_t e,
+    const float *corner)
+{
+    int32_t k, at = box_portal_index_portal(index, e);
+    float nearest = FLT_MAX;
+    vec3 expected;
+
+    test_assert(at >= 0);
+    const box_portal_portal_t *p = ecs_vec_get_t(&index->portals, box_portal_portal_t, at);
+    glm_mat4_mulv3(m, ECS_CONST_CAST(float*, corner), 1.0f, expected);
+
+    for (k = 0; k < 4; k ++) {
+        nearest = glm_min(nearest, glm_vec3_distance(ECS_CONST_CAST(float*, p->verts[k]),
+            expected));
+    }
+
+    test_assert(nearest < 1e-2f);
+}
+
+void PortalMover_built_leaning(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "portal_mover_ship", portal_mover_test_ship, NULL), 0);
+
+    // Built before the ship has a transform: its portals have no place yet, not one that is NaN
+    const box_portal_index_t *early = box_portal_index(world);
+    test_int(ecs_vec_count(&early->skipped), 2);
+    test_assert(!glm_vec3_isnan(ecs_vec_get_t(&early->skipped, box_portal_portal_t,
+        0)->normal));
+
+    ecs_progress(world, 0.1f);
+
+    ecs_entity_t ship = ecs_lookup(world, "ship");
+    ecs_entity_t hold = ecs_lookup(world, "ship.hold");
+    ecs_entity_t hatch = ecs_lookup(world, "ship.hatch");
+    ecs_entity_t door = ecs_lookup(world, "ship.door");
+    ecs_entity_t cover = ecs_lookup(world, "ship.hatch.cover");
+    static const vec3 poses[4] = {
+        {0.05f, 0, 0}, {-0.05f, 0, 0.1f}, {0.03f, 2.1f, -0.1f}, {0, 0, 0}
+    };
+    int32_t i;
+
+    // The index is built again with the ship leaning, as a dial does while it sails, and again
+    // when the ship leans the other way without a build
+    for (i = 0; i < 8; i ++) {
+        const float *pose = poses[i % 4];
+        int32_t builds = box_portal_index(world)->builds;
+        WorldTransform buf;
+        mat4 m;
+
+        ecs_set(world, ship, Position, {(float)i * 30, 0, 10});
+        ecs_set(world, ship, Rotation, {pose[0], pose[1], pose[2]});
+        ecs_progress(world, 0.1f);
+
+        if (i < 4) {
+            ecs_modified(world, hold, Sector);
+        }
+
+        const box_portal_index_t *index = box_portal_index(world);
+        test_int(index->builds, builds + (i < 4 ? 1 : 0));
+        box_transform_mat4(box_transform_world(world, ship, &buf), NULL, m);
+
+        test_assert(portal_mover_sector_at(world, m, 0, 0.1f, 0.5f) == hold);
+        test_assert(portal_mover_sector_at(world, m, 4.8f, 6.9f, 39.5f) == hold);
+        test_assert(portal_mover_sector_at(world, m, -4.8f, 6.9f, 0.5f) == hold);
+        test_assert(portal_mover_sector_at(world, m, 0, 7.1f, 0.5f) == 0);
+        test_assert(portal_mover_sector_at(world, m, 0, 7.1f, 39.5f) == 0);
+        test_assert(portal_mover_sector_at(world, m, 0, -0.1f, 39.5f) == 0);
+
+        portal_mover_test_placed(index, m, hatch, (vec3){3, 7, 22});
+        portal_mover_test_placed(index, m, door, (vec3){5, 2.4f, 39});
+
+        test_int(ecs_vec_count(&index->portals), 2);
+        test_assert(box_view_sector_admits(world, 0, cover));
+        test_assert(box_view_sector_admits(world, hold, cover));
+    }
+
     ecs_fini(world);
 }

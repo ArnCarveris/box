@@ -218,7 +218,8 @@
                     "owner_moves_with_sector",
                     "block_sees_turned",
                     "shade_sector_turned",
-                    "frozen_follows_mover"
+                    "frozen_follows_mover",
+                    "built_leaning"
                 ]
             },
             {

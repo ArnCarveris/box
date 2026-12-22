@@ -81,8 +81,8 @@ void box_portal_owners_index(
         box_sector_owner_set(index->sector, p->entity, code);
     }
 
-    portals = ecs_vec_first_t(&index->dormant, box_portal_portal_t);
-    count = ecs_vec_count(&index->dormant);
+    portals = ecs_vec_first_t(&index->skipped, box_portal_portal_t);
+    count = ecs_vec_count(&index->skipped);
     for (i = 0; i < count; i ++) {
         box_sector_owner_set(index->sector, portals[i].entity, (uint32_t)(portals[i].front + 1));
     }

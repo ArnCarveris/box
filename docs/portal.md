@@ -113,10 +113,11 @@ bakes do not look through it). `test/assets/portal/warp.flecs` is a demo.
 ### Dormant ends and dialing
 
 A portal with the same sector on both sides is no opening: the index skips it, and warns unless
-its `back` is set. An end that names its own front as its back is a dormant warp end, skipped
-without a warning, and it becomes a warp once a portal links to it. Several dormant ends and
-one gate that names one of them in `link` make a dial: setting the gate's `VisPortal.link` at run
-time rebuilds the index, the end it named before goes dormant again and its feed is deleted.
+its `back` is set. What stands in it still belongs to that sector alone. An end that names its own
+front as its back is a dormant warp end, skipped without a warning, and it becomes a warp once a
+portal links to it. Several dormant ends and one gate that names one of them in `link` make a
+dial: setting the gate's `VisPortal.link` at run time rebuilds the index, the end it named before
+goes dormant again and its feed is deleted.
 Give the gate the same `back` as its front, so it is dormant too while its `link` is 0.
 
 ```

@@ -2,8 +2,9 @@
  * @file portal/mover.c
  * @brief Portals and occluders that movers of the sector index carry (src/view/sector_mover.c).
  *
- * A mover is an entity with DynamicTransform, such as a ship. What it carries is built where the
- * mover stands, its rest, and kept in the rest arrays of the index.
+ * A mover is an entity with DynamicTransform, such as a ship. What it carries is kept at the rest
+ * of the mover, where it stood when the index was built but not turned, in the rest arrays of the
+ * index.
  *
  * Point queries bring the point into the rest instead of moving the outlines. The portals, the
  * occluders, the sectors' box and the boxes the cull pass tests are placed where the mover is.
@@ -32,22 +33,53 @@ static void box_portal_movers_keep(
     }
 }
 
+/** Bring an occluder along with its mover.
+ *
+ * @param m The transform to apply
+ * @param from The occluder
+ * @param o The occluder, receives its center and normal
+ */
+static void box_portal_mover_occluder(
+    mat4 m,
+    const box_portal_occluder_t *from,
+    box_portal_occluder_t *o)
+{
+    glm_mat4_mulv3(m, ECS_CONST_CAST(float*, from->center), 1.0f, o->center);
+    glm_mat4_mulv3(m, ECS_CONST_CAST(float*, from->normal), 0.0f, o->normal);
+    glm_vec3_normalize(o->normal);
+}
+
 void box_portal_movers_rest(
     box_portal_index_t *index)
 {
+    const box_sector_mover_t *movers = ecs_vec_first_t(&index->sector->movers,
+        box_sector_mover_t);
+    const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
+    const box_portal_occluder_t *occluders = ecs_vec_first_t(&index->occluders,
+        box_portal_occluder_t);
+    int32_t i;
+
     box_portal_movers_keep(&index->portals, &index->rest_portals,
         ECS_SIZEOF(box_portal_portal_t));
     box_portal_movers_keep(&index->occluders, &index->rest_occluders,
         ECS_SIZEOF(box_portal_occluder_t));
+
+    for (i = 0; i < ecs_vec_count(&index->portals); i ++) {
+        if (portals[i].mover >= 0) {
+            box_portal_mover_portal(ECS_CONST_CAST(vec4*, movers[portals[i].mover].inverse),
+                &portals[i], ecs_vec_get_t(&index->rest_portals, box_portal_portal_t, i));
+        }
+    }
+
+    for (i = 0; i < ecs_vec_count(&index->occluders); i ++) {
+        if (occluders[i].mover >= 0) {
+            box_portal_mover_occluder(ECS_CONST_CAST(vec4*, movers[occluders[i].mover].inverse),
+                &occluders[i], ecs_vec_get_t(&index->rest_occluders, box_portal_occluder_t, i));
+        }
+    }
 }
 
-/** Place a portal at the transform of its mover.
- *
- * @param m The transform from the rest to where the mover is
- * @param r The portal at the rest
- * @param p The portal, receives its corners, axes, plane and box
- */
-static void box_portal_mover_portal(
+void box_portal_mover_portal(
     mat4 m,
     const box_portal_portal_t *r,
     box_portal_portal_t *p)
@@ -102,11 +134,7 @@ void box_portal_movers_place(
         const box_portal_occluder_t *r = &rest_occluders[i];
 
         if (o->mover >= 0) {
-            glm_mat4_mulv3(ECS_CONST_CAST(vec4*, movers[o->mover].delta),
-                ECS_CONST_CAST(float*, r->center), 1.0f, o->center);
-            glm_mat4_mulv3(ECS_CONST_CAST(vec4*, movers[o->mover].delta),
-                ECS_CONST_CAST(float*, r->normal), 0.0f, o->normal);
-            glm_vec3_normalize(o->normal);
+            box_portal_mover_occluder(ECS_CONST_CAST(vec4*, movers[o->mover].delta), r, o);
         }
     }
 

@@ -286,6 +286,7 @@ static void box_sector_index_sectors(
             a->entity = it.entities[i];
             a->scene = box_view_scene_of(world, it.entities[i]);
             a->mover = box_sector_mover_slot(world, index, it.entities[i]);
+            box_sector_mover_frame(index, a->mover, frame);
             a->point_first = ecs_vec_count(&index->points);
             a->point_count = count;
             a->min[0] = a->min[1] = FLT_MAX;

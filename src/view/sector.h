@@ -59,12 +59,14 @@ typedef struct box_sector_box_t {
 /** An entity with DynamicTransform that carries sectors of the index, or what
  * other indexes place on it, such as portals and occluders.
  *
- * What it carries is kept as it was when the index was built, its rest, in the rest arrays of
- * the index; the arrays the traversal reads hold it placed where the mover is now.
+ * What it carries is kept at its rest, where the mover stood when the index was built but not
+ * turned, in the rest arrays of the index; the arrays the traversal reads hold it placed where
+ * the mover is now.
  */
 typedef struct box_sector_mover_t {
     ecs_entity_t entity;    /**< The mover */
-    mat4 rest;              /**< Its world transform when the index was built */
+    mat4 rest;              /**< Its world transform when the index was built, without its
+                             *   rotation */
     mat4 placed;            /**< Its world transform when what it carries was last placed */
     mat4 delta;             /**< From the rest to where it is: placed times inverse rest */
     mat4 inverse;           /**< From where it is to the rest: the inverse of delta */
@@ -194,7 +196,8 @@ void box_sector_owner_set(
     ecs_entity_t owner,
     uint32_t code);
 
-/** Keep the rest of the sectors and boxes of a freshly built index.
+/** Keep the rest of the sectors and boxes of a freshly built index, built at the rest of their
+ * movers, and place them where the movers are.
  *
  * @param index The index
  */
@@ -340,7 +343,8 @@ ecs_entity_t box_sector_mover_of(
     ecs_entity_t e);
 
 /** Get the slot of the mover that carries an entity in the movers of an index, adding the mover
- * at its current transform when it is not there yet.
+ * at its current transform when it is not there yet: at the identity while that is all zero, as it
+ * is until the transforms of movers are computed the first time.
  *
  * @param world The world
  * @param index The index
@@ -351,6 +355,17 @@ int32_t box_sector_mover_slot(
     const ecs_world_t *world,
     box_sector_index_t *index,
     ecs_entity_t e);
+
+/** Bring the frame of an entity from where its mover is into the rest of the mover.
+ *
+ * @param index The index
+ * @param slot Slot of the mover (box_sector_mover_slot), -1 to leave the frame as it is
+ * @param frame The world transform of the entity, receives it at the rest
+ */
+void box_sector_mover_frame(
+    const box_sector_index_t *index,
+    int32_t slot,
+    mat4 frame);
 
 /** Bring a world point into the rest of the mover of a sector: the point itself for a sector
  * whose mover is at its rest or that does not move.
