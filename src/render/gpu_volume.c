@@ -6,8 +6,8 @@
  * maps, bound as group 3 of the forward pass with the probe buffer the view shows. Views
  * without a volume bind a 1x1x1 volume that keeps the hemisphere.
  *
- * Group 3 binds a second volume at 4 to 7, the space grid of the view: the 1x1x1 volume for
- * none. The group of a volume with a space grid is kept until a volume is created or freed.
+ * Group 3 binds a second volume at 4 to 7, the sector grid of the view: the 1x1x1 volume for
+ * none. The group of a volume with a sector grid is kept until a volume is created or freed.
  */
 
 #include "gpu_environment.h"
@@ -152,25 +152,25 @@ static void box_gpu_volume_entries(
     };
 }
 
-/** Create the bind group of a volume and the space grid sampled with it.
+/** Create the bind group of a volume and the sector grid sampled with it.
  *
  * @param gpu The backend
  * @param scene The volume at 0 to 3
  * @param scene_buffer Its probe buffer
- * @param space The space grid at 4 to 7
- * @param space_buffer Its probe buffer
+ * @param sector The sector grid at 4 to 7
+ * @param sector_buffer Its probe buffer
  * @return The group
  */
 static WGPUBindGroup box_gpu_volume_group_new(
     box_gpu_t *gpu,
     const box_gpu_volume_t *scene,
     uint32_t scene_buffer,
-    const box_gpu_volume_t *space,
-    uint32_t space_buffer)
+    const box_gpu_volume_t *sector,
+    uint32_t sector_buffer)
 {
     WGPUBindGroupEntry entries[8];
     box_gpu_volume_entries(scene, scene_buffer, 0, entries);
-    box_gpu_volume_entries(space, space_buffer, 4, &entries[4]);
+    box_gpu_volume_entries(sector, sector_buffer, 4, &entries[4]);
     WGPUBindGroupDescriptor desc = {
         .layout = gpu->probe_volumes->layout,
         .entryCount = 8,
@@ -180,7 +180,7 @@ static WGPUBindGroup box_gpu_volume_group_new(
     return wgpuDeviceCreateBindGroup(gpu->device, &desc);
 }
 
-/** Release the groups of the volumes with space grids, before a volume they bind goes.
+/** Release the groups of the volumes with sector grids, before a volume they bind goes.
  *
  * @param gpu The backend
  */
@@ -197,7 +197,7 @@ static void box_gpu_volume_pairs_clear(
 }
 
 /** Create a volume with its buffers and a bind group per probe buffer, which binds the 1x1x1
- * volume as its space grid.
+ * volume as its sector grid.
  *
  * @param gpu The backend
  * @param count Probes of the volume
@@ -235,8 +235,8 @@ WGPUBindGroup box_gpu_volume_pair(
     box_gpu_t *gpu,
     const box_gpu_volume_t *scene,
     uint32_t scene_buffer,
-    const box_gpu_volume_t *space,
-    uint32_t space_buffer)
+    const box_gpu_volume_t *sector,
+    uint32_t sector_buffer)
 {
     box_gpu_volume_pair_t *pair = NULL;
     int32_t i;
@@ -244,8 +244,8 @@ WGPUBindGroup box_gpu_volume_pair(
     ecs_vec_t *pairs = &gpu->probe_volumes->pairs;
     for (i = 0; i < ecs_vec_count(pairs) && !pair; i ++) {
         box_gpu_volume_pair_t *p = ecs_vec_get_t(pairs, box_gpu_volume_pair_t, i);
-        if (p->scene == scene && p->scene_buffer == (scene_buffer & 1u) && p->space == space &&
-            p->space_buffer == (space_buffer & 1u))
+        if (p->scene == scene && p->scene_buffer == (scene_buffer & 1u) && p->sector == sector &&
+            p->sector_buffer == (sector_buffer & 1u))
         {
             pair = p;
         }
@@ -255,10 +255,10 @@ WGPUBindGroup box_gpu_volume_pair(
         pair = ecs_vec_append_t(NULL, &gpu->probe_volumes->pairs, box_gpu_volume_pair_t);
         pair->scene = scene;
         pair->scene_buffer = scene_buffer & 1u;
-        pair->space = space;
-        pair->space_buffer = space_buffer & 1u;
-        pair->group = box_gpu_volume_group_new(gpu, scene, pair->scene_buffer, space,
-            pair->space_buffer);
+        pair->sector = sector;
+        pair->sector_buffer = sector_buffer & 1u;
+        pair->group = box_gpu_volume_group_new(gpu, scene, pair->scene_buffer, sector,
+            pair->sector_buffer);
     }
 
     return pair->group;
@@ -355,7 +355,7 @@ done:
 }
 
 /** Write the uniforms of the grid of a volume, its first probe relative to the render origin.
- * A space grid keeps its first probe in the frame of its rows, which take positions relative to
+ * A sector grid keeps its first probe in the frame of its rows, which take positions relative to
  * the render origin.
  *
  * @param gpu The backend
@@ -426,7 +426,7 @@ static void box_gpu_volume_write(
     v->spacing = desc->spacing;
     v->turned = desc->turned;
     ecs_os_memcpy(v->frame.rows, desc->rows, ECS_SIZEOF(v->frame.rows));
-    ecs_os_memcpy(v->frame.space, desc->space, ECS_SIZEOF(v->frame.space));
+    ecs_os_memcpy(v->frame.sector, desc->sector, ECS_SIZEOF(v->frame.sector));
     ecs_os_memcpy(v->frame.portals, desc->portals, ECS_SIZEOF(v->frame.portals));
     for (k = 0; k < 3; k ++) {
         v->origin[k] = desc->origin[k];
@@ -585,7 +585,7 @@ void box_gpu_volume_apply(
         desc->op == BOX_RENDER_VOLUME_FRAME)
     {
         ecs_os_memcpy(v->frame.rows, desc->rows, ECS_SIZEOF(v->frame.rows));
-        ecs_os_memcpy(v->frame.space, desc->space, ECS_SIZEOF(v->frame.space));
+        ecs_os_memcpy(v->frame.sector, desc->sector, ECS_SIZEOF(v->frame.sector));
         ecs_os_memcpy(v->frame.portals, desc->portals, ECS_SIZEOF(v->frame.portals));
         box_gpu_volume_grid(gpu, v);
         goto done;
@@ -641,14 +641,15 @@ WGPUBindGroup box_gpu_volume_group(
     box_gpu_volume_t *volume = v->volume
         ? ecs_map_get_deref(&gpu->probe_volumes->map, box_gpu_volume_t, v->volume)
         : NULL;
-    box_gpu_volume_t *space = v->space_volume
-        ? ecs_map_get_deref(&gpu->probe_volumes->map, box_gpu_volume_t, v->space_volume)
+    box_gpu_volume_t *sector = v->sector_volume
+        ? ecs_map_get_deref(&gpu->probe_volumes->map, box_gpu_volume_t, v->sector_volume)
         : NULL;
     WGPUBindGroup result = volume
         ? volume->group[v->volume_buffer & 1u]
         : gpu->probe_volumes->none->group[0];
-    if (space) {
-        result = box_gpu_volume_pair(gpu, volume, v->volume_buffer, space, v->space_volume_buffer);
+    if (sector) {
+        result = box_gpu_volume_pair(gpu, volume, v->volume_buffer, sector,
+            v->sector_volume_buffer);
     }
 
     return result;

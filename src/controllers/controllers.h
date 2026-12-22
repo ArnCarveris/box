@@ -630,7 +630,7 @@ bool box_collider_cast(
     vec3 normal);
 
 /** Find the shapes of a body's scene whose bounds overlap a box, the shapes under movers
- * included, that the body's space admits as it collides (box_move_space_admits).
+ * included, that the body's sector admits as it collides (box_move_sector_admits).
  *
  * @param world The world
  * @param body The body

@@ -50,8 +50,8 @@ done:
  * Every mesh binds the groups its forward draw binds: the material group of its batch, the
  * instance group with the shading stream and the volume group of the view, which vs reads.
  *
- * A view with portal regions draws its spaces level by level in its early pass: the marks of a
- * level, then its batches, each tested against the region of its space. Its late pass finds the
+ * A view with portal regions draws its sectors level by level in its early pass: the marks of a
+ * level, then its batches, each tested against the region of its sector. Its late pass finds the
  * marks in the stencil, so it only tests. The forward pass draws the grass blades.
  *
  * @param gpu The backend

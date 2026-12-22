@@ -1,5 +1,5 @@
 using box.transform
-using box.space
+using box.view
 using box.portal
 using box.geometry
 using box.material
@@ -7,7 +7,7 @@ using box.material
 // The L-corridor, from the hall north and then east to the storage and the atrium.
 // Positions are in the bunker's space; the interior's contents are its children, which it owns.
 template BunkerCorridorInterior : ConstructionPart {
-  VisSpace: {
+  Sector: {
     ambient: {0.012, 0.014, 0.018},
     hub: {0, 1.8, 20.5}
   }
@@ -42,7 +42,7 @@ template BunkerCorridorInterior : ConstructionPart {
 
   // Lights
   BunkerLamp light_6(
-    space: room,
+    sector: room,
     model: BunkerModel_coldLamp,
     color: {179, 217, 255},
     intensity: 8,
@@ -52,7 +52,7 @@ template BunkerCorridorInterior : ConstructionPart {
   }
 
   BunkerLamp light_7(
-    space: room,
+    sector: room,
     model: BunkerModel_coldLamp,
     color: {179, 217, 255},
     intensity: 8,
@@ -62,7 +62,7 @@ template BunkerCorridorInterior : ConstructionPart {
   }
 
   BunkerLamp light_8(
-    space: room,
+    sector: room,
     model: BunkerModel_coldLamp,
     color: {179, 217, 255},
     intensity: 8,
@@ -72,7 +72,7 @@ template BunkerCorridorInterior : ConstructionPart {
   }
 
   BunkerLamp light_9(
-    space: room,
+    sector: room,
     model: BunkerModel_coldLamp,
     color: {179, 217, 255},
     intensity: 8,
@@ -82,7 +82,7 @@ template BunkerCorridorInterior : ConstructionPart {
   }
 
   BunkerLamp light_10(
-    space: room,
+    sector: room,
     model: BunkerModel_coldLamp,
     color: {179, 217, 255},
     intensity: 8,
@@ -93,7 +93,7 @@ template BunkerCorridorInterior : ConstructionPart {
 
   // Signal: pulse
   BunkerLamp light_11(
-    space: room,
+    sector: room,
     model: BunkerModel_redBeacon,
     color: {255, 51, 26},
     intensity: 8.8,
@@ -112,8 +112,8 @@ template BunkerCorridorInterior : ConstructionPart {
   }
 }
 
-// The corridor's outside: the exterior faces of its walls and its roof, which the outdoors owns (no room
-// above them); the room holds it beside its interior, not in it
+// The corridor's outside: the exterior faces of its walls and its roof, which the outdoors owns (no
+// room above them); the room holds it beside its interior, not in it
 template BunkerCorridorExterior : ConstructionPart {
   corridor_ext_1_xp : BunkerMat_concrete { Position: {1.6, 1.6, 14.5}; Rotation: {0, 1.5708, 0}; Quad: {9, 3.2} }
   corridor_ext_1_top : BunkerMat_concrete { Position: {1.55, 3.2, 14.5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 9} }

@@ -222,11 +222,11 @@ void box_gpu_light_init(
         .usage = WGPUBufferUsage_Storage,
         .size = sizeof(box_render_clip_t)
     });
-    l->no_spaces = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+    l->no_sectors = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
         .usage = WGPUBufferUsage_Uniform,
-        .size = BOX_GPU_SPACES_SIZE
+        .size = BOX_GPU_SECTORS_SIZE
     });
-    ecs_vec_init_t(NULL, &l->space_views, const box_render_view_t*, 0);
+    ecs_vec_init_t(NULL, &l->sector_views, const box_render_view_t*, 0);
 }
 
 void box_gpu_light_fini(
@@ -240,9 +240,9 @@ void box_gpu_light_fini(
     box_gpu_compute_set_release(&l->cluster);
     BOX_GPU_RELEASE(l->none, wgpuBufferRelease);
     BOX_GPU_RELEASE(l->no_clips, wgpuBufferRelease);
-    BOX_GPU_RELEASE(l->no_spaces, wgpuBufferRelease);
-    BOX_GPU_RELEASE(l->space_buffer, wgpuBufferRelease);
-    ecs_vec_fini_t(NULL, &l->space_views, const box_render_view_t*);
+    BOX_GPU_RELEASE(l->no_sectors, wgpuBufferRelease);
+    BOX_GPU_RELEASE(l->sector_buffer, wgpuBufferRelease);
+    ecs_vec_fini_t(NULL, &l->sector_views, const box_render_view_t*);
     BOX_GPU_RELEASE(l->no_probes, wgpuBufferRelease);
     BOX_GPU_RELEASE(l->cluster_pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(l->cluster_layout, wgpuBindGroupLayoutRelease);
@@ -743,63 +743,63 @@ done:
     return;
 }
 
-void box_gpu_light_spaces(
+void box_gpu_light_sectors(
     box_gpu_t *gpu,
     const box_render_packet_t *packet)
 {
     box_gpu_lights_t *l = gpu->lights;
-    int32_t i, count = ecs_vec_count(&l->space_views), capacity = l->space_capacity;
+    int32_t i, count = ecs_vec_count(&l->sector_views), capacity = l->sector_capacity;
     vec4 zero = {0, 0, 0, 0};
 
-    if (count > capacity || !l->space_buffer) {
+    if (count > capacity || !l->sector_buffer) {
         capacity = capacity ? capacity : 2;
         while (capacity < count) {
             capacity *= 2;
         }
 
-        if (l->space_buffer) {
-            wgpuBufferRelease(l->space_buffer);
+        if (l->sector_buffer) {
+            wgpuBufferRelease(l->sector_buffer);
         }
 
-        l->space_capacity = capacity;
-        l->space_buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+        l->sector_capacity = capacity;
+        l->sector_buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
             .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
-            .size = (uint64_t)capacity * BOX_GPU_SPACES_SIZE
+            .size = (uint64_t)capacity * BOX_GPU_SECTORS_SIZE
         });
     }
 
     for (i = 0; i < count; i ++) {
-        const box_render_view_t *v = *ecs_vec_get_t(&l->space_views,
+        const box_render_view_t *v = *ecs_vec_get_t(&l->sector_views,
             const box_render_view_t*, i);
-        uint64_t offset = (uint64_t)i * BOX_GPU_SPACES_SIZE;
-        bool block = v->space_count > 0 &&
-            (uint64_t)v->space_count * sizeof(vec4) <= BOX_GPU_SPACES_SIZE &&
-            v->space_first + v->space_count <= ecs_vec_count(&packet->spaces);
+        uint64_t offset = (uint64_t)i * BOX_GPU_SECTORS_SIZE;
+        bool block = v->sector_count > 0 &&
+            (uint64_t)v->sector_count * sizeof(vec4) <= BOX_GPU_SECTORS_SIZE &&
+            v->sector_first + v->sector_count <= ecs_vec_count(&packet->sectors);
 
         if (block) {
-            wgpuQueueWriteBuffer(gpu->queue, l->space_buffer, offset,
-                ecs_vec_get_t(&packet->spaces, vec4, v->space_first),
-                (size_t)v->space_count * sizeof(vec4));
+            wgpuQueueWriteBuffer(gpu->queue, l->sector_buffer, offset,
+                ecs_vec_get_t(&packet->sectors, vec4, v->sector_first),
+                (size_t)v->sector_count * sizeof(vec4));
         } else {
-            wgpuQueueWriteBuffer(gpu->queue, l->space_buffer, offset, zero, sizeof(vec4));
+            wgpuQueueWriteBuffer(gpu->queue, l->sector_buffer, offset, zero, sizeof(vec4));
         }
     }
 }
 
-/** Find the slot of the space buffer that holds the shading block of a view.
+/** Find the slot of the sector buffer that holds the shading block of a view.
  *
  * @param gpu The backend
  * @param v The view
  * @return The slot, -1 for a view without one in this target
  */
-static int32_t box_gpu_light_space_slot(
+static int32_t box_gpu_light_sector_slot(
     const box_gpu_t *gpu,
     const box_render_view_t *v)
 {
     const box_gpu_lights_t *l = gpu->lights;
     int32_t i, result = -1;
-    for (i = 0; i < ecs_vec_count(&l->space_views) && result < 0 && l->space_buffer; i ++) {
-        if (*ecs_vec_get_t(&l->space_views, const box_render_view_t*, i) == v) {
+    for (i = 0; i < ecs_vec_count(&l->sector_views) && result < 0 && l->sector_buffer; i ++) {
+        if (*ecs_vec_get_t(&l->sector_views, const box_render_view_t*, i) == v) {
             result = i;
         }
     }
@@ -856,8 +856,8 @@ WGPUBindGroupLayout box_gpu_light_layout(
             BOX_RENDER_WATER_WAVE_SETS * sizeof(box_render_water_waves_t)),
         [BOX_GPU_FOG_GRID_BINDING] = box_gpu_entry_texture(BOX_GPU_FOG_GRID_BINDING,
             WGPUShaderStage_Fragment, WGPUTextureSampleType_Float, WGPUTextureViewDimension_3D),
-        [BOX_GPU_SPACES_BINDING] = box_gpu_entry_uniform(BOX_GPU_SPACES_BINDING,
-            WGPUShaderStage_Fragment, BOX_GPU_SPACES_SIZE),
+        [BOX_GPU_SECTORS_BINDING] = box_gpu_entry_uniform(BOX_GPU_SECTORS_BINDING,
+            WGPUShaderStage_Fragment, BOX_GPU_SECTORS_SIZE),
         [BOX_GPU_GROUND_BINDING] = box_gpu_entry_texture(BOX_GPU_GROUND_BINDING,
             WGPUShaderStage_Fragment, WGPUTextureSampleType_UnfilterableFloat,
             WGPUTextureViewDimension_2D)
@@ -906,7 +906,7 @@ static void box_gpu_light_entries(
         &gpu->buffers, box_gpu_buffer_t, BOX_RENDER_BUFFER_CLIPS);
     WGPUBuffer tiles = NULL;
     const box_gpu_atlas_t *atlas = t ? box_gpu_atlas_of(gpu, v, &tiles) : NULL;
-    int32_t space = box_gpu_light_space_slot(gpu, v);
+    int32_t sector = box_gpu_light_sector_slot(gpu, v);
     const box_gpu_buffer_t *waves = ecs_map_get_deref(
         &gpu->buffers, box_gpu_buffer_t, BOX_RENDER_BUFFER_WATER_WAVES);
     WGPUBindGroupEntry entries[BOX_GPU_VIEW_BINDINGS] = {
@@ -958,11 +958,11 @@ static void box_gpu_light_entries(
             .buffer = waves ? waves->buffer : gpu->no_water_waves,
             .size = BOX_RENDER_WATER_WAVE_SETS * sizeof(box_render_water_waves_t)
         },
-        [BOX_GPU_SPACES_BINDING] = {
-            .binding = BOX_GPU_SPACES_BINDING,
-            .buffer = space >= 0 ? gpu->lights->space_buffer : gpu->lights->no_spaces,
-            .offset = space >= 0 ? (uint64_t)space * BOX_GPU_SPACES_SIZE : 0,
-            .size = BOX_GPU_SPACES_SIZE
+        [BOX_GPU_SECTORS_BINDING] = {
+            .binding = BOX_GPU_SECTORS_BINDING,
+            .buffer = sector >= 0 ? gpu->lights->sector_buffer : gpu->lights->no_sectors,
+            .offset = sector >= 0 ? (uint64_t)sector * BOX_GPU_SECTORS_SIZE : 0,
+            .size = BOX_GPU_SECTORS_SIZE
         }
     };
     box_gpu_atmosphere_bindings(gpu, t, v, &entries[9]);

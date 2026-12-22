@@ -3,8 +3,8 @@
  * @brief The portal-room index, traversal and visibility block of box.portal, shared with box
  * modules.
  *
- * The index holds the spaces, portals and occluders of every scene in world space. A traversal
- * starts in the space of the eye and reaches the other spaces, and the outdoors (space 0), only
+ * The index holds the sectors, portals and occluders of every scene in world space. A traversal
+ * starts in the sector of the eye and reaches the other sectors, and the outdoors (sector 0), only
  * through open portals. The visibility block packs what it saw for the cull pass.
  */
 
@@ -12,7 +12,7 @@
 #define BOX_PORTAL_PRIVATE_H
 
 #include <box.h>
-#include "../space/space.h"
+#include "../view/sector.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -40,8 +40,8 @@ extern "C" {
 /** Planes of an entry in a visibility block: its hull and the plane of its portal */
 #define BOX_PORTAL_BLOCK_PLANES (8)
 
-/** Entries of one space in a visibility block at most; a space seen through more is seen whole */
-#define BOX_PORTAL_BLOCK_SPACE_ENTRIES (4)
+/** Entries of one sector in a visibility block at most; a sector seen through more is seen whole */
+#define BOX_PORTAL_BLOCK_SECTOR_ENTRIES (4)
 
 /** vec4 of a visibility block at most, the size the cull pass binds */
 #define BOX_PORTAL_BLOCK_MAX (2048)
@@ -56,13 +56,13 @@ typedef struct box_portal_warp_t {
     dvec3 to;               /**< World center of end b */
 } box_portal_warp_t;
 
-/** An opening of the index: a rectangle in world space between two spaces */
+/** An opening of the index: a rectangle in world space between two sectors */
 typedef struct box_portal_portal_t {
     ecs_entity_t entity;    /**< Entity with the VisPortal */
     ecs_entity_t scene;     /**< Scene of the entity, 0 for the default scene */
     vec3 verts[4];          /**< Corners, in order around the rectangle */
     vec3 center;            /**< Center */
-    vec3 normal;            /**< Unit normal, from the front space toward the back space */
+    vec3 normal;            /**< Unit normal, from the front sector toward the back sector */
     vec3 right;             /**< Unit direction of its width */
     vec3 up;                /**< Unit direction of its height */
     float d;                /**< Plane offset: normal . p + d is 0 on the plane */
@@ -70,8 +70,8 @@ typedef struct box_portal_portal_t {
     float height;           /**< Height */
     vec3 min;               /**< Smallest corner of the box around it */
     vec3 max;               /**< Largest corner of the box around it */
-    int32_t front;          /**< Space behind the normal, 0 for the outdoors */
-    int32_t back;           /**< Space the normal points into, 0 for the outdoors */
+    int32_t front;          /**< Sector behind the normal, 0 for the outdoors */
+    int32_t back;           /**< Sector the normal points into, 0 for the outdoors */
     float open;             /**< How far it is open, 0 shut to 1 open */
     PortalSlide slide;      /**< Way its cover slid when it is partly open */
     VisPortal source;       /**< Its component when the index was built or last updated */
@@ -81,8 +81,8 @@ typedef struct box_portal_portal_t {
     int32_t mover;          /**< Slot of the mover that carries it, -1 when it does not move */
     dvec3 origin;           /**< Center in f64 world space */
     int32_t link;           /**< Portal at the other end of its warp, -1 when it is no warp. A
-                             *   warp's back is the front of its link, the space it leads to,
-                             *   and no space lists it in the links */
+                             *   warp's back is the front of its link, the sector it leads to,
+                             *   and no sector lists it in the links */
     box_portal_warp_t warp; /**< From it to its link, when it is a warp */
 } box_portal_portal_t;
 
@@ -90,7 +90,7 @@ typedef struct box_portal_portal_t {
 typedef struct box_portal_occluder_t {
     ecs_entity_t entity;    /**< Entity with the VisOccluder */
     ecs_entity_t scene;     /**< Scene of the entity, 0 for the default scene */
-    int32_t space;          /**< Space that owns it (box_portal_space_owned), else the one that
+    int32_t sector;         /**< Sector that owns it (box_portal_sector_owned), else the one that
                              *   holds its center, 0 for the outdoors */
     vec3 center;            /**< Center */
     vec3 normal;            /**< Unit normal */
@@ -99,20 +99,20 @@ typedef struct box_portal_occluder_t {
     int32_t mover;          /**< Slot of the mover that carries it, -1 when it does not move */
 } box_portal_occluder_t;
 
-/** The portals of one space in the links of the index */
+/** The portals of one sector in the links of the index */
 typedef struct box_portal_links_t {
     int32_t first;          /**< First of its portals in the links of the index */
     int32_t count;          /**< Portals on its sides */
 } box_portal_links_t;
 
-/** The portals and occluders of a world, in world space, between the spaces of its space index */
+/** The portals and occluders of a world, in world space, between the sectors of its sector index */
 typedef struct box_portal_index_t {
-    box_space_index_t *space; /**< The space index, set by box_portal_index */
+    box_sector_index_t *sector; /**< The sector index, set by box_portal_index */
     ecs_vec_t portals;      /**< box_portal_portal_t */
     ecs_vec_t dormant;      /**< box_portal_portal_t, the dormant warp ends: no openings, only
                              *   the owners of what stands in them, for their front */
-    ecs_vec_t links;        /**< int32_t, the portals of each space */
-    ecs_vec_t space_links;  /**< box_portal_links_t, by space index: its portals in links */
+    ecs_vec_t links;        /**< int32_t, the portals of each sector */
+    ecs_vec_t sector_links; /**< box_portal_links_t, by sector index: its portals in links */
     ecs_vec_t occluders;    /**< box_portal_occluder_t */
     ecs_vec_t rest_portals; /**< box_portal_portal_t, the portals at the rest of their movers */
     ecs_vec_t rest_occluders; /**< box_portal_occluder_t, the occluders at the rest of their
@@ -123,25 +123,25 @@ typedef struct box_portal_index_t {
     ecs_query_t *occluder_query; /**< Entities with VisOccluder */
     ecs_map_t frozen;       /**< box_portal_frozen_t of the views that keep a frozen traversal,
                              *   keyed by the view entity */
-    ecs_map_t seen;         /**< Space entities a view saw, or saw a portal into, since the
+    ecs_map_t seen;         /**< Sector entities a view saw, or saw a portal into, since the
                              *   streams last looked; kept across builds */
-    int32_t space_builds;   /**< builds of the space index when it was built */
-    int32_t space_placements; /**< placements of the space index when its movers last placed
+    int32_t sector_builds;  /**< builds of the sector index when it was built */
+    int32_t sector_placements; /**< placements of the sector index when its movers last placed
                                *   it */
-    int32_t space_statuses; /**< statuses of the space index when its portals last opened */
+    int32_t sector_statuses; /**< statuses of the sector index when its portals last opened */
     bool dirty;             /**< A component or a transform changed since it was built */
     int32_t builds;         /**< Times it was built */
 } box_portal_index_t;
 
-/** Get the portals of a space.
+/** Get the portals of a sector.
  *
  * @param index The index
- * @param space Index of the space
+ * @param sector Index of the sector
  * @return Its first portal in the links of the index and their count
  */
-box_portal_links_t box_portal_space_links(
+box_portal_links_t box_portal_sector_links(
     const box_portal_index_t *index,
-    int32_t space);
+    int32_t sector);
 
 /** Singleton through which the functions below find the index of a world */
 typedef struct PortalIndex {
@@ -153,22 +153,22 @@ extern ECS_COMPONENT_DECLARE(PortalIndex);
 /** The eye and the frustum a traversal starts with */
 typedef struct box_portal_camera_t {
     vec3 eye;               /**< World position of the eye */
-    int32_t space;          /**< Space the eye is in, kept while it holds the eye; -1 to find
+    int32_t sector;         /**< Sector the eye is in, kept while it holds the eye; -1 to find
                              *   it from the eye */
-    bool pinned;            /**< The eye is in space wherever it stands (PortalFeedEye) */
+    bool pinned;            /**< The eye is in sector wherever it stands (PortalFeedEye) */
     vec4 planes[6];         /**< World space planes of the frustum, inside where non negative;
                              *   the last two bound the depth */
 } box_portal_camera_t;
 
-/** A space as seen through a chain of portals */
+/** A sector as seen through a chain of portals */
 typedef struct box_portal_entry_t {
-    int32_t space;          /**< Index of the space, 0 for the outdoors */
-    int32_t parent;         /**< Entry it was reached from, -1 for the space of the eye */
-    int32_t via;            /**< Portal it was reached through, -1 for the space of the eye */
-    int32_t depth;          /**< Portals between the eye and the space */
-    bool from_front;        /**< The portal was crossed from its front space */
+    int32_t sector;         /**< Index of the sector, 0 for the outdoors */
+    int32_t parent;         /**< Entry it was reached from, -1 for the sector of the eye */
+    int32_t via;            /**< Portal it was reached through, -1 for the sector of the eye */
+    int32_t depth;          /**< Portals between the eye and the sector */
+    bool from_front;        /**< The portal was crossed from its front sector */
     bool sky_only;          /**< Only the sky is seen in it: nothing is looked on through */
-    bool whole;             /**< It has the frustum of the camera: the space of the eye and what
+    bool whole;             /**< It has the frustum of the camera: the sector of the eye and what
                              *   an opening the eye stands in leads to */
     bool standing;          /**< The eye stands in the opening of the portal it was reached
                              *   through; a pass_through entry is whole without it */
@@ -181,16 +181,16 @@ typedef struct box_portal_entry_t {
 /** What a traversal saw */
 typedef struct box_portal_vis_t {
     ecs_entity_t scene;     /**< Scene that was traversed */
-    int32_t root;           /**< Index of the space that holds the eye, 0 for the outdoors */
+    int32_t root;           /**< Index of the sector that holds the eye, 0 for the outdoors */
     ecs_vec_t entries;      /**< box_portal_entry_t, parents before their children */
     ecs_vec_t pending;      /**< box_portal_entry_t still to visit, empty after a traversal */
     int32_t tested;         /**< Portals it looked at */
     int32_t passed;         /**< Portals it looked through */
     int32_t closed;         /**< Portals that were closed */
     int32_t occluded;       /**< Portals an occluder hid */
-    bool sky;               /**< The outdoors or an apart space is seen: the sky shows */
-    bool truncated;         /**< It ran out of entries: spaces it did not reach may be seen */
-    ecs_vec_t wanted;       /**< int32_t, spaces that are not Loaded behind portals that face
+    bool sky;               /**< The outdoors or an apart sector is seen: the sky shows */
+    bool truncated;         /**< It ran out of entries: sectors it did not reach may be seen */
+    ecs_vec_t wanted;       /**< int32_t, sectors that are not Loaded behind portals that face
                              *   the eye within the frustum, open or not */
 } box_portal_vis_t;
 
@@ -209,39 +209,40 @@ const box_portal_index_t* box_portal_index(
 void box_portal_index_import(
     ecs_world_t *world);
 
-/** Portals a walk along a segment passes at most (box_portal_index_space_walk) */
+/** Portals a walk along a segment passes at most (box_portal_index_sector_walk) */
 #define BOX_PORTAL_WALK_MAX (8)
 
-/** Walk a point along a segment from a space: it changes space at each open portal of its space
+/** Walk a point along a segment from a sector: it changes sector at each open portal of its sector
  * it passes from its side, nearest first, and is never looked up by position, so it stays in its
- * space where that shares a position with another.
+ * sector where that shares a position with another.
  *
  * @param index The index
  * @param scene The scene, 0 for the default scene
  * @param from Start of the segment, in world space
  * @param to End of the segment, in world space
- * @param current Space at from, -1 for none
- * @return Space at to, current when it passed no portal
+ * @param current Sector at from, -1 for none
+ * @return Sector at to, current when it passed no portal
  */
-int32_t box_portal_index_space_walk(
+int32_t box_portal_index_sector_walk(
     const box_portal_index_t *index,
     ecs_entity_t scene,
     const float *from,
     const float *to,
     int32_t current);
 
-/** Follow a point that moved from one position to another into its space: it changes space
- * where the segment passes an open portal of its space from its side (box_portal_index_space_walk),
- * and stays in its space while that holds it, else it is looked up (a teleport).
+/** Follow a point that moved from one position to another into its sector: it changes sector
+ * where the segment passes an open portal of its sector from its side
+ * (box_portal_index_sector_walk), and stays in its sector while that holds it, else it is looked up
+ * (a teleport).
  *
  * @param index The index
  * @param scene The scene, 0 for the default scene
  * @param from Where the point was, in world space
  * @param to Where it is now, in world space
- * @param current Space it was in at from
- * @return Space it is in at to
+ * @param current Sector it was in at from
+ * @return Sector it is in at to
  */
-int32_t box_portal_index_space_follow(
+int32_t box_portal_index_sector_follow(
     const box_portal_index_t *index,
     ecs_entity_t scene,
     const float *from,
@@ -357,7 +358,7 @@ void box_portal_vis_copy(
     box_portal_vis_t *dst,
     const box_portal_vis_t *src);
 
-/** Walk the spaces a camera sees: the space that holds its eye, then every space behind an open
+/** Walk the sectors a camera sees: the sector that holds its eye, then every sector behind an open
  * portal that is in the frustum of the entry it is looked at from, with the frustum the portal
  * leaves of it.
  *
@@ -376,9 +377,9 @@ void box_portal_traverse(
 typedef struct box_portal_frozen_t {
     box_portal_camera_t camera; /**< The camera it looked from */
     box_portal_vis_t vis;   /**< What it saw, the portals open or shut as they were */
-    ecs_entity_t mover;     /**< Mover that carries the space it froze in, 0 for none */
+    ecs_entity_t mover;     /**< Mover that carries the sector it froze in, 0 for none */
     mat4 frame;             /**< World transform of the mover when it froze */
-    int32_t spaces;         /**< Spaces of the index it indexes */
+    int32_t sectors;        /**< Sectors of the index it indexes */
     int32_t portals;        /**< Portals of the index it indexes */
 } box_portal_frozen_t;
 
@@ -405,8 +406,8 @@ void box_portal_freeze(
     const box_portal_camera_t *camera,
     const box_portal_vis_t *vis);
 
-/** Get a frozen traversal where the space it froze in is now: its camera and its planes moved
- * with the mover that carries that space since it froze, the traversal as it was when the space
+/** Get a frozen traversal where the sector it froze in is now: its camera and its planes moved
+ * with the mover that carries that sector since it froze, the traversal as it was when the sector
  * does not move.
  *
  * @param index The index
@@ -463,7 +464,7 @@ void box_portal_occluder_corners(
  * @param origin Origin the planes are made relative to, NULL for world space
  * @param out Receives the block (vec4), appended
  * @param max vec4 the block may take at most
- * @return Whether a block was written: false for a truncated traversal, a scene without spaces
+ * @return Whether a block was written: false for a truncated traversal, a scene without sectors
  * or a block that does not fit, all of which have to draw every instance
  */
 bool box_portal_block_pack(
@@ -473,12 +474,12 @@ bool box_portal_block_pack(
     ecs_vec_t *out,
     int32_t max);
 
-/** Check whether a traversal sees a box of an owner, in the space of the block, exactly as the cull pass does
- * (portal_visible of cull.wgsl): it is seen when it is inside the planes of an entry of one of
- * the spaces of the owner code.
+/** Check whether a traversal sees a box of an owner, in the sector of the block, exactly as the
+ * cull pass does (portal_visible of cull.wgsl): it is seen when it is inside the planes of an entry
+ * of one of the sectors of the owner code.
  *
  * @param block The block box_portal_block_pack wrote
- * @param owner Owner code of the box (box_space_owner_code), 0 for a box every view sees
+ * @param owner Owner code of the box (box_sector_owner_code), 0 for a box every view sees
  * @param min Smallest corner of the box
  * @param max Largest corner of the box
  * @return Whether an entry sees the box
@@ -489,55 +490,55 @@ bool box_portal_block_sees(
     const float *min,
     const float *max);
 
-/** Register InSpace.
+/** Register InSector.
  *
  * @param world The world
  */
 
-/** Check whether one of the spaces of an owner code is seen.
+/** Check whether one of the sectors of an owner code is seen.
  *
  * @param owner The owner code
- * @param seen Whether each space of the index is seen, the outdoors first
- * @param count Spaces of the index
- * @return Whether a space of the code is seen, true for the code 0
+ * @param seen Whether each sector of the index is seen, the outdoors first
+ * @param count Sectors of the index
+ * @return Whether a sector of the code is seen, true for the code 0
  */
 bool box_portal_owner_seen(
     uint32_t owner,
     const bool *seen,
     int32_t count);
 
-/** Set the space a traversal starts from for the eye of a camera: the space the camera carries
- * (box_space_carried), pinned for a PortalFeedEye, which holds it wherever its eye stands.
+/** Set the sector a traversal starts from for the eye of a camera: the sector the camera carries
+ * (box_sector_carried), pinned for a PortalFeedEye, which holds it wherever its eye stands.
  *
  * @param world The world
  * @param index The index
  * @param e The camera, 0 for none
- * @param camera Receives the space and whether it is pinned
+ * @param camera Receives the sector and whether it is pinned
  */
-void box_portal_camera_space(
+void box_portal_camera_sector(
     const ecs_world_t *world,
     const box_portal_index_t *index,
     ecs_entity_t e,
     box_portal_camera_t *camera);
 
-/** Find the space an entity belongs to by its owner (box_space_owner): the space that owns it,
+/** Find the sector an entity belongs to by its owner (box_sector_owner): the sector that owns it,
  * or for a portal owner the side of the portal a point is on.
  *
  * @param world The world
  * @param index The index
  * @param e The entity
  * @param p A point of the entity, in world space, that picks the side of a portal owner
- * @return Index of the space, -1 when no space or portal of the index owns it, so its space is
+ * @return Index of the sector, -1 when no sector or portal of the index owns it, so its sector is
  * found from its position
  */
-int32_t box_portal_space_owned(
+int32_t box_portal_sector_owned(
     const ecs_world_t *world,
     const box_portal_index_t *index,
     ecs_entity_t e,
     const float *p);
 
-/** Write the owner codes of the spaces and portals of a freshly built index: those of the
- * spaces again (box_space_owners_index), then the pair code of each portal, the front's code for
+/** Write the owner codes of the sectors and portals of a freshly built index: those of the
+ * sectors again (box_sector_owners_index), then the pair code of each portal, the front's code for
  * a warp end, linked or dormant.
  *
  * @param index The index
@@ -552,7 +553,7 @@ void box_portal_owners_index(
 void box_portal_movers_rest(
     box_portal_index_t *index);
 
-/** Place the portals and occluders movers carry where the movers of the space index are now,
+/** Place the portals and occluders movers carry where the movers of the sector index are now,
  * and the warps again.
  *
  * @param world The world
@@ -562,7 +563,7 @@ void box_portal_movers_place(
     ecs_world_t *world,
     box_portal_index_t *index);
 
-/** Register the system that gives every PortalActor the space that holds it as its owner.
+/** Register the system that gives every PortalActor the sector that holds it as its owner.
  *
  * @param world The world
  */
@@ -576,18 +577,15 @@ void box_portal_actors_import(
 void box_portal_sensors_import(
     ecs_world_t *world);
 
-/** Register spaces as a user of box.streaming: the spaces with a SpaceSource stream, and
- * their portals get the SpaceStatus of their least loaded side.
- *
- * A SpaceSource comes with a StreamingSource (With), so keeping them in step sets a value
- * and never moves the space to another table inside an observer.
+/** Register sectors as a user of box.streaming: the sectors with a StreamingSource stream, and
+ * their portals get the StreamingStatus of their least loaded side.
  *
  * @param world The world
  */
 void box_portal_streams_import(
     ecs_world_t *world);
 
-/** Note the spaces a view saw and the ones it wants loaded (box_portal_vis_t.wanted), for the
+/** Note the sectors a view saw and the ones it wants loaded (box_portal_vis_t.wanted), for the
  * streams of the next frame. Call for the traversals of views, not of lights or captures.
  *
  * @param index The index
@@ -651,11 +649,11 @@ void box_portal_index_warps(
     box_portal_index_t *index);
 
 /** Find the warp a point passed from the front within its opening, moving from one position to
- * another in a space.
+ * another in a sector.
  *
  * @param index The index
  * @param scene The scene, 0 for the default scene
- * @param space Space the point is in
+ * @param sector Sector the point is in
  * @param from Where it was, in world space
  * @param to Where it is now, in world space
  * @return Index of the warp, -1 when it passed none open
@@ -663,12 +661,12 @@ void box_portal_index_warps(
 int32_t box_portal_index_warp_crossed(
     const box_portal_index_t *index,
     ecs_entity_t scene,
-    int32_t space,
+    int32_t sector,
     const float *from,
     const float *to);
 
 /** Take an entity through a warp: its Position, Rotation (yaw), Velocity and the velocity of its
- * controller go through the transform of the warp, and its InSpace becomes the space the warp
+ * controller go through the transform of the warp, and its InSector becomes the sector the warp
  * leads to.
  *
  * shortcut: Position and Velocity are taken as world values, right for entities whose parents
@@ -696,8 +694,8 @@ void box_portal_warp_body(
 ecs_entity_t box_portal_window_view(
     ecs_world_t *world);
 
-/** A camera whose (InSpace, space) is its space wherever its eye stands: the camera of a warp
- * feed, which stands behind the far end, outside the space it looks into */
+/** A camera whose (InSector, sector) is its sector wherever its eye stands: the camera of a warp
+ * feed, which stands behind the far end, outside the sector it looks into */
 extern ECS_TAG_DECLARE(PortalFeedEye);
 
 /** The plane a camera draws only the non negative side of, in f64 world space: the far end of
@@ -709,11 +707,11 @@ typedef struct PortalFeedClip {
 
 extern ECS_COMPONENT_DECLARE(PortalFeedClip);
 
-/** Get the plane a feed of a warp clips at: the far end, keeping the space the warp leads to.
+/** Get the plane a feed of a warp clips at: the far end, keeping the sector the warp leads to.
  *
  * @param far The far end of the warp
  * @param eye World position of the feed camera
- * @param out Receives the plane, normal . p + offset non negative in that space
+ * @param out Receives the plane, normal . p + offset non negative in that sector
  * @return Whether the eye stands on the other side of the far end, as it does when the viewer
  * stands in front of the near end; when not, the plane would cut away what the feed shows
  */
@@ -726,14 +724,14 @@ bool box_portal_warp_clip(
  *
  * A screen on the portal (warp_screen) shows, with MappingScreen, the texture of a Surface
  * (warp_feed) whose camera stands where the warp takes the camera of the window view, in the
- * space the warp leads to. The feed renders while its screen is seen and the warp is open.
+ * sector the warp leads to. The feed renders while its screen is seen and the warp is open.
  *
  * @param world The world
  */
 void box_portal_feeds_import(
     ecs_world_t *world);
 
-/** Register the system that gives each space without an outline the outline of its floor.
+/** Register the system that gives each sector without an outline the outline of its floor.
  *
  * @param world The world
  */
@@ -741,7 +739,7 @@ void box_portal_shapes_import(
     ecs_world_t *world);
 
 /** Register the portal command that prints the portal options and the traversal of a view, and
- * its subcommands portal.cull, freeze, lines, spaces, occluders, tree and status.
+ * its subcommands portal.cull, freeze, lines, sectors, occluders, tree and status.
  *
  * @param world The world
  */

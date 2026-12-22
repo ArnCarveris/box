@@ -157,7 +157,7 @@ void box_portal_index_warps(
 int32_t box_portal_index_warp_crossed(
     const box_portal_index_t *index,
     ecs_entity_t scene,
-    int32_t space,
+    int32_t sector,
     const float *from,
     const float *to)
 {
@@ -175,7 +175,7 @@ int32_t box_portal_index_warp_crossed(
         d0 += p->d;
         d1 += p->d;
 
-        if (p->link < 0 || p->scene != scene || p->front != space ||
+        if (p->link < 0 || p->scene != scene || p->front != sector ||
             p->open <= BOX_PORTAL_SHUT || d0 >= 0 || d1 < 0)
         {
             continue;
@@ -248,7 +248,7 @@ void box_portal_warp_body(
     const box_portal_portal_t *p = ecs_vec_get_t(&index->portals, box_portal_portal_t, portal);
     const box_portal_portal_t *far = ecs_vec_get_t(&index->portals, box_portal_portal_t,
         p->link);
-    ecs_entity_t space = ecs_vec_get_t(&index->space->spaces, box_space_t, far->front)->entity;
+    ecs_entity_t sector = ecs_vec_get_t(&index->sector->sectors, box_sector_t, far->front)->entity;
     WorldTransform buf;
     WorldTransform placed;
     const WorldTransform *transform = box_transform_world(world, e, &buf);
@@ -286,10 +286,10 @@ void box_portal_warp_body(
 
     box_portal_warp_velocities(world, &p->warp, e);
 
-    if (space) {
-        ecs_add_pair(world, e, InSpace, space);
+    if (sector) {
+        ecs_add_pair(world, e, InSector, sector);
     } else {
-        ecs_remove_pair(world, e, InSpace, EcsWildcard);
+        ecs_remove_pair(world, e, InSector, EcsWildcard);
     }
 
     for (i = 0; i < 3; i ++) {

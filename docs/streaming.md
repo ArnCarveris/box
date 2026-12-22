@@ -1,8 +1,8 @@
 # Streaming
 
 `box.streaming` loads content under an entity a budget of entities a frame, and unloads it when
-nothing wants it any more. Any entity can stream; spaces are one user (`SpaceSource` and
-`SpaceStatus`, see [portal.md](portal.md#streaming)).
+nothing wants it any more. Any entity can stream; sectors are one user (see
+[portal.md](portal.md#streaming)).
 
 ```
 using box.streaming
@@ -26,7 +26,8 @@ else under it stays while the content is unloaded.
 
 ## Status
 
-`StreamingStatus {state, progress}` is set on the entity, read only (RuntimeState). States:
+`StreamingStatus {state, progress}` is set on the entity, read only (RuntimeState). Every `Sector`
+and `VisPortal` has one too, `Loaded` where nothing streams. States:
 `Unloaded`, `Loading`, `Loaded`, `Unloading`, `Failed`. An entity that gets a `StreamingSource`
 starts `Unloaded`. The status changes with an OnSet, so scripts that read it run again then.
 
@@ -76,5 +77,5 @@ static void want_near(ecs_world_t *world, void *ctx) {
 box_streaming_hook(world, want_near, NULL, ctx);
 ```
 
-`box_streaming_want` counts for that frame only. This is how spaces load when a view sees them, a
+`box_streaming_want` counts for that frame only. This is how sectors load when a view sees them, a
 sensor of one of their portals is near or an actor stands in them.

@@ -125,7 +125,7 @@ void PortalDoor_panel_slides(void) {
 void PortalDoor_traversal_follows(void) {
     ecs_world_t *world = portal_test_world();
     ecs_entity_t portal = ecs_lookup(world, "rooms.store_vault");
-    int32_t vault = portal_test_space(world, "rooms.vault");
+    int32_t vault = portal_test_sector(world, "rooms.vault");
     box_portal_vis_t vis;
     box_portal_vis_init(&vis);
 
@@ -151,7 +151,7 @@ void PortalDoor_traversal_follows(void) {
 void PortalDoor_open_state_without_door(void) {
     ecs_world_t *world = portal_test_world();
     ecs_entity_t portal = ecs_lookup(world, "rooms.hall_store");
-    int32_t store = portal_test_space(world, "rooms.store");
+    int32_t store = portal_test_sector(world, "rooms.store");
     box_portal_vis_t vis;
     box_portal_vis_init(&vis);
 

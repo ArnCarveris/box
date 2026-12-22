@@ -205,11 +205,11 @@ void TerrainWalk_room_below(void) {
     ECS_IMPORT(world, Box);
     test_int(ecs_script_run(world, NULL,
         "using box.transform\n"
-        "using box.space\n"
+        "using box.view\n"
         "using box.portal\n"
         "room {\n"
         "  Position: {0, -1, 0}\n"
-        "  VisSpace: {shape: [{-2, -2}, {2, -2}, {2, 2}, {-2, 2}], height: 3}\n"
+        "  Sector: {shape: [{-2, -2}, {2, -2}, {2, 2}, {-2, 2}], height: 3}\n"
         "}\n",
         NULL), 0);
     ecs_entity_t terrain = tw_terrain(world, tw_flat);

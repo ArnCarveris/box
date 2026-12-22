@@ -1,12 +1,12 @@
 /**
  * @file PortalHeight.c
- * @brief Tests of the height a space without one gets from its walls, with the spaces of
+ * @brief Tests of the height a sector without one gets from its walls, with the sectors of
  * test/assets/portal/walls.flecs.
  */
 
 #include "portal_test.h"
 
-/** Create a world with the spaces of test/assets/portal/walls.flecs and run a frame.
+/** Create a world with the sectors of test/assets/portal/walls.flecs and run a frame.
  *
  * @return The world
  */
@@ -24,10 +24,10 @@ static ecs_world_t* height_test_world(void)
     return world;
 }
 
-/** Get the height of a space.
+/** Get the height of a sector.
  *
  * @param world The world
- * @param name Path of the space
+ * @param name Path of the sector
  * @return Its height
  */
 static float height_test_of(
@@ -37,10 +37,10 @@ static float height_test_of(
     ecs_entity_t e = ecs_lookup(world, name);
     test_assert(e != 0);
 
-    const VisSpace *space = ecs_get(world, e, VisSpace);
-    test_assert(space != NULL);
+    const Sector *sector = ecs_get(world, e, Sector);
+    test_assert(sector != NULL);
 
-    return space->height;
+    return sector->height;
 }
 
 void PortalHeight_top_of_walls(void) {
@@ -61,8 +61,8 @@ void PortalHeight_grouped_walls(void) {
     ecs_fini(world);
 }
 
-void PortalHeight_in_own_space(void) {
-    // The height is in the space's own frame, above its origin
+void PortalHeight_in_own_sector(void) {
+    // The height is in the sector's own frame, above its origin
     ecs_world_t *world = height_test_world();
 
     test_flt(height_test_of(world, "walls.raised"), 2.5f);
@@ -80,7 +80,7 @@ void PortalHeight_turned_wall(void) {
 }
 
 void PortalHeight_given_height_kept(void) {
-    // A space with a height of its own keeps it
+    // A sector with a height of its own keeps it
     ecs_world_t *world = height_test_world();
 
     test_flt(height_test_of(world, "walls.given"), 2);
@@ -88,8 +88,8 @@ void PortalHeight_given_height_kept(void) {
     ecs_fini(world);
 }
 
-void PortalHeight_inner_space_left_out(void) {
-    // The walls of a space among the descendants are its own, not the outer space's
+void PortalHeight_inner_sector_left_out(void) {
+    // The walls of a sector among the descendants are its own, not the outer sector's
     ecs_world_t *world = height_test_world();
 
     test_flt(height_test_of(world, "walls.outer"), 3);
@@ -99,32 +99,32 @@ void PortalHeight_inner_space_left_out(void) {
 }
 
 void PortalHeight_no_walls(void) {
-    // A space without walls gets no height and is not in the index
+    // A sector without walls gets no height and is not in the index
     ecs_world_t *world = height_test_world();
 
     test_flt(height_test_of(world, "walls.bare"), 0);
-    test_assert(box_space_at(world, 0, (vec3){120, 1, 0}) == 0);
+    test_assert(box_view_sector_at(world, 0, (vec3){120, 1, 0}) == 0);
 
     ecs_fini(world);
 }
 
 void PortalHeight_index_uses_height(void) {
-    // The index holds the derived height: a point under the top of the walls is in the space,
+    // The index holds the derived height: a point under the top of the walls is in the sector,
     // one above it is not
     ecs_world_t *world = height_test_world();
     ecs_entity_t room = ecs_lookup(world, "walls.room");
     ecs_entity_t raised = ecs_lookup(world, "walls.raised");
 
-    test_assert(box_space_at(world, 0, (vec3){0, 3.4f, 0}) == room);
-    test_assert(box_space_at(world, 0, (vec3){0, 3.6f, 0}) == 0);
-    test_assert(box_space_at(world, 0, (vec3){40, 12.4f, 0}) == raised);
-    test_assert(box_space_at(world, 0, (vec3){40, 12.6f, 0}) == 0);
+    test_assert(box_view_sector_at(world, 0, (vec3){0, 3.4f, 0}) == room);
+    test_assert(box_view_sector_at(world, 0, (vec3){0, 3.6f, 0}) == 0);
+    test_assert(box_view_sector_at(world, 0, (vec3){40, 12.4f, 0}) == raised);
+    test_assert(box_view_sector_at(world, 0, (vec3){40, 12.6f, 0}) == 0);
 
     ecs_fini(world);
 }
 
 void PortalHeight_follows_script_update(void) {
-    // A script that raises the walls of a space gives the space the new height
+    // A script that raises the walls of a sector gives the sector the new height
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
@@ -133,10 +133,10 @@ void PortalHeight_follows_script_update(void) {
         .code =
             "using box.transform\n"
             "using box.geometry\n"
-            "using box.space\n"
+            "using box.view\n"
             "using box.portal\n"
             "room {\n"
-            "  VisSpace: {}\n"
+            "  Sector: {}\n"
             "  floor { Position: {0, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {4, 2} }\n"
             "  wall { Position: {0, 1.5, -1}; Quad: {4, 3} }\n"
             "}\n"
@@ -149,10 +149,10 @@ void PortalHeight_follows_script_update(void) {
     test_int(ecs_script_update(world, script, 0,
         "using box.transform\n"
         "using box.geometry\n"
-        "using box.space\n"
+        "using box.view\n"
         "using box.portal\n"
         "room {\n"
-        "  VisSpace: {}\n"
+        "  Sector: {}\n"
         "  floor { Position: {0, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {4, 2} }\n"
         "  wall { Position: {0, 2, -1}; Quad: {4, 4} }\n"
         "}\n"), 0);

@@ -47,8 +47,8 @@ static void box_portal_actors_find(
                 to[0] = (float)transform->position[0];
                 to[1] = (float)transform->position[1];
                 to[2] = (float)transform->position[2];
-                actors->scenes[actors->count ++] = ecs_get_target_for(
-                    world, it.entities[i], EcsChildOf, Scene);
+                actors->scenes[actors->count ++] = box_view_scene_of(
+                    world, it.entities[i]);
             }
         }
     }
@@ -140,7 +140,7 @@ static void BoxPortalSensors(
             bool near = false;
 
             if (transform && sensors[i].radius > 0) {
-                ecs_entity_t scene = ecs_get_target_for(it->world, e, EcsChildOf, Scene);
+                ecs_entity_t scene = box_view_scene_of(it->world, e);
                 vec3 at = {
                     (float)transform->position[0], (float)transform->position[1],
                     (float)transform->position[2]

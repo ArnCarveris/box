@@ -1,7 +1,7 @@
 /**
  * @file portal/light.c
- * @brief Light through portals: openings, the lights that shine into a space through them, the
- * sun through portals to the outdoors, and whether a light reaches a seen space.
+ * @brief Light through portals: openings, the lights that shine into a sector through them, the
+ * sun through portals to the outdoors, and whether a light reaches a seen sector.
  *
  * A light reaches through a run of openings when it is on the far side of each of them and
  * within its range of each; the shader then lets it reach a point only along rays through all.
@@ -16,10 +16,10 @@
 /** Smallest cosine between the sun and the normal of an opening the sun passes */
 #define BOX_PORTAL_SUN_GRAZE (0.02f)
 
-/** Smallest weight of a light that shines into a space */
+/** Smallest weight of a light that shines into a sector */
 #define BOX_PORTAL_LIGHT_FAINT (1e-4f)
 
-/** A walk from a space out through its portals: what it looks for and what it found */
+/** A walk from a sector out through its portals: what it looks for and what it found */
 typedef struct box_portal_walk_t {
     const box_portal_index_t *index;          /**< The index */
     const box_portal_aperture_t *apertures;   /**< The openings of its portals */
@@ -27,13 +27,13 @@ typedef struct box_portal_walk_t {
     int32_t light_count;                      /**< Lights */
     const float *sun;                         /**< Unit direction toward the sun, NULL for none */
     const float *eye;                         /**< World position of the eye */
-    int32_t space;                            /**< Space the light shines into */
+    int32_t sector;                           /**< Sector the light shines into */
     box_portal_through_t *out;                /**< Receives the lights */
     int32_t count;                            /**< Lights found */
     int32_t max;                              /**< Lights to keep at most */
 } box_portal_walk_t;
 
-/** A run of openings from the side a light comes from, the one into the space last */
+/** A run of openings from the side a light comes from, the one into the sector last */
 typedef struct box_portal_path_t {
     int32_t count;                            /**< Openings */
     int32_t portals[BOX_PORTAL_LIGHT_DEPTH];  /**< Indices of their portals */
@@ -102,16 +102,16 @@ void box_portal_apertures(
     }
 }
 
-int32_t box_portal_light_space(
+int32_t box_portal_light_sector(
     const box_portal_index_t *index,
     ecs_entity_t scene,
     const float *p)
 {
-    int32_t result = box_space_index_at(index->space, scene, p);
+    int32_t result = box_sector_index_at(index->sector, scene, p);
 
     if (!result) {
         vec3 below = { p[0], p[1] - BOX_PORTAL_LIGHT_SIZE * 3.0f, p[2] };
-        result = box_space_index_at(index->space, scene, below);
+        result = box_sector_index_at(index->sector, scene, below);
     }
 
     return result;
@@ -241,16 +241,16 @@ static void box_portal_light_keep(
     }
 }
 
-/** Keep the lights of a space that shine through a run of openings: those on the far side of
+/** Keep the lights of a sector that shine through a run of openings: those on the far side of
  * each opening and within their range of it.
  *
  * @param w The walk
- * @param space The space of the lights
- * @param path The openings, the one into the space of the walk last
+ * @param sector The sector of the lights
+ * @param path The openings, the one into the sector of the walk last
  */
 static void box_portal_light_lights(
     box_portal_walk_t *w,
-    int32_t space,
+    int32_t sector,
     const box_portal_path_t *path)
 {
     const box_portal_aperture_t *last = &w->apertures[path->portals[path->count - 1]];
@@ -261,7 +261,7 @@ static void box_portal_light_lights(
         const box_portal_light_t *l = &w->lights[i];
         float weight = l->intensity * near;
 
-        if (l->space != space || l->range <= 0) {
+        if (l->sector != sector || l->range <= 0) {
             continue;
         }
 
@@ -316,21 +316,21 @@ static void box_portal_light_sun(
     }
 }
 
-/** Walk out from a space through its open portals, keeping the lights of the spaces behind them
+/** Walk out from a sector through its open portals, keeping the lights of the sectors behind them
  * and the sun.
  *
  * @param w The walk
- * @param space The space to walk out of
- * @param path The openings that led to it, empty for the space of the walk
+ * @param sector The sector to walk out of
+ * @param path The openings that led to it, empty for the sector of the walk
  * @param from The portal it was entered by, -1 for none
  */
 static void box_portal_light_walk(
     box_portal_walk_t *w,
-    int32_t space,
+    int32_t sector,
     const box_portal_path_t *path,
     int32_t from)
 {
-    box_portal_links_t a = box_portal_space_links(w->index, space);
+    box_portal_links_t a = box_portal_sector_links(w->index, sector);
     const int32_t *links = ecs_vec_first_t(&w->index->links, int32_t);
     int32_t i, k;
 
@@ -338,10 +338,10 @@ static void box_portal_light_walk(
         int32_t portal = links[a.first + i];
         const box_portal_portal_t *p = ecs_vec_get_t(
             &w->index->portals, box_portal_portal_t, portal);
-        int32_t across = p->front == space ? p->back : p->front;
+        int32_t across = p->front == sector ? p->back : p->front;
         box_portal_path_t next;
 
-        if (across == w->space || across == space || portal == from ||
+        if (across == w->sector || across == sector || portal == from ||
             !w->apertures[portal].open)
         {
             continue;
@@ -387,7 +387,7 @@ static int box_portal_through_compare(
 int32_t box_portal_through(
     const box_portal_index_t *index,
     const ecs_vec_t *apertures,
-    int32_t space,
+    int32_t sector,
     const box_portal_light_t *lights,
     int32_t light_count,
     const float *sun,
@@ -402,49 +402,49 @@ int32_t box_portal_through(
         .light_count = light_count,
         .sun = sun,
         .eye = eye,
-        .space = space,
+        .sector = sector,
         .out = out,
         .max = max
     };
     box_portal_path_t path = { 0 };
 
-    if (max > 0 && space >= 0 && space < ecs_vec_count(&index->space->spaces) &&
+    if (max > 0 && sector >= 0 && sector < ecs_vec_count(&index->sector->sectors) &&
         ecs_vec_count(apertures) == ecs_vec_count(&index->portals))
     {
-        box_portal_light_walk(&w, space, &path, -1);
+        box_portal_light_walk(&w, sector, &path, -1);
         qsort(out, (size_t)w.count, sizeof(box_portal_through_t), box_portal_through_compare);
     }
 
     return w.count;
 }
 
-/** Find the space a light shines into through a portal of the space it is in.
+/** Find the sector a light shines into through a portal of the sector it is in.
  *
  * @param index The index
  * @param apertures The openings of its portals
  * @param light The light
- * @param space The space it is in
+ * @param sector The sector it is in
  * @param from The portal it came by, -1 for none
  * @param portal The portal
- * @return The space behind the portal when the light passes its open opening within its range
- * from the side of its space, else -1
+ * @return The sector behind the portal when the light passes its open opening within its range
+ * from the side of its sector, else -1
  */
 static int32_t box_portal_light_passes(
     const box_portal_index_t *index,
     const box_portal_aperture_t *apertures,
     const box_portal_light_t *light,
-    int32_t space,
+    int32_t sector,
     int32_t from,
     int32_t portal)
 {
     const box_portal_portal_t *p = ecs_vec_get_t(&index->portals, box_portal_portal_t, portal);
     const box_portal_aperture_t *x = &apertures[portal];
-    int32_t across = p->front == space ? p->back : p->front;
+    int32_t across = p->front == sector ? p->back : p->front;
     float side = p->back == across ? 1.0f : -1.0f;
     int32_t result = -1;
     vec3 d;
 
-    if (portal == from || across == space || !x->open) {
+    if (portal == from || across == sector || !x->open) {
         goto done;
     }
 
@@ -461,18 +461,18 @@ done:
     return result;
 }
 
-/** Check whether a light reaches a seen space through the portals of a space it shines into,
- * and mark the spaces it reaches.
+/** Check whether a light reaches a seen sector through the portals of a sector it shines into,
+ * and mark the sectors it reaches.
  *
  * @param index The index
  * @param apertures The openings of its portals
  * @param light The light
- * @param seen Per space, whether it is seen; NULL to look on through every portal
- * @param lit Per space, set where the light reaches it; NULL for none
- * @param space The space it shines into
+ * @param seen Per sector, whether it is seen; NULL to look on through every portal
+ * @param lit Per sector, set where the light reaches it; NULL for none
+ * @param sector The sector it shines into
  * @param from The portal it came by, -1 for none
  * @param depth Portals it passed
- * @return Whether it reaches a seen space
+ * @return Whether it reaches a seen sector
  */
 static bool box_portal_light_spreads(
     const box_portal_index_t *index,
@@ -480,18 +480,18 @@ static bool box_portal_light_spreads(
     const box_portal_light_t *light,
     const bool *seen,
     bool *lit,
-    int32_t space,
+    int32_t sector,
     int32_t from,
     int32_t depth)
 {
-    box_portal_links_t a = box_portal_space_links(index, space);
+    box_portal_links_t a = box_portal_sector_links(index, sector);
     const int32_t *links = ecs_vec_first_t(&index->links, int32_t);
     bool result = false;
     int32_t i;
 
     for (i = 0; i < a.count && !result; i ++) {
         int32_t portal = links[a.first + i];
-        int32_t across = box_portal_light_passes(index, apertures, light, space, from, portal);
+        int32_t across = box_portal_light_passes(index, apertures, light, sector, from, portal);
 
         if (across < 0) {
             continue;
@@ -515,18 +515,18 @@ void box_portal_light_lit(
     const box_portal_light_t *light,
     bool *lit)
 {
-    int32_t count = ecs_vec_count(&index->space->spaces);
+    int32_t count = ecs_vec_count(&index->sector->sectors);
 
     ecs_os_memset_n(lit, 0, bool, count);
 
-    if (light->space < 0 || light->space >= count) {
+    if (light->sector < 0 || light->sector >= count) {
         ecs_os_memset_n(lit, 1, bool, count);
     } else {
-        lit[light->space] = true;
+        lit[light->sector] = true;
 
         if (ecs_vec_count(apertures) == ecs_vec_count(&index->portals)) {
             box_portal_light_spreads(index, ecs_vec_first_t(apertures, box_portal_aperture_t),
-                light, NULL, lit, light->space, -1, 0);
+                light, NULL, lit, light->sector, -1, 0);
         }
     }
 }
@@ -537,12 +537,12 @@ bool box_portal_light_reaches(
     const box_portal_light_t *light,
     const bool *seen)
 {
-    bool result = light->space < 0 || light->space >= ecs_vec_count(&index->space->spaces) ||
-        seen[light->space];
+    bool result = light->sector < 0 || light->sector >= ecs_vec_count(&index->sector->sectors) ||
+        seen[light->sector];
 
     if (!result && ecs_vec_count(apertures) == ecs_vec_count(&index->portals)) {
         result = box_portal_light_spreads(index, ecs_vec_first_t(apertures,
-            box_portal_aperture_t), light, seen, NULL, light->space, -1, 0);
+            box_portal_aperture_t), light, seen, NULL, light->sector, -1, 0);
     }
 
     return result;
@@ -555,18 +555,18 @@ bool box_portal_light_owner_reaches(
     uint32_t owner,
     const bool *seen)
 {
-    int32_t count = ecs_vec_count(&index->space->spaces);
-    int32_t spaces[2] = {
-        (int32_t)(owner % BOX_SPACE_OWNER_SECOND) - 1,
-        (int32_t)(owner / BOX_SPACE_OWNER_SECOND) - 1
+    int32_t count = ecs_vec_count(&index->sector->sectors);
+    int32_t sectors[2] = {
+        (int32_t)(owner % BOX_SECTOR_OWNER_SECOND) - 1,
+        (int32_t)(owner / BOX_SECTOR_OWNER_SECOND) - 1
     };
     bool result = box_portal_owner_seen(owner, seen, count);
     box_portal_light_t from = *light;
     int32_t i;
 
     for (i = 0; i < 2 && !result; i ++) {
-        if (spaces[i] >= 0 && spaces[i] < count) {
-            from.space = spaces[i];
+        if (sectors[i] >= 0 && sectors[i] < count) {
+            from.sector = sectors[i];
             result = box_portal_light_reaches(index, apertures, &from, seen);
         }
     }

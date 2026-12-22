@@ -1,7 +1,7 @@
 /**
  * @file WarpFeed.c
- * @brief The screen of a warp shows its feed: what stands in the space the warp leads to, seen
- * from where the warp takes the camera, not what stands behind the warp in the space of the
+ * @brief The screen of a warp shows its feed: what stands in the sector the warp leads to, seen
+ * from where the warp takes the camera, not what stands behind the warp in the sector of the
  * camera.
  *
  * Seen from above, x to the right and z down: room a and room b, 100 apart, each with a lit
@@ -41,12 +41,12 @@
 static const char *warp_scene =
     "using box.transform\n"
     "using box.geometry\n"
-    "using box.space\n"
+    "using box.view\n"
     "using box.portal\n"
     "using box.material\n"
     "rooms {\n"
-    "  a { VisSpace: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
-    "  b { VisSpace: {shape: [{95, 0}, {105, 0}, {105, 10}, {95, 10}], height: 3} }\n"
+    "  a { Sector: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
+    "  b { Sector: {shape: [{95, 0}, {105, 0}, {105, 10}, {95, 10}], height: 3} }\n"
     "  ga {\n"
     "    Position: {0, 1.2, 2}\n"
     "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, -1}, front: a}\n"
@@ -57,11 +57,11 @@ static const char *warp_scene =
     "  }\n"
     "  red {\n"
     "    Position: {0, 1.5, 0.5}; Box: {10, 3, 0.2}; Rgb: {255, 0, 0}\n"
-    "    Emissive: {strength: 1, color: {255, 0, 0}}; (InSpace, a)\n"
+    "    Emissive: {strength: 1, color: {255, 0, 0}}; (InSector, a)\n"
     "  }\n"
     "  green {\n"
     "    Position: {100, 1.5, 0.5}; Box: {10, 3, 0.2}; Rgb: {0, 255, 0}\n"
-    "    Emissive: {strength: 1, color: {0, 255, 0}}; (InSpace, b)\n"
+    "    Emissive: {strength: 1, color: {0, 255, 0}}; (InSector, b)\n"
     "  }\n"
     "}\n";
 
@@ -79,14 +79,14 @@ static const char *warp_scene =
 static const char *warp_nested_scene =
     "using box.transform\n"
     "using box.geometry\n"
-    "using box.space\n"
+    "using box.view\n"
     "using box.portal\n"
     "using box.material\n"
     "using box.light\n"
     "rooms {\n"
-    "  a { VisSpace: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
-    "  b { VisSpace: {shape: [{95, 0}, {105, 0}, {105, 10}, {95, 10}], height: 3} }\n"
-    "  c { VisSpace: {shape: [{195, 0}, {205, 0}, {205, 10}, {195, 10}], height: 3} }\n"
+    "  a { Sector: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
+    "  b { Sector: {shape: [{95, 0}, {105, 0}, {105, 10}, {95, 10}], height: 3} }\n"
+    "  c { Sector: {shape: [{195, 0}, {205, 0}, {205, 10}, {195, 10}], height: 3} }\n"
     "  ga {\n"
     "    Position: {0, 1.2, 2}\n"
     "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, -1}, front: a}\n"
@@ -105,17 +105,17 @@ static const char *warp_nested_scene =
     "  }\n"
     "  red {\n"
     "    Position: {0, 1.5, 0.5}; Box: {10, 3, 0.2}; Rgb: {255, 0, 0}\n"
-    "    Emissive: {strength: 1, color: {255, 0, 0}}; (InSpace, a)\n"
+    "    Emissive: {strength: 1, color: {255, 0, 0}}; (InSector, a)\n"
     "  }\n"
     "  green {\n"
-    "    Position: {100, 1.5, 0.5}; Box: {10, 3, 0.2}; Rgb: {0, 255, 0}; (InSpace, b)\n"
+    "    Position: {100, 1.5, 0.5}; Box: {10, 3, 0.2}; Rgb: {0, 255, 0}; (InSector, b)\n"
     "  }\n"
     "  lamp {\n"
-    "    Position: {102, 2.4, 4}; PointLight: {intensity: 60, range: 20}; (InSpace, b)\n"
+    "    Position: {102, 2.4, 4}; PointLight: {intensity: 60, range: 20}; (InSector, b)\n"
     "  }\n"
     "  blue {\n"
     "    Position: {200, 1.5, 0.5}; Box: {10, 3, 0.2}; Rgb: {0, 0, 255}\n"
-    "    Emissive: {strength: 1, color: {0, 0, 255}}; (InSpace, c)\n"
+    "    Emissive: {strength: 1, color: {0, 0, 255}}; (InSector, c)\n"
     "  }\n"
     "}\n";
 
@@ -129,12 +129,12 @@ static const char *warp_nested_scene =
 static const char *warp_pane =
     "using box.transform\n"
     "using box.geometry\n"
-    "using box.space\n"
+    "using box.view\n"
     "using box.material\n"
     "rooms {\n"
     "  pane {\n"
     "    Position: {100, 1.2, 5.3}; Box: {2.4, 2.8, 0.1}; Rgb: {255, 0, 255}\n"
-    "    Emissive: {strength: 1, color: {255, 0, 255}}; (InSpace, rooms.b)\n"
+    "    Emissive: {strength: 1, color: {255, 0, 255}}; (InSector, rooms.b)\n"
     "  }\n"
     "}\n";
 
@@ -179,7 +179,7 @@ static ecs_world_t* warp_world_at(
     ecs_entity_t c = ecs_new(world);
     ecs_set(world, c, Position, {0, 1.2f, z});
     ecs_set(world, c, Rotation, {0, yaw, 0});
-    ecs_add_pair(world, c, InSpace, ecs_lookup(world, "rooms.a"));
+    ecs_add_pair(world, c, InSector, ecs_lookup(world, "rooms.a"));
     ecs_set(world, c, Camera, {.fov = 40, .near_ = 0.05f, .far_ = 300});
 
     ecs_entity_t view = ecs_new(world);
@@ -239,7 +239,7 @@ static unsigned char* warp_frame(
     return result;
 }
 
-void WarpFeed_shows_far_space(void) {
+void WarpFeed_shows_far_sector(void) {
     // portals/warp_feed
     /* The middle of the image is the screen of ga: green from b. The left edge passes beside
      * the warp: red from a. */

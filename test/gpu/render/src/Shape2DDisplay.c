@@ -62,7 +62,7 @@ static const Rgb s2d_cyan = {0, 255, 255};
  * Rect in front of the camera and a view that scales by a fixed exposure and tone maps.
  *
  * @param color The color of the Rect
- * @param fog Whether the camera and the Rect are in a fogged VisSpace
+ * @param fog Whether the camera and the Rect are in a fogged Sector
  * @return The world
  */
 static ecs_world_t* s2d_world(
@@ -80,11 +80,11 @@ static ecs_world_t* s2d_world(
     if (fog) {
         char *script = flecs_asprintf(
             "using box.transform\n"
-            "using box.space\n"
+            "using box.view\n"
             "using box.portal\n"
             "room {\n"
             "  Position: {0, -5, 0}\n"
-            "  VisSpace: {shape: [{-10, -12}, {10, -12}, {10, 4}, {-10, 4}],\n"
+            "  Sector: {shape: [{-10, -12}, {10, -12}, {10, 4}, {-10, 4}],\n"
             "    height: 10, ambient: {0, 0, 0}, fog: {%f, %f, %f, %f}}\n"
             "}\n",
             (double)S2D_FOG_COLOR, (double)S2D_FOG_COLOR, (double)S2D_FOG_COLOR,

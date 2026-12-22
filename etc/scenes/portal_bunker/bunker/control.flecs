@@ -1,6 +1,6 @@
 using flecs.script
 using box.transform
-using box.space
+using box.view
 using box.portal
 using box.geometry
 using box.material
@@ -9,7 +9,7 @@ using box.material
 // power, harbour and CCTV screens (BunkerControlScreens below), and the hatch up to the loft.
 // Positions are in the bunker's space; the interior's contents are its children, which it owns.
 template BunkerControlInterior : ConstructionPart {
-  VisSpace: {
+  Sector: {
     ambient: {0.01, 0.015, 0.02},
     hub: {-6, 1.8, 17.5}
   }
@@ -43,7 +43,7 @@ template BunkerControlInterior : ConstructionPart {
 
   // Lights
   BunkerLamp light_12(
-    space: room,
+    sector: room,
     model: BunkerModel_coldLamp,
     color: {102, 204, 255},
     intensity: 6.4,
@@ -53,7 +53,7 @@ template BunkerControlInterior : ConstructionPart {
   }
 
   BunkerLamp light_13(
-    space: room,
+    sector: room,
     model: BunkerModel_coldLamp,
     color: {102, 204, 255},
     intensity: 6.4,
@@ -62,19 +62,19 @@ template BunkerControlInterior : ConstructionPart {
     Position: {-4, 3.38, 15.5}
   }
 
-  BunkerLamp light_14(space: room, color: {51, 255, 153}, intensity: 5.6, range: 3.5) {
+  BunkerLamp light_14(sector: room, color: {51, 255, 153}, intensity: 5.6, range: 3.5) {
     Position: {-9, 1.7, 20.4}
   }
 
-  BunkerLamp light_15(space: room, color: {51, 255, 153}, intensity: 5.6, range: 3.5) {
+  BunkerLamp light_15(sector: room, color: {51, 255, 153}, intensity: 5.6, range: 3.5) {
     Position: {-5.5, 1.7, 20.4}
   }
 
-  BunkerLamp light_16(space: room, color: {51, 255, 153}, intensity: 4.8, range: 3) {
+  BunkerLamp light_16(sector: room, color: {51, 255, 153}, intensity: 4.8, range: 3) {
     Position: {-10.4, 1.7, 14.3}
   }
 
-  BunkerLamp light_17(space: room, color: {255, 204, 128}, intensity: 4, range: 2.5) {
+  BunkerLamp light_17(sector: room, color: {255, 204, 128}, intensity: 4, range: 2.5) {
     Position: {-4, 1.5, 14.5}
   }
 
@@ -87,8 +87,8 @@ template BunkerControlInterior : ConstructionPart {
   }
 }
 
-// The control room's outside: the exterior faces of its walls and its roof, which the outdoors owns (no room
-// above them); the room holds it beside its interior, not in it
+// The control room's outside: the exterior faces of its walls and its roof, which the outdoors owns
+// (no room above them); the room holds it beside its interior, not in it
 template BunkerControlExterior : ConstructionPart {
   control_ext_1_top : BunkerMat_concrete { Position: {-6.75, 3.7, 12.95}; Rotation: {-1.5708, 0, 0}; Quad: {10.5, 0.1} }
   control_ext_1_bottom : BunkerMat_concrete { Position: {-6.75, 0, 12.95}; Rotation: {1.5708, 0, 0}; Quad: {10.5, 0.1} }
@@ -160,7 +160,7 @@ template BunkerControlScreens {
   prop picture: entity = 0            // Texture of the CCTV feed
   prop viewer: entity = 0             // Entity whose place the facility screen shows
 
-  // Access control (portal/doors_screen.flecs): the doors named after the two spaces each one
+  // Access control (portal/doors_screen.flecs): the doors named after the two sectors each one
   // joins, in the order of the original scenario
   prop_15 {
     PortalDoorsScreen screen(

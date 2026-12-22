@@ -6,7 +6,8 @@ using box.material
 
 // The cargo ship's gear on deck (cargo_ship.flecs): struts and wires from point to point and the
 // derrick posts with their booms; the cargo hatches are hatch.flecs. Positions are in the ship's
-// space for a strut, else in the gear's own space: x across, z toward the bow, y up from the deck.
+// space for a strut, else in the gear's own space: x across, z toward the bow, y up from the
+// deck.
 
 // A strut or a wire: a square bar of size from from to to, of material
 //

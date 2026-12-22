@@ -10,7 +10,7 @@
 #include "render.h"
 
 /** Give every view that culls by portals (CullSettings.portals, a perspective camera, a scene
- * with spaces) the visibility block of what its camera sees, write its PortalStatus and
+ * with sectors) the visibility block of what its camera sees, write its PortalStatus and
  * PortalTree, and the lines of its portal world (PortalDebug). A view that only draws lines or
  * keeps a frozen traversal gets no block.
  *
@@ -23,8 +23,8 @@ void box_render_portals(
     ecs_world_t *stage,
     box_render_packet_t *p);
 
-/** Write the owner code of the space or portal that owns the instances of every batch of the
- * packet (box_render_batch_t.space), which the cull tests them against the visibility blocks of
+/** Write the owner code of the sector or portal that owns the instances of every batch of the
+ * packet (box_render_batch_t.sector), which the cull tests them against the visibility blocks of
  * the views with.
  *
  * @param world The world

@@ -15,15 +15,15 @@
 
 using box.transform
 using box.geometry
-using box.space
+using box.view
 using box.portal
 using box.material
 using box.light
 
 // A room of size x, height and depth z with one sided walls, floor and ceiling facing in and a
-// lamp, owned by space
+// lamp, owned by sector
 template WarpRoom {
-  prop space: entity = 0
+  prop sector: entity = 0
   prop x: f32 = 10
   prop z: f32 = 10
   prop height: f32 = 3
@@ -31,45 +31,45 @@ template WarpRoom {
   prop floor: Rgb = {120, 120, 120}
   prop light: Rgb = {255, 240, 220}
 
-  north { Position: {0, height / 2, -z / 2}; Quad: {x, height}; Rgb: wall; (InSpace, space) }
+  north { Position: {0, height / 2, -z / 2}; Quad: {x, height}; Rgb: wall; (InSector, sector) }
   south {
     Position: {0, height / 2, z / 2}; Rotation: {0, 3.14159, 0}; Quad: {x, height}
-    Rgb: wall; (InSpace, space)
+    Rgb: wall; (InSector, sector)
   }
   west {
     Position: {-x / 2, height / 2, 0}; Rotation: {0, 1.5708, 0}; Quad: {z, height}
-    Rgb: wall; (InSpace, space)
+    Rgb: wall; (InSector, sector)
   }
   east {
     Position: {x / 2, height / 2, 0}; Rotation: {0, -1.5708, 0}; Quad: {z, height}
-    Rgb: wall; (InSpace, space)
+    Rgb: wall; (InSector, sector)
   }
-  ground { Rotation: {-1.5708, 0, 0}; Quad: {x, z}; Rgb: floor; (InSpace, space) }
+  ground { Rotation: {-1.5708, 0, 0}; Quad: {x, z}; Rgb: floor; (InSector, sector) }
   top {
     Position: {0, height, 0}; Rotation: {1.5708, 0, 0}; Quad: {x, z}; Rgb: floor
-    (InSpace, space)
+    (InSector, sector)
   }
   lamp {
     Position: {0, height - 0.3, 0}
     PointLight: {intensity: 6, range: 12}
     Rgb: light
-    (InSpace, space)
+    (InSector, sector)
   }
 }
 
 // The posts and lintel around an end of the warp, 2 wide and 2.4 tall
 template WarpFrame {
-  prop space: entity = 0
+  prop sector: entity = 0
   prop color: Rgb = {40, 40, 50}
 
-  left { Position: {-1.1, 1.3, 0}; Box: {0.2, 2.6, 0.2}; Rgb: color; (InSpace, space) }
-  right { Position: {1.1, 1.3, 0}; Box: {0.2, 2.6, 0.2}; Rgb: color; (InSpace, space) }
-  lintel { Position: {0, 2.5, 0}; Box: {2.4, 0.2, 0.2}; Rgb: color; (InSpace, space) }
+  left { Position: {-1.1, 1.3, 0}; Box: {0.2, 2.6, 0.2}; Rgb: color; (InSector, sector) }
+  right { Position: {1.1, 1.3, 0}; Box: {0.2, 2.6, 0.2}; Rgb: color; (InSector, sector) }
+  lintel { Position: {0, 2.5, 0}; Box: {2.4, 0.2, 0.2}; Rgb: color; (InSector, sector) }
 }
 
 warping {
-  hall { VisSpace: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }
-  far { VisSpace: {shape: [{195, 0}, {205, 0}, {205, 10}, {195, 10}], height: 3} }
+  hall { Sector: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }
+  far { Sector: {shape: [{195, 0}, {205, 0}, {205, 10}, {195, 10}], height: 3} }
 
   ga {
     Position: {0, 1.2, 2}
@@ -83,22 +83,22 @@ warping {
 
   hall_room {
     Position: {0, 0, 5}
-    WarpRoom: {space: hall, wall: {210, 180, 150}, floor: {110, 90, 70}}
+    WarpRoom: {sector: hall, wall: {210, 180, 150}, floor: {110, 90, 70}}
   }
 
   far_room {
     Position: {200, 0, 5}
     WarpRoom: {
-      space: far, wall: {120, 170, 210}, floor: {60, 80, 100}, light: {200, 225, 255}
+      sector: far, wall: {120, 170, 210}, floor: {60, 80, 100}, light: {200, 225, 255}
     }
   }
 
-  ga_frame { Position: {0, 0, 2}; WarpFrame: {space: hall} }
-  gb_frame { Position: {200, 0, 5}; WarpFrame: {space: far} }
+  ga_frame { Position: {0, 0, 2}; WarpFrame: {sector: hall} }
+  gb_frame { Position: {200, 0, 5}; WarpFrame: {sector: far} }
 
-  hall_crate { Position: {-3, 0.5, 1}; Box: {1, 1, 1}; Rgb: {200, 60, 40}; (InSpace, hall) }
+  hall_crate { Position: {-3, 0.5, 1}; Box: {1, 1, 1}; Rgb: {200, 60, 40}; (InSector, hall) }
   far_pillar { Position: {197, 1.5, 1.5}; Cylinder: {radius: 0.4, length: 3}; Rgb: {40, 160, 90}
-    (InSpace, far)
+    (InSector, far)
   }
-  far_crate { Position: {202.5, 0.5, 1}; Box: {1, 1, 1}; Rgb: {230, 200, 40}; (InSpace, far) }
+  far_crate { Position: {202.5, 0.5, 1}; Box: {1, 1, 1}; Rgb: {230, 200, 40}; (InSector, far) }
 }

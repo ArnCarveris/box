@@ -250,7 +250,7 @@ static int32_t box_gpu_view_write(
     int32_t i, result = 0, extra = 0, unfogged = 0, slot = 0;
     int32_t count = ecs_vec_count(&packet->views);
     ecs_vec_set_count_t(NULL, &gpu->view_data, uint8_t, count * BOX_GPU_VIEW_STRIDE);
-    ecs_vec_clear(&gpu->lights->space_views);
+    ecs_vec_clear(&gpu->lights->sector_views);
     box_gpu_cull_begin(gpu, packet);
     box_gpu_particles_cull_begin(gpu);
     box_gpu_planar_begin(gpu);
@@ -298,7 +298,7 @@ static int32_t box_gpu_view_write(
         box_gpu_ground_uniforms(gpu, v->scene, packet->origin, u);
         box_gpu_origin_split(packet->origin, u->origin);
         box_gpu_cull_add(gpu, t, packet, i, result, lens, u);
-        *ecs_vec_append_t(NULL, &gpu->lights->space_views, const box_render_view_t*) = v;
+        *ecs_vec_append_t(NULL, &gpu->lights->sector_views, const box_render_view_t*) = v;
         box_gpu_particles_cull_add(gpu, packet, v, result, lens->view_proj,
             lens->proj[1][1] * (float)t->desc.render_height * 0.5f);
         result ++;
@@ -332,7 +332,7 @@ static int32_t box_gpu_view_write(
         box_gpu_queue_write_buffer(gpu->queue, gpu->view_buffer, 0,
             ecs_vec_first(&gpu->view_data),
             (size_t)(result + extra + unfogged) * BOX_GPU_VIEW_STRIDE);
-        box_gpu_light_spaces(gpu, packet);
+        box_gpu_light_sectors(gpu, packet);
     }
 
     return result;
@@ -759,8 +759,8 @@ static bool box_gpu_draw_leveled(
 /** Record the opaque meshes of a view with portal regions in the first forward phase of a view
  * without a depth prepass, level by level, the other batches after them (box_gpu_draw_batches).
  *
- * Each level draws its marks, then the meshes of its spaces, each tested against the region of
- * its space, and in each level of the outdoors the grass blades.
+ * Each level draws its marks, then the meshes of its sectors, each tested against the region of
+ * its sector, and in each level of the outdoors the grass blades.
  *
  * @param gpu The backend
  * @param pass The pass, with the bind groups of the view at 0 and 3
@@ -783,7 +783,7 @@ static void box_gpu_draw_levels(
     int32_t phase)
 {
     box_gpu_portal_test_t outdoors = box_gpu_portal_stencil_test(packet, v,
-        BOX_SPACE_OWNER_OUTDOORS);
+        BOX_SECTOR_OWNER_OUTDOORS);
     int32_t levels = box_gpu_portal_stencil_levels(packet, v);
     bool wired = v->debug.wireframe == WireframeOnly;
     box_gpu_draw_state_t state = { .material_group = 1, .instance_group = 2 };
@@ -855,8 +855,8 @@ static void box_gpu_draw_levels(
  * @param phase 0 for every draw of a view without occlusion, 1 for the opaque meshes of the
  * early phase, 2 for what the late phase kept, the 2D shapes and the blended draws, 3 for every
  * draw of a view after its depth prepasses. A view with portal regions draws only the batches
- * of the spaces it sees, those of one space tested against its region, the Equal draws of phase 3
- * too, as a space at the place of another has the same depths; phase 0 and 1 draw the opaque
+ * of the sectors it sees, those of one sector tested against its region, the Equal draws of phase 3
+ * too, as a sector at the place of another has the same depths; phase 0 and 1 draw the opaque
  * meshes level by level first (box_gpu_draw_levels)
  */
 static void box_gpu_draw_batches(

@@ -2,7 +2,7 @@
  * @file portal/feed.c
  * @brief The feed of each end of a warp: a screen on the portal that shows, with MappingScreen,
  * what a camera sees from where the warp takes the camera of the window view
- * (box_portal_warp_point and box_portal_warp_vector), in the space the warp leads to.
+ * (box_portal_warp_point and box_portal_warp_vector), in the sector the warp leads to.
  */
 
 #include "portal.h"
@@ -234,7 +234,7 @@ static void box_portal_feed_surface(
     }
 }
 
-/** Place the camera of a feed where the warp takes the camera of the window view, in the space
+/** Place the camera of a feed where the warp takes the camera of the window view, in the sector
  * the warp leads to, with its field of view.
  *
  * It clips at the far end (PortalFeedClip), so nothing that stands between it and that end
@@ -259,7 +259,7 @@ static void box_portal_feed_camera(
 {
     const box_portal_portal_t *far = ecs_vec_get_t(&index->portals, box_portal_portal_t,
         p->link);
-    ecs_entity_t space = ecs_vec_get_t(&index->space->spaces, box_space_t, far->front)->entity;
+    ecs_entity_t sector = ecs_vec_get_t(&index->sector->sectors, box_sector_t, far->front)->entity;
     const Camera *was = ecs_get(world, camera, Camera);
     const PortalFeedClip *clipped = ecs_get(world, camera, PortalFeedClip);
     Camera lens = viewer->camera;
@@ -297,10 +297,10 @@ static void box_portal_feed_camera(
         ecs_set_ptr(world, camera, PortalFeedClip, &clip);
     }
 
-    if (space && !ecs_has_pair(world, camera, InSpace, space)) {
-        ecs_add_pair(world, camera, InSpace, space);
-    } else if (!space && ecs_has_pair(world, camera, InSpace, EcsWildcard)) {
-        ecs_remove_pair(world, camera, InSpace, EcsWildcard);
+    if (sector && !ecs_has_pair(world, camera, InSector, sector)) {
+        ecs_add_pair(world, camera, InSector, sector);
+    } else if (!sector && ecs_has_pair(world, camera, InSector, EcsWildcard)) {
+        ecs_remove_pair(world, camera, InSector, EcsWildcard);
     }
 }
 

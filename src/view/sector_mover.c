@@ -1,20 +1,20 @@
 /**
- * @file space/mover.c
- * @brief The movers that carry spaces of the space index, and what other indexes place on them.
+ * @file view/sector_mover.c
+ * @brief The movers that carry sectors of the sector index, and what other indexes place on them.
  *
  * A mover is an entity with DynamicTransform, such as a ship. What it carries is built where the
  * mover stands, its rest, and kept in the rest arrays of the index.
  *
- * Point queries bring the point into the rest instead of moving the outlines. The spaces' box and
+ * Point queries bring the point into the rest instead of moving the outlines. The sectors' box and
  * the boxes the cull pass tests are placed where the mover is.
  */
 
-#include "space.h"
+#include "sector.h"
 #include <float.h>
 #include <math.h>
 
 /** Difference below which two transforms of a mover are the same */
-#define BOX_SPACE_MOVER_EPSILON (1e-6f)
+#define BOX_SECTOR_MOVER_EPSILON (1e-6f)
 
 /** Check whether an entity is a mover: it owns DynamicTransform, or has it through a prefab
  * other than the DynamicTransformSpread its descendants inherit.
@@ -23,7 +23,7 @@
  * @param e The entity
  * @return Whether it is a mover
  */
-static bool box_space_is_mover(
+static bool box_sector_is_mover(
     const ecs_world_t *world,
     ecs_entity_t e)
 {
@@ -32,14 +32,14 @@ static bool box_space_is_mover(
             !ecs_has_pair(world, e, EcsIsA, DynamicTransformSpread));
 }
 
-ecs_entity_t box_space_mover_of(
+ecs_entity_t box_sector_mover_of(
     const ecs_world_t *world,
     ecs_entity_t e)
 {
     ecs_entity_t result = 0;
 
     for (; e && !result; e = ecs_get_parent(world, e)) {
-        if (box_space_is_mover(world, e)) {
+        if (box_sector_is_mover(world, e)) {
             result = e;
         }
     }
@@ -53,7 +53,7 @@ ecs_entity_t box_space_mover_of(
  * @param e The mover
  * @param out Receives the transform, the identity when it has none
  */
-static void box_space_mover_pose(
+static void box_sector_mover_pose(
     const ecs_world_t *world,
     ecs_entity_t e,
     mat4 out)
@@ -68,13 +68,13 @@ static void box_space_mover_pose(
     }
 }
 
-int32_t box_space_mover_slot(
+int32_t box_sector_mover_slot(
     const ecs_world_t *world,
-    box_space_index_t *index,
+    box_sector_index_t *index,
     ecs_entity_t e)
 {
-    ecs_entity_t mover = box_space_mover_of(world, e);
-    box_space_mover_t *movers = ecs_vec_first_t(&index->movers, box_space_mover_t);
+    ecs_entity_t mover = box_sector_mover_of(world, e);
+    box_sector_mover_t *movers = ecs_vec_first_t(&index->movers, box_sector_mover_t);
     int32_t i, count = ecs_vec_count(&index->movers), result = -1;
 
     for (i = 0; i < count && mover && result < 0; i ++) {
@@ -84,11 +84,11 @@ int32_t box_space_mover_slot(
     }
 
     if (mover && result < 0) {
-        box_space_mover_t *m = ecs_vec_append_t(NULL, &index->movers, box_space_mover_t);
+        box_sector_mover_t *m = ecs_vec_append_t(NULL, &index->movers, box_sector_mover_t);
 
-        ecs_os_memset_t(m, 0, box_space_mover_t);
+        ecs_os_memset_t(m, 0, box_sector_mover_t);
         m->entity = mover;
-        box_space_mover_pose(world, mover, m->rest);
+        box_sector_mover_pose(world, mover, m->rest);
         glm_mat4_copy(m->rest, m->placed);
         glm_mat4_identity(m->delta);
         glm_mat4_identity(m->inverse);
@@ -105,7 +105,7 @@ int32_t box_space_mover_slot(
  * @param to The rest array
  * @param size Size of an element
  */
-static void box_space_movers_keep(
+static void box_sector_movers_keep(
     const ecs_vec_t *from,
     ecs_vec_t *to,
     ecs_size_t size)
@@ -118,20 +118,20 @@ static void box_space_movers_keep(
     }
 }
 
-void box_space_movers_rest(
-    box_space_index_t *index)
+void box_sector_movers_rest(
+    box_sector_index_t *index)
 {
-    box_space_movers_keep(&index->spaces, &index->rest_spaces, ECS_SIZEOF(box_space_t));
-    box_space_movers_keep(&index->boxes, &index->rest_boxes, ECS_SIZEOF(box_space_box_t));
+    box_sector_movers_keep(&index->sectors, &index->rest_sectors, ECS_SIZEOF(box_sector_t));
+    box_sector_movers_keep(&index->boxes, &index->rest_boxes, ECS_SIZEOF(box_sector_box_t));
 }
 
 /** Check whether two transforms are the same.
  *
  * @param a A transform
  * @param b The other transform
- * @return Whether no element differs by more than BOX_SPACE_MOVER_EPSILON
+ * @return Whether no element differs by more than BOX_SECTOR_MOVER_EPSILON
  */
-static bool box_space_mover_same(
+static bool box_sector_mover_same(
     mat4 a,
     mat4 b)
 {
@@ -140,7 +140,7 @@ static bool box_space_mover_same(
 
     for (c = 0; c < 4 && result; c ++) {
         for (r = 0; r < 4 && result; r ++) {
-            result = fabsf(a[c][r] - b[c][r]) <= BOX_SPACE_MOVER_EPSILON;
+            result = fabsf(a[c][r] - b[c][r]) <= BOX_SECTOR_MOVER_EPSILON;
         }
     }
 
@@ -152,7 +152,7 @@ static bool box_space_mover_same(
  * @param m The transform
  * @return Whether it does
  */
-static bool box_space_mover_keeps_axes(
+static bool box_sector_mover_keeps_axes(
     mat4 m)
 {
     bool result = true;
@@ -179,7 +179,7 @@ static bool box_space_mover_keeps_axes(
  * @param out_min Receives the smallest corner of the result
  * @param out_max Receives the largest corner of the result
  */
-static void box_space_mover_box(
+static void box_sector_mover_box(
     mat4 m,
     const float *min,
     const float *max,
@@ -204,25 +204,25 @@ static void box_space_mover_box(
     }
 }
 
-/** Place the spaces and boxes of the movers that moved.
+/** Place the sectors and boxes of the movers that moved.
  *
  * @param index The index
  * @param changed Per mover slot, whether it moved since it was last placed
  */
-static void box_space_movers_place_spaces(
-    box_space_index_t *index,
+static void box_sector_movers_place_sectors(
+    box_sector_index_t *index,
     const bool *changed)
 {
-    box_space_mover_t *movers = ecs_vec_first_t(&index->movers, box_space_mover_t);
-    box_space_t *spaces = ecs_vec_first_t(&index->spaces, box_space_t);
-    const box_space_t *rest = ecs_vec_first_t(&index->rest_spaces, box_space_t);
-    box_space_box_t *boxes = ecs_vec_first_t(&index->boxes, box_space_box_t);
-    const box_space_box_t *rest_boxes = ecs_vec_first_t(&index->rest_boxes, box_space_box_t);
-    int32_t i, count = ecs_vec_count(&index->spaces);
+    box_sector_mover_t *movers = ecs_vec_first_t(&index->movers, box_sector_mover_t);
+    box_sector_t *sectors = ecs_vec_first_t(&index->sectors, box_sector_t);
+    const box_sector_t *rest = ecs_vec_first_t(&index->rest_sectors, box_sector_t);
+    box_sector_box_t *boxes = ecs_vec_first_t(&index->boxes, box_sector_box_t);
+    const box_sector_box_t *rest_boxes = ecs_vec_first_t(&index->rest_boxes, box_sector_box_t);
+    int32_t i, count = ecs_vec_count(&index->sectors);
 
     for (i = 1; i < count; i ++) {
-        box_space_t *a = &spaces[i];
-        const box_space_t *r = &rest[i];
+        box_sector_t *a = &sectors[i];
+        const box_sector_t *r = &rest[i];
         vec3 lo = { r->min[0], r->y, r->min[1] }, hi = { r->max[0], r->top, r->max[1] };
         vec3 min, max;
 
@@ -230,7 +230,7 @@ static void box_space_movers_place_spaces(
             continue;
         }
 
-        box_space_mover_box(movers[a->mover].delta, lo, hi, min, max);
+        box_sector_mover_box(movers[a->mover].delta, lo, hi, min, max);
         a->min[0] = min[0];
         a->min[1] = min[2];
         a->max[0] = max[0];
@@ -241,37 +241,37 @@ static void box_space_movers_place_spaces(
 
     count = ecs_vec_count(&index->boxes);
     for (i = 0; i < count; i ++) {
-        int32_t mover = spaces[boxes[i].space].mover;
-        const box_space_box_t *r = &rest_boxes[i];
+        int32_t mover = sectors[boxes[i].sector].mover;
+        const box_sector_box_t *r = &rest_boxes[i];
 
         if (mover < 0 || !changed[mover]) {
             continue;
         }
 
-        box_space_mover_box(movers[mover].delta, r->min, r->max, boxes[i].min, boxes[i].max);
+        box_sector_mover_box(movers[mover].delta, r->min, r->max, boxes[i].min, boxes[i].max);
         boxes[i].exact = r->exact && movers[mover].level;
     }
 }
 
-void box_space_movers_place(
+void box_sector_movers_place(
     const ecs_world_t *world,
-    box_space_index_t *index)
+    box_sector_index_t *index)
 {
-    box_space_mover_t *movers = ecs_vec_first_t(&index->movers, box_space_mover_t);
+    box_sector_mover_t *movers = ecs_vec_first_t(&index->movers, box_sector_mover_t);
     int32_t i, count = ecs_vec_count(&index->movers);
     bool *changed = count ? ecs_os_calloc_n(bool, count) : NULL;
     bool any = false;
 
     for (i = 0; i < count; i ++) {
-        box_space_mover_t *m = &movers[i];
+        box_sector_mover_t *m = &movers[i];
         mat4 pose, rest_inverse;
 
         if (!ecs_is_alive(world, m->entity)) {
             continue;
         }
 
-        box_space_mover_pose(world, m->entity, pose);
-        if (box_space_mover_same(pose, m->placed)) {
+        box_sector_mover_pose(world, m->entity, pose);
+        if (box_sector_mover_same(pose, m->placed)) {
             continue;
         }
 
@@ -279,29 +279,29 @@ void box_space_movers_place(
         glm_mat4_inv(m->rest, rest_inverse);
         glm_mat4_mul(pose, rest_inverse, m->delta);
         glm_mat4_inv(m->delta, m->inverse);
-        m->moved = !box_space_mover_same(pose, m->rest);
-        m->level = box_space_mover_keeps_axes(m->delta);
+        m->moved = !box_sector_mover_same(pose, m->rest);
+        m->level = box_sector_mover_keeps_axes(m->delta);
         changed[i] = true;
         any = true;
     }
 
     if (any) {
-        box_space_movers_place_spaces(index, changed);
+        box_sector_movers_place_sectors(index, changed);
         index->placements ++;
     }
 
     ecs_os_free(changed);
 }
 
-bool box_space_mover_to_rest(
-    const box_space_index_t *index,
-    int32_t space,
+bool box_sector_mover_to_rest(
+    const box_sector_index_t *index,
+    int32_t sector,
     const float *p,
     vec3 out)
 {
-    const box_space_t *a = ecs_vec_get_t(&index->spaces, box_space_t, space);
-    const box_space_mover_t *m = a->mover >= 0
-        ? ecs_vec_get_t(&index->movers, box_space_mover_t, a->mover)
+    const box_sector_t *a = ecs_vec_get_t(&index->sectors, box_sector_t, sector);
+    const box_sector_mover_t *m = a->mover >= 0
+        ? ecs_vec_get_t(&index->movers, box_sector_mover_t, a->mover)
         : NULL;
 
     bool result = m && m->moved;
@@ -315,12 +315,12 @@ bool box_space_mover_to_rest(
     return result;
 }
 
-void box_space_mover_rows(
-    const box_space_index_t *index,
+void box_sector_mover_rows(
+    const box_sector_index_t *index,
     int32_t slot,
     vec4 *out)
 {
-    const box_space_mover_t *m = ecs_vec_get_t(&index->movers, box_space_mover_t, slot);
+    const box_sector_mover_t *m = ecs_vec_get_t(&index->movers, box_sector_mover_t, slot);
     int32_t row;
 
     for (row = 0; row < 3; row ++) {
@@ -331,7 +331,7 @@ void box_space_mover_rows(
     }
 }
 
-void box_space_rows_box(
+void box_sector_rows_box(
     const vec4 *rows,
     const float *center,
     const float *extent,

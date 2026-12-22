@@ -108,7 +108,7 @@ typedef struct box_gpu_cull_history_t {
 /** Word of the surface asset base in the arguments of a draw */
 #define BOX_GPU_DRAW_ASSETS (5)
 
-/** Word of the owner code of the batch in the arguments of a draw (box_render_batch_t.space) */
+/** Word of the owner code of the batch in the arguments of a draw (box_render_batch_t.sector) */
 #define BOX_GPU_DRAW_OWNER (6)
 
 /** Scan words of a workgroup of a parallel dispatch: two mask words and its count or offset */
@@ -247,7 +247,7 @@ typedef struct box_gpu_cull_job_t {
                                      *   of each instance grows by; 0 for other batches */
     float range[4];                 /**< DrawRange near, far and fade, all 0 for none: instances out
                                      *   of range of the uniforms' camera are culled; w the owner
-                                     *   code of the batch (box_render_batch_t.space), in a level
+                                     *   code of the batch (box_render_batch_t.sector), in a level
                                      *   job the levels it adds to the camera's level, without
                                      *   crossfade */
 } box_gpu_cull_job_t;
@@ -315,11 +315,12 @@ typedef struct box_gpu_cull_desc_t {
     const vec4 *portals;            /**< Portal visibility block of a view that culls by
                                      *   portals, in the packet, NULL for none */
     int32_t portal_count;           /**< vec4 of that block */
-    const bool *sunlit;             /**< Per space of the portal index whether the sun lights it,
+    const bool *sunlit;             /**< Per sector of the portal index whether the sun lights it,
                                      *   for a cascade of a view that does not see the outdoors,
                                      *   or whether the light of a shadow tile lights it; the
-                                     *   frustum skips the casters of other spaces; NULL for none */
-    int32_t sunlit_count;           /**< Spaces of those flags */
+                                     *   frustum skips the casters of other sectors; NULL for
+                                     *   none */
+    int32_t sunlit_count;           /**< Sectors of those flags */
 } box_gpu_cull_desc_t;
 
 /** Uniforms of one cull dispatch, as in Cull of cull.wgsl; the frustums of its group are
@@ -800,14 +801,14 @@ bool box_gpu_cull_capture_draws(
     ecs_entity_t scene,
     int32_t cascade);
 
-/** Check whether the captures of a space grid draw a batch.
+/** Check whether the captures of a sector grid draw a batch.
  *
  * @param gpu The backend
  * @param b The batch
  * @param scene Scene of the captures
- * @param space Index of the space of the grid, whose owner code or the outdoors' the batch must
- * belong to (box_space_owner_admits): the room sees the outdoors through its doors, never a
- * space at its own place. -1 for any
+ * @param sector Index of the sector of the grid, whose owner code or the outdoors' the batch must
+ * belong to (box_sector_owner_admits): the room sees the outdoors through its doors, never a
+ * sector at its own place. -1 for any
  * @return Whether the batch has opaque meshes of the scene that a mover carries, and the
  * backend has its mesh and storage instance buffer
  */
@@ -815,7 +816,7 @@ bool box_gpu_cull_carried_draws(
     box_gpu_t *gpu,
     const box_render_batch_t *b,
     ecs_entity_t scene,
-    int32_t space);
+    int32_t sector);
 
 /** Record the dispatches of every cull view in one compute pass.
  *

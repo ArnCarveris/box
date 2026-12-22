@@ -1,21 +1,21 @@
 /**
  * @file portal/actor.c
- * @brief Gives every PortalActor the space it is in as its owner (InSpace), so what it carries
- * is drawn where that space is seen. The space is state: it changes where the actor passes an
- * open portal of its space between two frames (box_portal_index_space_follow), and is looked
- * up from the position only when the actor appears or its space no longer holds it.
+ * @brief Gives every PortalActor the sector it is in as its owner (InSector), so what it carries
+ * is drawn where that sector is seen. The sector is state: it changes where the actor passes an
+ * open portal of its sector between two frames (box_portal_index_sector_follow), and is looked
+ * up from the position only when the actor appears or its sector no longer holds it.
  *
- * In a space a mover carries, as on a ship under way, the actor is followed in the frame of the
+ * In a sector a mover carries, as on a ship under way, the actor is followed in the frame of the
  * mover: its place on the mover now and a frame ago are both put where the index has the mover,
  * so the mover's own travel, and the frame the index's pose of it lags, cross no portal.
  */
 
 #include "portal.h"
 
-/** Where an actor was when its space was last followed */
+/** Where an actor was when its sector was last followed */
 typedef struct PortalActorAt {
     vec3 at;                /**< World position */
-    ecs_entity_t mover;     /**< Mover that carried its space, 0 for none */
+    ecs_entity_t mover;     /**< Mover that carried its sector, 0 for none */
     vec3 local;             /**< Its position in the frame of that mover */
 } PortalActorAt;
 
@@ -24,11 +24,11 @@ static ECS_COMPONENT_DECLARE(PortalActorAt);
 /** An actor followed this frame */
 typedef struct box_portal_actor_move_t {
     ecs_entity_t actor;     /**< The actor */
-    ecs_entity_t space;     /**< Space it is in now, 0 for the outdoors */
+    ecs_entity_t sector;    /**< Sector it is in now, 0 for the outdoors */
     vec3 at;                /**< Where it is now */
-    ecs_entity_t mover;     /**< Mover that carries its space, 0 for none */
+    ecs_entity_t mover;     /**< Mover that carries its sector, 0 for none */
     vec3 local;             /**< Where it is in the frame of that mover */
-    bool changed;           /**< Its space is not its owner */
+    bool changed;           /**< Its sector is not its owner */
     int32_t warp;           /**< Warp it passed, which takes it to its other end, -1 for none */
 } box_portal_actor_move_t;
 
@@ -56,18 +56,18 @@ static void box_portal_actor_now(
     }
 }
 
-/** Find a mover of the space index.
+/** Find a mover of the sector index.
  *
- * @param index The space index
+ * @param index The sector index
  * @param e The mover, 0 for none
  * @return The mover, NULL when the index has no such mover
  */
-static const box_space_mover_t* box_portal_actor_mover(
-    const box_space_index_t *index,
+static const box_sector_mover_t* box_portal_actor_mover(
+    const box_sector_index_t *index,
     ecs_entity_t e)
 {
-    const box_space_mover_t *movers = ecs_vec_first_t(&index->movers, box_space_mover_t);
-    const box_space_mover_t *result = NULL;
+    const box_sector_mover_t *movers = ecs_vec_first_t(&index->movers, box_sector_mover_t);
+    const box_sector_mover_t *result = NULL;
     int32_t i;
 
     for (i = 0; i < ecs_vec_count(&index->movers) && e && !result; i ++) {
@@ -115,18 +115,18 @@ static void box_portal_actor_local(
 }
 
 /** Get where an actor was as the index sees it now: its place on the mover that carried its
- * space put where the index has the mover, else its world position.
+ * sector put where the index has the mover, else its world position.
  *
- * @param index The space index
+ * @param index The sector index
  * @param last Where it was
  * @param out Receives the point
  */
 static void box_portal_actor_was(
-    const box_space_index_t *index,
+    const box_sector_index_t *index,
     const PortalActorAt *last,
     vec3 out)
 {
-    const box_space_mover_t *mover = box_portal_actor_mover(index, last->mover);
+    const box_sector_mover_t *mover = box_portal_actor_mover(index, last->mover);
 
     if (mover) {
         glm_mat4_mulv3(ECS_CONST_CAST(vec4*, mover->placed),
@@ -136,12 +136,12 @@ static void box_portal_actor_was(
     }
 }
 
-/** Follow an actor from where it was into the space it is in now.
+/** Follow an actor from where it was into the sector it is in now.
  *
  * @param world The world
  * @param index The index
  * @param e The actor
- * @param moves Receives the actor, its space and its position (box_portal_actor_move_t)
+ * @param moves Receives the actor, its sector and its position (box_portal_actor_move_t)
  */
 static void box_portal_actor_place(
     ecs_world_t *world,
@@ -151,11 +151,11 @@ static void box_portal_actor_place(
 {
     WorldTransform buf;
     const WorldTransform *transform = box_transform_world(world, e, &buf);
-    ecs_entity_t scene = ecs_get_target_for(world, e, EcsChildOf, Scene);
+    ecs_entity_t scene = box_view_scene_of(world, e);
     const PortalActorAt *last = ecs_get(world, e, PortalActorAt);
-    ecs_entity_t current = ecs_get_target(world, e, InSpace, 0);
+    ecs_entity_t current = ecs_get_target(world, e, InSector, 0);
     box_portal_actor_move_t *m = NULL;
-    int32_t space = 0;
+    int32_t sector = 0;
 
     if (!transform) {
         goto done;
@@ -166,12 +166,12 @@ static void box_portal_actor_place(
         (float)transform->position[2]
     };
     box_portal_actor_now(world, e, at);
-    int32_t from = box_space_index_of(index->space, current);
+    int32_t from = box_sector_index_of(index->sector, current);
     int32_t slot = from >= 0
-        ? ecs_vec_get_t(&index->space->spaces, box_space_t, from)->mover
+        ? ecs_vec_get_t(&index->sector->sectors, box_sector_t, from)->mover
         : -1;
-    const box_space_mover_t *mover = slot >= 0
-        ? ecs_vec_get_t(&index->space->movers, box_space_mover_t, slot)
+    const box_sector_mover_t *mover = slot >= 0
+        ? ecs_vec_get_t(&index->sector->movers, box_sector_mover_t, slot)
         : NULL;
     vec3 local = {0, 0, 0}, seen, was;
 
@@ -182,7 +182,7 @@ static void box_portal_actor_place(
     }
 
     if (last) {
-        box_portal_actor_was(index->space, last, was);
+        box_portal_actor_was(index->sector, last, was);
     } else {
         glm_vec3_copy(seen, was);
     }
@@ -191,21 +191,21 @@ static void box_portal_actor_place(
         ? box_portal_index_warp_crossed(index, scene, from, was, seen)
         : -1;
 
-    space = box_portal_index_space_follow(index, scene, was, seen, from);
+    sector = box_portal_index_sector_follow(index, scene, was, seen, from);
 
     m = ecs_vec_append_t(NULL, moves, box_portal_actor_move_t);
     m->actor = e;
     m->warp = warp;
     m->mover = mover ? mover->entity : 0;
     glm_vec3_copy(local, m->local);
-    m->space = ecs_vec_get_t(&index->space->spaces, box_space_t, space)->entity;
-    m->changed = m->space != current;
+    m->sector = ecs_vec_get_t(&index->sector->sectors, box_sector_t, sector)->entity;
+    m->changed = m->sector != current;
     glm_vec3_copy(at, m->at);
 done:
     return;
 }
 
-/** Take the mover of the space an actor warped into, and its place on it, as where it is.
+/** Take the mover of the sector an actor warped into, and its place on it, as where it is.
  *
  * @param world The world
  * @param index The index
@@ -219,9 +219,9 @@ static void box_portal_actor_landed(
     const box_portal_portal_t *p = ecs_vec_get_t(&index->portals, box_portal_portal_t, m->warp);
     const box_portal_portal_t *far = ecs_vec_get_t(&index->portals, box_portal_portal_t,
         p->link);
-    int32_t slot = ecs_vec_get_t(&index->space->spaces, box_space_t, far->front)->mover;
-    const box_space_mover_t *mover = slot >= 0
-        ? ecs_vec_get_t(&index->space->movers, box_space_mover_t, slot)
+    int32_t slot = ecs_vec_get_t(&index->sector->sectors, box_sector_t, far->front)->mover;
+    const box_sector_mover_t *mover = slot >= 0
+        ? ecs_vec_get_t(&index->sector->movers, box_sector_mover_t, slot)
         : NULL;
 
     m->mover = mover ? mover->entity : 0;
@@ -230,12 +230,12 @@ static void box_portal_actor_landed(
     }
 }
 
-/** Follow every actor into the space it is in. The pairs and positions change after the actors
- * were iterated, outside of readonly mode, as a pair to a space may be new to the world.
+/** Follow every actor into the sector it is in. The pairs and positions change after the actors
+ * were iterated, outside of readonly mode, as a pair to a sector may be new to the world.
  *
  * @param it The system iterator
  */
-static void BoxPortalActorSpaces(
+static void BoxPortalActorSectors(
     ecs_iter_t *it)
 {
     const box_portal_index_t *index = box_portal_index(it->world);
@@ -266,10 +266,10 @@ static void BoxPortalActorSpaces(
 
         if (m->warp >= 0) {
             continue;
-        } else if (m->changed && m->space) {
-            ecs_add_pair(it->world, m->actor, InSpace, m->space);
+        } else if (m->changed && m->sector) {
+            ecs_add_pair(it->world, m->actor, InSector, m->sector);
         } else if (m->changed) {
-            ecs_remove_pair(it->world, m->actor, InSpace, EcsWildcard);
+            ecs_remove_pair(it->world, m->actor, InSector, EcsWildcard);
         }
     }
 }
@@ -295,12 +295,12 @@ void box_portal_actors_import(
     ECS_COMPONENT_DEFINE(world, PortalActorAt);
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "ActorSpaces" }),
+        .entity = ecs_entity(world, { .name = "ActorSectors" }),
         .phase = EcsPostUpdate,
         .query.terms = {
             { .id = PortalActor }
         },
-        .run = BoxPortalActorSpaces,
+        .run = BoxPortalActorSectors,
         .immediate = true,
         .ctx = moves,
         .ctx_free = box_portal_actor_moves_free

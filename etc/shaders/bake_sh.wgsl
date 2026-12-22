@@ -87,7 +87,7 @@ struct CullJob {
 
 // A visible entry of a draw: the slot of an instance with the surface asset base and baseVertex
 // of its mesh, 0 as the bake binds the vertices of each mesh at their offset, and the owner code
-// of its batch, 0 as the captures shade without spaces (box_gpu_visible_t).
+// of its batch, 0 as the captures shade without sectors (box_gpu_visible_t).
 struct Visible {
     slot: u32,
     asset_base: u32,

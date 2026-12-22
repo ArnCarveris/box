@@ -11,13 +11,13 @@
 
 using box.transform
 using box.geometry
-using box.space
+using box.view
 using box.portal
 using box.material
 
 porch {
   room {
-    VisSpace: {shape: [{-5, 0}, {5, 0}, {5, 6}, {-5, 6}], height: 3}
+    Sector: {shape: [{-5, 0}, {5, 0}, {5, 6}, {-5, 6}], height: 3}
   }
 
   door {
@@ -35,7 +35,7 @@ porch {
     Rgb: {255, 0, 0}
     PbrMaterial: {metallic: 0, roughness: 1}
     Emissive: {strength: 1, color: {255, 0, 0}}
-    (InSpace, porch.room)
+    (InSector, porch.room)
   }
 
   frame_left {
@@ -44,7 +44,7 @@ porch {
     Rgb: {0, 0, 255}
     PbrMaterial: {metallic: 0, roughness: 1}
     Emissive: {strength: 1, color: {0, 0, 255}}
-    (InSpace, porch.window)
+    (InSector, porch.window)
   }
   frame_right {
     Position: {1.3, 1.5, 6}
@@ -52,6 +52,6 @@ porch {
     Rgb: {0, 0, 255}
     PbrMaterial: {metallic: 0, roughness: 1}
     Emissive: {strength: 1, color: {0, 0, 255}}
-    (InSpace, porch.window)
+    (InSector, porch.window)
   }
 }

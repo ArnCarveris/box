@@ -7,7 +7,7 @@
 // order of their tree (ranked_depth).
 //
 // A shape is seen through the fog between it and the eye as the meshes around it are (fogged):
-// the fog of the space it is in (spaces.wgsl) and that of the fog volumes (fog_blend.wgsl).
+// the fog of the sector it is in (sectors.wgsl) and that of the fog volumes (fog_blend.wgsl).
 //
 // In a view that scales or tone maps its image the colors of a shape are display values: they
 // are taken back to the HDR values the exposure and the operator of the view map to them
@@ -16,7 +16,7 @@
 // wall. A view without, such as a HUD, draws them as they are.
 #include "include/lights.wgsl"
 #include "include/render_origin.wgsl"
-#include "include/spaces.wgsl"
+#include "include/sectors.wgsl"
 #include "include/fog_blend.wgsl"
 #include "include/tonemap_curve.wgsl"
 #include "include/math.wgsl"
@@ -433,16 +433,16 @@ fn output(display: vec3f, alpha: f32, cover: f32) -> vec4f {
 }
 
 // Output of a fragment seen through the fog between it and the eye, shaped for the blend equation
-// as space_fogged and fog_blended shape the color of a mesh (mesh_common.wgsl).
+// as sector_fogged and fog_blended shape the color of a mesh (mesh_common.wgsl).
 //
-// The fog of the spaces is that of the space on the side of the plane of the shape that faces the
-// eye (space_fragment), so a screen on a wall belongs to the room it is seen from. The fog volumes
+// The fog of the sectors is that of the sector on the side of the plane of the shape that faces the
+// eye (sector_fragment), so a screen on a wall belongs to the room it is seen from. The fog volumes
 // come after it, as for a mesh. Every 2D shape draws after the fog apply draw, an Opaque one with
 // the AlphaBlend equation, so each adds the fog volumes in front of itself, whatever its blend
 // mode. The shadow of a shape is fogged as a shape: drawn over the surface it falls on, it
 // darkens that surface and leaves the fog in front of it.
 //
-// A view without spaces and fog volumes, such as a HUD, leaves the output as it is.
+// A view without sectors and fog volumes, such as a HUD, leaves the output as it is.
 fn fogged(out: vec4f, f: VertexOut) -> vec4f {
     // A Multiply or Min fragment would tint the fog in front of the target, it is left as it is
     if (blend_mode == 4u || blend_mode == 7u) {
@@ -450,13 +450,13 @@ fn fogged(out: vec4f, f: VertexOut) -> vec4f {
     }
 
     let toward = dot(f.normal, view.camera.xyz - f.fog_world) >= 0.0;
-    space_fragment(f.fog_world, select(-f.normal, f.normal, toward), 0u);
-    let space = space_fog(f.fog_world);
+    sector_fragment(f.fog_world, select(-f.normal, f.normal, toward), 0u);
+    let sector = sector_fog(f.fog_world);
     let volumes = fog_froxels(f.pos, f.fog_world);
 
-    // The light the space scatters in passes the fog volumes in front of it
-    let transmittance = space.w * volumes.a;
-    let inscatter = space.rgb * volumes.a + volumes.rgb;
+    // The light the sector scatters in passes the fog volumes in front of it
+    let transmittance = sector.w * volumes.a;
+    let inscatter = sector.rgb * volumes.a + volumes.rgb;
     switch blend_mode {
         case 0u, 1u: {
             return vec4f(out.rgb * transmittance + inscatter, out.a);

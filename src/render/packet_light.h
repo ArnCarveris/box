@@ -59,7 +59,7 @@ typedef struct box_render_light_t {
     float spot_offset;  /**< Cone falloff offset, -cos outer times spot_scale */
     uint32_t shadow;    /**< Index of the tile record of the light in the shadow atlas of its
                          *   scene, BOX_RENDER_SHADOW_NONE for none */
-    uint32_t space;     /**< Index plus one of the space of a portal-room scene that holds a
+    uint32_t sector;    /**< Index plus one of the sector of a portal-room scene that holds a
                          *   point or spot light, 0 for none (box_render_portal_lights_tag) */
     uint32_t pad[2];    /**< Unused, zero */
 } box_render_light_t;
@@ -111,10 +111,10 @@ typedef struct box_render_shadow_tile_t {
     bool render;            /**< The tile renders in this packet: it is new, moved or resized, or
                              *   its light or a caster within its range changed since it last
                              *   rendered; else the atlas keeps what it holds */
-    int32_t lit_first;      /**< First of its flags in the sunlit flags of the packet: per space
-                             *   of the portal index whether its light lights the space, whose
+    int32_t lit_first;      /**< First of its flags in the sunlit flags of the packet: per sector
+                             *   of the portal index whether its light lights the sector, whose
                              *   casters alone it takes (box_render_portal_lights_lit) */
-    int32_t lit_count;      /**< Spaces of those flags, 0 to take the casters of every space */
+    int32_t lit_count;      /**< Sectors of those flags, 0 to take the casters of every sector */
 } box_render_shadow_tile_t;
 
 /** The shadow atlas of a scene in a packet: its tiles that render, once per packet before the

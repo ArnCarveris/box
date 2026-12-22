@@ -1,7 +1,7 @@
 /**
  * @file picking/ray.c
  * @brief Rays a module casts into a scene as picking does, such as the look of a player, and
- * the space a ray is in where it hits.
+ * the sector a ray is in where it hits.
  */
 
 #include "picking.h"
@@ -49,19 +49,19 @@ bool box_pick_ray(
     return out->entity != 0;
 }
 
-void box_pick_space_begin(
+void box_pick_sector_begin(
     const ecs_world_t *world,
     const box_pick_ray_t *ray,
-    box_pick_space_t *out)
+    box_pick_sector_t *out)
 {
     const box_portal_index_t *index = box_portal_index(ECS_CONST_CAST(ecs_world_t*, world));
     const WorldTransform *transform = NULL;
 
     out->index = NULL;
-    out->space = -1;
+    out->sector = -1;
     glm_vec3_copy(ECS_CONST_CAST(float*, ray->origin), out->start);
 
-    if (!index || ray->ortho || !box_space_index_has(index->space, ray->scene)) {
+    if (!index || ray->ortho || !box_sector_index_has(index->sector, ray->scene)) {
         goto done;
     }
 
@@ -76,35 +76,35 @@ void box_pick_space_begin(
     }
 
     out->index = index;
-    out->space = box_space_carried(world, index->space, ray->from);
+    out->sector = box_sector_carried(world, index->sector, ray->from);
 
-    if (out->space < 0) {
-        out->space = box_space_index_at(index->space, ray->scene, out->start);
+    if (out->sector < 0) {
+        out->sector = box_sector_index_at(index->sector, ray->scene, out->start);
     }
 
 done:
     return;
 }
 
-bool box_pick_space_admits(
+bool box_pick_sector_admits(
     const ecs_world_t *world,
-    const box_pick_space_t *space,
+    const box_pick_sector_t *sector,
     const box_pick_ray_t *ray,
     ecs_entity_t e,
     float t)
 {
     bool result = true;
 
-    if (space->index) {
+    if (sector->index) {
         vec3 point;
         int32_t at;
-        uint32_t owner = box_space_owner_code(space->index->space, box_space_owner(world, e));
+        uint32_t owner = box_sector_owner_code(sector->index->sector, box_sector_owner(world, e));
 
         glm_vec3_scale(ECS_CONST_CAST(float*, ray->dir), t, point);
         glm_vec3_add(point, ECS_CONST_CAST(float*, ray->origin), point);
-        at = box_portal_index_space_walk(space->index, ray->scene, space->start, point,
-            space->space);
-        result = box_space_owner_admits(owner, at);
+        at = box_portal_index_sector_walk(sector->index, ray->scene, sector->start, point,
+            sector->sector);
+        result = box_sector_owner_admits(owner, at);
     }
 
     return result;

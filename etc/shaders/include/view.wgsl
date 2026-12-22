@@ -110,7 +110,7 @@ struct View {
     // image, so a 2D color is a display value taken back to HDR, and 0 when it is HDR as it is
     display: vec4f,
     // World plane the water of the view draws on the non negative side of, all zero for none:
-    // the opening between an indoor space and the outdoors the eye stands in, facing the outdoors
+    // the opening between an indoor sector and the outdoors the eye stands in, facing the outdoors
     water_clip: vec4f,
     // Dot with a world position gives the view depth the shadows fade and end by (shadow_params),
     // in the camera the view culls with

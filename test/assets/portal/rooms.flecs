@@ -14,24 +14,24 @@ include door
 
 using box.transform
 using box.geometry
-using box.space
+using box.view
 using box.portal
 
 rooms {
   hall {
-    VisSpace: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3}
+    Sector: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3}
   }
   store {
-    VisSpace: {shape: [{5, 0}, {15, 0}, {15, 10}, {5, 10}], height: 3}
+    Sector: {shape: [{5, 0}, {15, 0}, {15, 10}, {5, 10}], height: 3}
   }
   vault {
-    VisSpace: {shape: [{15, 0}, {25, 0}, {25, 10}, {15, 10}], height: 3}
+    Sector: {shape: [{15, 0}, {25, 0}, {25, 10}, {15, 10}], height: 3}
   }
   side {
-    VisSpace: {shape: [{-5, 10}, {5, 10}, {5, 20}, {-5, 20}], height: 3}
+    Sector: {shape: [{-5, 10}, {5, 10}, {5, 20}, {-5, 20}], height: 3}
   }
   bend {
-    VisSpace: {shape: [{40, 0}, {50, 0}, {50, 4}, {44, 4}, {44, 10}, {40, 10}], height: 3}
+    Sector: {shape: [{40, 0}, {50, 0}, {50, 4}, {44, 4}, {44, 10}, {40, 10}], height: 3}
   }
 
   entry {

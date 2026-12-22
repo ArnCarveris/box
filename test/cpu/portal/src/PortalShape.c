@@ -1,12 +1,12 @@
 /**
  * @file PortalShape.c
- * @brief Tests of the outline a space without a shape gets from its floor, with the spaces of
+ * @brief Tests of the outline a sector without a shape gets from its floor, with the sectors of
  * test/assets/portal/floors.flecs.
  */
 
 #include "portal_test.h"
 
-/** Create a world with the spaces of test/assets/portal/floors.flecs and run a frame.
+/** Create a world with the sectors of test/assets/portal/floors.flecs and run a frame.
  *
  * @return The world
  */
@@ -24,10 +24,10 @@ static ecs_world_t* shape_test_world(void)
     return world;
 }
 
-/** Get the shape of a space.
+/** Get the shape of a sector.
  *
  * @param world The world
- * @param name Path of the space
+ * @param name Path of the sector
  * @return Its shape
  */
 static const ecs_vec_t* shape_test_of(
@@ -37,16 +37,16 @@ static const ecs_vec_t* shape_test_of(
     ecs_entity_t e = ecs_lookup(world, name);
     test_assert(e != 0);
 
-    const VisSpace *space = ecs_get(world, e, VisSpace);
-    test_assert(space != NULL);
+    const Sector *sector = ecs_get(world, e, Sector);
+    test_assert(sector != NULL);
 
-    return &space->shape;
+    return &sector->shape;
 }
 
-/** Test that the shape of a space is an outline, from any of its corners and in either winding.
+/** Test that the shape of a sector is an outline, from any of its corners and in either winding.
  *
  * @param world The world
- * @param name Path of the space
+ * @param name Path of the sector
  * @param expect The corners of the outline in order
  * @param count Their count
  */
@@ -102,15 +102,15 @@ void PortalShape_hole_filled(void) {
     ecs_fini(world);
 }
 
-void PortalShape_in_own_space(void) {
-    // The shape is in the space's own frame, and the space's transform places it in the world
+void PortalShape_in_own_sector(void) {
+    // The shape is in the sector's own frame, and the sector's transform places it in the world
     ecs_world_t *world = shape_test_world();
     ecs_entity_t e = ecs_lookup(world, "floors.moved");
     const vec2 moved[] = { {-2, -1}, {2, -1}, {2, 1}, {-2, 1} };
 
     shape_test_expect(world, "floors.moved", moved, 4);
-    test_assert(box_space_at(world, 0, (vec3){50, 1, 0}) == e);
-    test_assert(box_space_at(world, 0, (vec3){-1.8f, 1, -0.5f}) == 0);
+    test_assert(box_view_sector_at(world, 0, (vec3){50, 1, 0}) == e);
+    test_assert(box_view_sector_at(world, 0, (vec3){-1.8f, 1, -0.5f}) == 0);
 
     ecs_fini(world);
 }
@@ -126,7 +126,7 @@ void PortalShape_turned_floor(void) {
 }
 
 void PortalShape_given_shape_kept(void) {
-    // A space with a shape of its own keeps it
+    // A sector with a shape of its own keeps it
     ecs_world_t *world = shape_test_world();
     const vec2 given[] = { {80, 0}, {84, 0}, {84, 4}, {80, 4} };
 
@@ -136,34 +136,34 @@ void PortalShape_given_shape_kept(void) {
 }
 
 void PortalShape_no_floor(void) {
-    // A space without a floor gets no shape
+    // A sector without a floor gets no shape
     ecs_world_t *world = shape_test_world();
 
     test_int(ecs_vec_count(shape_test_of(world, "floors.bare")), 0);
-    test_assert(box_space_at(world, 0, (vec3){100, 1, 0.5f}) == 0);
+    test_assert(box_view_sector_at(world, 0, (vec3){100, 1, 0.5f}) == 0);
 
     ecs_fini(world);
 }
 
 void PortalShape_split_floor(void) {
-    // A space whose floor is in parts that do not join gets no shape, and a warning
+    // A sector whose floor is in parts that do not join gets no shape, and a warning
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
     test_int(ecs_script_run(world, "split_floor",
         "using box.transform\n"
         "using box.geometry\n"
-        "using box.space\n"
+        "using box.view\n"
         "using box.portal\n"
         "split {\n"
-        "  VisSpace: {height: 3}\n"
+        "  Sector: {height: 3}\n"
         "  floor_1 { Position: {0, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {2, 2} }\n"
         "  floor_2 { Position: {10, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {2, 2} }\n"
         "}\n", NULL), 0);
     ecs_progress(world, 0.1f);
 
     test_int(ecs_vec_count(shape_test_of(world, "split")), 0);
-    test_assert(box_space_at(world, 0, (vec3){0, 1, 0}) == 0);
+    test_assert(box_view_sector_at(world, 0, (vec3){0, 1, 0}) == 0);
 
     ecs_fini(world);
 }
@@ -174,16 +174,16 @@ void PortalShape_index_uses_shape(void) {
     ecs_entity_t ell = ecs_lookup(world, "floors.ell");
     ecs_entity_t hatch = ecs_lookup(world, "floors.hatch");
 
-    test_assert(box_space_at(world, 0, (vec3){10, 1, 10.5f}) == ell);
-    test_assert(box_space_at(world, 0, (vec3){0, 1, 4}) == ell);
-    test_assert(box_space_at(world, 0, (vec3){10, 1, 4}) == 0);
-    test_assert(box_space_at(world, 0, (vec3){30, 1, 3}) == hatch);
+    test_assert(box_view_sector_at(world, 0, (vec3){10, 1, 10.5f}) == ell);
+    test_assert(box_view_sector_at(world, 0, (vec3){0, 1, 4}) == ell);
+    test_assert(box_view_sector_at(world, 0, (vec3){10, 1, 4}) == 0);
+    test_assert(box_view_sector_at(world, 0, (vec3){30, 1, 3}) == hatch);
 
     ecs_fini(world);
 }
 
 void PortalShape_follows_script_update(void) {
-    // A script that moves the floor of a space gives the space the new outline
+    // A script that moves the floor of a sector gives the sector the new outline
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
@@ -192,10 +192,10 @@ void PortalShape_follows_script_update(void) {
         .code =
             "using box.transform\n"
             "using box.geometry\n"
-            "using box.space\n"
+            "using box.view\n"
             "using box.portal\n"
             "room {\n"
-            "  VisSpace: {height: 3}\n"
+            "  Sector: {height: 3}\n"
             "  floor { Position: {0, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {4, 2} }\n"
             "}\n"
     });
@@ -209,10 +209,10 @@ void PortalShape_follows_script_update(void) {
     test_int(ecs_script_update(world, script, 0,
         "using box.transform\n"
         "using box.geometry\n"
-        "using box.space\n"
+        "using box.view\n"
         "using box.portal\n"
         "room {\n"
-        "  VisSpace: {height: 3}\n"
+        "  Sector: {height: 3}\n"
         "  floor { Position: {0, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {6, 2} }\n"
         "}\n"), 0);
     ecs_progress(world, 0.1f);
@@ -223,30 +223,30 @@ void PortalShape_follows_script_update(void) {
 
 void PortalShape_follows_script_reload(void) {
     // A reload that changes the prop of a template instance that sizes its floor, and then the
-    // floor of a plain space, gives the spaces their new outlines
+    // floor of a plain sector, gives the sectors their new outlines
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
     const char *head =
         "using box.transform\n"
         "using box.geometry\n"
-        "using box.space\n"
+        "using box.view\n"
         "using box.portal\n"
         "template Room {\n"
         "  prop w: f32 = 4\n"
-        "  VisSpace: {height: 3}\n"
+        "  Sector: {height: 3}\n"
         "  floor { Position: {0, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {w, 2} }\n"
         "}\n";
     char *first = flecs_asprintf("%s%s", head,
         "Room room(w: 4)\n"
         "plain {\n"
-        "  VisSpace: {height: 3}\n"
+        "  Sector: {height: 3}\n"
         "  floor { Position: {20, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {2, 2} }\n"
         "}\n");
     char *second = flecs_asprintf("%s%s", head,
         "Room room(w: 6)\n"
         "plain {\n"
-        "  VisSpace: {height: 3}\n"
+        "  Sector: {height: 3}\n"
         "  floor { Position: {20, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {4, 2} }\n"
         "}\n");
     const vec2 room_before[] = { {-2, -1}, {2, -1}, {2, 1}, {-2, 1} };

@@ -1,20 +1,20 @@
 /**
  * @file box/portal.h
- * @brief Components of a portal-room world: spaces, portals, occluders and sensors.
+ * @brief Components of a portal-room world: sectors, portals, occluders and sensors.
  *
- * A space is an extruded 2D outline, a portal a planar opening, open as far as its open state,
- * between the spaces on its two sides, an occluder a flat blocker and a sensor notices actors that
+ * A sector is an extruded 2D outline, a portal a planar opening, open as far as its open state,
+ * between the sectors on its two sides, an occluder a flat blocker and a sensor notices actors that
  * come near. A view draws only what its camera sees through open portals (CullSettings.portals).
  *
- * Positions are in the space of the entity's parent. The space outline, the portal and occluder
- * center and every normal are in that space too.
+ * Positions are in the space of the entity's parent. The sector outline, the portal and occluder
+ * center and every normal are in that sector too.
  */
 
 #ifndef BOX_PORTAL_H
 #define BOX_PORTAL_H
 
 #include "types.h"
-#include "space.h"
+#include "scene.h"
 
 #ifdef BOX_PORTAL_IMPL
 #define ECS_META_IMPL IMPL
@@ -40,12 +40,12 @@ ECS_ENUM(PortalSlide, {
     PortalSlideUp    /**< Along the height, up */
 });
 
-/** A planar opening between two spaces, centered on the entity.
+/** A planar opening between two sectors, centered on the entity.
  *
  * The plane has the normal and extends size.x along the horizontal axis of the plane (for a
- * hatch, along x) and size.y along the other. The spaces on the two sides are front and back
- * when set, else found by probing along the normal. When one side holds no space it is the
- * outdoors. Spaces that share a position need front and back.
+ * hatch, along x) and size.y along the other. The sectors on the two sides are front and back
+ * when set, else found by probing along the normal. When one side holds no sector it is the
+ * outdoors. Sectors that share a position need front and back.
  *
  * @par A door in the hall's north wall:
  * @code
@@ -69,9 +69,9 @@ ECS_STRUCT(VisPortal, {
     bool locked;         /**< A door cannot open it */
     bool pass_through;   /**< Actors walk through it without a door */
     bool double_side;    /**< It leads both ways whichever side the viewer is on */
-    bool sky_only;       /**< It lets the sky through, not the space behind it */
-    ecs_entity_t front;  /**< Space behind the normal, 0 to find it by probing */
-    ecs_entity_t back;   /**< Space the normal points into, 0 to find it by probing */
+    bool sky_only;       /**< It lets the sky through, not the sector behind it */
+    ecs_entity_t front;  /**< Sector behind the normal, 0 to find it by probing */
+    ecs_entity_t back;   /**< Sector the normal points into, 0 to find it by probing */
     ecs_entity_t link;   /**< Portal at the other end of a warp, 0 for none: what passes its
                           *   front comes out of the front of the link, turned to face out of
                           *   it. Set on one end, the other links back. A warp leads from its
@@ -109,20 +109,20 @@ ECS_STRUCT(PortalSensor, {
  * extracted, set on the View entity of a view with CullSettings.portals. Read only.
  */
 ECS_STRUCT(PortalStatus, {
-    ecs_entity_t space;     /**< Space the traversal started in, 0 for the outdoors: the space
+    ecs_entity_t sector;    /**< Sector the traversal started in, 0 for the outdoors: the sector
                              *   that holds the camera, or while frozen the one that held it
                              *   when it froze */
-    ecs_entity_t current_space; /**< Space that holds the camera now, 0 for the outdoors: the
-                             *   same as space unless frozen */
-    int32_t spaces;         /**< Spaces the camera sees, the outdoors included */
-    int32_t entries;        /**< Spaces as seen through a chain of portals: a space seen through
+    ecs_entity_t current_sector; /**< Sector that holds the camera now, 0 for the outdoors: the
+                             *   same as sector unless frozen */
+    int32_t sectors;        /**< Sectors the camera sees, the outdoors included */
+    int32_t entries;        /**< Sectors as seen through a chain of portals: a sector seen through
                              *   two portals counts twice */
     int32_t portals_tested; /**< Portals the traversal looked at */
     int32_t portals_passed; /**< Portals it looked through */
     int32_t portals_closed; /**< Portals that were shut */
     bool outdoors;          /**< The outdoors is seen */
     bool culling;           /**< The view culls by what was seen: false when the traversal ran
-                             *   out of entries, so the view draws every space */
+                             *   out of entries, so the view draws every sector */
     bool frozen;            /**< The traversal is from where the camera was when
                              *   CullSettings.freeze_portals was set */
     bool truncated;         /**< The traversal ran out of entries */
@@ -131,11 +131,11 @@ ECS_STRUCT(PortalStatus, {
 /** Entries of PortalTree at most, the entries a traversal visits at most */
 #define BOX_PORTAL_TREE_MAX (127)
 
-/** A space as seen through a chain of portals, one entry of PortalTree */
+/** A sector as seen through a chain of portals, one entry of PortalTree */
 ECS_STRUCT(PortalTreeEntry, {
-    ecs_entity_t space;     /**< The space, 0 for the outdoors */
-    ecs_entity_t via;       /**< Portal it was reached through, 0 for the space of the camera */
-    int32_t depth;          /**< Portals between the camera and the space */
+    ecs_entity_t sector;    /**< The sector, 0 for the outdoors */
+    ecs_entity_t via;       /**< Portal it was reached through, 0 for the sector of the camera */
+    int32_t depth;          /**< Portals between the camera and the sector */
     bool sky_only;          /**< Only the sky is seen in it */
 });
 
@@ -145,7 +145,7 @@ ECS_STRUCT(PortalTreeEntry, {
  */
 ECS_STRUCT(PortalTree, {
     int32_t count;          /**< Entries in use */
-    PortalTreeEntry entries[127]; /**< The BOX_PORTAL_TREE_MAX entries, the first is the space of
+    PortalTreeEntry entries[127]; /**< The BOX_PORTAL_TREE_MAX entries, the first is the sector of
                                    *   the camera */
 });
 

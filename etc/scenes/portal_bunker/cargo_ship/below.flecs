@@ -6,7 +6,7 @@ using box.light
 
 // The cargo ship's rooms below its decks (cargo_ship.flecs): the cargo hold under the well deck,
 // open to the sky through the cargo hatches (hatch.flecs) when their covers are up, and the engine
-// room under the poop. Each is a room (kit/block/room), a VisSpace placed by the ship at its floor.
+// room under the poop. Each is a room (kit/block/room), a Sector placed by the ship at its floor.
 //
 // Positions are in the room's space: x across and z toward the bow as in the ship, y up from
 // the floor. The ship holds the doors between them, which own themselves.

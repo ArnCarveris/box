@@ -1,16 +1,17 @@
 using box.transform
-using box.space
+using box.view
 using box.portal
 using box.geometry
 using box.material
 using box.light
+using box.streaming
 
 // The bays of the yellow container in the cargo hold (prop_93 of hold.flecs, a ShipContainerShell):
-// coincident spaces, one container interior each, all at the same spot of the freighter, that the
+// coincident sectors, one container interior each, all at the same spot of the freighter, that the
 // bunker's gate leads into (bunker/bunker.flecs). Each bay is a Construction with no exterior:
-// its interior is a VisSpace with an explicit shape and height, a one sided shell facing in, a
-// lamp and a round warp end, and it streams its cargo (SpaceSource), so only the dialed bay loads.
-// The hold's container shell stays the hold's.
+// its interior is a Sector with an explicit shape and height, a one sided shell facing in, a
+// lamp and a round warp end, and it streams its cargo (StreamingSource), so only the dialed bay
+// loads. The hold's container shell stays the hold's.
 //
 // The warp end of a bay names its own interior as its back: it is dormant (docs/portal.md
 // "Warps") until the gate links to it, and leads back to the gate once it does. Its opening is a
@@ -49,12 +50,12 @@ prefab ShipCargoArchive {
   desk : BunkerModel_desk { Position: {0.65, 0.1, 1.8}; Rotation: {0, -1.5708, 0} }
 }
 
-// The interior of a bay: the space, its shell and its warp end. The cargo is added by the
-// container (SpaceSource), as an interior gets no props of its own
+// The interior of a bay: the sector, its shell and its warp end. The cargo is added by the
+// container (StreamingSource), as an interior gets no props of its own
 template ShipBayInterior : ConstructionPart {
   Position: {57.5, -2, 12}
 
-  VisSpace: {
+  Sector: {
     shape: [{-1.15, -3}, {1.15, -3}, {1.15, 3}, {-1.15, 3}],
     height: 2.6,
     ambient: {0.012, 0.011, 0.008},
@@ -85,7 +86,7 @@ template ShipBayInterior : ConstructionPart {
     Position: {-0.5, 2.35, 2.9}; Rotation: {0, 3.1416, 0}; Quad: {1, 0.3}
   }
 
-  // Lights: the hold's lamps do not light another space
+  // Lights: the hold's lamps do not light another sector
   lamp : BunkerModel_coldLamp {
     Position: {0, 2.15, 0.6}; Rgb: {255, 236, 200}
     PointLight: {intensity: 5, range: 6}
@@ -143,9 +144,9 @@ template ShipContainer {
   ShipBay bay_barrels
   ShipBay bay_archive
 
-  bay_crates { interior { SpaceSource: {prefab: ShipCargoCrates, budget: 1} } }
-  bay_barrels { interior { SpaceSource: {prefab: ShipCargoBarrels, budget: 1} } }
-  bay_archive { interior { SpaceSource: {prefab: ShipCargoArchive, budget: 1} } }
+  bay_crates { interior { StreamingSource: {prefab: ShipCargoCrates, budget: 1} } }
+  bay_barrels { interior { StreamingSource: {prefab: ShipCargoBarrels, budget: 1} } }
+  bay_archive { interior { StreamingSource: {prefab: ShipCargoArchive, budget: 1} } }
 
   // The door in the door end, between the bays' walls (z 2.9) and the shell's (3.01): its panel
   // slides into the wall beside it. Its front is the bay the gate dials, bay 1 to begin with

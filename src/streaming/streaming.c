@@ -551,6 +551,27 @@ static void BoxStreamingStreams(
     box_streaming_users(world, streaming, true);
 }
 
+/** Construct StreamingStatus values: Loaded, as an entity without a StreamingSource always is.
+ *
+ * @param ptr The values
+ * @param count Number of values
+ * @param ti Type info of StreamingStatus
+ */
+static void box_streaming_status_ctor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    StreamingStatus *statuses = ptr;
+    int32_t i;
+    (void)ti;
+
+    for (i = 0; i < count; i ++) {
+        statuses[i].state = StreamingStateLoaded;
+        statuses[i].progress = 1.0f;
+    }
+}
+
 /** Start an entity that gets a StreamingSource unloaded.
  *
  * shortcut: an entity that loses its StreamingSource keeps its content and status; reset them
@@ -617,6 +638,7 @@ void BoxStreamingImport(
 
     ECS_META_COMPONENT(world, StreamingState);
     ECS_META_COMPONENT(world, StreamingStatus);
+    ecs_set_hooks(world, StreamingStatus, { .ctor = box_streaming_status_ctor });
     ecs_add_id(world, ecs_id(StreamingStatus), RuntimeState);
     ECS_META_COMPONENT(world, StreamingRequest);
     ECS_META_COMPONENT(world, StreamingSource);

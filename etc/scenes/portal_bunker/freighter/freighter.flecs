@@ -29,7 +29,7 @@ using box.light
 //
 // Every place is a template that the place holding it instantiates, so a place's file names only
 // what is its own or handed in. Each room is a Construction (kit/construction): its interior, a
-// VisSpace that owns what it holds, and beside it its exterior (its exterior faces, roofs and
+// Sector that owns what it holds, and beside it its exterior (its exterior faces, roofs and
 // openings), which the outdoors owns; a room whose screens show the ship gets it and its route.
 // Each opening is a VisPortal, with a PortalDoor (portal/door.flecs) on the doors. Its Vessel
 // sails it on the voyage of voyage.flecs.
@@ -160,11 +160,11 @@ template Freighter {
 
   // The helm on the bridge: the wheel turns with the rudder about the fore-and-aft axis, the lever
   // tilts with the throttle; a click on the wheel within reach takes the helm like F at the stand.
-  // The bridge's space is made by its template, so it is declared here for InSpace to name it
+  // The bridge's sector is made by its template, so it is declared here for InSector to name it
   ship_bridge { interior {} }
 
   helm_wheel {
-    (box.space.InSpace, ship_bridge.interior)
+    (box.view.InSector, ship_bridge.interior)
     Position: {55, 9.2, 1.82}
     Rotation: {0, 0, 0}
     DynamicTransform
@@ -178,7 +178,7 @@ template Freighter {
   }
 
   helm_lever {
-    (box.space.InSpace, ship_bridge.interior)
+    (box.view.InSector, ship_bridge.interior)
     Position: {55.55, 9.1, 2.05}
     Rotation: {0, 0, 0}
     DynamicTransform

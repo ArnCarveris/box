@@ -1814,8 +1814,8 @@
                 "id": "Terrain",
                 "testcases": [
                     "levels_no_cracks",
-                    "space_lamp_stays_in_room",
-                    "space_seen_through_window_under_terrain",
+                    "sector_lamp_stays_in_room",
+                    "sector_seen_through_window_under_terrain",
                     "far_same_image",
                     "extract_reuses_heights"
                 ]
@@ -1900,7 +1900,7 @@
                 ]
             },
             {
-                "id": "SpaceBake",
+                "id": "SectorBake",
                 "testcases": [
                     "ship_same_lighting_after_sailing",
                     "door_blend_continuous",
@@ -1910,11 +1910,11 @@
                 ]
             },
             {
-                "id": "SpaceIsolation",
+                "id": "SectorIsolation",
                 "testcases": [
                     "sees_own_props",
                     "other_sees_own_props",
-                    "lamp_stays_in_space",
+                    "lamp_stays_in_sector",
                     "portal_opens_view"
                 ]
             },
@@ -1927,7 +1927,7 @@
             {
                 "id": "WarpFeed",
                 "testcases": [
-                    "shows_far_space",
+                    "shows_far_sector",
                     "nested_shows_fill",
                     "cut_at_far_end",
                     "eye_at_opening",
@@ -1958,8 +1958,8 @@
             {
                 "id": "Shape2DFog",
                 "testcases": [
-                    "space_fog_like_mesh",
-                    "space_fog_render_origin",
+                    "sector_fog_like_mesh",
+                    "sector_fog_render_origin",
                     "hud_unfogged"
                 ]
             },

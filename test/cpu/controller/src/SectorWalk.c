@@ -1,7 +1,7 @@
 /**
- * @file SpaceWalk.c
- * @brief A walker collides only with what its space owns: in a VisSpace it passes through the
- * shapes the outdoors owns, outdoors through the shapes a space owns, and on either side of a
+ * @file SectorWalk.c
+ * @brief A walker collides only with what its sector owns: in a Sector it passes through the
+ * shapes the outdoors owns, outdoors through the shapes a sector owns, and on either side of a
  * portal it stands on what the portal owns.
  */
 
@@ -13,10 +13,10 @@
 #define AW_ROOMS \
     "using box.transform\n" \
     "using box.geometry\n" \
-    "using box.space\n" \
+    "using box.view\n" \
     "using box.portal\n" \
-    "west { VisSpace: {shape: [{-4, -4}, {0, -4}, {0, 4}, {-4, 4}], height: 3} }\n" \
-    "east { VisSpace: {shape: [{0, -4}, {4, -4}, {4, 4}, {0, 4}], height: 3} }\n" \
+    "west { Sector: {shape: [{-4, -4}, {0, -4}, {0, 4}, {-4, 4}], height: 3} }\n" \
+    "east { Sector: {shape: [{0, -4}, {4, -4}, {4, 4}, {0, 4}], height: 3} }\n" \
     "door { Position: {0, 1.2, 0}; VisPortal: {kind: Door, size: {1.8, 2.4}, normal: {1, 0, 0}} }\n"
 
 /** Run a script and frames of 0.1 s.
@@ -74,7 +74,7 @@ static float aw_settle(
     return ecs_get(world, fp, Position)->y;
 }
 
-void SpaceWalk_outdoor_box_ignored_inside(void) {
+void SectorWalk_outdoor_box_ignored_inside(void) {
     // controllers/collision
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
@@ -88,12 +88,12 @@ void SpaceWalk_outdoor_box_ignored_inside(void) {
     ecs_fini(world);
 }
 
-void SpaceWalk_space_box_ignored_outside(void) {
+void SectorWalk_sector_box_ignored_outside(void) {
     // controllers/collision
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     aw_load(world, AW_ROOMS
-        "crate { Position: {-10, 0.5, 0}; Box: {2, 1, 2}; (InSpace, west) }\n");
+        "crate { Position: {-10, 0.5, 0}; Box: {2, 1, 2}; (InSector, west) }\n");
     ecs_entity_t fp = aw_walker(world, -10, 4, 0);
 
     /* The west room owns the crate, the walker outdoors falls through it to the ground */
@@ -102,12 +102,12 @@ void SpaceWalk_space_box_ignored_outside(void) {
     ecs_fini(world);
 }
 
-void SpaceWalk_space_box_blocks_inside(void) {
+void SectorWalk_sector_box_blocks_inside(void) {
     // controllers/collision
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     aw_load(world, AW_ROOMS
-        "crate { Position: {-2, 0.5, 0}; Box: {2, 1, 2}; (InSpace, west) }\n");
+        "crate { Position: {-2, 0.5, 0}; Box: {2, 1, 2}; (InSector, west) }\n");
     ecs_entity_t fp = aw_walker(world, -2, 4, 0);
 
     /* The walker in the west room lands on the crate of its room */
@@ -116,13 +116,13 @@ void SpaceWalk_space_box_blocks_inside(void) {
     ecs_fini(world);
 }
 
-void SpaceWalk_portal_box_blocks_both_sides(void) {
+void SectorWalk_portal_box_blocks_both_sides(void) {
     // controllers/collision
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     aw_load(world, AW_ROOMS
-        "west_step { Position: {-2, 0.5, 0}; Box: {2, 1, 2}; (InSpace, door) }\n"
-        "east_step { Position: {2, 0.5, 0}; Box: {2, 1, 2}; (InSpace, door) }\n");
+        "west_step { Position: {-2, 0.5, 0}; Box: {2, 1, 2}; (InSector, door) }\n"
+        "east_step { Position: {2, 0.5, 0}; Box: {2, 1, 2}; (InSector, door) }\n");
     ecs_entity_t west = aw_walker(world, -2, 4, 0);
     ecs_entity_t east = aw_walker(world, 2, 4, 0);
 
@@ -134,13 +134,13 @@ void SpaceWalk_portal_box_blocks_both_sides(void) {
     ecs_fini(world);
 }
 
-void SpaceWalk_changes_room(void) {
+void SectorWalk_changes_room(void) {
     // controllers/collision
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     aw_load(world, AW_ROOMS
-        "west_crate { Position: {-2, 0.5, 0}; Box: {2, 1, 2}; (InSpace, west) }\n"
-        "east_crate { Position: {2, 0.5, 0}; Box: {2, 1, 2}; (InSpace, east) }\n");
+        "west_crate { Position: {-2, 0.5, 0}; Box: {2, 1, 2}; (InSector, west) }\n"
+        "east_crate { Position: {2, 0.5, 0}; Box: {2, 1, 2}; (InSector, east) }\n");
     ecs_entity_t fp = aw_walker(world, -2, 4, 0);
     test_assert(fabsf(aw_settle(world, fp, 30) - 2.7f) < 0.05f);
 

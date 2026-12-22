@@ -17,7 +17,7 @@ include barracks/stair
 
 using flecs.script
 using box.transform
-using box.space
+using box.view
 using box.portal
 using box.geometry
 using box.material
@@ -29,7 +29,7 @@ using box.material
 //
 // Every place is a template that the place holding it instantiates, so a place's file names only
 // what is its own or handed in. Each room is a Construction (kit/construction) with its breaker:
-// its interior, a VisSpace that owns what it holds, and beside it its exterior (its exterior faces
+// its interior, a Sector that owns what it holds, and beside it its exterior (its exterior faces
 // and roof), which the outdoors owns, as it owns the yard and the occluders. Each opening is a
 // VisPortal, with a PortalDoor (portal/door.flecs) on the doors.
 template Bunker {
@@ -37,9 +37,9 @@ template Bunker {
   prop route: PortalWaypoint[] = []   // The marks of its route round the island
   prop viewer: entity = 0             // The camera, the viewer of the facility screen
   prop gates: entity[] = []           // The warp ends the gate dials, dormant until dialed
-  prop gate_spaces: entity[] = []     // The spaces they lead into, in the same order
+  prop gate_sectors: entity[] = []    // The sectors they lead into, in the same order
   prop gate_names: string[] = []      // Their names on the dial
-  prop gate_doors: entity[] = []      // Per space a door whose front follows the dial, or 0
+  prop gate_doors: entity[] = []      // Per sector a door whose front follows the dial, or 0
 
   // Rooms, each its interior and its exterior
   BunkerHall hall
@@ -55,8 +55,8 @@ template Bunker {
   BunkerVault vault
 
   // The barracks west of the bunker, a block (kit/block/block): three storeys round a stairwell,
-  // one space of the power grid. Its positions are in its own space: x east, z north, the origin in
-  // the middle at the ground.
+  // one sector of the power grid. Its positions are in its own space: x east, z north, the origin
+  // in the middle at the ground.
   //
   // On every storey the lobby east of the stairwell and four corridors round them; on the ground
   // storey the mess, operations and meeting rooms and the entrance from the south, over it bunk
@@ -225,11 +225,11 @@ template Bunker {
   // The gate: a warp end on the corridor's north wall in a stargate's ring, with the dial beside
   // it. Its link is the destination dialed on the dial, one of gates (handed in), the first to
   // begin with; its back is its own front, so undialed it is a dormant end (docs/portal.md
-  // "Warps"). Its door shuts until the dialed space is Loaded, its lamp shows that space's state.
+  // "Warps"). Its door shuts until the dialed sector is Loaded, its lamp shows that sector's state.
   // The opening is a square that the gate's own disc screen fills (warp_screen, kept by
   // portal/feed.c), so the warp is round in the ring; the screen stands 0.2 behind the opening,
   // out of an eye's near distance as it crosses, in front of the plate.
-  // The corridor's space is made by its template, so it is declared here for the gate to name it
+  // The corridor's sector is made by its template, so it is declared here for the gate to name it
   corridor { interior {} }
 
   warp_gate {
@@ -285,7 +285,7 @@ template Bunker {
         gate: warp_gate,
         doors: gate_doors,
         ends: gates,
-        spaces: gate_spaces,
+        sectors: gate_sectors,
         names: gate_names)
       {
         Position: {6.6, 1.5, 21.845}
@@ -322,11 +322,12 @@ template Bunker {
   occ_loft_e { Position: {-2.9, 5.1, 17.5}; VisOccluder: {size: {7.2, 3.2}, normal: {1, 0, 0}} }
   occ_hall_e { Position: {6.1, 4.1, 5}; VisOccluder: {size: {10.2, 2.2}, normal: {1, 0, 0}} }
 
-  // Power: two generator units in the generator room and a breaker per space, the eleven spaces of
-  // the bunker and the barracks as one. The ship has its own power, not modelled here: its spaces
-  // are always lit. The breakers are on the rooms, their lamps follow them (portal/power.flecs),
-  // and the generator room's screens switch them. Demand is 1.5 kW and 0.12 kW per unit of lamp
-  // intensity; a unit carries 60 kW, so a single unit is a little short of the whole island.
+  // Power: two generator units in the generator room and a breaker per sector, the eleven sectors
+  // of the bunker and the barracks as one. The ship has its own power, not modelled here: its
+  // sectors are always lit. The breakers are on the rooms, their lamps follow them
+  // (portal/power.flecs), and the generator room's screens switch them. Demand is 1.5 kW and 0.12
+  // kW per unit of lamp intensity; a unit carries 60 kW, so a single unit is a little short of the
+  // whole island.
   g1 {
     PortalGenerator: {running: true, rpm: 1500, coolant: 78, fuel: 0.82, capacity: 60}
   }
@@ -335,12 +336,12 @@ template Bunker {
     PortalGenerator: {running: true, rpm: 1500, coolant: 78, fuel: 0.82, capacity: 60}
   }
 
-  const spaces: entity[] = [
+  const sectors: entity[] = [
     hall, corridor, control, loft, atrium, storage, shed, stairwell, basement, generator, vault,
     barracks
   ]
 
-  PortalGrid grid(spaces: spaces, units: [g1, g2])
+  PortalGrid grid(sectors: sectors, units: [g1, g2])
 
   // CCTV (portal/cctv_screen.flecs): the six security cameras of the original are in their rooms
   // and the yard, eyes at the housings of props 17 to 22, panning 0.35 rad either way at 0.3 rad/s
@@ -410,7 +411,7 @@ template Bunker {
 
   generator {
     interior {
-      BunkerGeneratorScreens: {grid: grid, spaces: spaces, g1: g1, g2: g2}
+      BunkerGeneratorScreens: {grid: grid, sectors: sectors, g1: g1, g2: g2}
     }
   }
 

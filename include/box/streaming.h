@@ -4,8 +4,8 @@
  * unloads when nothing wants it any more (docs/streaming.md).
  *
  * The content of an entity with a StreamingSource is created under a child of it named content.
- * The entity and what else is under it stays while the content is unloaded. Spaces are one user:
- * a space's SpaceSource and SpaceStatus (box/space.h) are its view of these components.
+ * The entity and what else is under it stays while the content is unloaded. Sectors (Sector,
+ * box/scene.h) are one user: box.portal wants the content of those that are needed.
  */
 
 #ifndef BOX_STREAMING_H
@@ -35,6 +35,12 @@ ECS_ENUM(StreamingState, {
 
 /** How far the content of an entity with a StreamingSource is loaded, read only. It changes
  * with an OnSet: scripts that read it rerun.
+ *
+ * Every Sector and VisPortal has it too. A sector without a StreamingSource is Loaded; on a
+ * portal it is the status of its least loaded side, so a door reads this[StreamingStatus].
+ *
+ * A portal with a side that is not Loaded is shut: views do not look through it, an actor that
+ * walks past it keeps its sector until the sector behind loads, and light does not cross it.
  */
 ECS_STRUCT(StreamingStatus, {
     StreamingState state;   /**< Where the content is in loading */
@@ -67,6 +73,20 @@ ECS_ENUM(StreamingRequest, {
  * @par The same cargo from a file:
  * @code
  * crate { StreamingSource: {file: "etc/cargo.flecs"} }
+ * @endcode
+ *
+ * On a sector (Sector) Auto loads it when a view sees a portal into it, a PortalSensor of one of
+ * its portals is near or a PortalActor stands in it. The sector and what else is under it, such as
+ * its portals, floor and walls, is its shell. A streamed sector gives its shape and height, as its
+ * content is not always there to derive them from.
+ *
+ * @par A sector whose furniture streams in:
+ * @code
+ * prefab VaultContent { desk : Desk { Position: {20, 0, 5} } }
+ * vault {
+ *   Sector: {shape: [{15, 0}, {25, 0}, {25, 10}, {15, 10}], height: 3}
+ *   StreamingSource: {prefab: VaultContent}
+ * }
  * @endcode
  */
 ECS_STRUCT(StreamingSource, {

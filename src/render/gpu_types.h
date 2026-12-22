@@ -71,7 +71,7 @@
 #define BOX_GPU_UNIFORM_BUFFERS (12u)
 
 /** Storage buffers per shader stage of the WebGPU default limits, which the device raises to
- * what the adapter offers: the fragment stage of the forward pass binds 11 with a space grid */
+ * what the adapter offers: the fragment stage of the forward pass binds 11 with a sector grid */
 #define BOX_GPU_STORAGE_BUFFERS (8u)
 
 /** Storage buffers the fragment stage of the forward pass binds */
@@ -363,8 +363,8 @@ typedef struct box_gpu_visible_t {
     uint32_t slot;                  /**< Page slot of the instance, with its dither code */
     uint32_t asset_base;            /**< box_gpu_mesh_t.asset_base */
     uint32_t base_vertex;           /**< box_gpu_mesh_t.base_vertex */
-    uint32_t owner;                 /**< Owner code of the batch (box_render_batch_t.space), whose
-                                     *   single space shades its fragments (space_fragment) */
+    uint32_t owner;                 /**< Owner code of the batch (box_render_batch_t.sector), whose
+                                     *   single sector shades its fragments (sector_fragment) */
 } box_gpu_visible_t;
 
 /** Frames the CPU may submit before it waits for the GPU to finish the oldest */
@@ -846,13 +846,13 @@ _Static_assert(sizeof(box_gpu_view_uniforms_t) <= BOX_GPU_VIEW_STRIDE,
  * group */
 #define BOX_GPU_PLANET_LUTS_BINDING (23)
 
-/** Binding of the shading block of the spaces of a view in the view group, space_block of
- * spaces.wgsl */
-#define BOX_GPU_SPACES_BINDING (31)
+/** Binding of the shading block of the sectors of a view in the view group, sector_block of
+ * sectors.wgsl */
+#define BOX_GPU_SECTORS_BINDING (31)
 
 /** Bytes of the shading block of a view, BOX_PORTAL_SHADE_MAX vec4, the uniform array the
  * forward pass binds; a multiple of the uniform offset alignment */
-#define BOX_GPU_SPACES_SIZE ((uint64_t)4096 * 16)
+#define BOX_GPU_SECTORS_SIZE ((uint64_t)4096 * 16)
 
 /** Planet light of a slot in the view group, PlanetLight of planet_light.wgsl */
 typedef struct box_gpu_planet_light_t {

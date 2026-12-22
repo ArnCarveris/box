@@ -12,7 +12,7 @@ using box.material
 // the column ends, the top of the top storey, the bottom of the ground storey, and a top or
 // bottom where the storey above or below has no bay over the whole of this one.
 
-// These are faces of no room: the bays are children of a storey's outside, which has no VisSpace.
+// These are faces of no room: the bays are children of a storey's outside, which has no Sector.
 
 // A box of the outer layer, u0..u1 along the side and v0..v1 up, drawn by the faces asked for:
 // out of the building, in, the ends at u0 (lo) and u1 (hi), top and bottom
@@ -98,7 +98,7 @@ template BlockSlab {
 // is the top (ground) one.
 //
 // A column at a corner of the building belongs to the bay along x. On the ground storey no bottom
-// shows over the roof of a footing, a space under the block that it stands on.
+// shows over the roof of a footing, a sector under the block that it stands on.
 template BlockBay {
   prop holes: BlockHole[] = []
   prop along_z: bool = false
@@ -116,7 +116,7 @@ template BlockBay {
   prop buried_from: bool = false          // The column at from is inside a neighbour's solid bay
   prop buried_to: bool = false            // The column at to is
   prop material: entity = BunkerMat_concrete
-  prop footing: BlockSpace[] = []
+  prop footing: BlockPlanRoom[] = []
 
   const t: f32 = height + 0.2
   const footed_from = block_over(footing, along_z, at, out, from - 0.1, from)

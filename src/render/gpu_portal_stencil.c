@@ -370,26 +370,26 @@ int32_t box_gpu_portal_stencil_levels(
     return result;
 }
 
-/** Get what a view sees of a space.
+/** Get what a view sees of a sector.
  *
  * @param packet The packet
  * @param v The view, which has portal regions
- * @param space Index of the space in the portal index
- * @return Its portal region, NULL for a space the view does not see
+ * @param sector Index of the sector in the portal index
+ * @return Its portal region, NULL for a sector the view does not see
  */
 static const box_render_portal_region_t* box_gpu_portal_stencil_region(
     const box_render_packet_t *packet,
     const box_render_view_t *v,
-    int32_t space)
+    int32_t sector)
 {
     const box_render_portal_region_t *result = NULL;
 
-    if (space < 0 || space >= v->region_count) {
+    if (sector < 0 || sector >= v->region_count) {
         goto done;
     }
 
     result = ecs_vec_get_t(&packet->portal_regions, box_render_portal_region_t,
-        v->region_first + space);
+        v->region_first + sector);
     if (!result->levels) {
         result = NULL;
     }
@@ -404,8 +404,8 @@ box_gpu_portal_test_t box_gpu_portal_stencil_test(
     uint32_t owner)
 {
     box_gpu_portal_test_t result = { .levels = 1u, .tested = false, .ref = 0 };
-    int32_t first = (int32_t)(owner % BOX_SPACE_OWNER_SECOND) - 1;
-    int32_t second = (int32_t)(owner / BOX_SPACE_OWNER_SECOND) - 1;
+    int32_t first = (int32_t)(owner % BOX_SECTOR_OWNER_SECOND) - 1;
+    int32_t second = (int32_t)(owner / BOX_SECTOR_OWNER_SECOND) - 1;
     const box_render_portal_region_t *a, *b;
 
     if (!v->region_count || !owner) {
@@ -471,7 +471,7 @@ box_gpu_portal_test_t* box_gpu_portal_stencil_tests(
         const box_render_batch_t *b = ecs_vec_get_t(
             &packet->batches, box_render_batch_t, d->batch);
 
-        result[i] = box_gpu_portal_stencil_test(packet, v, b->space);
+        result[i] = box_gpu_portal_stencil_test(packet, v, b->sector);
     }
 
 done:
@@ -500,7 +500,7 @@ bool box_gpu_portal_stencil_grass(
     int32_t phase)
 {
     box_gpu_portal_test_t outdoors = box_gpu_portal_stencil_test(packet, v,
-        BOX_SPACE_OWNER_OUTDOORS);
+        BOX_SECTOR_OWNER_OUTDOORS);
     bool result = false;
 
     if (!outdoors.levels) {

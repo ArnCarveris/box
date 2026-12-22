@@ -7,9 +7,9 @@
 // VisPortal.open, so visibility and light through the opening follow the panel. The clip plays
 // forward while the door is wanted open and backward while not: wanted while open is set, or with
 // auto_open while a PortalActor is within radius (PortalSensor), and never while the portal is
-// locked (VisPortal.locked) or a space on one of its sides is not Loaded (SpaceStatus of the
-// portal, the state of its least loaded side): a door into a space that streams stays shut until
-// the space is ready. The door does not write VisPortal.locked, which stays the lock of scripts
+// locked (VisPortal.locked) or a sector on one of its sides is not Loaded (StreamingStatus of the
+// portal, the state of its least loaded side): a door into a sector that streams stays shut until
+// the sector is ready. The door does not write VisPortal.locked, which stays the lock of scripts
 // such as the doors screen. With status_lamp a lamp over the door shows the state: red unloaded
 // or failed, amber loading or unloading, green loaded.
 //
@@ -24,9 +24,10 @@ using box.transform
 using box.geometry
 using box.animation
 using box.curve
-using box.space
+using box.view
 using box.portal
 using box.material
+using box.streaming
 
 // The raised frame, the wheel and the dogs of one face of a ship door, in the space of its panel
 template PortalDoorShipFace {
@@ -70,7 +71,7 @@ template PortalDoor {
   prop speed: f32 = 1.2               // Openings per second
   prop thickness: f32 = 0.06          // Thickness of the panel
   prop material: entity = 0           // Material prefab of the panel, 0 for the default
-  prop status_lamp: bool = false      // A lamp over the door shows the SpaceStatus of the portal
+  prop status_lamp: bool = false      // A lamp over the door shows the portal's StreamingStatus
 
   const portal = this[VisPortal]
   const width: f32 = portal.size.x
@@ -151,12 +152,12 @@ template PortalDoor {
   Animator: {clip: motion, mode: Once, time: 0.001}
 
   // Match the state into numbers, as enums cannot be compared in script
-  const space = this[SpaceStatus]
-  const ready: f32 = match space.state {
+  const sector = this[StreamingStatus]
+  const ready: f32 = match sector.state {
     Loaded: 1
     _: 0
   }
-  const waiting: f32 = match space.state {
+  const waiting: f32 = match sector.state {
     Loading, Unloading: 1
     _: 0
   }

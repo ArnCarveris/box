@@ -20,6 +20,7 @@
 #include "box/terrain.h"
 #include "box/mesh_graph.h"
 #include "box/surface.h"
+#include "box/scene.h"
 #include "box/view.h"
 #include "box/effects.h"
 #include "box/movement.h"
@@ -45,7 +46,7 @@
 #include "box/grass.h"
 #include "box/transition.h"
 #include "box/streaming.h"
-#include "box/space.h"
+
 #include "box/portal.h"
 #include "box/interaction.h"
 #include "box/world.h"

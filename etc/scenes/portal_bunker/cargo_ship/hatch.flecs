@@ -5,7 +5,7 @@ using box.transform
 using box.geometry
 using box.material
 using box.transition
-using box.space
+using box.view
 using box.portal
 using box.input
 using box.picking
@@ -121,10 +121,10 @@ template CargoShipHatch {
   const half_width: f32 = width / 2
   const half_length: f32 = length / 2
 
-  // The well under the shut covers, a space lit like the hold, so that the coaming and the
+  // The well under the shut covers, a sector lit like the hold, so that the coaming and the
   // undersides of the covers the hold sees are not lit as the outdoors
   well {
-    VisSpace: {
+    Sector: {
       shape: [{-half_width, -half_length}, {half_width, -half_length},
         {half_width, half_length}, {-half_width, half_length}],
       height: 1.1, ambient: {0.008, 0.008, 0.01}, no_terrain: true, no_nav: true

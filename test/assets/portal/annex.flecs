@@ -14,15 +14,15 @@
 // annex opens to the outdoors through its window, one portal further from the room.
 
 using box.transform
-using box.space
+using box.view
 using box.portal
 
 annex_world {
   room {
-    VisSpace: {shape: [{-5, 0}, {5, 0}, {5, 15}, {-5, 15}], height: 3}
+    Sector: {shape: [{-5, 0}, {5, 0}, {5, 15}, {-5, 15}], height: 3}
   }
   annex {
-    VisSpace: {shape: [{5, 5}, {15, 5}, {15, 15}, {5, 15}], height: 3}
+    Sector: {shape: [{5, 5}, {15, 5}, {15, 15}, {5, 15}], height: 3}
   }
 
   door {

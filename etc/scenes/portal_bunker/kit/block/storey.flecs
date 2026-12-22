@@ -1,7 +1,7 @@
 using flecs.script
 using flecs.script.math
 using box.transform
-using box.space
+using box.view
 using box.portal
 
 // An opening of a storey: the kit opening it names
@@ -18,17 +18,17 @@ template BlockPortal {
 // The storeys above and below decide which tops and bottoms of the bays show; the ground storey
 // has none below, the top storey none above. Positions are in the storey's space.
 template BlockStorey {
-  prop rooms: BlockSpace[] = []
+  prop rooms: BlockPlanRoom[] = []
   prop openings: BlockOpening[] = []
-  prop below: BlockSpace[] = []           // Rooms of the storey below
-  prop above: BlockSpace[] = []           // Rooms of the storey above
-  prop beside: BlockSpace[] = []          // The block's spaces not the storey's (stairwell)
+  prop below: BlockPlanRoom[] = []        // Rooms of the storey below
+  prop above: BlockPlanRoom[] = []        // Rooms of the storey above
+  prop beside: BlockPlanRoom[] = []       // The block's sectors not the storey's (stairwell)
   prop half: box.types.vec2 = {1, 1}      // Half the outline of the block
   prop height: f32 = 3.2
   prop power: entity = 0                  // Breaker of the lamps, 0 for plain lights
-  prop materials: VisSpaceMaterials = {}
+  prop materials: SectorMaterials = {}
   prop no_terrain: bool = false
-  prop footing: BlockSpace[] = []         // Spaces under the block that it stands on
+  prop footing: BlockPlanRoom[] = []      // Sectors under the block that it stands on
 
   const exterior: entity = materials.exterior
   const roof: entity = materials.roof

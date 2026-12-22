@@ -1,6 +1,6 @@
 /**
- * @file SpaceBake.c
- * @brief Tests of the irradiance grids of spaces that a mover carries, with the GPU backend: a
+ * @file SectorBake.c
+ * @brief Tests of the irradiance grids of sectors that a mover carries, with the GPU backend: a
  * ship with a room and a door to its deck bakes the room once, keeps its light while it sails and
  * turns, blends it at the door and keeps it inside the walls.
  *
@@ -61,7 +61,7 @@ typedef enum ab_camera_t {
 typedef struct ab_ship_t {
     ecs_world_t *world;     /**< The world */
     ecs_entity_t ship;      /**< The mover */
-    ecs_entity_t room;      /**< The VisSpace with the LightBake */
+    ecs_entity_t room;      /**< The Sector with the LightBake */
     ecs_entity_t light;     /**< The point light of the room */
     float x;                /**< Absolute X of its dock */
 } ab_ship_t;
@@ -117,14 +117,14 @@ static ab_ship_t ab_ship(
 
     test_int(ecs_script_run(world, "ship",
         "using box.transform\n"
-        "using box.space\n"
+        "using box.view\n"
         "using box.portal\n"
         "ship {\n"
         "  DynamicTransform\n"
         "  Position: {3000, 0, 0}\n"
         "  Rotation: {0, 0, 0}\n"
         "  room {\n"
-        "    VisSpace: {shape: [{-3, -3}, {3, -3}, {3, 3}, {-3, 3}], height: 3,\n"
+        "    Sector: {shape: [{-3, -3}, {3, -3}, {3, 3}, {-3, 3}], height: 3,\n"
         "      ambient: {0.01, 0.01, 0.01}}\n"
         "  }\n"
         "  door {\n"
@@ -143,7 +143,7 @@ static ab_ship_t ab_ship(
 
     ecs_entity_t floor = ab_box(world, s.ship, (Position){0, -0.05f, -0.1f},
         (Box){6.4f, 0.2f, 6.2f});
-    ecs_add_pair(world, floor, InSpace, s.room);
+    ecs_add_pair(world, floor, InSector, s.room);
     ab_box(world, s.ship, (Position){0, -0.05f, 5.1f}, (Box){6.4f, 0.2f, 4.2f});
     ab_box(world, s.ship, (Position){0, 3.05f, 0}, (Box){6.4f, 0.2f, 6.4f});
     ab_box(world, s.ship, (Position){0, 1.5f, -3}, (Box){6.4f, 3, 0.2f});
@@ -403,8 +403,8 @@ static void ab_free(
     ecs_fini(s->world);
 }
 
-void SpaceBake_ship_same_lighting_after_sailing(void) {
-    // baked_lighting/space_grid
+void SectorBake_ship_same_lighting_after_sailing(void) {
+    // baked_lighting/sector_grid
     /* The room of a ship is lit by a Baked light, which only its probes hold. The render origin
      * follows the ship while it sails 500 units and turns by a quarter turn: the room looks as
      * it did at the dock and no probe is captured again. */
@@ -413,16 +413,16 @@ void SpaceBake_ship_same_lighting_after_sailing(void) {
     int32_t captures = ab_status(&s)->captures;
     test_assert(captures > 0);
     test_assert(ab_status(&s)->probes > 0);
-    unsigned char *dock = ab_frame(&s, "space_dock.png");
+    unsigned char *dock = ab_frame(&s, "sector_dock.png");
     unsigned char *px = NULL;
     for (int32_t i = 1; i <= AB_VOYAGE; i ++) {
         ab_sail(&s, i);
         stbi_image_free(px);
-        px = ab_frame(&s, "space_sail.png");
+        px = ab_frame(&s, "sector_sail.png");
     }
 
     stbi_image_free(px);
-    px = ab_frame(&s, "space_sail.png");
+    px = ab_frame(&s, "sector_sail.png");
     int32_t worst = ab_worst(dock, px);
     printf("worst channel difference after sailing %d, wall %.1f\n", worst,
         ab_mean(dock, 30, 10, 66, 40));
@@ -435,8 +435,8 @@ void SpaceBake_ship_same_lighting_after_sailing(void) {
     ab_free(&s, px);
 }
 
-void SpaceBake_door_blend_continuous(void) {
-    // baked_lighting/space_grid
+void SectorBake_door_blend_continuous(void) {
+    // baked_lighting/sector_grid
     /* Looking down at the door, the floor of the room, lit by its probes, goes over into the
      * deck outside, lit by the ambient light, without a step: the grid blends over a probe
      * spacing across the door. Without the grid the ambient of the room leaves a step there.
@@ -444,8 +444,8 @@ void SpaceBake_door_blend_continuous(void) {
     ab_ship_t s = ab_ship(true, LightBakeModeBaked, AB_DOOR);
     ab_ship_t plain = ab_ship(false, LightBakeModeBaked, AB_DOOR);
     ab_converge(&s);
-    unsigned char *dock = ab_frame(&s, "space_door.png");
-    unsigned char *flat = ab_frame(&plain, "space_door_plain.png");
+    unsigned char *dock = ab_frame(&s, "sector_door.png");
+    unsigned char *flat = ab_frame(&plain, "sector_door_plain.png");
     double step = ab_column_step(dock, AB_DOOR_FLOOR, AB_HEIGHT - 1);
     double seam = ab_column_step(flat, AB_DOOR_FLOOR, AB_HEIGHT - 1);
     double inside = ab_mean(dock, AB_WIDTH / 2 - 2, AB_HEIGHT - 4, AB_WIDTH / 2 + 2, AB_HEIGHT);
@@ -461,7 +461,7 @@ void SpaceBake_door_blend_continuous(void) {
     for (int32_t i = 1; i <= AB_VOYAGE; i ++) {
         ab_sail(&s, i);
         stbi_image_free(px);
-        px = ab_frame(&s, "space_door.png");
+        px = ab_frame(&s, "sector_door.png");
     }
 
     test_assert(ab_column_step(px, AB_DOOR_FLOOR, AB_HEIGHT - 1) <= AB_DOOR_STEP);
@@ -472,15 +472,15 @@ void SpaceBake_door_blend_continuous(void) {
     ab_free(&s, px);
 }
 
-void SpaceBake_no_leak_through_wall(void) {
-    // baked_lighting/space_grid
+void SectorBake_no_leak_through_wall(void) {
+    // baked_lighting/sector_grid
     /* The outer side of a wall of the room, right by its probes, looks as it does without the
      * bake: the grid lights the room and the opening of its door, not what lies outside. */
     ab_ship_t s = ab_ship(true, LightBakeModeMixed, AB_OUTSIDE);
     ab_ship_t plain = ab_ship(false, LightBakeModeMixed, AB_OUTSIDE);
     ab_converge(&s);
-    unsigned char *baked = ab_frame(&s, "space_wall.png");
-    unsigned char *flat = ab_frame(&plain, "space_wall_plain.png");
+    unsigned char *baked = ab_frame(&s, "sector_wall.png");
+    unsigned char *flat = ab_frame(&plain, "sector_wall_plain.png");
     int32_t worst = ab_worst(baked, flat);
     printf("outer wall: worst channel difference %d, wall %.1f\n", worst,
         ab_mean(baked, 20, 10, 76, 54));
@@ -491,8 +491,8 @@ void SpaceBake_no_leak_through_wall(void) {
     ab_free(&s, baked);
 }
 
-void SpaceBake_render_origin_same_image(void) {
-    // baked_lighting/space_grid
+void SectorBake_render_origin_same_image(void) {
+    // baked_lighting/sector_grid
     /* The room of a ship docked at the world origin, drawn with a render origin of 0, matches
      * the room of a ship docked at AB_X, drawn relative to a render origin far from 0, frame by
      * frame, while both sail and turn. */
@@ -508,7 +508,7 @@ void SpaceBake_render_origin_same_image(void) {
         for (int32_t w = 0; w < 2; w ++) {
             ab_sail(&s[w], i);
             stbi_image_free(px[w]);
-            px[w] = ab_frame(&s[w], w ? "space_far.png" : "space_near.png");
+            px[w] = ab_frame(&s[w], w ? "sector_far.png" : "sector_near.png");
             box_render_origin(s[w].world, origin[w]);
         }
 
@@ -520,8 +520,8 @@ void SpaceBake_render_origin_same_image(void) {
     ab_free(&s[1], px[1]);
 }
 
-void SpaceBake_ship_light_no_rebake(void) {
-    // baked_lighting/space_grid
+void SectorBake_ship_light_no_rebake(void) {
+    // baked_lighting/sector_grid
     /* A Mixed light the ship carries moves and turns with it: the probes keep their capture
      * while it sails, and a change of the intensity of the light bakes them again. */
     ab_ship_t s = ab_ship(true, LightBakeModeMixed, AB_INSIDE);

@@ -1,6 +1,6 @@
 /**
  * @file Streaming.c
- * @brief box.streaming on its own: content that streams under an entity that is not a space,
+ * @brief box.streaming on its own: content that streams under an entity that is not a sector,
  * the status it goes through, the budget a frame, unloading, a missing prefab and the want hook.
  */
 
@@ -141,7 +141,7 @@ void Streaming_entity_loads_on_request(void)
     test_assert(streaming_until(world, crate, StreamingStateLoaded) > 0);
     test_int(streaming_instances(world, crate), 3);
     test_assert(ecs_lookup(world, "crate.content.b") != 0);
-    test_assert(!ecs_has_id(world, crate, ecs_id(VisSpace)));
+    test_assert(!ecs_has_id(world, crate, ecs_id(Sector)));
 
     ecs_fini(world);
 }

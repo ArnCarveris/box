@@ -59,12 +59,12 @@
             {
                 "id": "Portal",
                 "testcases": [
-                    "space_at",
-                    "space_at_outdoors",
-                    "space_at_bend",
-                    "space_boxes",
+                    "sector_at",
+                    "sector_at_outdoors",
+                    "sector_at_bend",
+                    "sector_boxes",
                     "portal_sides",
-                    "camera_space_is_root",
+                    "camera_sector_is_root",
                     "closed_portal_blocks",
                     "closed_room_sees_itself",
                     "frustum_narrows",
@@ -82,9 +82,9 @@
                     "owner_inherited",
                     "owner_of_portal",
                     "unowned_is_outdoors",
-                    "owned_seen_only_with_space",
+                    "owned_seen_only_with_sector",
                     "block_layout",
-                    "block_without_spaces",
+                    "block_without_sectors",
                     "scene_scoping",
                     "index_follows_changes",
                     "parent_transform"
@@ -95,7 +95,7 @@
                 "testcases": [
                     "union_of_floors",
                     "hole_filled",
-                    "in_own_space",
+                    "in_own_sector",
                     "turned_floor",
                     "given_shape_kept",
                     "no_floor",
@@ -110,10 +110,10 @@
                 "testcases": [
                     "top_of_walls",
                     "grouped_walls",
-                    "in_own_space",
+                    "in_own_sector",
                     "turned_wall",
                     "given_height_kept",
-                    "inner_space_left_out",
+                    "inner_sector_left_out",
                     "no_walls",
                     "index_uses_height",
                     "follows_script_update"
@@ -152,18 +152,18 @@
                 "testcases": [
                     "apertures",
                     "door_opening",
-                    "light_space",
+                    "light_sector",
                     "through_neighbours",
                     "through_sun",
                     "reaches",
                     "owner_reaches",
-                    "shade_spaces",
+                    "shade_sectors",
                     "shade_facing",
                     "shade_fog_chain",
                     "shade_unseen_fog",
                     "shade_throughs",
                     "shade_without_traversal",
-                    "shade_without_spaces",
+                    "shade_without_sectors",
                     "ship_door"
                 ]
             },
@@ -171,7 +171,7 @@
                 "id": "PortalPower",
                 "testcases": [
                     "lit_at_start",
-                    "tripped_breaker_darkens_space",
+                    "tripped_breaker_darkens_sector",
                     "all_units_stopped_darkens_everything",
                     "one_unit_is_enough",
                     "start_restores"
@@ -180,7 +180,7 @@
             {
                 "id": "PortalPowerScreen",
                 "testcases": [
-                    "shows_spaces",
+                    "shows_sectors",
                     "breaker_button",
                     "load_shed_and_restore",
                     "no_power",
@@ -212,19 +212,19 @@
             {
                 "id": "PortalMover",
                 "testcases": [
-                    "space_at_turned",
-                    "space_at_follows_moves",
+                    "sector_at_turned",
+                    "sector_at_follows_moves",
                     "traverse_turned",
-                    "owner_moves_with_space",
+                    "owner_moves_with_sector",
                     "block_sees_turned",
-                    "shade_space_turned",
+                    "shade_sector_turned",
                     "frozen_follows_mover"
                 ]
             },
             {
                 "id": "PortalFacility",
                 "testcases": [
-                    "counts_doors_and_spaces",
+                    "counts_doors_and_sectors",
                     "follows_doors_and_power",
                     "shows_viewer_room"
                 ]
@@ -234,7 +234,7 @@
                 "testcases": [
                     "coincident_sides",
                     "walker_stays_until_crossing",
-                    "space_at_tree",
+                    "sector_at_tree",
                     "codes_stay"
                 ]
             },
@@ -253,11 +253,11 @@
                 ]
             },
             {
-                "id": "SpaceApi",
+                "id": "SectorApi",
                 "testcases": [
-                    "space_of",
+                    "sector_of",
                     "admits_coincident",
-                    "admits_after_space_build",
+                    "admits_after_sector_build",
                     "filter_query",
                     "enter_leave_events",
                     "apart"
@@ -266,8 +266,8 @@
             {
                 "id": "WarpClip",
                 "testcases": [
-                    "plane_keeps_far_space",
-                    "eye_in_far_space",
+                    "plane_keeps_far_sector",
+                    "eye_in_far_sector",
                     "oblique_cuts_at_far_end",
                     "no_plane_keeps_projection"
                 ]
@@ -277,13 +277,13 @@
                 "testcases": [
                     "status_sequence",
                     "budget_per_frame",
-                    "door_waits_for_space",
+                    "door_waits_for_sector",
                     "unload_frees_content",
                     "unloaded_not_traversed",
                     "script_follows_status",
                     "walker_stays_out_of_unloaded",
-                    "view_loads_space",
-                    "sensor_loads_space",
+                    "view_loads_sector",
+                    "sensor_loads_sector",
                     "unload_frees_draws"
                 ]
             },

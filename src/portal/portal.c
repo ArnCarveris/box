@@ -1,6 +1,6 @@
 /**
  * @file portal/portal.c
- * @brief Registers the components of a portal-room world, the index of its spaces and portals
+ * @brief Registers the components of a portal-room world, the index of its sectors and portals
  * and the system of its sensors.
  */
 
@@ -35,7 +35,7 @@ void BoxPortalImport(
     ECS_MODULE(world, BoxPortal);
     ECS_IMPORT(world, BoxTypes);
     ECS_IMPORT(world, BoxTransform);
-    ECS_IMPORT(world, BoxSpace);
+
     ECS_IMPORT(world, BoxView);
     ECS_IMPORT(world, BoxGeometry);
     ECS_IMPORT(world, BoxCommand);
@@ -48,8 +48,7 @@ void BoxPortalImport(
     ECS_META_COMPONENT(world, PortalSensor);
     ECS_META_COMPONENT(world, PortalStatus);
     ecs_add_id(world, ecs_id(PortalStatus), RuntimeState);
-    ecs_add_pair(world, ecs_id(VisPortal), EcsWith, ecs_id(SpaceStatus));
-    ecs_add_pair(world, ecs_id(VisPortal), EcsWith, SpaceOwner);
+    ecs_add_pair(world, ecs_id(VisPortal), EcsWith, SectorOwner);
     ECS_META_COMPONENT(world, PortalTreeEntry);
     ECS_META_COMPONENT(world, PortalTree);
     ecs_add_id(world, ecs_id(PortalTree), RuntimeState);
@@ -58,6 +57,8 @@ void BoxPortalImport(
     box_portal_index_import(world);
     box_portal_sensors_import(world);
     ECS_IMPORT(world, BoxStreaming);
+    ecs_add_pair(world, ecs_id(VisPortal), EcsWith, ecs_id(StreamingStatus));
+    box_sector_index_streaming_import(world);
     box_portal_streams_import(world);
     box_portal_actors_import(world);
     box_portal_feeds_import(world);

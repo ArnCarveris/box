@@ -1,7 +1,7 @@
 /**
  * @file portal/owner.c
- * @brief What portals add to the owners of space (src/space/owner.c): the pair code of each
- * portal, the side of a portal an owned entity is on and the space a traversal starts in.
+ * @brief What portals add to the owners of sector (src/view/sector_owner.c): the pair code of each
+ * portal, the side of a portal an owned entity is on and the sector a traversal starts in.
  */
 
 #include "portal.h"
@@ -11,8 +11,8 @@ bool box_portal_owner_seen(
     const bool *seen,
     int32_t count)
 {
-    int32_t first = (int32_t)(owner % BOX_SPACE_OWNER_SECOND) - 1;
-    int32_t second = (int32_t)(owner / BOX_SPACE_OWNER_SECOND) - 1;
+    int32_t first = (int32_t)(owner % BOX_SECTOR_OWNER_SECOND) - 1;
+    int32_t second = (int32_t)(owner / BOX_SECTOR_OWNER_SECOND) - 1;
     bool result = owner == 0;
 
     if (first >= 0 && first < count) {
@@ -26,25 +26,25 @@ bool box_portal_owner_seen(
     return result;
 }
 
-void box_portal_camera_space(
+void box_portal_camera_sector(
     const ecs_world_t *world,
     const box_portal_index_t *index,
     ecs_entity_t e,
     box_portal_camera_t *camera)
 {
-    camera->space = box_space_carried(world, index->space, e);
+    camera->sector = box_sector_carried(world, index->sector, e);
     camera->pinned = PortalFeedEye && e && ecs_is_alive(world, e) &&
         ecs_has_id(world, e, PortalFeedEye);
 }
 
-int32_t box_portal_space_owned(
+int32_t box_portal_sector_owned(
     const ecs_world_t *world,
     const box_portal_index_t *index,
     ecs_entity_t e,
     const float *p)
 {
-    ecs_entity_t owner = box_space_owner(world, e);
-    int32_t result = owner ? box_space_index_of(index->space, owner) : -1;
+    ecs_entity_t owner = box_sector_owner(world, e);
+    int32_t result = owner ? box_sector_index_of(index->sector, owner) : -1;
 
     if (owner && result < 0) {
         int32_t portal = box_portal_index_portal(index, owner);
@@ -68,22 +68,22 @@ void box_portal_owners_index(
     const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
     int32_t i, count = ecs_vec_count(&index->portals);
 
-    box_space_owners_index(index->space, false);
+    box_sector_owners_index(index->sector, false);
 
     for (i = 0; i < count; i ++) {
         const box_portal_portal_t *p = &portals[i];
-        uint32_t code = box_space_pair_code(p->front, p->back);
+        uint32_t code = box_sector_pair_code(p->front, p->back);
 
         if (code && p->link >= 0) {
             code = (uint32_t)(p->front + 1);
         }
 
-        box_space_owner_set(index->space, p->entity, code);
+        box_sector_owner_set(index->sector, p->entity, code);
     }
 
     portals = ecs_vec_first_t(&index->dormant, box_portal_portal_t);
     count = ecs_vec_count(&index->dormant);
     for (i = 0; i < count; i ++) {
-        box_space_owner_set(index->space, portals[i].entity, (uint32_t)(portals[i].front + 1));
+        box_sector_owner_set(index->sector, portals[i].entity, (uint32_t)(portals[i].front + 1));
     }
 }

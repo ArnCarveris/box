@@ -1,8 +1,8 @@
 /**
- * @file SpaceIsolation.c
- * @brief Two spaces at one position stay apart: each camera sees, picks and walks into only what
- * its own space owns, each light is tagged with the space that owns it and its shadow takes only
- * the casters of the spaces it lights; the portal between them opens each to the other.
+ * @file SectorIsolation.c
+ * @brief Two sectors at one position stay apart: each camera sees, picks and walks into only what
+ * its own sector owns, each light is tagged with the sector that owns it and its shadow takes only
+ * the casters of the sectors it lights; the portal between them opens each to the other.
  *
  * Seen from above, x to the right and z up: rooms a and b share one outline at one position and
  * the gate between them stands in the middle, its normal along +x, a in front of it and b
@@ -33,23 +33,23 @@
 static const char *isolation_scene =
     "using box.transform\n"
     "using box.geometry\n"
-    "using box.space\n"
+    "using box.view\n"
     "using box.portal\n"
     "twin {\n"
-    "  a { VisSpace: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
-    "  b { VisSpace: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
+    "  a { Sector: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
+    "  b { Sector: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
     "  gate {\n"
     "    Position: {0, 1.2, 5}\n"
     "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {1, 0, 0}}\n"
     "  }\n"
-    "  prop_a { Position: {-3, 0.5, 5}; Box: {1, 1, 1}; (InSpace, a) }\n"
-    "  prop_b { Position: {-3, 0.5, 8}; Box: {1, 1, 1}; (InSpace, b) }\n"
+    "  prop_a { Position: {-3, 0.5, 5}; Box: {1, 1, 1}; (InSector, a) }\n"
+    "  prop_b { Position: {-3, 0.5, 8}; Box: {1, 1, 1}; (InSector, b) }\n"
     "}\n";
 
-/** Add a point light that casts shadows to a space.
+/** Add a point light that casts shadows to a sector.
  *
  * @param world The world
- * @param space The space that owns it
+ * @param sector The sector that owns it
  * @param x Position x
  * @param y Position y
  * @param z Position z
@@ -58,7 +58,7 @@ static const char *isolation_scene =
  */
 static ecs_entity_t isolation_light(
     ecs_world_t *world,
-    ecs_entity_t space,
+    ecs_entity_t sector,
     float x,
     float y,
     float z,
@@ -67,7 +67,7 @@ static ecs_entity_t isolation_light(
     ecs_entity_t e = ecs_new(world);
 
     ecs_set(world, e, Position, {x, y, z});
-    ecs_add_pair(world, e, InSpace, space);
+    ecs_add_pair(world, e, InSector, sector);
     ecs_add(world, e, PointLight);
 
     PointLight *p = ecs_get_mut(world, e, PointLight);
@@ -79,10 +79,10 @@ static ecs_entity_t isolation_light(
     return e;
 }
 
-/** Add an actor that carries a space.
+/** Add an actor that carries a sector.
  *
  * @param world The world
- * @param space The space it is in
+ * @param sector The sector it is in
  * @param x Position x
  * @param y Position y
  * @param z Position z
@@ -90,7 +90,7 @@ static ecs_entity_t isolation_light(
  */
 static ecs_entity_t isolation_actor(
     ecs_world_t *world,
-    ecs_entity_t space,
+    ecs_entity_t sector,
     float x,
     float y,
     float z)
@@ -99,26 +99,26 @@ static ecs_entity_t isolation_actor(
 
     ecs_set(world, e, Position, {x, y, z});
     ecs_add(world, e, PortalActor);
-    ecs_add_pair(world, e, InSpace, space);
+    ecs_add_pair(world, e, InSector, sector);
 
     return e;
 }
 
-/** Add a camera in a space, its eye at the north end looking south (-z), and a view of it that
+/** Add a camera in a sector, its eye at the north end looking south (-z), and a view of it that
  * culls by portals and renders shadows.
  *
  * @param world The world
- * @param space The space the camera is in
+ * @param sector The sector the camera is in
  * @return The view
  */
 static ecs_entity_t isolation_view(
     ecs_world_t *world,
-    ecs_entity_t space)
+    ecs_entity_t sector)
 {
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {-3, 1.5f, 9.5f});
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_add_pair(world, camera, InSpace, space);
+    ecs_add_pair(world, camera, InSector, sector);
 
     ecs_entity_t view = ecs_new(world);
     ecs_add(world, view, View);
@@ -219,9 +219,9 @@ static const box_render_packet_t* isolation_frame(
  *
  * @param world The world
  * @param light The light
- * @return Index plus one of its space (box_render_light_t space), -1 when it is not listed
+ * @return Index plus one of its sector (box_render_light_t sector), -1 when it is not listed
  */
-static int32_t isolation_light_space(
+static int32_t isolation_light_sector(
     ecs_world_t *world,
     ecs_entity_t light)
 {
@@ -231,7 +231,7 @@ static int32_t isolation_light_space(
     box_bake_view_lights(box_render_lights_state(world), 0, &set);
     for (i = 0; i < set.count; i ++) {
         if (set.entities[i] == light) {
-            result = (int32_t)set.lights[i].space;
+            result = (int32_t)set.lights[i].sector;
         }
     }
 
@@ -264,21 +264,21 @@ static const box_render_shadow_tile_t* isolation_tile(
     return result;
 }
 
-/** Check whether the shadow tile of a light takes the casters of a space.
+/** Check whether the shadow tile of a light takes the casters of a sector.
  *
  * @param p The packet
  * @param tile The tile
- * @param space Index of the space
- * @return Whether its flags hold the space
+ * @param sector Index of the sector
+ * @return Whether its flags hold the sector
  */
 static bool isolation_tile_lit(
     const box_render_packet_t *p,
     const box_render_shadow_tile_t *tile,
-    int32_t space)
+    int32_t sector)
 {
-    test_assert(tile->lit_count > space);
+    test_assert(tile->lit_count > sector);
 
-    return *ecs_vec_get_t(&p->sunlit, bool, tile->lit_first + space);
+    return *ecs_vec_get_t(&p->sunlit, bool, tile->lit_first + sector);
 }
 
 /** Check whether the portal block of a view sees an entity of the scene.
@@ -297,7 +297,7 @@ static bool isolation_sees(
 {
     const box_portal_index_t *index = box_portal_index(world);
     const Position *at = ecs_get(world, e, Position);
-    uint32_t code = box_space_owner_code(index->space, box_space_owner(world, e));
+    uint32_t code = box_sector_owner_code(index->sector, box_sector_owner(world, e));
     vec3 min = {at->x - 0.5f, at->y - 0.5f, at->z - 0.5f};
     vec3 max = {at->x + 0.5f, at->y + 0.5f, at->z + 0.5f};
     bool result = false;
@@ -315,7 +315,7 @@ static bool isolation_sees(
     return result;
 }
 
-void SpaceIsolation_pick_own_space(void) {
+void SectorIsolation_pick_own_sector(void) {
     // portal/isolation
     box_render_null_t *null;
     ecs_world_t *world = isolation_world(&null);
@@ -334,7 +334,7 @@ void SpaceIsolation_pick_own_space(void) {
     box_render_null_free(null);
 }
 
-void SpaceIsolation_pick_through_portal(void) {
+void SectorIsolation_pick_through_portal(void) {
     // portal/isolation
     box_render_null_t *null;
     ecs_world_t *world = isolation_world(&null);
@@ -356,7 +356,7 @@ void SpaceIsolation_pick_through_portal(void) {
     box_render_null_free(null);
 }
 
-void SpaceIsolation_walk_own_space(void) {
+void SectorIsolation_walk_own_sector(void) {
     // portal/isolation
     box_render_null_t *null;
     ecs_world_t *world = isolation_world(&null);
@@ -378,7 +378,7 @@ void SpaceIsolation_walk_own_space(void) {
     box_render_null_free(null);
 }
 
-void SpaceIsolation_lights_owned(void) {
+void SectorIsolation_lights_owned(void) {
     // portal/isolation
     box_render_null_t *null;
     ecs_world_t *world = isolation_world(&null);
@@ -389,16 +389,16 @@ void SpaceIsolation_lights_owned(void) {
     isolation_view(world, a);
     isolation_frame(world, null);
 
-    /* The lamps hang at one point: each is tagged with the space that owns it */
+    /* The lamps hang at one point: each is tagged with the sector that owns it */
     const box_portal_index_t *index = box_portal_index(world);
-    test_int(isolation_light_space(world, lamp_a), box_space_index_of(index->space, a) + 1);
-    test_int(isolation_light_space(world, lamp_b), box_space_index_of(index->space, b) + 1);
+    test_int(isolation_light_sector(world, lamp_a), box_sector_index_of(index->sector, a) + 1);
+    test_int(isolation_light_sector(world, lamp_b), box_sector_index_of(index->sector, b) + 1);
 
     ecs_fini(world);
     box_render_null_free(null);
 }
 
-void SpaceIsolation_shadow_casters_own_space(void) {
+void SectorIsolation_shadow_casters_own_sector(void) {
     // portal/isolation
     box_render_null_t *null;
     ecs_world_t *world = isolation_world(&null);
@@ -408,8 +408,8 @@ void SpaceIsolation_shadow_casters_own_space(void) {
     isolation_view(world, a);
     const box_render_packet_t *p = isolation_frame(world, null);
     const box_portal_index_t *index = box_portal_index(world);
-    int32_t ia = box_space_index_of(index->space, a);
-    int32_t ib = box_space_index_of(index->space, isolation_get(world, "b"));
+    int32_t ia = box_sector_index_of(index->sector, a);
+    int32_t ib = box_sector_index_of(index->sector, isolation_get(world, "b"));
 
     /* The lamp of a does not reach the gate: its shadow takes the casters of a only */
     const box_render_shadow_tile_t *tile = isolation_tile(p, lamp);
@@ -425,7 +425,7 @@ void SpaceIsolation_shadow_casters_own_space(void) {
     box_render_null_free(null);
 }
 
-void SpaceIsolation_camera_sees_own_space(void) {
+void SectorIsolation_camera_sees_own_sector(void) {
     // portal/isolation
     box_render_null_t *null;
     ecs_world_t *world = isolation_world(&null);
@@ -435,7 +435,7 @@ void SpaceIsolation_camera_sees_own_space(void) {
     ecs_entity_t prop_b = isolation_get(world, "prop_b");
     const box_render_packet_t *p = isolation_frame(world, null);
 
-    /* Both look at both props from one eye: each sees only the prop of its own space */
+    /* Both look at both props from one eye: each sees only the prop of its own sector */
     test_bool(isolation_sees(world, p, view_a, prop_a), true);
     test_bool(isolation_sees(world, p, view_a, prop_b), false);
     test_bool(isolation_sees(world, p, view_b, prop_b), true);

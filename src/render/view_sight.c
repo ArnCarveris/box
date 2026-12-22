@@ -10,14 +10,14 @@
 #define BOX_RENDER_VIEW_SIGHT_ASPECT (2.0f)
 
 /** Check whether a view sees a sphere: in the frustum of its camera, within range of its eye,
- * and in a space its portal traversal saw when it culls by portals.
+ * and in a sector its portal traversal saw when it culls by portals.
  *
  * @param p The packet of the frame
  * @param v The view
  * @param center Center of the sphere in world space
  * @param radius Radius of the sphere
  * @param range Farthest distance of the eye from the center, 0 for any
- * @param owner Owner code of the sphere (box_space_owner_code)
+ * @param owner Owner code of the sphere (box_sector_owner_code)
  * @return Whether the view sees the sphere
  */
 static bool box_render_view_sight_sees(
@@ -109,7 +109,7 @@ bool box_render_window_views_see(
 
     box_dvec3_rel(transform->position, p->origin, center);
     if (index) {
-        owner = box_space_owner_code(index->space, box_space_owner(world, e));
+        owner = box_sector_owner_code(index->sector, box_sector_owner(world, e));
     }
 
     for (i = 0; i < count && !result; i ++) {

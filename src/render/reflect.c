@@ -814,8 +814,8 @@ static void box_reflect_bakes(
         box_dvec3_copy(r->origin, s->origin);
         s->volume = 0;
         s->volume_buffer = 0;
-        s->space_volume = 0;
-        s->space_volume_buffer = 0;
+        s->sector_volume = 0;
+        s->sector_volume_buffer = 0;
     }
 
     ecs_iter_t qit = ecs_query_iter(world, r->bakes);
@@ -902,7 +902,7 @@ static bool box_reflect_carried(
 {
     WorldTransform local;
     box_render_reflection_probe_t was = probe->local;
-    ecs_entity_t mover = box_space_mover_of(world, probe->entity);
+    ecs_entity_t mover = box_sector_mover_of(world, probe->entity);
     mat4 relative;
     bool result = mover && box_bake_relative(world, probe->entity, mover, relative);
     if (result) {
@@ -984,9 +984,9 @@ static void box_reflect_cameras(
             s->volume_buffer = rv->volume_buffer;
         }
 
-        if (s && !s->space_volume && rv->space_volume) {
-            s->space_volume = rv->space_volume;
-            s->space_volume_buffer = rv->space_volume_buffer;
+        if (s && !s->sector_volume && rv->sector_volume) {
+            s->sector_volume = rv->sector_volume;
+            s->sector_volume_buffer = rv->sector_volume_buffer;
         }
     }
 }
@@ -1323,7 +1323,7 @@ static int box_reflect_capture_cmp(
  * does, of the first ranks.
  *
  * Probes a mover carries look along their axes and are lit without the directional lights,
- * which do not move with them, over the space grid the views sample.
+ * which do not move with them, over the sector grid the views sample.
  *
  * @param r The state
  * @param p The packet
@@ -1362,8 +1362,8 @@ static void box_reflect_batch(
             batch->lights = s->base.view;
             batch->lights.enabled = true;
             batch->lights.directional = carried ? 0u : batch->lights.directional;
-            batch->volume = carried ? s->space_volume : s->volume;
-            batch->volume_buffer = carried ? s->space_volume_buffer : s->volume_buffer;
+            batch->volume = carried ? s->sector_volume : s->volume;
+            batch->volume_buffer = carried ? s->sector_volume_buffer : s->volume_buffer;
             batch->environment = s->base.env_handle;
             batch->carried = carried;
             for (k = 0; k < 3; k ++) {

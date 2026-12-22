@@ -1,7 +1,7 @@
 /**
  * @file PortalLight.c
- * @brief Light through portals and the shading block: openings, doors and glass, the space of a
- * light, lights and the sun through portals, light culling, the space of a point, the records,
+ * @brief Light through portals and the shading block: openings, doors and glass, the sector of a
+ * light, lights and the sun through portals, light culling, the sector of a point, the records,
  * fog chains and lights through portals of the block, and the parts of a ship door.
  *
  * The rooms are those of test/assets/portal/lights.flecs.
@@ -71,12 +71,13 @@ static void portal_light_lamps(
             .position = { p->x, p->y, p->z },
             .range = l->range,
             .intensity = l->intensity,
-            .space = box_portal_light_space(box_portal_index(world), 0, (vec3){ p->x, p->y, p->z })
+            .sector = box_portal_light_sector(box_portal_index(world), 0,
+                (vec3){ p->x, p->y, p->z })
         };
     }
 }
 
-/** Find a light among those that shine into a space.
+/** Find a light among those that shine into a sector.
  *
  * @param through The lights
  * @param count Lights
@@ -166,19 +167,19 @@ void PortalLight_door_opening(void) {
     ecs_fini(world);
 }
 
-void PortalLight_light_space(void) {
+void PortalLight_light_sector(void) {
     ecs_world_t *world = portal_light_world();
     const box_portal_index_t *index = box_portal_index(world);
-    int32_t hall = portal_test_space(world, "lit.hall");
-    int32_t vault = portal_test_space(world, "lit.vault");
+    int32_t hall = portal_test_sector(world, "lit.hall");
+    int32_t vault = portal_test_sector(world, "lit.vault");
 
-    test_int(box_portal_light_space(index, 0, (vec3){0, 2, 5}), hall);
-    test_int(box_portal_light_space(index, 0, (vec3){20, 2, 5}), vault);
-    test_int(box_portal_light_space(index, 0, (vec3){0, 2, -5}), 0);
+    test_int(box_portal_light_sector(index, 0, (vec3){0, 2, 5}), hall);
+    test_int(box_portal_light_sector(index, 0, (vec3){20, 2, 5}), vault);
+    test_int(box_portal_light_sector(index, 0, (vec3){0, 2, -5}), 0);
 
     /* A lamp just above the ceiling of the hall belongs to the hall. */
-    test_int(box_portal_light_space(index, 0, (vec3){0, 3.1f, 5}), hall);
-    test_int(box_portal_light_space(index, 0, (vec3){0, 4, 5}), 0);
+    test_int(box_portal_light_sector(index, 0, (vec3){0, 3.1f, 5}), hall);
+    test_int(box_portal_light_sector(index, 0, (vec3){0, 4, 5}), 0);
 
     ecs_fini(world);
 }
@@ -186,7 +187,7 @@ void PortalLight_light_space(void) {
 void PortalLight_through_neighbours(void) {
     ecs_world_t *world = portal_light_world();
     const box_portal_index_t *index = box_portal_index(world);
-    int32_t store = portal_test_space(world, "lit.store");
+    int32_t store = portal_test_sector(world, "lit.store");
     box_portal_through_t through[BOX_PORTAL_THROUGH_MAX];
     box_portal_light_t lamps[5];
     ecs_vec_t apertures;
@@ -230,8 +231,8 @@ void PortalLight_through_neighbours(void) {
 void PortalLight_through_sun(void) {
     ecs_world_t *world = portal_light_world();
     const box_portal_index_t *index = box_portal_index(world);
-    int32_t hall = portal_test_space(world, "lit.hall");
-    int32_t store = portal_test_space(world, "lit.store");
+    int32_t hall = portal_test_sector(world, "lit.hall");
+    int32_t store = portal_test_sector(world, "lit.store");
     box_portal_through_t through[BOX_PORTAL_THROUGH_MAX];
     vec3 south = { 0, 0.7071f, -0.7071f }, north = { 0, 0.7071f, 0.7071f };
     vec3 low = { -0.6f, 0.6f, -0.5292f };
@@ -268,7 +269,7 @@ void PortalLight_through_sun(void) {
 void PortalLight_reaches(void) {
     ecs_world_t *world = portal_light_world();
     const box_portal_index_t *index = box_portal_index(world);
-    int32_t count = ecs_vec_count(&index->space->spaces);
+    int32_t count = ecs_vec_count(&index->sector->sectors);
     bool *seen = ecs_os_calloc_n(bool, count);
     box_portal_light_t lamps[5];
     ecs_vec_t apertures;
@@ -276,7 +277,7 @@ void PortalLight_reaches(void) {
     ecs_vec_init_t(NULL, &apertures, box_portal_aperture_t, 0);
     box_portal_apertures(world, index, &apertures);
     portal_light_lamps(world, lamps);
-    seen[portal_test_space(world, "lit.hall")] = true;
+    seen[portal_test_sector(world, "lit.hall")] = true;
 
     /* Seen is only the hall: its own lamp, the store lamp through the doorway and the side
      * lamp through the window light it; the vault lamp is behind the shut door and the outdoor
@@ -307,11 +308,11 @@ void PortalLight_reaches(void) {
 void PortalLight_owner_reaches(void) {
     ecs_world_t *world = portal_light_world();
     const box_portal_index_t *index = box_portal_index(world);
-    int32_t count = ecs_vec_count(&index->space->spaces);
+    int32_t count = ecs_vec_count(&index->sector->sectors);
     bool *seen = ecs_os_calloc_n(bool, count);
-    uint32_t hall = (uint32_t)portal_test_space(world, "lit.hall") + 1u;
-    uint32_t store = (uint32_t)portal_test_space(world, "lit.store") + 1u;
-    uint32_t vault = (uint32_t)portal_test_space(world, "lit.vault") + 1u;
+    uint32_t hall = (uint32_t)portal_test_sector(world, "lit.hall") + 1u;
+    uint32_t store = (uint32_t)portal_test_sector(world, "lit.store") + 1u;
+    uint32_t vault = (uint32_t)portal_test_sector(world, "lit.vault") + 1u;
     box_portal_light_t lamps[5];
     ecs_vec_t apertures;
 
@@ -330,7 +331,7 @@ void PortalLight_owner_reaches(void) {
      * vault reaches the hall from the store, an unknown owner lights always. */
     test_bool(box_portal_light_owner_reaches(index, &apertures, &lamps[2], vault, seen), false);
     test_bool(box_portal_light_owner_reaches(index, &apertures, &lamps[1],
-        vault + store * BOX_SPACE_OWNER_SECOND, seen), true);
+        vault + store * BOX_SECTOR_OWNER_SECOND, seen), true);
     test_bool(box_portal_light_owner_reaches(index, &apertures, &lamps[2], 0, seen), true);
 
     /* Too short a range does not reach the doorway, and nothing seen is lit by nothing. */
@@ -382,11 +383,11 @@ static void portal_light_pack(
     test_bool(box_portal_shade_pack(world, &desc, out, BOX_PORTAL_SHADE_MAX), true);
 }
 
-void PortalLight_shade_spaces(void) {
+void PortalLight_shade_sectors(void) {
     ecs_world_t *world = portal_light_world();
-    int32_t hall = portal_test_space(world, "lit.hall");
-    int32_t store = portal_test_space(world, "lit.store");
-    int32_t vault = portal_test_space(world, "lit.vault");
+    int32_t hall = portal_test_sector(world, "lit.hall");
+    int32_t store = portal_test_sector(world, "lit.store");
+    int32_t vault = portal_test_sector(world, "lit.vault");
     box_portal_light_t lamps[5];
     ecs_vec_t block, apertures;
     box_portal_vis_t vis;
@@ -399,14 +400,14 @@ void PortalLight_shade_spaces(void) {
     b = ecs_vec_first_t(&block, vec4);
 
     test_flt(b[0][3], 1 + hall); /* the eye is in the hall */
-    test_int((int32_t)b[0][1], ecs_vec_count(&box_portal_index(world)->space->spaces));
+    test_int((int32_t)b[0][1], ecs_vec_count(&box_portal_index(world)->sector->sectors));
 
     /* The hall is seen and the store is its neighbour: both are boxed. The vault, behind the
      * store, is not, so a point in it falls to the outdoors. */
-    test_int(box_portal_shade_space(b, (vec3){0, 0.1f, 5}, NULL), hall);
-    test_int(box_portal_shade_space(b, (vec3){10, 2.9f, 5}, NULL), store);
-    test_int(box_portal_shade_space(b, (vec3){0, 1.5f, -3}, NULL), 0);
-    test_int(box_portal_shade_space(b, (vec3){20, 1.5f, 5}, NULL), 0);
+    test_int(box_portal_shade_sector(b, (vec3){0, 0.1f, 5}, NULL), hall);
+    test_int(box_portal_shade_sector(b, (vec3){10, 2.9f, 5}, NULL), store);
+    test_int(box_portal_shade_sector(b, (vec3){0, 1.5f, -3}, NULL), 0);
+    test_int(box_portal_shade_sector(b, (vec3){20, 1.5f, 5}, NULL), 0);
     test_assert(vault > 0);
 
     const float *outdoors = b[(int32_t)b[0][2]];
@@ -429,7 +430,7 @@ void PortalLight_shade_spaces(void) {
 
 void PortalLight_shade_facing(void) {
     ecs_world_t *world = portal_light_world();
-    int32_t hall = portal_test_space(world, "lit.hall");
+    int32_t hall = portal_test_sector(world, "lit.hall");
     box_portal_light_t lamps[5];
     ecs_vec_t block, apertures;
     box_portal_vis_t vis;
@@ -443,16 +444,16 @@ void PortalLight_shade_facing(void) {
 
     /* Outdoors in front of the open entry (z 0, x -1 to 1, y 0 to 2.4): a point that faces it
      * within BOX_PORTAL_SHADE_FACING takes the hall; facing away, grazing it, past its side or
-     * too far, or without a normal, the outdoors. A point in a box keeps its space. */
-    test_int(box_portal_shade_space(b, (vec3){0, 1.2f, -1}, (vec3){0, 0, 1}), hall);
-    test_int(box_portal_shade_space(b, (vec3){0, 2, -1}, (vec3){0, -0.6f, 0.8f}), hall);
-    test_int(box_portal_shade_space(b, (vec3){0, 2, -1}, (vec3){0, -0.8f, 0.6f}), 0);
-    test_int(box_portal_shade_space(b, (vec3){0, 1.2f, -1}, (vec3){0, 0, -1}), 0);
-    test_int(box_portal_shade_space(b, (vec3){0, 1.2f, -1}, (vec3){1, 0, 0}), 0);
-    test_int(box_portal_shade_space(b, (vec3){3, 1.2f, -1}, (vec3){0, 0, 1}), 0);
-    test_int(box_portal_shade_space(b, (vec3){0, 1.2f, -5}, (vec3){0, 0, 1}), 0);
-    test_int(box_portal_shade_space(b, (vec3){0, 1.2f, -1}, NULL), 0);
-    test_int(box_portal_shade_space(b, (vec3){0, 1.5f, 5}, (vec3){0, 0, -1}), hall);
+     * too far, or without a normal, the outdoors. A point in a box keeps its sector. */
+    test_int(box_portal_shade_sector(b, (vec3){0, 1.2f, -1}, (vec3){0, 0, 1}), hall);
+    test_int(box_portal_shade_sector(b, (vec3){0, 2, -1}, (vec3){0, -0.6f, 0.8f}), hall);
+    test_int(box_portal_shade_sector(b, (vec3){0, 2, -1}, (vec3){0, -0.8f, 0.6f}), 0);
+    test_int(box_portal_shade_sector(b, (vec3){0, 1.2f, -1}, (vec3){0, 0, -1}), 0);
+    test_int(box_portal_shade_sector(b, (vec3){0, 1.2f, -1}, (vec3){1, 0, 0}), 0);
+    test_int(box_portal_shade_sector(b, (vec3){3, 1.2f, -1}, (vec3){0, 0, 1}), 0);
+    test_int(box_portal_shade_sector(b, (vec3){0, 1.2f, -5}, (vec3){0, 0, 1}), 0);
+    test_int(box_portal_shade_sector(b, (vec3){0, 1.2f, -1}, NULL), 0);
+    test_int(box_portal_shade_sector(b, (vec3){0, 1.5f, 5}, (vec3){0, 0, -1}), hall);
 
     box_portal_vis_fini(&vis);
     ecs_vec_fini_t(NULL, &apertures, box_portal_aperture_t);
@@ -462,7 +463,7 @@ void PortalLight_shade_facing(void) {
 
 void PortalLight_shade_fog_chain(void) {
     ecs_world_t *world = portal_light_world();
-    int32_t hall = portal_test_space(world, "lit.hall");
+    int32_t hall = portal_test_sector(world, "lit.hall");
     box_portal_light_t lamps[5];
     ecs_vec_t block, apertures;
     box_portal_vis_t vis;
@@ -511,8 +512,8 @@ void PortalLight_shade_fog_chain(void) {
 
 void PortalLight_shade_unseen_fog(void) {
     ecs_world_t *world = portal_light_world();
-    int32_t hall = portal_test_space(world, "lit.hall");
-    int32_t vault = portal_test_space(world, "lit.vault");
+    int32_t hall = portal_test_sector(world, "lit.hall");
+    int32_t vault = portal_test_sector(world, "lit.vault");
     box_portal_light_t lamps[5];
     ecs_vec_t block, apertures;
     box_portal_vis_t vis;
@@ -530,7 +531,7 @@ void PortalLight_shade_unseen_fog(void) {
     test_flt(b[records + BOX_PORTAL_SHADE_RECORD * hall + 1][3], 0.05f);
     test_flt(b[records + BOX_PORTAL_SHADE_RECORD * vault + 1][3], 0);
 
-    /* Without a traversal nothing says what is seen: every space keeps its fog. */
+    /* Without a traversal nothing says what is seen: every sector keeps its fog. */
     ecs_vec_clear(&block);
     ecs_vec_clear(&apertures);
     portal_light_pack(world, NULL, &block, &apertures, lamps);
@@ -547,7 +548,7 @@ void PortalLight_shade_unseen_fog(void) {
 
 void PortalLight_shade_throughs(void) {
     ecs_world_t *world = portal_light_world();
-    int32_t hall = portal_test_space(world, "lit.hall");
+    int32_t hall = portal_test_sector(world, "lit.hall");
     box_portal_light_t lamps[5];
     ecs_vec_t block, apertures;
     box_portal_vis_t vis;
@@ -591,8 +592,8 @@ void PortalLight_shade_throughs(void) {
 
 void PortalLight_shade_without_traversal(void) {
     ecs_world_t *world = portal_light_world();
-    int32_t hall = portal_test_space(world, "lit.hall");
-    int32_t vault = portal_test_space(world, "lit.vault");
+    int32_t hall = portal_test_sector(world, "lit.hall");
+    int32_t vault = portal_test_sector(world, "lit.vault");
     box_portal_light_t lamps[5];
     ecs_vec_t block, apertures;
     const vec4 *b;
@@ -602,9 +603,9 @@ void PortalLight_shade_without_traversal(void) {
     portal_light_pack(world, NULL, &block, &apertures, lamps);
     b = ecs_vec_first_t(&block, vec4);
 
-    /* Every space is boxed and none has entries; the nearest get their lights. */
-    test_int(box_portal_shade_space(b, (vec3){20, 1.5f, 5}, NULL), vault);
-    test_int(box_portal_shade_space(b, (vec3){0, 1.5f, 5}, NULL), hall);
+    /* Every sector is boxed and none has entries; the nearest get their lights. */
+    test_int(box_portal_shade_sector(b, (vec3){20, 1.5f, 5}, NULL), vault);
+    test_int(box_portal_shade_sector(b, (vec3){0, 1.5f, 5}, NULL), hall);
 
     const float *slot = b[(int32_t)b[0][2] + BOX_PORTAL_SHADE_RECORD * hall + 2];
     test_int((int32_t)slot[1], 0);
@@ -615,7 +616,7 @@ void PortalLight_shade_without_traversal(void) {
     ecs_fini(world);
 }
 
-void PortalLight_shade_without_spaces(void) {
+void PortalLight_shade_without_sectors(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     ecs_progress(world, 0.1f);
@@ -649,7 +650,7 @@ void PortalLight_ship_door(void) {
     };
     int32_t i, parts = 0;
 
-    /* Eight parts on each face of the panel, in the space of the panel: x along the width of
+    /* Eight parts on each face of the panel, in the sector of the panel: x along the width of
      * the portal, y up and z along its normal. */
     for (i = 0; i < 16; i ++) {
         char name[96];

@@ -9,7 +9,7 @@ using flecs.script.math
 
 // A room: its rectangle; a blind room gets no windows, a room with reveals turns the slivers of
 // wall beside its openings into reveals, an unlit room gets no lamp
-struct BlockSpace(
+struct BlockPlanRoom(
   name: string,
   min: box.types.vec2,
   max: box.types.vec2,
@@ -22,7 +22,7 @@ struct BlockSpace(
 struct BlockOpening(kind: value(Opening), at: box.types.vec3)
 
 // What a storey holds: rooms and the openings between them (windows come from the outline)
-struct BlockPlan(rooms: vector(BlockSpace), openings: vector(BlockOpening))
+struct BlockPlan(rooms: vector(BlockPlanRoom), openings: vector(BlockOpening))
 
 // A hole in a wall: centre, size (width, height) and normal
 struct BlockHole(at: box.types.vec3, size: box.types.vec2, normal: box.types.vec3)
@@ -33,8 +33,8 @@ struct BlockRect(u0: f32, u1: f32, v0: f32, v1: f32)
 // The rooms of a rectangle split into nx by nz cells, named prefix_<first>, prefix_<first + 1>...
 fn block_grid(
   prefix: string, first: i32, nx: i32, nz: i32, min: box.types.vec2, max: box.types.vec2
-) -> vector(BlockSpace) {
-  mut rooms: vector(BlockSpace) = []
+) -> vector(BlockPlanRoom) {
+  mut rooms: vector(BlockPlanRoom) = []
   const w: f32 = (max.x - min.x) / nx
   const d: f32 = (max.y - min.y) / nz
 
@@ -52,7 +52,7 @@ fn block_grid(
 }
 
 // The plane of side s of a room (its z for a south or north side, its x for west or east)
-fn block_side_at(r: BlockSpace, s: i32) -> f32 {
+fn block_side_at(r: BlockPlanRoom, s: i32) -> f32 {
   match s {
     0: r.min.y
     1: r.max.y
@@ -62,11 +62,11 @@ fn block_side_at(r: BlockSpace, s: i32) -> f32 {
 }
 
 // Where side s of a room starts and ends along u
-fn block_side_from(r: BlockSpace, s: i32) -> f32 {
+fn block_side_from(r: BlockPlanRoom, s: i32) -> f32 {
   s < 2 ? r.min.x : r.min.y
 }
 
-fn block_side_to(r: BlockSpace, s: i32) -> f32 {
+fn block_side_to(r: BlockPlanRoom, s: i32) -> f32 {
   s < 2 ? r.max.x : r.max.y
 }
 
@@ -76,7 +76,7 @@ fn block_side_out(s: i32) -> f32 {
 }
 
 // Whether side s of a room is on the outline of the block
-fn block_outer(r: BlockSpace, s: i32, half: box.types.vec2) -> bool {
+fn block_outer(r: BlockPlanRoom, s: i32, half: box.types.vec2) -> bool {
   const edge: f32 = block_side_out(s) * (s < 2 ? half.y : half.x)
   abs(block_side_at(r, s) - edge) < 0.001
 }
@@ -84,7 +84,7 @@ fn block_outer(r: BlockSpace, s: i32, half: box.types.vec2) -> bool {
 // Whether a room of rooms has side s on the outline over all of from..to (a storey above or below
 // whose outer wall covers this one)
 fn block_covers(
-  rooms: vector(BlockSpace), s: i32, from: f32, to: f32, half: box.types.vec2
+  rooms: vector(BlockPlanRoom), s: i32, from: f32, to: f32, half: box.types.vec2
 ) -> bool {
   mut found = false
 
@@ -100,7 +100,7 @@ fn block_covers(
 }
 
 // Whether another room of rooms meets side s of room r with a side that covers all of it
-fn block_abutted(rooms: vector(BlockSpace), r: BlockSpace, s: i32) -> bool {
+fn block_abutted(rooms: vector(BlockPlanRoom), r: BlockPlanRoom, s: i32) -> bool {
   const opposite: i32 = s == 0 ? 1 : (s == 1 ? 0 : (s == 2 ? 3 : 2))
   const at: f32 = block_side_at(r, s)
   const from: f32 = block_side_from(r, s)
@@ -121,9 +121,9 @@ fn block_abutted(rooms: vector(BlockSpace), r: BlockSpace, s: i32) -> bool {
 }
 
 // Whether the plan of a piece of the outer layer of a side (kit/block/facade), u0..u1 along it
-// and 0.1 m thick out of the plane at, overlaps one of spaces
+// and 0.1 m thick out of the plane at, overlaps one of sectors
 fn block_over(
-  spaces: vector(BlockSpace), along_z: bool, at: f32, out: f32, u0: f32, u1: f32
+  sectors: vector(BlockPlanRoom), along_z: bool, at: f32, out: f32, u0: f32, u1: f32
 ) -> bool {
   const a0: f32 = min(at, at + out * 0.1)
   const a1: f32 = max(at, at + out * 0.1)
@@ -133,7 +133,7 @@ fn block_over(
   const z1: f32 = along_z ? u1 : a1
   mut found = false
 
-  for s in spaces {
+  for s in sectors {
     const in_x = x0 < s.max.x - 0.001 && s.min.x < x1 - 0.001
     const in_z = z0 < s.max.y - 0.001 && s.min.y < z1 - 0.001
 
@@ -148,7 +148,7 @@ fn block_over(
 // The holes of openings, and of the windows: one in the middle of each outer side of a room that
 // is not blind, 1.2 m wide, 1 m high, its sill 1.1 m up
 fn block_holes(
-  rooms: vector(BlockSpace), openings: vector(BlockOpening), half: box.types.vec2
+  rooms: vector(BlockPlanRoom), openings: vector(BlockOpening), half: box.types.vec2
 ) -> vector(BlockHole) {
   mut holes: vector(BlockHole) = []
 
@@ -257,7 +257,7 @@ fn block_pieces(
 // Whether u0..u1 along the outer side s of a storey of the given height lies in the bay of
 // another room, in a piece of it from the bottom to the top (a side with no hole there)
 fn block_buried(
-  rooms: vector(BlockSpace), holes: vector(BlockHole), s: i32, u0: f32, u1: f32, height: f32,
+  rooms: vector(BlockPlanRoom), holes: vector(BlockHole), s: i32, u0: f32, u1: f32, height: f32,
   half: box.types.vec2
 ) -> bool {
   const t: f32 = height + 0.2

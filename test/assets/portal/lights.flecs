@@ -16,24 +16,24 @@ include door
 using box.transform
 using box.geometry
 using box.light
-using box.space
+using box.view
 using box.portal
 
 lit {
   hall {
-    VisSpace: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3,
+    Sector: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3,
       ambient: {0.02, 0.03, 0.04}, fog: {0.3, 0.4, 0.5, 0.05}}
   }
   store {
-    VisSpace: {shape: [{5, 0}, {15, 0}, {15, 10}, {5, 10}], height: 3,
+    Sector: {shape: [{5, 0}, {15, 0}, {15, 10}, {5, 10}], height: 3,
       ambient: {0.01, 0.01, 0.01}, sun: 0.25}
   }
   vault {
-    VisSpace: {shape: [{15, 0}, {25, 0}, {25, 10}, {15, 10}], height: 3,
+    Sector: {shape: [{15, 0}, {25, 0}, {25, 10}, {15, 10}], height: 3,
       fog: {0.1, 0.1, 0.1, 0.2}}
   }
   side {
-    VisSpace: {shape: [{-5, 10}, {5, 10}, {5, 20}, {-5, 20}], height: 3}
+    Sector: {shape: [{-5, 10}, {5, 10}, {5, 20}, {-5, 20}], height: 3}
   }
 
   entry {

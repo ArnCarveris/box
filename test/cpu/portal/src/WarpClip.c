@@ -1,6 +1,6 @@
 /**
  * @file WarpClip.c
- * @brief Tests of the plane a warp feed clips at: the far end of the warp, keeping the space the
+ * @brief Tests of the plane a warp feed clips at: the far end of the warp, keeping the sector the
  * warp leads to (box_portal_warp_clip), made the oblique near plane of the view of the feed
  * camera (box_render_view_near_clip).
  *
@@ -24,11 +24,11 @@
 /** The two rooms and the warp */
 static const char *warp_clip_rooms =
     "using box.transform\n"
-    "using box.space\n"
+    "using box.view\n"
     "using box.portal\n"
     "rooms {\n"
-    "  a { VisSpace: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
-    "  b { VisSpace: {shape: [{95, 0}, {105, 0}, {105, 10}, {95, 10}], height: 3} }\n"
+    "  a { Sector: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
+    "  b { Sector: {shape: [{95, 0}, {105, 0}, {105, 10}, {95, 10}], height: 3} }\n"
     "  ga {\n"
     "    Position: {0, 1.2, 2}\n"
     "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, -1}, front: a}\n"
@@ -107,7 +107,7 @@ static void warp_clip_project(
     glm_mat4_mulv(view_proj, point, out);
 }
 
-void WarpClip_plane_keeps_far_space(void) {
+void WarpClip_plane_keeps_far_sector(void) {
     ecs_world_t *world = warp_clip_world();
     const box_portal_portal_t *far = warp_clip_far(world);
     dvec3 eye = {100, 1.2, 11};
@@ -123,7 +123,7 @@ void WarpClip_plane_keeps_far_space(void) {
     ecs_fini(world);
 }
 
-void WarpClip_eye_in_far_space(void) {
+void WarpClip_eye_in_far_sector(void) {
     ecs_world_t *world = warp_clip_world();
     const box_portal_portal_t *far = warp_clip_far(world);
     dvec3 eye = {100, 1.2, 2};

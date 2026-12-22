@@ -69,7 +69,7 @@ _Static_assert(sizeof(box_render_particle_block_t) <= BOX_GPU_PARTICLE_STRIDE,
 /** The draw of a pool in the views of its scene, valid for the packet that simulated it */
 typedef struct box_gpu_particle_draw_t {
     ecs_entity_t scene;             /**< Scene root of the pool */
-    uint32_t space;                 /**< Owner code of the pool's emitter */
+    uint32_t sector;                /**< Owner code of the pool's emitter */
     uint32_t block;                 /**< Index of its block */
     uint32_t used;                  /**< Slots that may hold a particle */
     uint32_t blend;                 /**< ParticleBlend of the pipeline */
@@ -767,7 +767,7 @@ static void box_gpu_particle_upload(
         box_gpu_particle_draw_t *d = ecs_vec_append_t(
             NULL, &s->draws_of_packet, box_gpu_particle_draw_t);
         d->scene = pool->scene;
-        d->space = pool->space;
+        d->sector = pool->sector;
         d->block = (uint32_t)i;
         d->used = b->used;
         d->blend = b->blend;
@@ -955,7 +955,7 @@ static int box_gpu_particle_order_cmp(
     return result;
 }
 
-/** Collect the draws of the scene of a view in the order they are recorded: those of the spaces
+/** Collect the draws of the scene of a view in the order they are recorded: those of the sectors
  * it sees, for a view that culls by portals.
  *
  * @param s The particle state
@@ -980,7 +980,7 @@ static int32_t box_gpu_particle_order(
         const box_gpu_particle_draw_t *d = ecs_vec_get_t(
             &s->draws_of_packet, box_gpu_particle_draw_t, i);
         if (d->scene != v->scene || !d->used ||
-            (block && !box_portal_block_sees(block, d->space, min, max)))
+            (block && !box_portal_block_sees(block, d->sector, min, max)))
         {
             continue;
         }

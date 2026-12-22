@@ -87,7 +87,7 @@ ECS_STRUCT(CullStatus, {
                              *   (CullSettings.bounds), 0 without; their instances count as
                              *   frustum culled */
     int32_t casters_skipped; /**< Batches whose draws the shadow cascades of the view skipped by
-                             *   their bounds or because the sun lights none of their spaces,
+                             *   their bounds or because the sun lights none of their sectors,
                              *   summed over the cascades */
 });
 

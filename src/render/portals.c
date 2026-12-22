@@ -1,13 +1,13 @@
 /**
  * @file render/portals.c
  * @brief Gives every view that culls by portals the visibility block of what its camera sees
- * of the spaces of its scene, and writes its PortalStatus.
+ * of the sectors of its scene, and writes its PortalStatus.
  *
  * The traversal runs with a frustum at least as wide as the view renders with. The cull pass
  * still tests the frustum of the view itself, so the wider one draws nothing more.
  *
  * A frozen traversal still culls, but has no portal marks: they only fit the eye it ran from.
- * It stays in the frame of the space it froze in, which a mover may carry
+ * It stays in the frame of the sector it froze in, which a mover may carry
  * (box_portal_frozen_placed).
  */
 
@@ -52,12 +52,12 @@ static float box_render_portals_aspect(
     return result;
 }
 
-/** Count the spaces a traversal sees, the outdoors included.
+/** Count the sectors a traversal sees, the outdoors included.
  *
  * @param vis The traversal
- * @return Spaces with an entry
+ * @return Sectors with an entry
  */
-static int32_t box_render_portals_spaces(
+static int32_t box_render_portals_sectors(
     const box_portal_vis_t *vis)
 {
     const box_portal_entry_t *entries = ecs_vec_first_t(&vis->entries, box_portal_entry_t);
@@ -67,7 +67,7 @@ static int32_t box_render_portals_spaces(
         bool counted = false;
 
         for (k = 0; k < i && !counted; k ++) {
-            counted = entries[k].space == entries[i].space;
+            counted = entries[k].sector == entries[i].sector;
         }
 
         result += counted ? 0 : 1;
@@ -83,7 +83,7 @@ static int32_t box_render_portals_spaces(
  * @param view The view entity
  * @param index The index
  * @param vis What its camera saw
- * @param current Index of the space that holds the camera now
+ * @param current Index of the sector that holds the camera now
  * @param culling Whether the view culls by it
  * @param frozen Whether the traversal is from the camera as it was when it froze
  */
@@ -99,9 +99,9 @@ static void box_render_portals_status(
 {
     const PortalStatus *last = ecs_get(world, view, PortalStatus);
     PortalStatus status = {
-        .space = ecs_vec_get_t(&index->space->spaces, box_space_t, vis->root)->entity,
-        .current_space = ecs_vec_get_t(&index->space->spaces, box_space_t, current)->entity,
-        .spaces = box_render_portals_spaces(vis),
+        .sector = ecs_vec_get_t(&index->sector->sectors, box_sector_t, vis->root)->entity,
+        .current_sector = ecs_vec_get_t(&index->sector->sectors, box_sector_t, current)->entity,
+        .sectors = box_render_portals_sectors(vis),
         .entries = ecs_vec_count(&vis->entries),
         .portals_tested = vis->tested,
         .portals_passed = vis->passed,
@@ -112,8 +112,8 @@ static void box_render_portals_status(
         .truncated = vis->truncated
     };
 
-    bool same = last && last->space == status.space &&
-        last->current_space == status.current_space && last->spaces == status.spaces &&
+    bool same = last && last->sector == status.sector &&
+        last->current_sector == status.current_sector && last->sectors == status.sectors &&
         last->entries == status.entries &&
         last->portals_tested == status.portals_tested &&
         last->portals_passed == status.portals_passed &&
@@ -138,7 +138,7 @@ static bool box_render_portals_wanted(
     const PortalDebug *debug = &view->debug.portal;
 
     return (view->culling.enabled && view->culling.portals) || view->culling.freeze_portals ||
-        debug->lines || debug->spaces || debug->occluders;
+        debug->lines || debug->sectors || debug->occluders;
 }
 
 /** Write the PortalTree of a view when it changed.
@@ -157,7 +157,7 @@ static void box_render_portals_tree(
     const box_portal_vis_t *vis)
 {
     const box_portal_entry_t *entries = ecs_vec_first_t(&vis->entries, box_portal_entry_t);
-    const box_space_t *spaces = ecs_vec_first_t(&index->space->spaces, box_space_t);
+    const box_sector_t *sectors = ecs_vec_first_t(&index->sector->sectors, box_sector_t);
     const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
     const PortalTree *current = ecs_get(world, view, PortalTree);
     PortalTree tree;
@@ -167,7 +167,7 @@ static void box_render_portals_tree(
     tree.count = count < BOX_PORTAL_TREE_MAX ? count : BOX_PORTAL_TREE_MAX;
 
     for (i = 0; i < tree.count; i ++) {
-        tree.entries[i].space = spaces[entries[i].space].entity;
+        tree.entries[i].sector = sectors[entries[i].sector].entity;
         tree.entries[i].via = entries[i].via >= 0 ? portals[entries[i].via].entity : 0;
         tree.entries[i].depth = entries[i].depth;
         tree.entries[i].sky_only = entries[i].sky_only;
@@ -238,7 +238,7 @@ void box_render_portals_capture(
     v->mark_count = 0;
     v->region_count = 0;
     v->sealed = false;
-    if (!index || v->camera_data.ortho || !box_space_index_has(index->space, v->scene)) {
+    if (!index || v->camera_data.ortho || !box_sector_index_has(index->sector, v->scene)) {
         goto done;
     }
 
@@ -248,7 +248,7 @@ void box_render_portals_capture(
 
     box_portal_vis_init(&vis);
     box_render_portals_camera(p, v, aspect, &camera);
-    box_portal_camera_space(world, index, v->camera, &camera);
+    box_portal_camera_sector(world, index, v->camera, &camera);
     box_portal_traverse(index, v->scene, &camera, &vis);
 
     if (box_portal_block_pack(index, &vis, p->origin, &p->portals, BOX_PORTAL_BLOCK_MAX)) {
@@ -329,7 +329,7 @@ void box_render_portals(
         v->portal_debug_count = 0;
         v->portal_pose_count = 0;
         box_render_portals_near_clip(world, p, v);
-        if (!view || c->ortho || !box_space_index_has(index->space, v->scene) ||
+        if (!view || c->ortho || !box_sector_index_has(index->sector, v->scene) ||
             !box_render_portals_wanted(view))
         {
             if (v->view && ecs_is_alive(world, v->view)) {
@@ -360,11 +360,11 @@ void box_render_portals(
             box_portal_frozen_placed(index, kept, &camera, &vis);
             vec3 eye;
             box_render_portals_eye(p, v, eye);
-            current = box_space_index_kept(index->space, v->scene, eye,
-                box_space_carried(world, index->space, v->camera));
+            current = box_sector_index_kept(index->sector, v->scene, eye,
+                box_sector_carried(world, index->sector, v->camera));
         } else {
             box_render_portals_camera(p, v, aspect, &camera);
-            box_portal_camera_space(world, index, v->camera, &camera);
+            box_portal_camera_sector(world, index, v->camera, &camera);
             box_portal_traverse(index, v->scene, &camera, &vis);
             box_portal_index_seen(index, &vis);
             current = vis.root;
@@ -407,6 +407,6 @@ void box_render_portals_owners(
 
     for (i = 0; i < count; i ++) {
         box_render_batch_t *b = ecs_vec_get_t(&p->batches, box_render_batch_t, i);
-        b->space = index ? box_space_owner_code(index->space, b->owner) : 0;
+        b->sector = index ? box_sector_owner_code(index->sector, b->owner) : 0;
     }
 }

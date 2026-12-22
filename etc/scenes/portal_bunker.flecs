@@ -5,9 +5,10 @@
 // The barracks and the freighter's deckhouse are blocks (kit/block); the viewpoints are in
 // portal_bunker/views. This file holds the settings, the walker's camera and its view.
 
-// Rooms, openings and occluders are VisSpace, VisPortal and VisOccluder (include/box/portal.h),
+// Rooms, openings and occluders are Sector, VisPortal and VisOccluder (include/box/portal.h),
 // the doors PortalDoor templates (portal/door.flecs); what is behind closed or unseen portals is
-// not drawn. Walk with WASD (Shift runs, Space jumps, W/S climb ladders, swim in the sea, F flies).
+// not drawn. Walk with WASD (Shift runs, Sector jumps, W/S climb ladders, swim in the sea, F
+// flies).
 //
 // The doors open for the camera. The access control screen on the control room console
 // (portal_bunker/bunker/control) locks and unlocks them: aim the cursor at it within 3 m and click.
@@ -80,7 +81,7 @@ CargoShip cargo_ship {
 
 // The bays of the freighter's yellow container (portal_bunker/freighter/container), the
 // destinations of the bunker's gate, and the container's door that the gate's dial switches to
-// the dialed bay. Their spaces, warp ends and the door are made by the container's templates, so
+// the dialed bay. Their sectors, warp ends and the door are made by the container's templates, so
 // they are declared here for the compound to name them
 freighter {
   ship_container {
@@ -118,7 +119,7 @@ Bunker bunker(
     cargo_ship.bridge.wheelhouse.warp,
     town_world.warp
   ],
-  gate_spaces: [
+  gate_sectors: [
     freighter.ship_container.bay_crates.interior,
     freighter.ship_container.bay_barrels.interior,
     freighter.ship_container.bay_archive.interior,
@@ -161,7 +162,7 @@ camera {
     ladder_speed: 2.4, swim_speed: 0.45, swim_jump: 3.5, swim_depth: 1.3, fly_speed: 5, boost: 2.8,
     turn: {speed: 1.8, sensitivity: 0.0022}, ground: -12
   }
-  box.space.PortalActor
+  box.view.PortalActor
 }
 
 view {

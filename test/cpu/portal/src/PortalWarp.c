@@ -19,14 +19,15 @@
 /** The rooms of the tests; far streams its content and is only loaded when asked */
 static const char *warp_test_rooms =
     "using box.transform\n"
-    "using box.space\n"
+    "using box.view\n"
     "using box.portal\n"
+    "using box.streaming\n"
     "warping {\n"
     "  prefab FarContent { bench { Position: {1005, 0.5, 5} } }\n"
-    "  near { VisSpace: {shape: [{0, 0}, {10, 0}, {10, 10}, {0, 10}], height: 3} }\n"
+    "  near { Sector: {shape: [{0, 0}, {10, 0}, {10, 10}, {0, 10}], height: 3} }\n"
     "  far {\n"
-    "    VisSpace: {shape: [{1000, 0}, {1010, 0}, {1010, 10}, {1000, 10}], height: 3}\n"
-    "    SpaceSource: {prefab: FarContent, request: Load}\n"
+    "    Sector: {shape: [{1000, 0}, {1010, 0}, {1010, 10}, {1000, 10}], height: 3}\n"
+    "    StreamingSource: {prefab: FarContent, request: Load}\n"
     "  }\n"
     "  ship {\n"
     "    Position: {1010, 0, 5}\n"
@@ -58,9 +59,9 @@ static ecs_world_t* warp_test_world(void)
         ecs_progress(world, 0.1f);
     }
 
-    test_int(ecs_get(world, ecs_lookup(world, "warping.far"), SpaceStatus)->state,
-        SpaceStateLoaded);
-    test_flt(ecs_get(world, ecs_lookup(world, "warping.gate"), SpaceStatus)->progress, 1);
+    test_int(ecs_get(world, ecs_lookup(world, "warping.far"), StreamingStatus)->state,
+        StreamingStateLoaded);
+    test_flt(ecs_get(world, ecs_lookup(world, "warping.gate"), StreamingStatus)->progress, 1);
 
     return world;
 }
@@ -82,17 +83,17 @@ static const box_portal_portal_t* warp_test_portal(
     return ecs_vec_get_t(&index->portals, box_portal_portal_t, at);
 }
 
-/** Get the state of the SpaceStatus of an entity.
+/** Get the state of the StreamingStatus of an entity.
  *
  * @param world The world
  * @param path Path of the entity
  * @return The state
  */
-static SpaceState warp_test_state(
+static StreamingState warp_test_state(
     ecs_world_t *world,
     const char *path)
 {
-    return ecs_get(world, ecs_lookup(world, path), SpaceStatus)->state;
+    return ecs_get(world, ecs_lookup(world, path), StreamingStatus)->state;
 }
 
 /** Create an actor that walks north at 2 units per second, its eye at x 5.5, y 1.5, and z.
@@ -116,18 +117,18 @@ static ecs_entity_t warp_test_actor(
     return actor;
 }
 
-/** Check the space an actor carries.
+/** Check the sector an actor carries.
  *
  * @param world The world
  * @param actor The actor
- * @param expect Path of the space
+ * @param expect Path of the sector
  */
 static void warp_test_in(
     ecs_world_t *world,
     ecs_entity_t actor,
     const char *expect)
 {
-    char *path = ecs_get_path(world, ecs_get_target(world, actor, InSpace, 0));
+    char *path = ecs_get_path(world, ecs_get_target(world, actor, InSector, 0));
 
     test_str(path, expect);
     ecs_os_free(path);
@@ -176,24 +177,24 @@ void PortalWarp_link_inferred(void) {
     const box_portal_index_t *index = box_portal_index(world);
     const box_portal_portal_t *gate = warp_test_portal(world, "warping.gate");
     const box_portal_portal_t *exit = warp_test_portal(world, "warping.ship.exit");
-    int32_t near = portal_test_space(world, "warping.near");
-    int32_t far = portal_test_space(world, "warping.far");
+    int32_t near = portal_test_sector(world, "warping.near");
+    int32_t far = portal_test_sector(world, "warping.far");
 
     // Only the gate names its link: the exit links back
     test_int(ecs_get(world, ecs_lookup(world, "warping.ship.exit"), VisPortal)->link, 0);
     test_int(gate->link, box_portal_index_portal(index, exit->entity));
     test_int(exit->link, box_portal_index_portal(index, gate->entity));
 
-    // Each leads to the front of the other, and no space lists them
+    // Each leads to the front of the other, and no sector lists them
     test_int(gate->front, near);
     test_int(gate->back, far);
     test_int(exit->front, far);
     test_int(exit->back, near);
-    test_int(box_portal_space_links(index, near).count, 0);
-    test_int(box_portal_space_links(index, far).count, 0);
+    test_int(box_portal_sector_links(index, near).count, 0);
+    test_int(box_portal_sector_links(index, far).count, 0);
 
-    // A walk along a segment through a warp stays in its space
-    test_int(box_portal_index_space_walk(index, 0, (vec3){5, 1.5f, 9}, (vec3){5, 1.5f, 11},
+    // A walk along a segment through a warp stays in its sector
+    test_int(box_portal_index_sector_walk(index, 0, (vec3){5, 1.5f, 9}, (vec3){5, 1.5f, 11},
         near), near);
 
     ecs_fini(world);
@@ -266,43 +267,43 @@ void PortalWarp_unloaded_shut(void) {
     int32_t i;
 
     // Unloaded far: the gate is shut and an actor walks past its plane without a warp
-    ecs_ensure(world, far, SpaceSource)->request = SpaceRequestUnload;
-    ecs_modified(world, far, SpaceSource);
+    ecs_ensure(world, far, StreamingSource)->request = StreamingRequestUnload;
+    ecs_modified(world, far, StreamingSource);
     for (i = 0; i < 3; i ++) {
         ecs_progress(world, 0.1f);
     }
 
-    test_int(warp_test_state(world, "warping.far"), SpaceStateUnloaded);
+    test_int(warp_test_state(world, "warping.far"), StreamingStateUnloaded);
     test_assert(warp_test_portal(world, "warping.gate")->open < BOX_PORTAL_SHUT);
-    test_int(warp_test_state(world, "warping.gate"), SpaceStateUnloaded);
+    test_int(warp_test_state(world, "warping.gate"), StreamingStateUnloaded);
 
     ecs_entity_t actor = warp_test_actor(world, 9.7f);
     ecs_progress(world, 0.1f);
     test_assert(ecs_get(world, actor, Position)->z > 9.9);
     test_assert(ecs_get(world, actor, Position)->x < 10);
-    test_assert(ecs_get_target(world, actor, InSpace, 0) != far);
+    test_assert(ecs_get_target(world, actor, InSector, 0) != far);
     ecs_delete(world, actor);
 
     // Seen from near facing the gate, far is wanted; seeing it loads it
-    ecs_ensure(world, far, SpaceSource)->request = SpaceRequestAuto;
-    ecs_modified(world, far, SpaceSource);
+    ecs_ensure(world, far, StreamingSource)->request = StreamingRequestAuto;
+    ecs_modified(world, far, StreamingSource);
     box_portal_vis_init(&vis);
     portal_test_traverse(world, &vis, 5, 1.5f, 5, PORTAL_TEST_NORTH);
     test_int(ecs_vec_count(&vis.wanted), 1);
-    test_int(*ecs_vec_first_t(&vis.wanted, int32_t), portal_test_space(world, "warping.far"));
+    test_int(*ecs_vec_first_t(&vis.wanted, int32_t), portal_test_sector(world, "warping.far"));
     portal_test_traverse(world, &vis, 5, 1.5f, 5, PORTAL_TEST_SOUTH);
     test_int(ecs_vec_count(&vis.wanted), 0);
 
     portal_test_traverse(world, &vis, 5, 1.5f, 5, PORTAL_TEST_NORTH);
     box_portal_index_seen(box_portal_index(world), &vis);
     ecs_progress(world, 0.1f);
-    test_assert(warp_test_state(world, "warping.far") != SpaceStateUnloaded);
+    test_assert(warp_test_state(world, "warping.far") != StreamingStateUnloaded);
     for (i = 0; i < 10; i ++) {
         box_portal_index_seen(box_portal_index(world), &vis);
         ecs_progress(world, 0.1f);
     }
 
-    test_int(warp_test_state(world, "warping.far"), SpaceStateLoaded);
+    test_int(warp_test_state(world, "warping.far"), StreamingStateLoaded);
     test_assert(warp_test_portal(world, "warping.gate")->open > BOX_PORTAL_SHUT);
     box_portal_vis_fini(&vis);
 
@@ -314,15 +315,15 @@ void PortalWarp_sensor_loads(void) {
     ecs_entity_t far = ecs_lookup(world, "warping.far");
     int32_t i;
 
-    ecs_ensure(world, far, SpaceSource)->request = SpaceRequestUnload;
-    ecs_modified(world, far, SpaceSource);
+    ecs_ensure(world, far, StreamingSource)->request = StreamingRequestUnload;
+    ecs_modified(world, far, StreamingSource);
     ecs_progress(world, 0.1f);
     ecs_progress(world, 0.1f);
-    test_int(warp_test_state(world, "warping.far"), SpaceStateUnloaded);
+    test_int(warp_test_state(world, "warping.far"), StreamingStateUnloaded);
 
     // A sensor on the gate notices an actor in near: far loads
-    ecs_ensure(world, far, SpaceSource)->request = SpaceRequestAuto;
-    ecs_modified(world, far, SpaceSource);
+    ecs_ensure(world, far, StreamingSource)->request = StreamingRequestAuto;
+    ecs_modified(world, far, StreamingSource);
     ecs_set(world, ecs_lookup(world, "warping.gate"), PortalSensor, {.radius = 3});
     ecs_entity_t actor = ecs_new(world);
     ecs_add(world, actor, PortalActor);
@@ -333,7 +334,7 @@ void PortalWarp_sensor_loads(void) {
     }
 
     test_assert(ecs_get(world, ecs_lookup(world, "warping.gate"), PortalSensor)->near);
-    test_int(warp_test_state(world, "warping.far"), SpaceStateLoaded);
+    test_int(warp_test_state(world, "warping.far"), StreamingStateLoaded);
 
     // Through the warp, beside the exit: the gate's sensor still notices it, so its door stays
     // open for the way back; away from both ends it does not. The sensor reads the world
@@ -404,7 +405,7 @@ void PortalWarp_dormant_end(void) {
     test_int(warp_test_portal(world, "warping.spare")->link,
         box_portal_index_portal(index, gate));
     test_int(warp_test_portal(world, "warping.gate")->back,
-        portal_test_space(world, "warping.far"));
+        portal_test_sector(world, "warping.far"));
     test_assert(box_portal_index_portal(index, exit) < 0 ||
         warp_test_portal(world, "warping.ship.exit")->link < 0);
 

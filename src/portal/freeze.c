@@ -2,8 +2,8 @@
  * @file portal/freeze.c
  * @brief The traversals of the views that are frozen, kept as they were when they froze.
  *
- * A traversal that froze in a space a mover carries stays in the frame of that mover: when the
- * mover moves on, the frozen eye, frustum and planes go with it, as they would stay with a space
+ * A traversal that froze in a sector a mover carries stays in the frame of that mover: when the
+ * mover moves on, the frozen eye, frustum and planes go with it, as they would stay with a sector
  * that does not move.
  */
 
@@ -22,8 +22,8 @@ static bool box_portal_frozen_delta(
     const box_portal_frozen_t *frozen,
     mat4 out)
 {
-    const box_space_mover_t *movers = ecs_vec_first_t(&index->space->movers, box_space_mover_t);
-    int32_t i, count = ecs_vec_count(&index->space->movers);
+    const box_sector_mover_t *movers = ecs_vec_first_t(&index->sector->movers, box_sector_mover_t);
+    int32_t i, count = ecs_vec_count(&index->sector->movers);
     bool result = false;
     mat4 inverse;
 
@@ -77,7 +77,7 @@ const box_portal_frozen_t* box_portal_frozen(
     if (slot) {
         result = (const box_portal_frozen_t*)(uintptr_t)slot[0];
 
-        if (result->spaces != ecs_vec_count(&index->space->spaces) ||
+        if (result->sectors != ecs_vec_count(&index->sector->sectors) ||
             result->portals != ecs_vec_count(&index->portals))
         {
             result = NULL;
@@ -95,8 +95,8 @@ void box_portal_freeze(
 {
     ecs_map_t *map = ECS_CONST_CAST(ecs_map_t*, &index->frozen);
     box_portal_frozen_t *kept = ecs_os_calloc_t(box_portal_frozen_t);
-    const box_space_t *root;
-    const box_space_mover_t *mover;
+    const box_sector_t *root;
+    const box_sector_mover_t *mover;
 
     box_portal_thaw(index, view);
 
@@ -104,12 +104,12 @@ void box_portal_freeze(
     box_portal_vis_init(&kept->vis);
     box_portal_vis_copy(&kept->vis, vis);
 
-    kept->spaces = ecs_vec_count(&index->space->spaces);
+    kept->sectors = ecs_vec_count(&index->sector->sectors);
     kept->portals = ecs_vec_count(&index->portals);
 
-    root = ecs_vec_get_t(&index->space->spaces, box_space_t, vis->root);
+    root = ecs_vec_get_t(&index->sector->sectors, box_sector_t, vis->root);
     if (root->mover >= 0) {
-        mover = ecs_vec_get_t(&index->space->movers, box_space_mover_t, root->mover);
+        mover = ecs_vec_get_t(&index->sector->movers, box_sector_mover_t, root->mover);
         kept->mover = mover->entity;
         glm_mat4_copy(ECS_CONST_CAST(vec4*, mover->placed), kept->frame);
     }

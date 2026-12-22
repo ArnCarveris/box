@@ -1,6 +1,6 @@
 /**
- * @file SpaceIsolation.c
- * @brief Two spaces at one position render apart: a camera in one sees only what its space owns,
+ * @file SectorIsolation.c
+ * @brief Two sectors at one position render apart: a camera in one sees only what its sector owns,
  * its lamp lights and shadows nothing of the other, and the portal between them opens the view
  * from one into the other.
  *
@@ -50,37 +50,37 @@
 static const char *iso_scene =
     "using box.transform\n"
     "using box.geometry\n"
-    "using box.space\n"
+    "using box.view\n"
     "using box.portal\n"
     "using box.material\n"
     "using box.light\n"
     "twin {\n"
     "  a {\n"
-    "    VisSpace: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3,\n"
+    "    Sector: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3,\n"
     "      ambient: {0.02, 0.02, 0.02}}\n"
     "  }\n"
     "  b {\n"
-    "    VisSpace: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3,\n"
+    "    Sector: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3,\n"
     "      ambient: {0.02, 0.02, 0.02}}\n"
     "  }\n"
     "  gate {\n"
     "    Position: {3, 1.2, 1}\n"
     "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {1, 0, 0}}\n"
     "  }\n"
-    "  floor_a { Position: {0, -0.1, 5}; Box: {10, 0.2, 10}; Rgb: {200, 200, 200}; (InSpace, a) }\n"
-    "  floor_b { Position: {0, -0.1, 5}; Box: {10, 0.2, 10}; Rgb: {200, 200, 200}; (InSpace, b) }\n"
-    "  prop_a { Position: {-3.5, 0.5, 4}; Box: {1, 1, 1}; Rgb: {220, 60, 60}; (InSpace, a) }\n"
-    "  prop_b { Position: {-3.5, 0.5, 7}; Box: {1, 1, 1}; Rgb: {60, 220, 60}; (InSpace, b) }\n"
-    "  far_b { Position: {4.2, 1, 1}; Box: {0.6, 1.2, 0.6}; Rgb: {60, 60, 220}; (InSpace, b) }\n"
+    "  floor_a { Position: {0, -0.1, 5}; Box: {10, 0.2, 10}; Rgb: {200, 200, 200}; (InSector, a) }\n"
+    "  floor_b { Position: {0, -0.1, 5}; Box: {10, 0.2, 10}; Rgb: {200, 200, 200}; (InSector, b) }\n"
+    "  prop_a { Position: {-3.5, 0.5, 4}; Box: {1, 1, 1}; Rgb: {220, 60, 60}; (InSector, a) }\n"
+    "  prop_b { Position: {-3.5, 0.5, 7}; Box: {1, 1, 1}; Rgb: {60, 220, 60}; (InSector, b) }\n"
+    "  far_b { Position: {4.2, 1, 1}; Box: {0.6, 1.2, 0.6}; Rgb: {60, 60, 220}; (InSector, b) }\n"
     "  lamp_a {\n"
     "    Position: {-3.5, 2.6, 6}\n"
     "    PointLight: {intensity: 4, range: 5, shadows: true}\n"
-    "    (InSpace, a)\n"
+    "    (InSector, a)\n"
     "  }\n"
     "  lamp_b {\n"
     "    Position: {4, 2.6, 2}\n"
     "    PointLight: {intensity: 4, range: 3, shadows: true}\n"
-    "    (InSpace, b)\n"
+    "    (InSector, b)\n"
     "  }\n"
     "}\n";
 
@@ -124,8 +124,8 @@ static ecs_world_t* iso_world(
         ecs_set(world, c, Rotation, {-0.3f, 0, 0});
     }
 
-    ecs_entity_t space = ecs_lookup(world, camera == ISO_B ? "twin.b" : "twin.a");
-    ecs_add_pair(world, c, InSpace, space);
+    ecs_entity_t sector = ecs_lookup(world, camera == ISO_B ? "twin.b" : "twin.a");
+    ecs_add_pair(world, c, InSector, sector);
     ecs_set(world, c, Camera, {.fov = 40, .near_ = 0.05f, .far_ = 100});
 
     ecs_entity_t view = ecs_new(world);
@@ -226,12 +226,12 @@ static void iso_expect(
     bool same)
 {
     ecs_world_t *world = iso_world(camera);
-    unsigned char *before = iso_frame(world, "space_iso_before.png");
+    unsigned char *before = iso_frame(world, "sector_iso_before.png");
     for (int32_t i = 0; names[i]; i ++) {
         iso_delete(world, names[i]);
     }
 
-    unsigned char *after = iso_frame(world, "space_iso_after.png");
+    unsigned char *after = iso_frame(world, "sector_iso_after.png");
     int32_t worst = iso_worst(before, after);
     printf("camera %d, %s deleted: worst %d\n", (int)camera, names[0], worst);
     if (same) {
@@ -245,8 +245,8 @@ static void iso_expect(
     ecs_fini(world);
 }
 
-void SpaceIsolation_sees_own_props(void) {
-    // portals/space_isolation
+void SectorIsolation_sees_own_props(void) {
+    // portals/sector_isolation
     /* The camera of a sees prop a and the floor of a; prop b and the floor of b, at the same
      * place, neither show nor shadow the floor of a under the lamp of a. */
     const char *others[] = { "prop_b", "floor_b", NULL };
@@ -255,8 +255,8 @@ void SpaceIsolation_sees_own_props(void) {
     iso_expect(ISO_A, own, false);
 }
 
-void SpaceIsolation_other_sees_own_props(void) {
-    // portals/space_isolation
+void SectorIsolation_other_sees_own_props(void) {
+    // portals/sector_isolation
     /* The camera of b, at the same point, sees prop b and the floor of b and nothing of a. */
     const char *others[] = { "prop_a", "floor_a", NULL };
     const char *own[] = { "prop_b", NULL };
@@ -264,8 +264,8 @@ void SpaceIsolation_other_sees_own_props(void) {
     iso_expect(ISO_B, own, false);
 }
 
-void SpaceIsolation_lamp_stays_in_space(void) {
-    // portals/space_isolation
+void SectorIsolation_lamp_stays_in_sector(void) {
+    // portals/sector_isolation
     /* The lamp of a lights the floor and prop of a but leaves prop b and the floor of b dark,
      * though they share their place with what it lights. */
     const char *lamp[] = { "lamp_a", NULL };
@@ -273,8 +273,8 @@ void SpaceIsolation_lamp_stays_in_space(void) {
     iso_expect(ISO_B, lamp, true);
 }
 
-void SpaceIsolation_portal_opens_view(void) {
-    // portals/space_isolation
+void SectorIsolation_portal_opens_view(void) {
+    // portals/sector_isolation
     /* Through the gate the camera of a sees the far prop of b, lit by the lamp of b. */
     const char *far[] = { "far_b", NULL };
     iso_expect(ISO_GATE, far, false);

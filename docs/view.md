@@ -1,8 +1,9 @@
 # View
 
 `box.view` (`BoxView`, `include/box/view.h`) holds the components that say what a frame draws:
-`View` (a camera, its settings and post effects) and `Scene` (a scene root and the shader features
-it enables). Rendering itself lives in `box.render`.
+`View` (a camera, its settings and post effects), `Scene` (a scene root and the shader features
+it enables) and `Sector` (a part of a scene, `include/box/scene.h`, [sectors.md](sectors.md)).
+Rendering itself lives in `box.render`.
 
 ## View
 
@@ -92,6 +93,9 @@ Enum constants are written in full in scripts (`WireframeOverlay`, not `Overlay`
 `Scene` on an entity makes it a scene root; entities belong to their nearest ancestor with `Scene`
 (scenes nest), else the default scene, configured via the singleton (`$ { Scene: {...} }`). A view
 renders only its camera's scene, lit by that scene's lights.
+
+A part of a scene that owns what stands in it, such as a room seen through a door, is a `Sector`
+([sectors.md](sectors.md)), not a nested `Scene`: it is drawn with the scene around it.
 
 All fields are false by default (smallest shaders); a shape needing a disabled feature draws as if it
 did not have it. The lighting features apply to every mesh shader of the scene: `baked, reflections,

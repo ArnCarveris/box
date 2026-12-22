@@ -20,7 +20,7 @@ typedef enum box_cmd_portal_option_t {
     BoxCmdPortalCull = 1,       /**< Cull by the portals the camera sees through */
     BoxCmdPortalFreeze,         /**< Keep the traversal of where the camera was */
     BoxCmdPortalLines,          /**< Draw the outlines of the portals */
-    BoxCmdPortalSpaces,         /**< Draw the volumes of the spaces */
+    BoxCmdPortalSectors,        /**< Draw the volumes of the sectors */
     BoxCmdPortalOccluders       /**< Draw the occluders */
 } box_cmd_portal_option_t;
 
@@ -115,8 +115,8 @@ static bool* box_cmd_portal_flag(
         result = &view->culling.freeze_portals;
     } else if (option == BoxCmdPortalLines) {
         result = &view->debug.portal.lines;
-    } else if (option == BoxCmdPortalSpaces) {
-        result = &view->debug.portal.spaces;
+    } else if (option == BoxCmdPortalSectors) {
+        result = &view->debug.portal.sectors;
     }
 
     return result;
@@ -138,8 +138,8 @@ static const char* box_cmd_portal_name(
         result = "portal.freeze";
     } else if (option == BoxCmdPortalLines) {
         result = "portal.lines";
-    } else if (option == BoxCmdPortalSpaces) {
-        result = "portal.spaces";
+    } else if (option == BoxCmdPortalSectors) {
+        result = "portal.sectors";
     }
 
     return result;
@@ -162,7 +162,7 @@ static bool box_cmd_portal_ready(
     return result;
 }
 
-/** The portal.cull, freeze, lines, spaces and occluders commands: set or toggle an option of
+/** The portal.cull, freeze, lines, sectors and occluders commands: set or toggle an option of
  * a view.
  *
  * @param ctx The call context, ctx->ctx is the option
@@ -197,21 +197,21 @@ static void box_cmd_portal_option(
     }
 }
 
-/** Get the name of a space, or of the outdoors.
+/** Get the name of a sector, or of the outdoors.
  *
  * @param world The world
- * @param space The space entity, 0 for the outdoors
+ * @param sector The sector entity, 0 for the outdoors
  * @return The name, valid until the entity is renamed
  */
-static const char* box_cmd_portal_space(
+static const char* box_cmd_portal_sector(
     const ecs_world_t *world,
-    ecs_entity_t space)
+    ecs_entity_t sector)
 {
     const char *result = "outdoors";
 
-    if (space) {
-        result = ecs_get_name(world, space);
-        result = result ? result : "space";
+    if (sector) {
+        result = ecs_get_name(world, sector);
+        result = result ? result : "sector";
     }
 
     return result;
@@ -241,23 +241,23 @@ static void box_cmd_portal_status(
         ecs_strbuf_t buf = ECS_STRBUF_INIT;
 
         ecs_strbuf_append(&buf, "portal view %s\n", ecs_get_path(world, entity));
-        ecs_strbuf_append(&buf, "cull %s  freeze %s  lines %s  spaces %s  occluders %s\n",
+        ecs_strbuf_append(&buf, "cull %s  freeze %s  lines %s  sectors %s  occluders %s\n",
             view->culling.portals ? "on" : "off", view->culling.freeze_portals ? "on" : "off",
-            view->debug.portal.lines ? "on" : "off", view->debug.portal.spaces ? "on" : "off",
+            view->debug.portal.lines ? "on" : "off", view->debug.portal.sectors ? "on" : "off",
             view->debug.portal.occluders ? "on" : "off");
 
         if (status) {
-            ecs_strbuf_append(&buf, "camera space %s%s",
-                box_cmd_portal_space(world, status->space), status->frozen ? "  [frozen]" : "");
+            ecs_strbuf_append(&buf, "camera sector %s%s",
+                box_cmd_portal_sector(world, status->sector), status->frozen ? "  [frozen]" : "");
 
-            if (status->frozen && status->current_space != status->space) {
+            if (status->frozen && status->current_sector != status->sector) {
                 ecs_strbuf_append(&buf, "  now in %s",
-                    box_cmd_portal_space(world, status->current_space));
+                    box_cmd_portal_sector(world, status->current_sector));
             }
 
             ecs_strbuf_appendstr(&buf, "\n");
-            ecs_strbuf_append(&buf, "spaces %d  entries %d  outdoors %s  view culls %s%s\n",
-                status->spaces, status->entries, status->outdoors ? "seen" : "not seen",
+            ecs_strbuf_append(&buf, "sectors %d  entries %d  outdoors %s  view culls %s%s\n",
+                status->sectors, status->entries, status->outdoors ? "seen" : "not seen",
                 status->culling ? "by it" : "nothing",
                 status->truncated ? "  [truncated]" : "");
             ecs_strbuf_append(&buf, "portals tested %d  passed %d  closed %d",
@@ -297,7 +297,7 @@ static const char* box_cmd_portal_kind(
     return result;
 }
 
-/** The portal.tree command: the spaces the camera of a view sees through portals.
+/** The portal.tree command: the sectors the camera of a view sees through portals.
  *
  * @param ctx The call context
  * @param argc Number of arguments
@@ -341,7 +341,7 @@ static void box_cmd_portal_tree(
 
                 ecs_strbuf_append(&buf, "%s%s%s%s", e->depth ? "- " : "",
                     e->via ? box_cmd_portal_kind(world, e->via) : "",
-                    e->via ? " " : "", box_cmd_portal_space(world, e->space));
+                    e->via ? " " : "", box_cmd_portal_sector(world, e->sector));
                 ecs_strbuf_append(&buf, "%s", e->sky_only ? "  [sky only]" : "");
             }
 
@@ -416,7 +416,7 @@ void box_portal_commands_init(
         });
 
     box_command_register(world,
-        "Print the spaces the camera of a view sees through portals, as an indented tree",
+        "Print the sectors the camera of a view sees through portals, as an indented tree",
         (ecs_function_desc_t){
             .name = "tree",
             .parent = portal,
@@ -429,16 +429,16 @@ void box_portal_commands_init(
         });
 
     box_cmd_portal_register_option(world, portal, sw, BoxCmdPortalCull, "cull",
-        "Set or toggle culling by portals: draw only the spaces the camera sees (CullSettings."
+        "Set or toggle culling by portals: draw only the sectors the camera sees (CullSettings."
         "portals)");
     box_cmd_portal_register_option(world, portal, sw, BoxCmdPortalFreeze, "freeze",
-        "Set or toggle freezing the visibility: keep the spaces seen from where the camera is "
+        "Set or toggle freezing the visibility: keep the sectors seen from where the camera is "
         "now while it moves (CullSettings.freeze_portals)");
     box_cmd_portal_register_option(world, portal, sw, BoxCmdPortalLines, "lines",
         "Set or toggle the outlines of the portals the camera sees and the part of each a "
         "frustum leaves (ViewDebug.portal.lines)");
-    box_cmd_portal_register_option(world, portal, sw, BoxCmdPortalSpaces, "spaces",
-        "Set or toggle the volumes of the spaces the camera sees (ViewDebug.portal.spaces)");
+    box_cmd_portal_register_option(world, portal, sw, BoxCmdPortalSectors, "sectors",
+        "Set or toggle the volumes of the sectors the camera sees (ViewDebug.portal.sectors)");
     box_cmd_portal_register_option(world, portal, sw, BoxCmdPortalOccluders, "occluders",
-        "Set or toggle the occluders in the spaces the camera sees (ViewDebug.portal.occluders)");
+        "Set or toggle the occluders in the sectors the camera sees (ViewDebug.portal.occluders)");
 }

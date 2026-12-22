@@ -205,8 +205,8 @@ bool box_view_cursor_ray(
 
 /** Find what a ray hits in a scene as picking finds it: shapes by their triangles, UI elements
  * by their area, disabled entities and the subtree of ignore passed through. In a scene with
- * spaces the ray starts in the space ignore carries (InSpace), else in the one that holds it,
- * and hits only what the spaces it passes portals into own.
+ * sectors the ray starts in the sector ignore carries (InSector), else in the one that holds it,
+ * and hits only what the sectors it passes portals into own.
  *
  * @param world The world
  * @param scene The scene, 0 for the default scene

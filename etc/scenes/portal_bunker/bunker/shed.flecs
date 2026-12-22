@@ -1,5 +1,5 @@
 using box.transform
-using box.space
+using box.view
 using box.portal
 using box.geometry
 using box.material
@@ -7,7 +7,7 @@ using box.material
 // The brick shed east of the bunker, a room of the compound on its own.
 // Positions are in the bunker's space; the interior's contents are its children, which it owns.
 template BunkerShedInterior : ConstructionPart {
-  VisSpace: {
+  Sector: {
     ambient: {0.016, 0.013, 0.01},
     hub: {24, 1.8, -6}
   }
@@ -33,7 +33,7 @@ template BunkerShedInterior : ConstructionPart {
 
   // Lights
   BunkerLamp light_25(
-    space: room,
+    sector: room,
     model: BunkerModel_bulb,
     color: {255, 166, 89},
     intensity: 9.6,
@@ -42,13 +42,13 @@ template BunkerShedInterior : ConstructionPart {
     Position: {24, 2.9, -6}
   }
 
-  BunkerLamp light_26(space: room, color: {255, 128, 51}, intensity: 4.8, range: 3) {
+  BunkerLamp light_26(sector: room, color: {255, 128, 51}, intensity: 4.8, range: 3) {
     Position: {26.5, 1.2, -9.6}
   }
 }
 
-// The shed's outside: the exterior faces of its walls and its roof, which the outdoors owns (no room
-// above them); the room holds it beside its interior, not in it
+// The shed's outside: the exterior faces of its walls and its roof, which the outdoors owns (no
+// room above them); the room holds it beside its interior, not in it
 template BunkerShedExterior : ConstructionPart {
   shed_ext_1_top : BunkerMat_bricks { Position: {24, 3.7, -10.05}; Rotation: {-1.5708, 0, 0}; Quad: {8, 0.1} }
   shed_ext_1_bottom : BunkerMat_bricks { Position: {24, 0, -10.05}; Rotation: {1.5708, 0, 0}; Quad: {8, 0.1} }

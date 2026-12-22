@@ -57,19 +57,19 @@ typedef struct box_pick_ray_t {
     float max_distance;  /**< Distance to the far plane, 0 for none */
     bool ortho;          /**< The camera is orthographic: floating elements draw over the rest */
     ecs_entity_t ignore; /**< Entity whose subtree the ray passes through, 0 for none */
-    ecs_entity_t from;   /**< Camera or actor the ray starts at: the ray starts in the space it
-                          *   carries (InSpace), else in the space that holds it, and hits only
-                          *   what the spaces it passes portals into own; 0 to start at the
+    ecs_entity_t from;   /**< Camera or actor the ray starts at: the ray starts in the sector it
+                          *   carries (InSector), else in the sector that holds it, and hits only
+                          *   what the sectors it passes portals into own; 0 to start at the
                           *   origin */
 } box_pick_ray_t;
 
-/** The space a ray of a scene with spaces starts in (box_pick_space_begin) */
-typedef struct box_pick_space_t {
+/** The sector a ray of a scene with sectors starts in (box_pick_sector_begin) */
+typedef struct box_pick_sector_t {
     const struct box_portal_index_t *index; /**< Portal index of a perspective ray of a scene
-                                             *   with spaces, else NULL */
-    int32_t space;           /**< Space the ray starts in */
+                                             *   with sectors, else NULL */
+    int32_t sector;          /**< Sector the ray starts in */
     vec3 start;              /**< Point the ray starts at, from which it walks through portals */
-} box_pick_space_t;
+} box_pick_sector_t;
 
 /** The entity a held button captured, whose events it keeps until the button is released */
 typedef struct box_pick_capture_t {
@@ -265,32 +265,32 @@ void box_pick_hit(
     const box_pick_ray_t *ray,
     PickHit *out);
 
-/** Find the space a perspective ray of a scene with spaces starts in: the space its camera or
+/** Find the sector a perspective ray of a scene with sectors starts in: the sector its camera or
  * actor (from) carries, else the one that holds where it starts.
  *
  * @param world The world
  * @param ray The ray
- * @param out Receives the space, without an index for a ray of a scene without spaces or an
+ * @param out Receives the sector, without an index for a ray of a scene without sectors or an
  * orthographic ray
  */
-void box_pick_space_begin(
+void box_pick_sector_begin(
     const ecs_world_t *world,
     const box_pick_ray_t *ray,
-    box_pick_space_t *out);
+    box_pick_sector_t *out);
 
-/** Check whether a ray reaches an entity it hits in the space it is in there: the space it
+/** Check whether a ray reaches an entity it hits in the sector it is in there: the sector it
  * starts in, or one it passed a portal into on its way to the hit.
  *
  * @param world The world
- * @param space The space the ray starts in (box_pick_space_begin)
+ * @param sector The sector the ray starts in (box_pick_sector_begin)
  * @param ray The ray
  * @param e The entity
  * @param t Distance of the hit along the ray
- * @return Whether the space holds what the entity belongs to, true without spaces
+ * @return Whether the sector holds what the entity belongs to, true without sectors
  */
-bool box_pick_space_admits(
+bool box_pick_sector_admits(
     const ecs_world_t *world,
-    const box_pick_space_t *space,
+    const box_pick_sector_t *sector,
     const box_pick_ray_t *ray,
     ecs_entity_t e,
     float t);

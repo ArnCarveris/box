@@ -1,25 +1,26 @@
 /**
  * @file PortalFacility.c
  * @brief The facility overview screen of test/assets/portal/facility_screen.flecs on two rooms
- * and two doors: it counts the doors open and locked and the spaces with power, shows the room
- * the viewer is in, and follows a locked door, a dark space and a viewer that walks on.
+ * and two doors: it counts the doors open and locked and the sectors with power, shows the room
+ * the viewer is in, and follows a locked door, a dark sector and a viewer that walks on.
  */
 
 #include "screen_test.h"
 
-/** A hall and a vault side by side, spaces of 10 by 10 m (the map shows the vault 8 m wide), a door a (asked to be open) and a
- * door b between and beyond them, a camera as the viewer in the hall, and the screen. */
+/** A hall and a vault side by side, sectors of 10 by 10 m (the map shows the vault 8 m wide), a
+ * door a (asked to be open) and a door b between and beyond them, a camera as the viewer in the
+ * hall, and the screen. */
 #define FACILITY_SCENE \
     "using box.transform\n" \
-    "using box.space\n" \
+    "using box.view\n" \
     "using box.portal\n" \
     "hall {\n" \
     "  PortalBreaker: {demand: 20}\n" \
-    "  VisSpace: {shape: [{0, 0}, {10, 0}, {10, 10}, {0, 10}], height: 3}\n" \
+    "  Sector: {shape: [{0, 0}, {10, 0}, {10, 10}, {0, 10}], height: 3}\n" \
     "}\n" \
     "vault {\n" \
     "  PortalBreaker: {demand: 30}\n" \
-    "  VisSpace: {shape: [{10, 0}, {20, 0}, {20, 10}, {10, 10}], height: 3}\n" \
+    "  Sector: {shape: [{10, 0}, {20, 0}, {20, 10}, {10, 10}], height: 3}\n" \
     "}\n" \
     "doors {\n" \
     "  a {\n" \
@@ -47,7 +48,7 @@
 /** Path of the readout of the doors that are locked */
 #define FACILITY_LOCKED "console.facility.body.side.locked.amount"
 
-/** Path of the readout of the spaces with power */
+/** Path of the readout of the sectors with power */
 #define FACILITY_POWER "console.facility.body.side.power.amount"
 
 /** Path of the readout of the room of the viewer */
@@ -92,12 +93,12 @@ static float facility_border(
     return border->width;
 }
 
-void PortalFacility_counts_doors_and_spaces(void) {
+void PortalFacility_counts_doors_and_sectors(void) {
     ecs_world_t *world = facility_world();
 
     test_str(screen_text(world, "console.facility.header.band.caption"), "FACILITY // OVERVIEW");
     test_str(screen_text(world, "console.facility.header.band.state"),
-        "1/2 DOORS OPEN " MIDDLE_DOT " 2/2 SPACES POWERED");
+        "1/2 DOORS OPEN " MIDDLE_DOT " 2/2 SECTORS POWERED");
     test_str(screen_text(world, FACILITY_OPEN), "1 of 2");
     test_str(screen_text(world, FACILITY_LOCKED), "0");
     test_str(screen_text(world, FACILITY_POWER), "2 of 2");
@@ -126,7 +127,7 @@ void PortalFacility_follows_doors_and_power(void) {
     test_str(screen_text(world, FACILITY_LOCKED), "1");
     test_str(screen_text(world, FACILITY_POWER), "1 of 2");
     test_str(screen_text(world, "console.facility.header.band.state"),
-        "0/2 DOORS OPEN " MIDDLE_DOT " 1/2 SPACES POWERED");
+        "0/2 DOORS OPEN " MIDDLE_DOT " 1/2 SECTORS POWERED");
 
     ecs_fini(world);
 }

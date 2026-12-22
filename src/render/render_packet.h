@@ -563,11 +563,11 @@ typedef struct box_render_view_env_t {
 /** A box of a tree of the spatial index the debug pass of a view draws (BvhDebug), matching
  * BvhBox in debug_bvh.wgsl */
 typedef struct box_render_debug_box_t {
-    vec3 min;           /**< Minimum corner in the space of its pose */
+    vec3 min;           /**< Minimum corner in the sector of its pose */
     uint32_t kind;      /**< BOX_SPATIAL_STATIC, BOX_SPATIAL_DYNAMIC, BOX_SPATIAL_UI or
                          *   BOX_RENDER_DEBUG_BOX_MOVER, with BOX_RENDER_DEBUG_BOX_LEAF for the
                          *   leaf of an entity */
-    vec3 max;           /**< Maximum corner in the space of its pose */
+    vec3 max;           /**< Maximum corner in the sector of its pose */
     uint32_t depth;     /**< Depth of the box in its tree, 0 for the root */
     uint32_t pose;      /**< Index of the matrix that places the box in the debug poses of the
                          *   view, 0 for the identity of the boxes in world space */
@@ -578,8 +578,8 @@ typedef struct box_render_debug_box_t {
 
 /** Styles of box_render_debug_box_t.style, the colors of debug_bvh.wgsl */
 #define BOX_RENDER_DEBUG_STYLE_TREE (0u)           /**< The color of the tree of the box */
-#define BOX_RENDER_DEBUG_STYLE_SPACE_HERE (1u)     /**< Space of the camera */
-#define BOX_RENDER_DEBUG_STYLE_SPACE_SEEN (2u)     /**< Space the camera sees */
+#define BOX_RENDER_DEBUG_STYLE_SECTOR_HERE (1u)    /**< Sector of the camera */
+#define BOX_RENDER_DEBUG_STYLE_SECTOR_SEEN (2u)    /**< Sector the camera sees */
 #define BOX_RENDER_DEBUG_STYLE_PORTAL_PASSED (3u)  /**< Portal looked through */
 #define BOX_RENDER_DEBUG_STYLE_PORTAL_SKY (4u)     /**< Portal that only lets the sky through */
 #define BOX_RENDER_DEBUG_STYLE_PORTAL_LEFT_OUT (5u) /**< Portal not looked through */
@@ -588,7 +588,7 @@ typedef struct box_render_debug_box_t {
 #define BOX_RENDER_DEBUG_STYLE_OCCLUDER (8u)       /**< Occluder */
 #define BOX_RENDER_DEBUG_STYLE_FROZEN (9u)         /**< Frustum and portal cones of a frozen
                                                     *   traversal */
-#define BOX_RENDER_DEBUG_STYLE_SPACE_UNSEEN (10u)  /**< Space a frozen traversal did not reach */
+#define BOX_RENDER_DEBUG_STYLE_SECTOR_UNSEEN (10u) /**< Sector a frozen traversal did not reach */
 
 /** Tree of box_render_debug_box_t.kind of the tree of a mover in its frame */
 #define BOX_RENDER_DEBUG_BOX_MOVER (3u)
@@ -735,9 +735,9 @@ typedef struct box_render_view_t {
                                  *   the depth prepass and the forward pass, not in the chain */
     uint32_t volume;            /**< Probe volume the view samples, 0 for the hemisphere ambient */
     uint32_t volume_buffer;     /**< Probe buffer of the volume the view samples, 0 or 1 */
-    uint32_t space_volume;      /**< Space grid the view samples in its space and through the
-                                 *   portals of that space, 0 for none (bake_space.c) */
-    uint32_t space_volume_buffer; /**< Probe buffer of that grid, 0 or 1 */
+    uint32_t sector_volume;     /**< Sector grid the view samples in its sector and through the
+                                 *   portals of that sector, 0 for none (bake_sector.c) */
+    uint32_t sector_volume_buffer; /**< Probe buffer of that grid, 0 or 1 */
     uint32_t reflections;       /**< Reflection probe buffer of the scene, 0 for none or when
                                  *   the view does not sample reflection probes */
     uint32_t reflection_count;  /**< Resident reflection probes in that buffer */
@@ -798,20 +798,20 @@ typedef struct box_render_view_t {
     int32_t portal_first;       /**< Index of the first vec4 of the portal visibility block of
                                  *   the view in the packet */
     int32_t portal_count;       /**< vec4 of that block, 0 for a view that does not cull by
-                                 *   portals: its scene has no spaces or CullSettings.portals is
+                                 *   portals: its scene has no sectors or CullSettings.portals is
                                  *   off */
-    int32_t space_first;        /**< Index of the first vec4 of the shading block of the spaces of
-                                 *   its scene (box_portal_shade_pack) in the packet's spaces */
-    int32_t space_count;        /**< vec4 of that block, 0 for a view whose scene has no spaces */
-    int32_t sunlit_first;       /**< Index of its first flag in the sunlit spaces of the packet */
-    int32_t sunlit_count;       /**< Spaces of the portal index it flags, 0 for none */
-    uint32_t sunlit_key;        /**< Key of the spaces whose casters its sun cascades render:
-                                 *   0 for every space, else a hash of the sunlit flags */
+    int32_t sector_first;       /**< Index of the first vec4 of the shading block of the sectors of
+                                 *   its scene (box_portal_shade_pack) in the packet's sectors */
+    int32_t sector_count;       /**< vec4 of that block, 0 for a view whose scene has no sectors */
+    int32_t sunlit_first;       /**< Index of its first flag in the sunlit sectors of the packet */
+    int32_t sunlit_count;       /**< Sectors of the portal index it flags, 0 for none */
+    uint32_t sunlit_key;        /**< Key of the sectors whose casters its sun cascades render:
+                                 *   0 for every sector, else a hash of the sunlit flags */
     int32_t mark_first;         /**< Index of its first portal mark in the packet */
     int32_t mark_count;         /**< Portal marks it draws into its stencil level by level, 0
                                  *   for a view that does not cull by portals */
     int32_t region_first;       /**< Index of the first portal region of the view in the
-                                 *   packet, one per space of the portal index */
+                                 *   packet, one per sector of the portal index */
     int32_t region_count;       /**< Portal regions of the view, 0 for a view without marks,
                                  *   whose batches never test the stencil */
     uint64_t outdoor_regions;   /**< Per region of a view with portal regions, whether its
@@ -819,14 +819,14 @@ typedef struct box_render_view_t {
                                  *   only draws test each of them */
     vec4 water_clip;            /**< Plane relative to the render origin its water draws on the
                                  *   non negative side of, all zero for none: the opening
-                                 *   between an indoor space and the outdoors the eye stands
+                                 *   between an indoor sector and the outdoors the eye stands
                                  *   in, facing the outdoors */
     vec4 near_clip;             /**< Plane relative to the render origin it draws only the non
                                  *   negative side of, as its oblique near plane, all zero for
                                  *   none: the far end of the warp of a feed camera */
     bool sealed;                /**< Its portals are frozen and cull, and the camera they froze
                                  *   from saw no outdoors: it draws nothing only seen there */
-    uint32_t stencil_clear;     /**< Stencil value its passes clear to: the region of the space
+    uint32_t stencil_clear;     /**< Stencil value its passes clear to: the region of the sector
                                  *   of its eye, BOX_RENDER_STENCIL_DRY when it sees no water */
     uint32_t impostor;          /**< BOX_RENDER_IMPOSTOR_* channel of an impostor frame the view
                                  *   renders unlit, 0 for any other view */
@@ -1219,16 +1219,16 @@ typedef struct box_render_batch_t {
     bool fixture;               /**< The instances are LightFixture shapes: the cull keeps them
                                  *   out of the tile of a light inside their world bounds. Only
                                  *   set with shadow */
-    ecs_entity_t owner;         /**< Space or portal that owns the instances, 0 for the outdoors
-                                 *   (box_space_owner) */
-    uint32_t space;             /**< Owner code of the instances (box_space_owner_code), 0 for
+    ecs_entity_t owner;         /**< Sector or portal that owns the instances, 0 for the outdoors
+                                 *   (box_sector_owner) */
+    uint32_t sector;            /**< Owner code of the instances (box_sector_owner_code), 0 for
                                  *   instances every portal block sees: the cull draws them only
                                  *   where the portal traversal of a view sees one of its
-                                 *   spaces */
+                                 *   sectors */
     bool bake;                  /**< Static 3D instances without NoBake of a scene with LightBake or
                                  *   ReflectionBake, drawn by the captures */
     bool carried;               /**< Opaque 3D instances without NoBake that a mover carries,
-                                 *   drawn by the captures of a space grid (bake_space.c) */
+                                 *   drawn by the captures of a sector grid (bake_sector.c) */
     bool box_shadow;            /**< The instances are the shadows of 2D shapes (BoxShadow),
                                  *   drawn with the fs_shadow entry point of the 2D shape shader */
     bool slice;                 /**< The instances are Rects with an ImageSlice, drawn with the
@@ -1427,16 +1427,16 @@ typedef struct box_render_packet_t {
             ecs_vec_t portal_debug_poses; /**< mat4, the matrices that place those boxes */
             ecs_vec_t portals;      /**< vec4, the portal visibility blocks of the views
                                      *   (box_portal_block_pack) */
-            ecs_vec_t spaces;       /**< vec4, the shading blocks of the spaces of the views
+            ecs_vec_t sectors;      /**< vec4, the shading blocks of the sectors of the views
                                      *   (box_portal_shade_pack) */
-            ecs_vec_t sunlit;       /**< bool, per view per space of the portal index whether the
+            ecs_vec_t sunlit;       /**< bool, per view per sector of the portal index whether the
                                      *   sun lights it (box_portal_shade_desc_t.sunlit) */
             ecs_vec_t portal_marks; /**< box_render_portal_mark_t, the portals the views mark in
                                      *   their stencil */
             ecs_vec_t portal_mark_verts; /**< vec4, vertices of the portal marks relative to the
                                      *   render origin, w 1 */
-            ecs_vec_t portal_regions; /**< box_render_portal_region_t, per view and space what the
-                                     *   view sees of the space */
+            ecs_vec_t portal_regions; /**< box_render_portal_region_t, per view and sector what the
+                                     *   view sees of the sector */
             ecs_vec_t transitions;  /**< box_render_transition_record_t in the order they were
                                      *   made, empty in a world without Transition */
             ecs_vec_t progress;     /**< box_render_progress_t, the tasks of the startup progress

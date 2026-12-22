@@ -480,13 +480,13 @@ void Portal_status_follows_camera(void) {
 
     const PortalStatus *status = ecs_get(t.world, t.view, PortalStatus);
     test_assert(status != NULL);
-    test_assert(status->space == ecs_lookup(t.world, "rooms.hall"));
+    test_assert(status->sector == ecs_lookup(t.world, "rooms.hall"));
     test_assert(status->entries >= 2);
     test_bool(status->culling, true);
     test_bool(status->frozen, false);
 
     out = portal_gpu_run(&t, "portal");
-    test_assert(strstr(out, "camera space hall") != NULL);
+    test_assert(strstr(out, "camera sector hall") != NULL);
     ecs_os_free(out);
 
     out = portal_gpu_run(&t, "portal.tree");
@@ -498,9 +498,9 @@ void Portal_status_follows_camera(void) {
     ecs_set(t.world, t.camera, Position, {0, 1.6f, 15});
     portal_gpu_frames(&t);
     status = ecs_get(t.world, t.view, PortalStatus);
-    test_assert(status->space == ecs_lookup(t.world, "rooms.side"));
+    test_assert(status->sector == ecs_lookup(t.world, "rooms.side"));
     out = portal_gpu_run(&t, "portal");
-    test_assert(strstr(out, "camera space side") != NULL);
+    test_assert(strstr(out, "camera sector side") != NULL);
     ecs_os_free(out);
 
     portal_gpu_fini(&t);
@@ -522,10 +522,10 @@ void Portal_freeze_keeps_traversal(void) {
     const PortalStatus *status = ecs_get(t.world, t.view, PortalStatus);
     test_assert(status != NULL);
     test_bool(status->frozen, true);
-    test_assert(status->space == ecs_lookup(t.world, "rooms.hall"));
-    test_assert(status->current_space == ecs_lookup(t.world, "rooms.side"));
+    test_assert(status->sector == ecs_lookup(t.world, "rooms.hall"));
+    test_assert(status->current_sector == ecs_lookup(t.world, "rooms.side"));
     out = portal_gpu_run(&t, "portal");
-    test_assert(strstr(out, "camera space hall  [frozen]  now in side\n") != NULL);
+    test_assert(strstr(out, "camera sector hall  [frozen]  now in side\n") != NULL);
     ecs_os_free(out);
 
     out = portal_gpu_run(&t, "portal.freeze off");
@@ -533,7 +533,7 @@ void Portal_freeze_keeps_traversal(void) {
     portal_gpu_frames(&t);
     status = ecs_get(t.world, t.view, PortalStatus);
     test_bool(status->frozen, false);
-    test_assert(status->space == ecs_lookup(t.world, "rooms.side"));
+    test_assert(status->sector == ecs_lookup(t.world, "rooms.side"));
 
     portal_gpu_fini(&t);
 }
@@ -631,7 +631,7 @@ void Portal_freeze_draws_frustum(void) {
     portal_gpu_fini(&t);
 }
 
-void Portal_freeze_draws_unseen_spaces(void) {
+void Portal_freeze_draws_unseen_sectors(void) {
     // command/portal
     portal_gpu_t t;
     portal_gpu_init(&t);
@@ -646,12 +646,12 @@ void Portal_freeze_draws_unseen_spaces(void) {
     ecs_set(t.world, t.camera, Rotation, {-GLM_PI_2f, 0, 0});
     int32_t base = portal_gpu_count(&t);
 
-    out = portal_gpu_run(&t, "portal.spaces on");
+    out = portal_gpu_run(&t, "portal.sectors on");
     ecs_os_free(out);
-    int32_t spaces = portal_gpu_count(&t);
-    test_assert(spaces > base + 20);
+    int32_t sectors = portal_gpu_count(&t);
+    test_assert(sectors > base + 20);
 
-    out = portal_gpu_run(&t, "portal.spaces off");
+    out = portal_gpu_run(&t, "portal.sectors off");
     ecs_os_free(out);
     out = portal_gpu_run(&t, "portal.lines on");
     ecs_os_free(out);
@@ -663,7 +663,7 @@ void Portal_freeze_draws_unseen_spaces(void) {
     out = portal_gpu_run(&t, "portal.freeze off");
     ecs_os_free(out);
     base = portal_gpu_count(&t);
-    out = portal_gpu_run(&t, "portal.spaces on");
+    out = portal_gpu_run(&t, "portal.sectors on");
     ecs_os_free(out);
     test_int(portal_gpu_count(&t), base);
 
@@ -687,12 +687,12 @@ void Portal_freeze_without_culling(void) {
     test_assert(status != NULL);
     test_bool(status->frozen, true);
     test_bool(status->culling, false);
-    test_assert(status->space == ecs_lookup(t.world, "rooms.hall"));
+    test_assert(status->sector == ecs_lookup(t.world, "rooms.hall"));
 
     portal_gpu_fini(&t);
 }
 
-void Portal_freeze_keeps_lights_of_unseen_spaces_off(void) {
+void Portal_freeze_keeps_lights_of_unseen_sectors_off(void) {
     // command/portal
     portal_gpu_t t;
     portal_gpu_init(&t);
@@ -716,7 +716,7 @@ void Portal_freeze_keeps_lights_of_unseen_spaces_off(void) {
     ecs_entity_t lamp = ecs_entity(world, { .name = "lamp" });
     ecs_set(world, lamp, Position, {20, 1.5f, 3});
     ecs_set(world, lamp, PointLight, {.intensity = 6, .range = 10});
-    ecs_add_pair(world, lamp, InSpace, ecs_lookup(world, "rooms.vault"));
+    ecs_add_pair(world, lamp, InSector, ecs_lookup(world, "rooms.vault"));
 
     // Freeze outdoors, looking away from the rooms: the traversal sees the outdoors only
     ecs_set(world, t.camera, Position, {0, 1.6f, -10});
@@ -735,7 +735,7 @@ void Portal_freeze_keeps_lights_of_unseen_spaces_off(void) {
 
     // Live in the vault, with the post owned by the vault, the lamp lights it
     ecs_set(world, lamp, PointLight, {.intensity = 6, .range = 10});
-    ecs_add_pair(world, post, InSpace, ecs_lookup(world, "rooms.vault"));
+    ecs_add_pair(world, post, InSector, ecs_lookup(world, "rooms.vault"));
     out = portal_gpu_run(&t, "portal.freeze off");
     ecs_os_free(out);
     float live = portal_gpu_brightness(&t);
@@ -746,7 +746,7 @@ void Portal_freeze_keeps_lights_of_unseen_spaces_off(void) {
     portal_gpu_fini(&t);
 }
 
-void Portal_owned_shape_hidden_when_space_unseen(void) {
+void Portal_owned_shape_hidden_when_sector_unseen(void) {
     // command/portal
     portal_gpu_t t;
     portal_gpu_init(&t);
@@ -757,7 +757,7 @@ void Portal_owned_shape_hidden_when_space_unseen(void) {
     ecs_set(world, crate, Position, {20, 1.5f, 1});
     ecs_set(world, crate, Box, {2, 2, 1});
     ecs_set(world, crate, Rgb, {200, 200, 200});
-    ecs_add_pair(world, crate, InSpace, ecs_lookup(world, "rooms.vault"));
+    ecs_add_pair(world, crate, InSector, ecs_lookup(world, "rooms.vault"));
 
     // Freeze outdoors, looking away from the rooms: the traversal sees the outdoors only
     ecs_set(world, t.camera, Position, {0, 1.6f, -10});
@@ -767,16 +767,16 @@ void Portal_owned_shape_hidden_when_space_unseen(void) {
     ecs_os_free(out);
     portal_gpu_frames(&t);
 
-    // In the vault facing the crate: its space is not seen, so it is not drawn
+    // In the vault facing the crate: its sector is not seen, so it is not drawn
     ecs_set(world, t.camera, Position, {20, 1.6f, 4});
     int32_t owned = portal_gpu_count(&t);
 
     // Unowned it is outdoors, which the frozen traversal sees
-    ecs_remove_pair(world, crate, InSpace, EcsWildcard);
+    ecs_remove_pair(world, crate, InSector, EcsWildcard);
     int32_t unowned = portal_gpu_count(&t);
 
     // Owned by the vault again and seen live from the vault
-    ecs_add_pair(world, crate, InSpace, ecs_lookup(world, "rooms.vault"));
+    ecs_add_pair(world, crate, InSector, ecs_lookup(world, "rooms.vault"));
     out = portal_gpu_run(&t, "portal.freeze off");
     ecs_os_free(out);
     int32_t live = portal_gpu_count(&t);
@@ -787,9 +787,9 @@ void Portal_owned_shape_hidden_when_space_unseen(void) {
     portal_gpu_fini(&t);
 }
 
-void Portal_unseen_space_skips_batch(void) {
-    // command/portal: the batch of a space that the traversal does not see is skipped as a
-    // whole, while the same batch owned by the space of the camera is culled by instance
+void Portal_unseen_sector_skips_batch(void) {
+    // command/portal: the batch of a sector that the traversal does not see is skipped as a
+    // whole, while the same batch owned by the sector of the camera is culled by instance
     portal_gpu_t t;
     portal_gpu_init(&t);
     ecs_world_t *world = t.world;
@@ -803,26 +803,26 @@ void Portal_unseen_space_skips_batch(void) {
     ecs_set(world, crate, Position, {0, 1.5f, 7});
     ecs_set(world, crate, Box, {1, 1, 1});
     ecs_set(world, crate, Rgb, {200, 200, 200});
-    ecs_add_pair(world, crate, InSpace, hall);
+    ecs_add_pair(world, crate, InSector, hall);
     int32_t seen = portal_gpu_skipped(&t, -1);
     test_assert(seen >= 0);
 
     // Owned by the vault, which the hall does not see
-    ecs_remove_pair(world, crate, InSpace, EcsWildcard);
-    ecs_add_pair(world, crate, InSpace, vault);
+    ecs_remove_pair(world, crate, InSector, EcsWildcard);
+    ecs_add_pair(world, crate, InSector, vault);
     test_int(portal_gpu_skipped(&t, seen + 1), seen + 1);
 
     // Owned by the hall again
-    ecs_remove_pair(world, crate, InSpace, EcsWildcard);
-    ecs_add_pair(world, crate, InSpace, hall);
+    ecs_remove_pair(world, crate, InSector, EcsWildcard);
+    ecs_add_pair(world, crate, InSector, hall);
     test_int(portal_gpu_skipped(&t, seen), seen);
 
     portal_gpu_fini(&t);
 }
 
-void Portal_sunless_space_skips_casters(void) {
+void Portal_sunless_sector_skips_casters(void) {
     // command/portal: the sun cascades of a view that does not see the outdoors skip the casters
-    // of a space the sun does not light, but keep them once the view sees the outdoors
+    // of a sector the sun does not light, but keep them once the view sees the outdoors
     portal_gpu_t t;
     portal_gpu_init(&t);
     ecs_world_t *world = t.world;
@@ -847,20 +847,20 @@ void Portal_sunless_space_skips_casters(void) {
     ecs_set(world, crate, Position, {0, 1.5f, 7});
     ecs_set(world, crate, Box, {1, 1, 1});
     ecs_set(world, crate, Rgb, {200, 200, 200});
-    ecs_add_pair(world, crate, InSpace, hall);
+    ecs_add_pair(world, crate, InSector, hall);
     int32_t lit = portal_gpu_casters_skipped(&t);
     test_assert(lit >= 0);
 
     // Owned by the vault, which the sun does not reach
-    ecs_remove_pair(world, crate, InSpace, EcsWildcard);
-    ecs_add_pair(world, crate, InSpace, vault);
+    ecs_remove_pair(world, crate, InSector, EcsWildcard);
+    ecs_add_pair(world, crate, InSector, vault);
     test_assert(portal_gpu_casters_skipped(&t) > lit);
 
-    // Facing the entry the view sees the outdoors, whose ground every space shadows
+    // Facing the entry the view sees the outdoors, whose ground every sector shadows
     ecs_set(world, t.camera, Rotation, {0, 0, 0});
     int32_t outdoors = portal_gpu_casters_skipped(&t);
-    ecs_remove_pair(world, crate, InSpace, EcsWildcard);
-    ecs_add_pair(world, crate, InSpace, hall);
+    ecs_remove_pair(world, crate, InSector, EcsWildcard);
+    ecs_add_pair(world, crate, InSector, hall);
     test_int(portal_gpu_casters_skipped(&t), outdoors);
 
     portal_gpu_fini(&t);
@@ -952,7 +952,7 @@ void Portal_lines_without_culling(void) {
     portal_gpu_fini(&t);
 }
 
-void Portal_spaces_and_occluders_are_drawn(void) {
+void Portal_sectors_and_occluders_are_drawn(void) {
     // command/portal
     portal_gpu_t t;
     portal_gpu_init(&t);
@@ -963,13 +963,13 @@ void Portal_spaces_and_occluders_are_drawn(void) {
     portal_gpu_frames(&t);
     int32_t base = portal_gpu_count(&t);
 
-    char *out = portal_gpu_run(&t, "portal.spaces on");
+    char *out = portal_gpu_run(&t, "portal.sectors on");
     ecs_os_free(out);
     portal_gpu_frames(&t);
-    int32_t spaces = portal_gpu_count(&t);
-    test_assert(spaces > base + 20);
+    int32_t sectors = portal_gpu_count(&t);
+    test_assert(sectors > base + 20);
 
-    out = portal_gpu_run(&t, "portal.spaces off");
+    out = portal_gpu_run(&t, "portal.sectors off");
     ecs_os_free(out);
     portal_gpu_frames(&t);
     test_int(portal_gpu_count(&t), base);
@@ -1219,7 +1219,7 @@ static void portal_gpu_box_over_entry(
     ecs_set(t.world, box, Rgb, {0, 0, 255});
     ecs_set(t.world, box, PbrMaterial, {.metallic = 0, .roughness = 1});
     ecs_set(t.world, box, Emissive, {.strength = 1, .color = {0, 0, 255}});
-    ecs_add_pair(t.world, box, InSpace, ecs_lookup(t.world, "rooms.hall"));
+    ecs_add_pair(t.world, box, InSector, ecs_lookup(t.world, "rooms.hall"));
 
     portal_gpu_rect_t rects[2] = {
         {.x0 = 52, .y0 = 72, .x1 = 76, .y1 = 82},

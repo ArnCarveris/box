@@ -915,7 +915,7 @@ static void box_particles_emitter(
     entry->scene = scene;
     const box_portal_index_t *index = box_portal_index(world);
     if (index) {
-        entry->space = box_space_owner_code(index->space, box_space_owner(world, e));
+        entry->sector = box_sector_owner_code(index->sector, box_sector_owner(world, e));
     }
 
     entry->buffer = BOX_RENDER_BUFFER_PARTICLE_FIRST;

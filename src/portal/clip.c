@@ -28,7 +28,7 @@ void box_portal_camera_init(
 {
     int32_t i, j;
     glm_vec3_copy(ECS_CONST_CAST(float*, eye), camera->eye);
-    camera->space = -1;
+    camera->sector = -1;
     camera->pinned = false;
 
     for (i = 0; i < 4; i ++) {

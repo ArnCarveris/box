@@ -9,6 +9,7 @@
 #include "types.h"
 #include "transform.h"
 #include "camera.h"
+#include "scene.h"
 
 #ifdef BOX_VIEW_IMPL
 #define ECS_META_IMPL IMPL
@@ -112,11 +113,11 @@ ECS_STRUCT(CullSettings, {
     bool bounds;            /**< Skip whole batches in a frustum (the view, a cascade) whose
                              *   instance box is outside it or too small there, before GPU
                              *   tests; needs enabled, same image, default true */
-    bool portals;           /**< In a scene with spaces (VisSpace), draw only the instances in the
-                             *   spaces the camera sees from its space through open portals
+    bool portals;           /**< In a scene with sectors (Sector), draw only the instances in the
+                             *   sectors the camera sees from its sector through open portals
                              *   (box.portal); needs enabled and a perspective camera */
     bool freeze_portals;    /**< Keep looking from where the camera was when this was set: the
-                             *   spaces drawn stay those it saw from there while it moves, and
+                             *   sectors drawn stay those it saw from there while it moves, and
                              *   what lies outside them stays hidden. Needs portals */
 });
 
@@ -195,18 +196,18 @@ ECS_STRUCT(BvhDebug, {
 
 /** Lines of the portal world of the scene of a view (ViewDebug.portal), drawn with the boxes of
  * BvhDebug but over everything, so the rooms behind a wall show. They need a perspective camera
- * and a scene with spaces, not CullSettings.portals.
+ * and a scene with sectors, not CullSettings.portals.
  *
  * The outline of a portal is green when the camera looked through it, cyan when only the sky
  * is seen through it, amber when it was left out and red when it is shut. The part of it that
- * a frustum leaves is white. The outline of a space is cyan for the space of the camera and green
+ * a frustum leaves is white. The outline of a sector is cyan for the sector of the camera and green
  * for those it sees. An occluder is violet.
  */
 ECS_STRUCT(PortalDebug, {
-    bool lines;             /**< Outlines of the portals of the spaces the camera sees, and the
+    bool lines;             /**< Outlines of the portals of the sectors the camera sees, and the
                              *   part of each of them that a frustum leaves */
-    bool spaces;            /**< Volumes of the spaces the camera sees */
-    bool occluders;         /**< Occluders in the spaces the camera sees */
+    bool sectors;           /**< Volumes of the sectors the camera sees */
+    bool occluders;         /**< Occluders in the sectors the camera sees */
 });
 
 /** Debug drawing of a view, in a pass after its effects into the color of its target, with the
@@ -242,7 +243,7 @@ ECS_STRUCT(ViewDebug, {
                              *   spacing for a light probe and 0.25 for a reflection probe;
                              *   default 0 */
     BvhDebug bvh;           /**< Boxes of the trees of the spatial index, default none */
-    PortalDebug portal;     /**< Lines of the portals, spaces and occluders, default none */
+    PortalDebug portal;     /**< Lines of the portals, sectors and occluders, default none */
     bool cascades;          /**< Boxes of the shadow cascades the view renders and a tint over
                              *   what each of them shadows, default false */
 });
@@ -350,43 +351,6 @@ ECS_STRUCT(ViewOutline, {
                                      *   the meshes, 0 hides it there, default 0.35 */
 });
 
-/** Material features of the terrain shader of a scene, which always draws the tiles of a
- * Terrain (box/terrain.h), all false by default for the smallest shader. A tile that needs a
- * feature that is off draws as if it did not have it. */
-ECS_STRUCT(TerrainShaderFeatures, {
-    bool texture_blend;     /**< TextureBlend, else the tiles draw with their PbrTextures */
-    bool triplanar;         /**< A TextureMapping blend above 0, else the hard projection */
-    bool texture_layers;    /**< TextureLayers, else the tiles draw as without them */
-    bool draw_range;        /**< The dither of a DrawRange, else the tiles do not fade */
-});
-
-/** Component added to scene root.
- * A view renders only the scene of its camera, lit by the lights of that scene.
- *
- * An entity belongs to its nearest ancestor with Scene (itself included), so scenes nest;
- * entities outside any Scene belong to the default scene, whose features the singleton holds.
- *
- * Its members are the lighting features of every mesh shader of the scene (its MeshShaders,
- * box/material.h) and the features of its terrain shader, all false by default. A shape that
- * needs a feature that is off draws as if it did not have it.
- */
-ECS_STRUCT(Scene, {
-    bool baked;             /**< Probe volume irradiance with the visibility of the probes, for
-                             *   the views with LightSettings.baked */
-    bool reflections;       /**< Reflection probes, normalized by the probe volume with baked, for
-                             *   the views with LightSettings.reflections */
-    bool punctual_shadows;  /**< Shadows of the spot and point lights with a tile in the shadow
-                             *   atlas, for the views with ShadowSettings.enabled */
-    bool cookies;           /**< The LightCookie of the first directional light */
-    bool environment;       /**< The prefiltered cubemap and SH ambient of the environment of a
-                             *   view (LightSettings.environment), else the hemisphere ambient */
-    bool aerial_perspective; /**< Aerial perspective of the Atmosphere on the 3D meshes, for the
-                             *   views with LightSettings.atmosphere */
-    bool planet_light;      /**< The sun of a PlanetAtmosphere attenuated by its transmittance on
-                             *   the meshes at or below its entity, else they are lit as
-                             *   without it */
-    TerrainShaderFeatures terrain; /**< Material features of the terrain shader */
-});
 
 /** Places an entity at another one divided by a scale, each frame after the world transforms:
  * a layer of a layered world, each layer a Scene with a view of its own (docs/view.md, Layers).
@@ -416,28 +380,6 @@ int box_view_compare(
     int32_t order_b,
     ecs_entity_t b);
 
-/** Get the scene an entity belongs to from the cached scene membership query.
- *
- * @param world The world
- * @param e The entity
- * @return The entity when it has Scene, else its nearest ancestor with Scene, 0 for the
- * default scene
- */
-ecs_entity_t box_view_scene_of(
-    const ecs_world_t *world,
-    ecs_entity_t e);
-
-/** Get the scene of an entity of a query result with an optional Scene(self|up) term.
- *
- * @param it The iterator
- * @param field Index of the Scene field
- * @param row Row of the entity in the result
- * @return The entity when it has Scene, else the source of the field, 0 for the default scene
- */
-ecs_entity_t box_view_scene_field(
-    const ecs_iter_t *it,
-    int8_t field,
-    int32_t row);
 
 /** Register the box.view module.
  *

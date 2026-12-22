@@ -1,6 +1,6 @@
 using flecs.script
 using box.transform
-using box.space
+using box.view
 using box.portal
 using box.geometry
 using box.material
@@ -12,7 +12,7 @@ using box.light
 template ShipEngineInterior : ConstructionPart {
   Position: {0, -2, 0}
 
-  VisSpace: {
+  Sector: {
     ambient: {0.012, 0.01, 0.008},
     fog: {0.05, 0.04, 0.03, 0.03},
     no_terrain: true,

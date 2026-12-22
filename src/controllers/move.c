@@ -11,7 +11,7 @@
  */
 
 #include "controllers.h"
-#include "move_space.h"
+#include "move_sector.h"
 #include "../spatial/spatial.h"
 #include "../terrain/terrain.h"
 #include <math.h>
@@ -105,9 +105,9 @@ typedef struct box_move_t {
     box_terrain_sampler_t terrains[BOX_MOVE_TERRAINS]; /**< Samplers of the terrains of the
                                         *   scene */
     ecs_entity_t terrain_ids[BOX_MOVE_TERRAINS]; /**< The terrains of the samplers, that the
-                                         *   space of the body owns */
+                                         *   sector of the body owns */
     int32_t terrain_count;             /**< Terrains in terrains */
-    box_move_space_t space;            /**< Space the body moves in, which owns what it hits */
+    box_move_sector_t sector;          /**< Sector the body moves in, which owns what it hits */
 } box_move_t;
 
 /** Context of a ray that searches the ground below a body */
@@ -118,7 +118,7 @@ typedef struct box_move_ray_t {
     dvec3 feet;                        /**< World position of the feet, the origin of the ray
                                         *   is relative to it */
     vec3 origin;                       /**< Origin of the ray */
-    box_move_space_t space;            /**< Space of the body, which owns what the ray hits */
+    box_move_sector_t sector;          /**< Sector of the body, which owns what the ray hits */
 } box_move_ray_t;
 
 /** Get the segment of the capsule of a body at a position.
@@ -227,7 +227,7 @@ static bool box_move_gather(
         box_move_shape_t s;
         if ((shape->owner && shape->owner == m->body->entity) ||
             !box_collider_solid(m->world, shape->entity) ||
-            !box_move_space_admits(m->world, &m->space, shape->entity))
+            !box_move_sector_admits(m->world, &m->sector, shape->entity))
         {
             continue;
         }
@@ -246,25 +246,25 @@ static bool box_move_gather(
 done:
     return result;
 }
-/** Find the terrains of the scene of a body that its space owns.
+/** Find the terrains of the scene of a body that its sector owns.
  *
  * @param world The world
  * @param body The body
- * @param space The space of the body
+ * @param sector The sector of the body
  * @param out Receives at most BOX_MOVE_TERRAINS terrains
  * @return Terrains written
  */
 static int32_t box_move_terrains(
     ecs_world_t *world,
     const box_controller_body_t *body,
-    const box_move_space_t *space,
+    const box_move_sector_t *sector,
     ecs_entity_t *out)
 {
     int32_t i, count = box_terrain_scene(world, body->scene, out, BOX_MOVE_TERRAINS);
     int32_t result = 0;
 
     for (i = 0; i < count; i ++) {
-        if (box_move_space_admits(world, space, out[i])) {
+        if (box_move_sector_admits(world, sector, out[i])) {
             out[result ++] = out[i];
         }
     }
@@ -382,8 +382,8 @@ static void box_move_init(
         origin[0] + (double)start[0], origin[1] + (double)start[1], origin[2] + (double)start[2]
     };
     int32_t i;
-    box_move_space_find(world, body, feet, &m->space);
-    m->terrain_count = box_move_terrains(world, body, &m->space, m->terrain_ids);
+    box_move_sector_find(world, body, feet, &m->sector);
+    m->terrain_count = box_move_terrains(world, body, &m->sector, m->terrain_ids);
     for (i = 0; i < m->terrain_count; i ++) {
         box_terrain_sampler_init(world, m->terrain_ids[i], &m->terrains[i]);
     }
@@ -1491,7 +1491,7 @@ static bool box_move_ground_filter(
 
     return box_spatial_shape_of(r->world, e, &shape) &&
         (!shape.owner || shape.owner != r->body->entity) &&
-        box_collider_solid(r->world, e) && box_move_space_admits(r->world, &r->space, e) &&
+        box_collider_solid(r->world, e) && box_move_sector_admits(r->world, &r->sector, e) &&
         box_collider_cast(r->world, e, r->feet, r->origin, down, FLT_MAX, distance, NULL);
 }
 
@@ -1509,14 +1509,14 @@ static bool box_move_terrain_below(
     const Position *feet)
 {
     ecs_entity_t terrains[BOX_MOVE_TERRAINS];
-    box_move_space_t space;
+    box_move_sector_t sector;
     bool below = false;
     int32_t i, count = 0;
 
-    box_move_space_find(world, body, &feet->x, &space);
+    box_move_sector_find(world, body, &feet->x, &sector);
 
     if (body->radius > 0) {
-        count = box_move_terrains(world, body, &space, terrains);
+        count = box_move_terrains(world, body, &sector, terrains);
     }
 
     for (i = 0; i < count && !below; i ++) {
@@ -1560,7 +1560,7 @@ ecs_entity_t box_controller_ground_shape(
         .shapes = true
     };
 
-    box_move_space_find(world, body, &feet->x, &ctx.space);
+    box_move_sector_find(world, body, &feet->x, &ctx.sector);
 
     bool found = body->radius > 0 && box_spatial_ray(world, &ray, &hit);
 

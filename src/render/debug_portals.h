@@ -1,7 +1,7 @@
 /**
  * @file render/debug_portals.h
  * @brief Lines of the portal world of a view (PortalDebug): the portals, the part of them a
- * frustum leaves, the spaces and the occluders the camera sees.
+ * frustum leaves, the sectors and the occluders the camera sees.
  *
  * Every line is a box of the BVH debug draw (debug_bvh.wgsl) that is flat on two axes and
  * placed by a pose, so the lines are drawn by the pipeline of those boxes, in a color of their
@@ -25,8 +25,8 @@ extern "C" {
  * @param eye World position of the eye
  * @param settings Which lines to draw
  * @param frozen The camera of a frozen traversal, whose frustum and portal cones are drawn
- *   whatever the settings, NULL for a live one. A frozen one also draws the spaces and portals
- *   of the scene the traversal did not reach, as the settings ask for spaces and lines
+ *   whatever the settings, NULL for a live one. A frozen one also draws the sectors and portals
+ *   of the scene the traversal did not reach, as the settings ask for sectors and lines
  * @param p The packet
  * @param v The view, whose portal debug ranges are set
  */

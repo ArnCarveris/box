@@ -444,7 +444,7 @@ static void box_gpu_bake_jobs(
  * @param packet The packet
  * @param scene Scene of the captures
  * @param carried Whether the faces draw the carried batches, not the static ones
- * @param space Index of the space whose carried batches the faces draw, -1 for every one
+ * @param sector Index of the sector whose carried batches the faces draw, -1 for every one
  * @param chunk Probes per chunk
  */
 static void box_gpu_bake_draws(
@@ -453,7 +453,7 @@ static void box_gpu_bake_draws(
     const box_render_packet_t *packet,
     ecs_entity_t scene,
     bool carried,
-    int32_t space,
+    int32_t sector,
     int32_t chunk)
 {
     int32_t i, d, count = ecs_vec_count(&packet->batches);
@@ -465,7 +465,7 @@ static void box_gpu_bake_draws(
     for (i = 0; i < count; i ++) {
         const box_render_batch_t *rb = ecs_vec_get_t(&packet->batches, box_render_batch_t, i);
         bool draws = carried
-            ? box_gpu_cull_carried_draws(gpu, rb, scene, space)
+            ? box_gpu_cull_carried_draws(gpu, rb, scene, sector)
             : box_gpu_cull_capture_draws(gpu, rb, scene, -1);
         if (draws) {
             const box_gpu_batch_t *r = box_gpu_batch_at(gpu, i);
@@ -679,7 +679,7 @@ done:
  * @param probe The probe
  * @param slot Slot of the face
  * @param cascade The capture cascade, NULL without a sun
- * @param carried Whether the faces shade with a space grid that covers every fragment
+ * @param carried Whether the faces shade with a sector grid that covers every fragment
  */
 static void box_gpu_bake_face(
     box_gpu_t *gpu,
@@ -1442,9 +1442,9 @@ static void box_gpu_bake_pass_probes(
     out->spacing = out->volume ? out->volume->spacing : 1.0f;
     out->probes = ecs_vec_get_t(&packet->probes, box_render_probe_capture_t, batch->first);
     out->count = batch->count;
-    out->carried = batch->space;
-    out->space = batch->space ? batch->space_index : -1;
-    if (out->volume && batch->space) {
+    out->carried = batch->sector;
+    out->sector = batch->sector ? batch->sector_index : -1;
+    if (out->volume && batch->sector) {
         out->ambient = batch->source == BOX_RENDER_BAKE_BLACK
             ? gpu->probe_volumes->none->group[0]
             : box_gpu_volume_pair(gpu, NULL, 0, out->volume, (uint32_t)batch->source);
@@ -1493,7 +1493,7 @@ static void box_gpu_bake_pass_reflect(
     out->probes = ecs_vec_get_t(&packet->probes, box_render_probe_capture_t, batch->first);
     out->count = batch->count;
     out->carried = batch->carried;
-    out->space = -1;
+    out->sector = -1;
     out->ambient = volume && batch->volume_buffer < 2
         ? volume->group[batch->volume_buffer]
         : gpu->probe_volumes->none->group[0];
@@ -1638,7 +1638,7 @@ static void box_gpu_bake_batch(
     }
 
     box_gpu_bake_atlas(gpu, &b->sets[pass->kind], pass->size, chunk);
-    box_gpu_bake_draws(gpu, b, packet, pass->scene, pass->carried, pass->space, chunk);
+    box_gpu_bake_draws(gpu, b, packet, pass->scene, pass->carried, pass->sector, chunk);
     box_gpu_bake_bounds_check(b, pass);
     for (first = 0; first < pass->count; first += chunk) {
         int32_t count = pass->count - first < chunk ? pass->count - first : chunk;

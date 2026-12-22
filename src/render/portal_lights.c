@@ -1,10 +1,10 @@
 /**
  * @file render/portal_lights.c
- * @brief Lighting of portal-room scenes in the light extract: the space of every light, light
+ * @brief Lighting of portal-room scenes in the light extract: the sector of every light, light
  * culling by what the views see through portals, and the shading block of every view.
  *
  * The traversal here is the views' own, independent of whether they cull by portals: a view
- * with CullSettings.portals off still lights and fogs its spaces.
+ * with CullSettings.portals off still lights and fogs its sectors.
  */
 
 #include "portal_lights.h"
@@ -82,8 +82,8 @@ static void box_render_portal_lights_reserve(
     ecs_vec_set_count_t(NULL, &s->views, box_render_portal_view_t, count);
 }
 
-/** Walk the spaces one view sees: a frozen view sees what its kept traversal saw, so the lights
- * of the spaces it did not see stay off as their instances do.
+/** Walk the sectors one view sees: a frozen view sees what its kept traversal saw, so the lights
+ * of the sectors it did not see stay off as their instances do.
  *
  * @param world The world
  * @param s The state
@@ -100,14 +100,14 @@ static void box_render_portal_lights_walk(
     const View *view = v->view && ecs_is_alive(world, v->view)
         ? ecs_get(world, v->view, View)
         : NULL;
-    int32_t count = ecs_vec_count(&s->index->space->spaces), i;
+    int32_t count = ecs_vec_count(&s->index->sector->sectors), i;
     const box_portal_frozen_t *kept = NULL;
     box_portal_camera_t camera;
     mat4 proj, view_matrix, view_proj;
     vec3 eye;
 
     out->scene = v->scene;
-    out->walked = view && !c->ortho && box_space_index_has(s->index->space, v->scene);
+    out->walked = view && !c->ortho && box_sector_index_has(s->index->sector, v->scene);
     if (!out->walked) {
         goto done;
     }
@@ -125,7 +125,7 @@ static void box_render_portal_lights_walk(
         glm_mat4_mul(proj, view_matrix, view_proj);
         box_render_portal_lights_world(s, v->camera_transform[3], eye);
         box_portal_camera_init(&camera, view_proj, eye);
-        box_portal_camera_space(world, s->index, v->camera, &camera);
+        box_portal_camera_sector(world, s->index, v->camera, &camera);
         box_portal_traverse(s->index, v->scene, &camera, &out->vis);
     }
 
@@ -141,7 +141,7 @@ static void box_render_portal_lights_walk(
     for (i = 0; i < ecs_vec_count(&out->vis.entries); i ++) {
         const box_portal_entry_t *e = ecs_vec_get_t(&out->vis.entries, box_portal_entry_t, i);
         if (!e->sky_only) {
-            out->seen[e->space] = true;
+            out->seen[e->sector] = true;
         }
     }
 done:
@@ -157,7 +157,7 @@ void box_render_portal_lights_begin(
 
     box_dvec3_copy(p->origin, s->origin);
     s->index = box_portal_index(world);
-    if (s->index && ecs_vec_count(&s->index->space->spaces) < 2) {
+    if (s->index && ecs_vec_count(&s->index->sector->sectors) < 2) {
         s->index = NULL;
     }
 
@@ -189,16 +189,16 @@ bool box_render_portal_lights_seen(
             ? ecs_vec_get_t(&s->views, box_render_portal_view_t, view)
             : NULL;
     bool result = !v || !v->walked || v->scene != scene;
-    uint32_t code = result ? 0 : box_space_owner_code(s->index->space, owner);
+    uint32_t code = result ? 0 : box_sector_owner_code(s->index->sector, owner);
 
     if (!result) {
         box_portal_light_t light = {
             .range = range,
-            .space = 0
+            .sector = 0
         };
 
         box_render_portal_lights_world(s, center, light.position);
-        if (code != BOX_SPACE_OWNER_OUTDOORS) {
+        if (code != BOX_SECTOR_OWNER_OUTDOORS) {
             result = box_portal_light_owner_reaches(s->index, &s->apertures, &light, code,
                 v->seen);
         } else {
@@ -217,22 +217,22 @@ void box_render_portal_lights_tag(
     const ecs_vec_t *entities)
 {
     int32_t i, count = ecs_vec_count(lights);
-    bool spaces = s->index && box_space_index_has(s->index->space, scene);
+    bool sectors = s->index && box_sector_index_has(s->index->sector, scene);
 
     for (i = 0; i < count; i ++) {
         box_render_light_t *l = ecs_vec_get_t(lights, box_render_light_t, i);
-        l->space = 0;
-        if (spaces && l->range > 0) {
+        l->sector = 0;
+        if (sectors && l->range > 0) {
             ecs_entity_t e = *ecs_vec_get_t(entities, ecs_entity_t, i);
             vec3 at;
             box_render_portal_lights_world(s, l->position, at);
-            int32_t space = box_portal_space_owned(world, s->index, e, at);
+            int32_t sector = box_portal_sector_owned(world, s->index, e, at);
 
-            if (space < 0) {
-                space = box_portal_light_space(s->index, scene, at);
+            if (sector < 0) {
+                sector = box_portal_light_sector(s->index, scene, at);
             }
 
-            l->space = (uint32_t)space + 1u;
+            l->sector = (uint32_t)sector + 1u;
         }
     }
 }
@@ -244,24 +244,24 @@ void box_render_portal_lights_lit(
     box_render_packet_t *p,
     box_render_shadow_tile_t *tile)
 {
-    int32_t spaces = s->index ? ecs_vec_count(&s->index->space->spaces) : 0;
+    int32_t sectors = s->index ? ecs_vec_count(&s->index->sector->sectors) : 0;
     box_portal_light_t from = {
         .range = light->range,
-        .space = (int32_t)light->space - 1
+        .sector = (int32_t)light->sector - 1
     };
 
     tile->lit_first = 0;
     tile->lit_count = 0;
 
-    if (!spaces || !light->space || !box_space_index_has(s->index->space, scene)) {
+    if (!sectors || !light->sector || !box_sector_index_has(s->index->sector, scene)) {
         goto done;
     }
 
     box_render_portal_lights_world(s, light->position, from.position);
     tile->lit_first = ecs_vec_count(&p->sunlit);
-    tile->lit_count = spaces;
+    tile->lit_count = sectors;
     box_portal_light_lit(s->index, &s->apertures, &from,
-        ecs_vec_grow_t(NULL, &p->sunlit, bool, spaces));
+        ecs_vec_grow_t(NULL, &p->sunlit, bool, sectors));
 
 done:
     return;
@@ -286,42 +286,42 @@ static void box_render_portal_lights_fill(
         box_render_portal_lights_world(s, l->position, out->position);
         out->range = l->range;
         out->intensity = glm_max(l->color[0], glm_max(l->color[1], l->color[2]));
-        out->space = l->space ? (int32_t)l->space - 1 : -1;
+        out->sector = l->sector ? (int32_t)l->sector - 1 : -1;
     }
 }
 
-/** Get the key of the spaces whose casters the sun cascades of a view render: 0 for every space,
- * when the view may see the outdoors and the index has no apart space, else a hash of its sunlit
+/** Get the key of the sectors whose casters the sun cascades of a view render: 0 for every sector,
+ * when the view may see the outdoors and the index has no apart sector, else a hash of its sunlit
  * flags.
  *
- * An apart space (VisSpace.apart) shares its position with others, so what it owns casts in no
+ * An apart sector (Sector.apart) shares its position with others, so what it owns casts in no
  * cascade: its flag is cleared, and a view that may see the outdoors flags every other.
  *
  * @param v The view
- * @param index The space index
- * @param sunlit Per space of the portal index whether the sun lights it
- * @param count Spaces
+ * @param index The sector index
+ * @param sunlit Per sector of the portal index whether the sun lights it
+ * @param count Sectors
  * @return The key
  */
 static uint32_t box_render_portal_sunlit_key(
     const box_render_view_t *v,
-    const box_space_index_t *index,
+    const box_sector_index_t *index,
     bool *sunlit,
     int32_t count)
 {
-    const box_space_t *spaces = ecs_vec_first_t(&index->spaces, box_space_t);
+    const box_sector_t *sectors = ecs_vec_first_t(&index->sectors, box_sector_t);
     bool outdoors = box_render_portal_outdoors(v), apart = false;
     uint32_t result = 0;
     int32_t i;
 
     for (i = 0; i < count; i ++) {
-        apart |= spaces[i].apart;
+        apart |= sectors[i].apart;
     }
 
     if (!outdoors || apart) {
         result = 2166136261u;
         for (i = 0; i < count; i ++) {
-            sunlit[i] = !spaces[i].apart && (outdoors || sunlit[i]);
+            sunlit[i] = !sectors[i].apart && (outdoors || sunlit[i]);
             result = (result ^ (sunlit[i] ? 1u : 0u)) * 16777619u;
         }
 
@@ -344,19 +344,19 @@ void box_render_portal_lights_view(
         ? ecs_vec_get_t(&s->views, box_render_portal_view_t, view)
         : NULL;
 
-    v->space_first = ecs_vec_count(&p->spaces);
-    v->space_count = 0;
+    v->sector_first = ecs_vec_count(&p->sectors);
+    v->sector_count = 0;
     v->sunlit_first = ecs_vec_count(&p->sunlit);
     v->sunlit_count = 0;
     v->sunlit_key = 0;
-    if (pv && !v->camera_data.ortho && box_space_index_has(s->index->space, v->scene)) {
-        int32_t spaces = ecs_vec_count(&s->index->space->spaces);
-        bool *sunlit = ecs_vec_grow_t(NULL, &p->sunlit, bool, spaces);
+    if (pv && !v->camera_data.ortho && box_sector_index_has(s->index->sector, v->scene)) {
+        int32_t sectors = ecs_vec_count(&s->index->sector->sectors);
+        bool *sunlit = ecs_vec_grow_t(NULL, &p->sunlit, bool, sectors);
         box_portal_shade_desc_t desc;
         vec3 eye;
 
         box_render_portal_lights_world(s, v->camera_transform[3], eye);
-        ecs_os_memset_n(sunlit, 0, bool, spaces);
+        ecs_os_memset_n(sunlit, 0, bool, sectors);
         sunlit[0] = true;
 
         box_render_portal_lights_fill(s, lights);
@@ -372,10 +372,10 @@ void box_render_portal_lights_view(
             .sunlit = sunlit
         };
 
-        if (box_portal_shade_pack(world, &desc, &p->spaces, BOX_PORTAL_SHADE_MAX)) {
-            v->space_count = ecs_vec_count(&p->spaces) - v->space_first;
-            v->sunlit_count = spaces;
-            v->sunlit_key = box_render_portal_sunlit_key(v, s->index->space, sunlit, spaces);
+        if (box_portal_shade_pack(world, &desc, &p->sectors, BOX_PORTAL_SHADE_MAX)) {
+            v->sector_count = ecs_vec_count(&p->sectors) - v->sector_first;
+            v->sunlit_count = sectors;
+            v->sunlit_key = box_render_portal_sunlit_key(v, s->index->sector, sunlit, sectors);
         } else {
             ecs_vec_set_count_t(NULL, &p->sunlit, bool, v->sunlit_first);
         }

@@ -642,7 +642,7 @@ static ecs_entity_t box_draws_scene(
 
 /** Set the bake flags of a key, so captures tell static shapes (bake: opaque, not moving, in a
  * scene whose root has LightBake or ReflectionBake) and opaque shapes a mover carries (carried,
- * for space grids) apart.
+ * for sector grids) apart.
  *
  * @param world The world
  * @param e The entity
@@ -945,7 +945,7 @@ bool box_draws_key(
         !ecs_get_target_for_id(world, e, EcsChildOf, NoShadow);
     key->fixture = key->shadow && (ecs_has_id(world, e, LightFixture) ||
         ecs_get_target_for_id(world, e, EcsChildOf, LightFixture) != 0);
-    key->owner = box_space_owner(world, e);
+    key->owner = box_sector_owner(world, e);
     key->wind = !shape2d && (key->features & BOX_RENDER_FEATURE_WIND) &&
         ecs_get(world, e, WindSway) != NULL;
     key->skin = !shape2d && kind == (float)BOX_SKIN_SURFACE;
@@ -1667,8 +1667,8 @@ static void box_draws_observers(
     box_draws_observer(world, "DrawsOnLightFixture", (ecs_observer_desc_t){
         .query.terms = {{ .id = LightFixture }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnMove);
-    box_draws_observer(world, "DrawsOnInSpace", (ecs_observer_desc_t){
-        .query.terms = {{ .id = ecs_pair(InSpace, EcsWildcard) }},
+    box_draws_observer(world, "DrawsOnInSector", (ecs_observer_desc_t){
+        .query.terms = {{ .id = ecs_pair(InSector, EcsWildcard) }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnMove);
     box_draws_observer(world, "DrawsOnScene", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(Scene) }},

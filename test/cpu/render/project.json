@@ -518,14 +518,14 @@
                 ]
             },
             {
-                "id": "SpaceIsolation",
+                "id": "SectorIsolation",
                 "testcases": [
-                    "pick_own_space",
+                    "pick_own_sector",
                     "pick_through_portal",
-                    "walk_own_space",
+                    "walk_own_sector",
                     "lights_owned",
-                    "shadow_casters_own_space",
-                    "camera_sees_own_space"
+                    "shadow_casters_own_sector",
+                    "camera_sees_own_sector"
                 ]
             },
             {
@@ -1104,11 +1104,11 @@
                 ]
             },
             {
-                "id": "SpaceGrid",
+                "id": "SectorGrid",
                 "testcases": [
-                    "grid_from_space",
+                    "grid_from_sector",
                     "mover_moves_grid_kept",
-                    "space_edit_regrids",
+                    "sector_edit_regrids",
                     "cost_per_child"
                 ]
             },

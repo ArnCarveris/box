@@ -1,12 +1,12 @@
 /**
  * @file portal/mover.c
- * @brief Portals and occluders that movers of the space index carry (src/space/mover.c).
+ * @brief Portals and occluders that movers of the sector index carry (src/view/sector_mover.c).
  *
  * A mover is an entity with DynamicTransform, such as a ship. What it carries is built where the
  * mover stands, its rest, and kept in the rest arrays of the index.
  *
  * Point queries bring the point into the rest instead of moving the outlines. The portals, the
- * occluders, the spaces' box and the boxes the cull pass tests are placed where the mover is.
+ * occluders, the sectors' box and the boxes the cull pass tests are placed where the mover is.
  */
 
 #include "portal.h"
@@ -76,8 +76,8 @@ void box_portal_movers_place(
     ecs_world_t *world,
     box_portal_index_t *index)
 {
-    const box_space_mover_t *movers = ecs_vec_first_t(&index->space->movers,
-        box_space_mover_t);
+    const box_sector_mover_t *movers = ecs_vec_first_t(&index->sector->movers,
+        box_sector_mover_t);
     box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
     const box_portal_portal_t *rest = ecs_vec_first_t(&index->rest_portals,
         box_portal_portal_t);

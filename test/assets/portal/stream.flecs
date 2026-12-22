@@ -1,4 +1,4 @@
-// Spaces that stream their content, for the box.portal tests. Seen from above, x to the right
+// Sectors that stream their content, for the box.portal tests. Seen from above, x to the right
 // and z up:
 //
 //   z 20 +---------+
@@ -10,13 +10,14 @@
 //
 // The hall is always there. The vault streams VaultContent, three entities a frame, behind a door
 // asked open that waits for it and shows its state on a lamp. The annex streams AnnexContent
-// behind a bare opening. A meter on the vault follows its SpaceStatus.
+// behind a bare opening. A meter on the vault follows its StreamingStatus.
 include door
 
 using box.transform
 using box.geometry
-using box.space
+using box.view
 using box.portal
+using box.streaming
 
 prefab VaultContent {
   desk { Position: {8, 0.5, 2}; Box: {1.5, 1, 0.8} }
@@ -35,10 +36,10 @@ prefab AnnexContent {
   bench { Position: {0, 0.3, 15}; Box: {2, 0.6, 0.6} }
 }
 
-// A meter that follows the SpaceStatus of the space it is added to: its height is the progress,
-// its x 1 while the space is Loaded
+// A meter that follows the StreamingStatus of the sector it is added to: its height is the
+// progress, its x 1 while the sector is Loaded
 template StreamMeter {
-  const status = this[SpaceStatus]
+  const status = this[StreamingStatus]
   const loaded: f32 = match status.state {
     Loaded: 1
     _: 0
@@ -49,16 +50,16 @@ template StreamMeter {
 
 streaming {
   hall {
-    VisSpace: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3}
+    Sector: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3}
   }
   vault {
-    VisSpace: {shape: [{5, 0}, {15, 0}, {15, 10}, {5, 10}], height: 3}
-    SpaceSource: {prefab: VaultContent, budget: 3}
+    Sector: {shape: [{5, 0}, {15, 0}, {15, 10}, {5, 10}], height: 3}
+    StreamingSource: {prefab: VaultContent, budget: 3}
     StreamMeter: {}
   }
   annex {
-    VisSpace: {shape: [{-5, 10}, {5, 10}, {5, 20}, {-5, 20}], height: 3}
-    SpaceSource: {prefab: AnnexContent}
+    Sector: {shape: [{-5, 10}, {5, 10}, {5, 20}, {-5, 20}], height: 3}
+    StreamingSource: {prefab: AnnexContent}
   }
 
   hall_vault {

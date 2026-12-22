@@ -7,7 +7,7 @@ using box.material
 using box.layout
 using box.text
 using box.widgets
-using box.space
+using box.view
 using box.portal
 using box.light
 
@@ -24,7 +24,8 @@ using box.light
 // holes for its doors (BlockGap) and build its outer faces; the lift builds the doors, sills and
 // call screens:
 //
-//   Lift lift(floors: [{name: "HOLD", height: 0, room: hold}, {name: "DECK", height: 4, room: hall}],
+//   Lift lift(floors: [{name: "HOLD", height: 0, room: hold}, {name: "DECK", height: 4, room:
+//   hall}],
 //     height: 7) { Position: {2, 0, 5} }
 struct LiftFloor(name: string, height: f32, room: entity)
 
@@ -432,7 +433,7 @@ template Lift {
     const room: entity = f.room
 
     "call_{i}" {
-      (InSpace, room)
+      (InSector, room)
       LiftPanel: {lift: this, floors: floors, stop: i}
       Position: {door.x / 2 + 0.45, f.height + 1.45, half.y + 0.1}
     }

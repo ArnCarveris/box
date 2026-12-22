@@ -173,16 +173,16 @@ done:
     return result;
 }
 
-/** Check whether the portal block of a frustum sees no space that owns a batch, so the frustum
- * can skip the batch as a whole, as a VisSpace that is not seen costs nothing. A portal owner is
- * seen when either of its spaces is (box_portal_block_sees).
+/** Check whether the portal block of a frustum sees no sector that owns a batch, so the frustum
+ * can skip the batch as a whole, as a Sector that is not seen costs nothing. A portal owner is
+ * seen when either of its sectors is (box_portal_block_sees).
  *
- * A batch without bounds tests a huge box, so it is skipped only when its spaces have no entry.
+ * A batch without bounds tests a huge box, so it is skipped only when its sectors have no entry.
  * The box is finite, as 0 times infinity in the plane test is not a number.
  *
  * @param b The batch
  * @param f The frustum
- * @return Whether the frustum sees no space of the batch, false for a frustum without a portal
+ * @return Whether the frustum sees no sector of the batch, false for a frustum without a portal
  * block, a batch every block sees or a batch of one view
  */
 static bool box_gpu_cull_unseen(
@@ -192,36 +192,36 @@ static bool box_gpu_cull_unseen(
     static const float huge_min[3] = { -1e30f, -1e30f, -1e30f };
     static const float huge_max[3] = { 1e30f, 1e30f, 1e30f };
     bool result = false;
-    if (!f->portals || f->portal_count <= 0 || b->space == 0 || b->view != -1) {
+    if (!f->portals || f->portal_count <= 0 || b->sector == 0 || b->view != -1) {
         goto done;
     }
 
     const float *min = b->bounds ? b->min : huge_min;
     const float *max = b->bounds ? b->max : huge_max;
-    result = !box_portal_block_sees(f->portals, b->space, min, max);
+    result = !box_portal_block_sees(f->portals, b->sector, min, max);
 
 done:
     return result;
 }
 
-/** Check whether a space of an owner code is lit by the sun of a cascade or by the light of a
- * shadow tile: true for the outdoors, for no space and for a space the flags do not hold.
+/** Check whether a sector of an owner code is lit by the sun of a cascade or by the light of a
+ * shadow tile: true for the outdoors, for no sector and for a sector the flags do not hold.
  *
  * @param f The frustum, with its sunlit flags
- * @param code A space index plus one, 0 for none
- * @return Whether the space is lit
+ * @param code A sector index plus one, 0 for none
+ * @return Whether the sector is lit
  */
 static bool box_gpu_cull_sunlit(
     const box_gpu_cull_desc_t *f,
     uint32_t code)
 {
-    int32_t space = (int32_t)code - 1;
+    int32_t sector = (int32_t)code - 1;
 
-    return space < 0 || space >= f->sunlit_count || f->sunlit[space];
+    return sector < 0 || sector >= f->sunlit_count || f->sunlit[sector];
 }
 
 /** Check whether a shadow cascade or a shadow tile skips a batch because its sun or its light
- * lights none of the spaces of the batch: only for a frustum with sunlit flags, never for what
+ * lights none of the sectors of the batch: only for a frustum with sunlit flags, never for what
  * the outdoors or a single view owns.
  *
  * @param b The batch
@@ -232,10 +232,10 @@ static bool box_gpu_cull_sunless(
     const box_render_batch_t *b,
     const box_gpu_cull_desc_t *f)
 {
-    uint32_t front = b->space % BOX_SPACE_OWNER_SECOND;
-    uint32_t back = b->space / BOX_SPACE_OWNER_SECOND;
+    uint32_t front = b->sector % BOX_SECTOR_OWNER_SECOND;
+    uint32_t back = b->sector / BOX_SECTOR_OWNER_SECOND;
     bool result = false;
-    if (!f->sunlit || b->space <= BOX_SPACE_OWNER_OUTDOORS || b->view != -1) {
+    if (!f->sunlit || b->sector <= BOX_SECTOR_OWNER_OUTDOORS || b->view != -1) {
         goto done;
     }
 
@@ -488,7 +488,7 @@ static uint32_t box_gpu_cull_job(
     job->history = history;
     job->mask = mask;
     job->fixture = b->fixture ? 1u : 0u;
-    job->range[3] = (float)b->space;
+    job->range[3] = (float)b->sector;
     if (b->wind && b->wind_reach > 0.0f) {
         ecs_os_memcpy(&job->reach, &b->wind_reach, ECS_SIZEOF(float));
     }
@@ -678,7 +678,7 @@ done:
  * @param gpu The backend
  * @param m The mesh
  * @param first First visible entry of the draw
- * @param owner Owner code of the batch (box_render_batch_t.space)
+ * @param owner Owner code of the batch (box_render_batch_t.sector)
  */
 static void box_gpu_cull_args_add(
     box_gpu_t *gpu,
@@ -775,7 +775,7 @@ static void box_gpu_cull_batch_part(
         d->count = range->count;
         pg->used += range->count * (twice ? 2u : 1u);
         for (i = 0; i < (twice ? 2 : 1); i ++) {
-            box_gpu_cull_args_add(gpu, r->mesh, d->base + (uint32_t)i * d->count, b->space);
+            box_gpu_cull_args_add(gpu, r->mesh, d->base + (uint32_t)i * d->count, b->sector);
         }
 
         d->lod = UINT32_MAX;
@@ -797,7 +797,7 @@ static void box_gpu_cull_batch_part(
                             (uint32_t)l * d->count;
                     }
 
-                    box_gpu_cull_args_add(gpu, r->level_meshes[l], run, b->space);
+                    box_gpu_cull_args_add(gpu, r->level_meshes[l], run, b->sector);
                 }
             }
 
@@ -1155,7 +1155,7 @@ static int32_t box_gpu_cull_runs(
  * by pipeline state and material group within their phase (box_gpu_cull_sort_cmp), an ordered
  * batch is a draw per run of it in the runs of the scene, the rest keep packet order.
  *
- * A batch is one job for the frustums that draw it, less those that see none of its spaces
+ * A batch is one job for the frustums that draw it, less those that see none of its sectors
  * (box_gpu_cull_unseen) and those outside its bounds (box_gpu_cull_outside) but the one with a
  * history, which writes it as without bounds. Each keeps a draw that skips, for its pipelines.
  *
@@ -1707,11 +1707,11 @@ bool box_gpu_cull_carried_draws(
     box_gpu_t *gpu,
     const box_render_batch_t *b,
     ecs_entity_t scene,
-    int32_t space)
+    int32_t sector)
 {
     bool result = b->scene == scene && b->carried && b->view == -1 && b->blend == Opaque &&
-        box_render_is_mesh(b->pipeline) && b->instance_count && (space < 0 ||
-        box_space_owner_admits(b->space, space) || box_space_owner_admits(b->space, 0));
+        box_render_is_mesh(b->pipeline) && b->instance_count && (sector < 0 ||
+        box_sector_owner_admits(b->sector, sector) || box_sector_owner_admits(b->sector, 0));
     if (result) {
         const box_gpu_batch_t *r = box_gpu_batch_resolved(gpu, b);
         result = r && r->ready;

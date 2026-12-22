@@ -16,9 +16,9 @@ using box.portal
 // (kit/lift) takes the forward inner corner of the last starboard cabin, its door on the cross
 // passage, with a locker on the passage behind it; that cabin's door is on the cross passage.
 template CargoShipDeckhouse {
-  const lift: BlockSpace = {min: {0.7, 4.35}, max: {3.1, 6.75}}
+  const lift: BlockPlanRoom = {min: {0.7, 4.35}, max: {3.1, 6.75}}
 
-  const rooms: BlockSpace[] = [
+  const rooms: BlockPlanRoom[] = [
     {name: "mess", min: {-8, 8.15}, max: {0, 12.15}},
     {name: "galley", min: {0, 8.15}, max: {8, 12.15}},
     {name: "hall", min: {-8, 6.75}, max: {8, 8.15}, blind: true},
@@ -87,20 +87,21 @@ template CargoShipDeckhouse {
 
 // The bridge: the wheelhouse forward, glazed across its front, with a door to each bridge wing,
 // and the chart room behind it, port of the lift's shaft (kit/lift), whose door is on the
-// wheelhouse; aft of the shaft the radio room, and a locker starboard of it. The consoles' screens show the ship and its route; the wheel and
-// the throttle lever are the ship's (cargo_ship.flecs), which steers by them.
+// wheelhouse; aft of the shaft the radio room, and a locker starboard of it. The consoles' screens
+// show the ship and its route; the wheel and the throttle lever are the ship's (cargo_ship.flecs),
+// which steers by them.
 template CargoShipBridge {
   prop ship: entity = 0                   // The ship its screens show
   prop route: PortalWaypoint[] = []       // The marks of its route
 
-  const rooms: BlockSpace[] = [
+  const rooms: BlockPlanRoom[] = [
     {name: "wheelhouse", min: {-4.3, 1.2}, max: {4.3, 6.2}, blind: true},
     {name: "chartroom", min: {-4.3, -6.2}, max: {0.7, 1.2}},
     {name: "radio", min: {0.7, -6.2}, max: {4.3, -1.2}, blind: true},
     {name: "locker", min: {3.1, -1.2}, max: {4.3, 1.2}, blind: true}
   ]
 
-  const lift: BlockSpace = {min: {0.7, -1.2}, max: {3.1, 1.2}}
+  const lift: BlockPlanRoom = {min: {0.7, -1.2}, max: {3.1, 1.2}}
 
   const glass: box.types.vec4 = {0.4, 0.55, 0.6, 0.12}
   const door: entity = BunkerMat_shipdoor

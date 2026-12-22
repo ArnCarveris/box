@@ -1,7 +1,7 @@
 /**
  * @file render/packet_portal.h
  * @brief Packet records of the portal marks: the stencil bits of the portal regions, the marks a
- * view draws into its stencil and what it sees of each space (portal_marks.c).
+ * view draws into its stencil and what it sees of each sector (portal_marks.c).
  */
 
 #ifndef BOX_RENDER_PACKET_PORTAL_H
@@ -28,24 +28,24 @@ typedef struct box_render_portal_mark_t {
                              *   region in front of it sees */
     uint32_t parent;        /**< Stencil value of the region in front of it */
     uint32_t child;         /**< Stencil value of the region behind it */
-    int32_t level;          /**< Level of the space behind it: the passes draw it right before
+    int32_t level;          /**< Level of the sector behind it: the passes draw it right before
                              *   the batches of that level */
 } box_render_portal_mark_t;
 
-/** Levels a view draws its spaces in, at most: the bits of box_render_portal_region_t.levels */
+/** Levels a view draws its sectors in, at most: the bits of box_render_portal_region_t.levels */
 #define BOX_RENDER_PORTAL_LEVELS (16)
 
-/** What a view sees of a space through its portals (box_render_portal_marks): the stencil value
+/** What a view sees of a sector through its portals (box_render_portal_marks): the stencil value
  * of its pixels and the levels its batches draw in.
  *
- * The passes draw the spaces level by level, the space of the eye first; the marks of a level
- * come right before its batches, so each sees the depth of the nearer levels. A space seen
+ * The passes draw the sectors level by level, the sector of the eye first; the marks of a level
+ * come right before its batches, so each sees the depth of the nearer levels. A sector seen
  * behind marks of several levels draws in each, filling the pixels its marks gave it so far.
  */
 typedef struct box_render_portal_region_t {
-    uint8_t value;          /**< Stencil value of the pixels of the space */
-    bool tested;            /**< Its batches draw only where the stencil holds its region; an
-                             *   space whose entries are seen in more than one region draws
+    uint8_t value;          /**< Stencil value of the pixels of the sector */
+    bool tested;            /**< Its batches draw only where the stencil holds its region; a
+                             *   sector whose entries are seen in more than one region draws
                              *   untested, once, in the nearest of its levels */
     uint16_t levels;        /**< Bit per level its batches draw in, 0 when the view does not
                              *   see it */

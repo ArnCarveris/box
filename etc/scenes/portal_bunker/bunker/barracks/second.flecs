@@ -1,8 +1,8 @@
 using box.transform
 using box.geometry
 
-// The furniture of the second storey of the barracks, room by room (the bunker's Block barracks). Positions
-// are in the storey's space.
+// The furniture of the second storey of the barracks, room by room (the bunker's Block barracks).
+// Positions are in the storey's space.
 template BarracksSecond : BlockFurniture {
   lobby { // Lobby
     prop_329 : BunkerModel_noticeBoard { Position: {1.795, 1.15, 0.01}; Rotation: {0, -1.5708, 0} }

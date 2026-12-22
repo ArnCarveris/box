@@ -121,7 +121,7 @@
 #ifdef BOX_PLANET_LIGHT
 #include "planet_light.wgsl"
 #endif
-#include "spaces.wgsl"
+#include "sectors.wgsl"
 #endif
 #include "draw_range.wgsl"
 
@@ -265,7 +265,7 @@ struct VertexOut {
     // for none or without BOX_PLANAR (planar_owner). Bits 2..9: the planet light slot of the
     // instance, 0 for none or without BOX_PLANET_LIGHT. Bits 10..18: the dither code of the
     // DrawRange of the instance with draw_range (range_code), 0 without. Bits 19..30: the owner
-    // code of its batch when one space owns it, 0 otherwise (vertex_owner). One varying, as the
+    // code of its batch when one sector owns it, 0 otherwise (vertex_owner). One varying, as the
     // fragment stage has no inter stage variable left.
     @location(9) @interpolate(flat) planar: u32,
 };
@@ -911,9 +911,9 @@ fn vertex_range_out(o: ptr<function, VertexOut>, v: VertexIn) {
     (*o).planar |= vertex_range(v.slot) << 10u;
 }
 
-// Pass the owner code of the batch of an instance when one space owns it (1 < code < 4096), which
-// shades its fragments wherever another space shares its position (space_fragment); 0 for the
-// outdoors, a portal or no owner, whose fragments take their space by position.
+// Pass the owner code of the batch of an instance when one sector owns it (1 < code < 4096), which
+// shades its fragments wherever another sector shares its position (sector_fragment); 0 for the
+// outdoors, a portal or no owner, whose fragments take their sector by position.
 fn vertex_owner_out(o: ptr<function, VertexOut>, v: VertexIn) {
     if (v.draw.z > 1u && v.draw.z < 4096u) {
         (*o).planar |= v.draw.z << 19u;
@@ -1115,14 +1115,14 @@ fn aerial_perspective(color: vec3f, alpha: f32, pos: vec4f, world: vec3f) -> vec
 }
 #endif
 
-// Color of a fragment seen through the fog of the spaces between it and the eye (space_fog),
+// Color of a fragment seen through the fog of the sectors between it and the eye (sector_fog),
 // shaped for the blend equation as aerial_perspective.
-fn space_fogged(color: vec3f, alpha: f32, world: vec3f) -> vec3f {
-    if (fragment_space < 0) {
+fn sector_fogged(color: vec3f, alpha: f32, world: vec3f) -> vec3f {
+    if (fragment_sector < 0) {
         return color;
     }
 
-    let fog = space_fog(world);
+    let fog = sector_fog(world);
     switch kind.blend_mode {
         case 0u, 1u: {
             return color * fog.w + fog.rgb;

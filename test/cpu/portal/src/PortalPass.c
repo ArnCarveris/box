@@ -25,24 +25,24 @@ static void pass_test_make(
     ecs_modified(world, portal, VisPortal);
 }
 
-/** Get the one entry of a space in a traversal.
+/** Get the one entry of a sector in a traversal.
  *
  * @param vis The traversal
- * @param space Index of the space
+ * @param sector Index of the sector
  * @return The entry
  */
 static const box_portal_entry_t* pass_test_entry(
     const box_portal_vis_t *vis,
-    int32_t space)
+    int32_t sector)
 {
     const box_portal_entry_t *result = NULL;
 
-    test_int(portal_test_entries(vis, space), 1);
+    test_int(portal_test_entries(vis, sector), 1);
 
     for (int32_t i = 0; i < ecs_vec_count(&vis->entries); i ++) {
         const box_portal_entry_t *e = ecs_vec_get_t(&vis->entries, box_portal_entry_t, i);
 
-        if (e->space == space) {
+        if (e->sector == sector) {
             result = e;
         }
     }
@@ -65,8 +65,8 @@ void PortalPass_standing_shares_region(void) {
     /* 9 cm in front of the pass, nearer than the near plane, turned off its normal: the near
      * plane leaves only a sliver of the opening on screen */
     portal_test_traverse(world, &vis, eye[0], eye[1], eye[2], PORTAL_TEST_EAST + 0.4f);
-    int32_t store_space = portal_test_space(world, "rooms.store");
-    const box_portal_entry_t *store = pass_test_entry(&vis, store_space);
+    int32_t store_sector = portal_test_sector(world, "rooms.store");
+    const box_portal_entry_t *store = pass_test_entry(&vis, store_sector);
     test_assert(store != NULL);
     test_bool(store->standing, true);
 
@@ -98,8 +98,8 @@ void PortalPass_far_marks_region(void) {
     /* From the middle of the hall the pass leaves the frustum whole, yet the eye does not stand
      * in it: the store is seen only through the opening, in a region of its own */
     portal_test_traverse(world, &vis, eye[0], eye[1], eye[2], PORTAL_TEST_EAST);
-    int32_t store_space = portal_test_space(world, "rooms.store");
-    const box_portal_entry_t *store = pass_test_entry(&vis, store_space);
+    int32_t store_sector = portal_test_sector(world, "rooms.store");
+    const box_portal_entry_t *store = pass_test_entry(&vis, store_sector);
     test_assert(store != NULL);
     test_bool(store->whole, true);
     test_bool(store->standing, false);

@@ -220,7 +220,7 @@ typedef struct box_draw_key_t {
     bool fixture;           /**< The shapes or a ChildOf ancestor have LightFixture: they cast
                              *   no shadow into the tile of a light inside their world bounds.
                              *   Only set with shadow */
-    ecs_entity_t owner;     /**< Space or portal that owns the 3D shapes (box_space_owner), 0
+    ecs_entity_t owner;     /**< Sector or portal that owns the 3D shapes (box_sector_owner), 0
                              *   for the outdoors: the views that cull by portals draw them only
                              *   where they see it */
     bool surface;           /**< The shapes have a parametric surface: the batch has the
@@ -232,7 +232,7 @@ typedef struct box_draw_key_t {
     bool bake;              /**< Static 3D instances without NoBake of a scene with LightBake or
                              *   ReflectionBake, drawn by the captures */
     bool carried;           /**< Opaque 3D instances without NoBake that a mover carries,
-                             *   drawn by the captures of a space grid */
+                             *   drawn by the captures of a sector grid */
     bool box_shadow;        /**< The shadows of 2D shapes (BoxShadow), drawn with the
                              *   fs_shadow entry point of the 2D shape shader */
     bool slice;             /**< Rects with an ImageSlice, drawn with the fs_slice entry point

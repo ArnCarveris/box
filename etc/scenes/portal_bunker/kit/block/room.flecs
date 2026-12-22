@@ -3,7 +3,7 @@ using flecs.script.math
 using box.transform
 using box.geometry
 using box.material
-using box.space
+using box.view
 using box.portal
 using box.light
 
@@ -88,7 +88,7 @@ template BlockWall {
   }
 }
 
-// A room of a block: its VisSpace, floor, ceiling and walls of the materials, and a lamp in the
+// A room of a block: its Sector, floor, ceiling and walls of the materials, and a lamp in the
 // middle of the ceiling on the breaker of the block (power), or a plain light when power is 0.
 // Positions are in the space of its parent; the room's contents are its children, which it owns.
 template BlockRoom {
@@ -99,10 +99,10 @@ template BlockRoom {
   prop reveals: bool = false
   prop power: entity = 0
   prop lamp: bool = true
-  prop materials: VisSpaceMaterials = {}
+  prop materials: SectorMaterials = {}
   prop no_terrain: bool = false
   prop own_ceiling: bool = false         // The room builds its own ceiling, round openings in it
-  prop shape: box.types.vec2[] = []      // Outline of its space when not the floor's (VisSpace)
+  prop shape: box.types.vec2[] = []      // Outline of its sector when not the floor's (Sector)
 
   const w: f32 = max.x - min.x
   const d: f32 = max.y - min.y
@@ -113,7 +113,7 @@ template BlockRoom {
   const ceiling_material: entity = materials.ceiling
   const wall: entity = materials.wall
 
-  VisSpace: {
+  Sector: {
     shape: shape, ambient: {0.008, 0.008, 0.01}, no_terrain: no_terrain
   }
 
@@ -140,7 +140,7 @@ template BlockRoom {
       Rgb: {255, 209, 153}
 
       if power != 0 {
-        PortalLamp: {space: power, intensity: 3.6, range: range}
+        PortalLamp: {sector: power, intensity: 3.6, range: range}
       } else {
         PointLight: {intensity: 3.6, range: range}
       }

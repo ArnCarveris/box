@@ -725,8 +725,8 @@ done:
     return;
 }
 
-/** Give the shadow tiles of a scene in a packet the spaces their lights light, so a tile skips
- * the casters of the spaces its light does not reach.
+/** Give the shadow tiles of a scene in a packet the sectors their lights light, so a tile skips
+ * the casters of the sectors its light does not reach.
  *
  * @param l The state
  * @param s The scene

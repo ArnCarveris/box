@@ -8,8 +8,8 @@
  *
  * The scenes are test/assets/terrain/bounded.flecs (hills seen from the south),
  * test/assets/terrain/cracks.flecs (rugged ridges seen steeply from above over a magenta clear)
- * test/assets/terrain/space_lamp.flecs (flat ground under a room with a red lamp) and
- * test/assets/terrain/space_window.flecs (a red box in a room under the ground, seen through a
+ * test/assets/terrain/sector_lamp.flecs (flat ground under a room with a red lamp) and
+ * test/assets/terrain/sector_window.flecs (a red box in a room under the ground, seen through a
  * window above it).
  */
 
@@ -246,15 +246,15 @@ void Terrain_far_same_image(void) {
     ecs_fini(b);
 }
 
-void Terrain_space_lamp_stays_in_room(void) {
+void Terrain_sector_lamp_stays_in_room(void) {
     // terrain/terrain_tiles
     /* The terrain is outdoors wherever it is: a red lamp of a room without openings does not
      * light the ground under the room, which keeps the grey of the ambient. */
-    ecs_world_t *world = terrain_world("test/assets/terrain/space_lamp.flecs");
-    ecs_entity_t terrain = ecs_lookup(world, "terrain_space_lamp.ground");
+    ecs_world_t *world = terrain_world("test/assets/terrain/sector_lamp.flecs");
+    ecs_entity_t terrain = ecs_lookup(world, "terrain_sector_lamp.ground");
     test_assert(terrain != 0);
     terrain_settle(world, terrain);
-    unsigned char *px = terrain_frame(world, "terrain_space_lamp.png");
+    unsigned char *px = terrain_frame(world, "terrain_sector_lamp.png");
 
     const unsigned char *center = &px[((TERRAIN_HEIGHT / 2) * TERRAIN_WIDTH +
         TERRAIN_WIDTH / 2) * 4];
@@ -267,15 +267,15 @@ void Terrain_space_lamp_stays_in_room(void) {
     ecs_fini(world);
 }
 
-void Terrain_space_seen_through_window_under_terrain(void) {
+void Terrain_sector_seen_through_window_under_terrain(void) {
     // terrain/terrain_tiles
     /* The terrain is outdoors: seen through the window of a room dug under it, the ground that
      * crosses the room hides nothing of the room, so the red box on its floor shows. */
-    ecs_world_t *world = terrain_world("test/assets/terrain/space_window.flecs");
-    ecs_entity_t terrain = ecs_lookup(world, "terrain_space_window.ground");
+    ecs_world_t *world = terrain_world("test/assets/terrain/sector_window.flecs");
+    ecs_entity_t terrain = ecs_lookup(world, "terrain_sector_window.ground");
     test_assert(terrain != 0);
     terrain_settle(world, terrain);
-    unsigned char *px = terrain_frame(world, "terrain_space_window.png");
+    unsigned char *px = terrain_frame(world, "terrain_sector_window.png");
 
     const unsigned char *center = &px[((TERRAIN_HEIGHT / 2) * TERRAIN_WIDTH +
         TERRAIN_WIDTH / 2) * 4];

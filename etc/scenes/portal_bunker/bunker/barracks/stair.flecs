@@ -3,8 +3,8 @@ using box.geometry
 using box.material
 using box.portal
 
-// The stairwell of the barracks (the bunker's Block barracks): two flights (kit/block/flight) a storey,
-// the stairwell model, two lamps and the sills of the doorways over the ground storey.
+// The stairwell of the barracks (the bunker's Block barracks): two flights (kit/block/flight) a
+// storey, the stairwell model, two lamps and the sills of the doorways over the ground storey.
 // Positions are in the building's space.
 template BarracksStair : BlockFurniture {
   BlockFlight flight_0(x: -1.38, base: 0, up: 1)
@@ -18,6 +18,6 @@ template BarracksStair : BlockFurniture {
   sill_2 : BunkerMat_plaster { Position: {-0.8, 6.4, -2.21}; Rotation: {-1.5708, 0, 0}; Quad: {2.2, 0.1} }
 
   // Lamps on the breaker of the barracks
-  light_1 { Position: {-0.8, 2.9, 1.74}; Rgb: {255, 209, 153}; PortalLamp: {space: this.parent(), intensity: 3.6, range: 3.84} }
-  light_2 { Position: {-0.8, 6.1, 1.74}; Rgb: {255, 209, 153}; PortalLamp: {space: this.parent(), intensity: 3.6, range: 3.84} }
+  light_1 { Position: {-0.8, 2.9, 1.74}; Rgb: {255, 209, 153}; PortalLamp: {sector: this.parent(), intensity: 3.6, range: 3.84} }
+  light_2 { Position: {-0.8, 6.1, 1.74}; Rgb: {255, 209, 153}; PortalLamp: {sector: this.parent(), intensity: 3.6, range: 3.84} }
 }

@@ -1,5 +1,5 @@
 using box.transform
-using box.space
+using box.view
 using box.portal
 using box.geometry
 using box.material
@@ -7,7 +7,7 @@ using box.material
 // The atrium, the tall room at the end of the corridor under the skylight.
 // Positions are in the bunker's space; the interior's contents are its children, which it owns.
 template BunkerAtriumInterior : ConstructionPart {
-  VisSpace: {
+  Sector: {
     ambient: {0.07, 0.08, 0.1},
     fog: {0.35, 0.4, 0.45, 0.006},
     hub: {7, 2.2, 26}
@@ -35,12 +35,12 @@ template BunkerAtriumInterior : ConstructionPart {
   prop_33 : BunkerModel_bench { Position: {5.4, 0, 25}; Rotation: {0, 1.5708, 0} }
 
   // Lights
-  BunkerLamp light_20(space: room, color: {255, 242, 217}, intensity: 4.8, range: 9) {
+  BunkerLamp light_20(sector: room, color: {255, 242, 217}, intensity: 4.8, range: 9) {
     Position: {9, 6.5, 26}
   }
 
   BunkerLamp light_21(
-    space: room,
+    sector: room,
     model: BunkerModel_wallLamp,
     color: {255, 191, 115},
     intensity: 6.4,
@@ -50,7 +50,7 @@ template BunkerAtriumInterior : ConstructionPart {
   }
 
   BunkerLamp light_22(
-    space: room,
+    sector: room,
     model: BunkerModel_wallLamp,
     color: {255, 191, 115},
     intensity: 6.4,
@@ -68,8 +68,8 @@ template BunkerAtriumInterior : ConstructionPart {
   }
 }
 
-// The atrium's outside: the exterior faces of its walls and its roof, which the outdoors owns (no room
-// above them); the room holds it beside its interior, not in it
+// The atrium's outside: the exterior faces of its walls and its roof, which the outdoors owns (no
+// room above them); the room holds it beside its interior, not in it
 template BunkerAtriumExterior : ConstructionPart {
   atrium_ext_1_xp : BunkerMat_concrete { Position: {14, 5.6, 21.95}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 5.2} }
   atrium_ext_1_xn : BunkerMat_concrete { Position: {4, 5.6, 21.95}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 5.2} }

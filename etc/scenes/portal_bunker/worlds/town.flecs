@@ -1,28 +1,29 @@
 using box.transform
-using box.space
+using box.view
 using box.portal
 using box.geometry
 using box.material
+using box.streaming
 
-// A town behind the bunker's gate (bunker/bunker.flecs): a world apart (VisSpace.apart) that
+// A town behind the bunker's gate (bunker/bunker.flecs): a world apart (Sector.apart) that
 // shares its position with the island. Nothing leads into it but the gate: the point lookup never
 // finds it, so a walker on the island where it stands stays on the island, and one in it stays in
 // it wherever it walks. The sky shows over it, its sun lights it unshadowed and what it owns casts
 // no shadow on the island. Its streets are the town scene's (town/town.flecs, assets.Town),
 // streamed from worlds/town_content.flecs, so it loads only once dialed.
 //
-// Positions are in the space's own frame: its floor 1 m under the island's sea level, the
+// Positions are in the sector's own frame: its floor 1 m under the island's sea level, the
 // meadow's top at y 0.94 and the town's streets at y 1.04. The warp end stands south of the town
 // on the meadow, before a stone that hides its back, 1.15 over the meadow as the gate over the
 // corridor's floor. It is dormant (docs/portal.md "Warps") until the gate links to it; a walker
 // comes out facing the town, to the north.
 template TownWorld {
-  VisSpace: {
+  Sector: {
     shape: [{-60, -60}, {60, -60}, {60, 60}, {-60, 60}], height: 60, sun: 1, apart: true
   }
-  SpaceSource: {file: "etc/scenes/portal_bunker/worlds/town_content.flecs", unload_after: 10}
+  StreamingSource: {file: "etc/scenes/portal_bunker/worlds/town_content.flecs", unload_after: 10}
 
-  // The meadow around the town, out to the space's outline
+  // The meadow around the town, out to the sector's outline
   meadow {
     Position: {0, 0.74, 0}
     Box: {120, 0.4, 120}

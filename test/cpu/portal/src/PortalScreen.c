@@ -8,19 +8,20 @@
 #include "screen_test.h"
 #include <string.h>
 
-/** A window, two doors into a room behind them, door a asked to be open, the screen 1.35 m up facing +z and a camera looking at it
- * along -z from 2 m. The screen is 1.92 by 0.72 m, 960 by 360 virtual pixels. */
+/** A window, two doors into a room behind them, door a asked to be open, the screen 1.35 m up
+ * facing +z and a camera looking at it along -z from 2 m. The screen is 1.92 by 0.72 m, 960 by 360
+ * virtual pixels. */
 #define SCREEN_SCENE \
     "using box.transform\n" \
     "using box.geometry\n" \
     "using box.camera\n" \
     "using box.view\n" \
-    "using box.space\n" \
+    "using box.view\n" \
     "using box.portal\n" \
     "using box.surface\n" \
     "window { Surface: {width: 1280, height: 720} }\n" \
     "back {\n" \
-    "  VisSpace: {shape: [{-15, -20}, {15, -20}, {15, -10}, {-15, -10}], height: 3}\n" \
+    "  Sector: {shape: [{-15, -20}, {15, -20}, {15, -10}, {-15, -10}], height: 3}\n" \
     "}\n" \
     "doors {\n" \
     "  a {\n" \

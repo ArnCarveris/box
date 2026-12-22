@@ -4,7 +4,7 @@
  */
 
 #include "controllers.h"
-#include "move_space.h"
+#include "move_sector.h"
 #include "../spatial/spatial.h"
 
 int32_t box_controller_near(
@@ -16,10 +16,10 @@ int32_t box_controller_near(
     ecs_vec_t *out)
 {
     ecs_vec_t hits;
-    box_move_space_t space;
+    box_move_sector_t sector;
     int32_t i, count, before = ecs_vec_count(out), kept = before;
     ecs_vec_init_t(NULL, &hits, ecs_entity_t, 0);
-    box_move_space_find(world, body, &feet->x, &space);
+    box_move_sector_find(world, body, &feet->x, &sector);
     count = box_spatial_overlap_box(world, body->scene, min, max, &hits);
     for (i = 0; i < count; i ++) {
         ecs_entity_t e = *ecs_vec_get_t(&hits, ecs_entity_t, i);
@@ -29,7 +29,7 @@ int32_t box_controller_near(
     for (i = before; i < ecs_vec_count(out); i ++) {
         ecs_entity_t e = *ecs_vec_get_t(out, ecs_entity_t, i);
 
-        if (!space.index || box_move_space_admits(world, &space, e)) {
+        if (!sector.index || box_move_sector_admits(world, &sector, e)) {
             *ecs_vec_get_t(out, ecs_entity_t, kept ++) = e;
         }
     }

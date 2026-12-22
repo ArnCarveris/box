@@ -1,10 +1,10 @@
 /**
  * @file portal/index.c
- * @brief Builds the spaces, portals and occluders of a world from their components, in world
- * space, and answers which space holds a point, through a tree over the boxes of the spaces.
- * Every space keeps its slot, its index in the spaces, across builds (portal.h).
+ * @brief Builds the sectors, portals and occluders of a world from their components, in world
+ * space, and answers which sector holds a point, through a tree over the boxes of the sectors.
+ * Every sector keeps its slot, its index in the sectors, across builds (portal.h).
  *
- * The first query after a VisSpace, VisPortal or VisOccluder was set or removed, or a static
+ * The first query after a Sector, VisPortal or VisOccluder was set or removed, or a static
  * transform that placed one moved, builds the index again; what a mover carries is only placed
  * where the mover is (portal/mover.c).
  *
@@ -17,7 +17,7 @@
 #include <math.h>
 #include <stdlib.h>
 
-/** Distance from the center of a portal at which the spaces on its two sides are probed */
+/** Distance from the center of a portal at which the sectors on its two sides are probed */
 #define BOX_PORTAL_PROBE (0.25f)
 
 ECS_COMPONENT_DECLARE(PortalIndex);
@@ -48,17 +48,17 @@ static void box_portal_index_release(
         ecs_vec_fini_t(NULL, &index->rest_occluders, box_portal_occluder_t);
         ecs_map_fini(&index->frames);
         ecs_map_fini(&index->seen);
-        ecs_vec_fini_t(NULL, &index->space_links, box_portal_links_t);
+        ecs_vec_fini_t(NULL, &index->sector_links, box_portal_links_t);
         box_portal_freeze_fini(index);
         ecs_os_free(index);
         ecs_os_free(ref);
     }
 }
 
-/** Get how far open a portal counts: shut while a space on one of its sides is not Loaded, so
- * no view, actor or light passes into a space whose content is not there.
+/** Get how far open a portal counts: shut while a sector on one of its sides is not Loaded, so
+ * no view, actor or light passes into a sector whose content is not there.
  *
- * @param index The index, its spaces built
+ * @param index The index, its sectors built
  * @param p The portal, its sides found
  * @param open How far its VisPortal is open
  * @return How far it counts as open
@@ -68,20 +68,20 @@ static float box_portal_index_open(
     const box_portal_portal_t *p,
     float open)
 {
-    const box_space_t *spaces = ecs_vec_first_t(&index->space->spaces, box_space_t);
+    const box_sector_t *sectors = ecs_vec_first_t(&index->sector->sectors, box_sector_t);
 
-    return spaces[p->front].closed || spaces[p->back].closed ? 0.0f : open;
+    return sectors[p->front].closed || sectors[p->back].closed ? 0.0f : open;
 }
 
-/** Find the space on one side of a portal: the space its VisPortal names, else the space that
+/** Find the sector on one side of a portal: the sector its VisPortal names, else the sector that
  * holds the point BOX_PORTAL_PROBE from its center toward that side.
  *
  * @param world The world
  * @param index The index
  * @param p The portal
- * @param named Space the VisPortal names for the side, 0 for none
+ * @param named Sector the VisPortal names for the side, 0 for none
  * @param side -1 for the front, 1 for the back
- * @return Index of the space, 0 for the outdoors
+ * @return Index of the sector, 0 for the outdoors
  */
 static int32_t box_portal_index_side(
     ecs_world_t *world,
@@ -90,19 +90,19 @@ static int32_t box_portal_index_side(
     ecs_entity_t named,
     float side)
 {
-    int32_t result = box_space_index_of(index->space, named);
+    int32_t result = box_sector_index_of(index->sector, named);
     vec3 probe;
 
     if (result < 0) {
         char *path = ecs_get_path(world, p->entity);
-        ecs_warn("portal '%s' names a side that is not a space, probed it instead", path);
+        ecs_warn("portal '%s' names a side that is not a sector, probed it instead", path);
         ecs_os_free(path);
     }
 
     if (!named || result < 0) {
         glm_vec3_copy(ECS_CONST_CAST(float*, p->center), probe);
         glm_vec3_muladds(ECS_CONST_CAST(float*, p->normal), side * BOX_PORTAL_PROBE, probe);
-        result = box_space_index_at(index->space, p->scene, probe);
+        result = box_sector_index_at(index->sector, p->scene, probe);
     }
 
     return result;
@@ -174,8 +174,8 @@ static void box_portal_index_bad_link(
 }
 
 /** Pair the ends of the warps (VisPortal.link): an end whose link is not set links back to the
- * portal that links to it. The back of a warp becomes the front of its link, the space it leads
- * to, so the warp is shut while that space is not Loaded.
+ * portal that links to it. The back of a warp becomes the front of its link, the sector it leads
+ * to, so the warp is shut while that sector is not Loaded.
  *
  * @param world The world
  * @param index The index, its portals built
@@ -215,8 +215,8 @@ static void box_portal_index_pair(
     }
 }
 
-/** Add the portals of the world with the spaces on their two sides. A portal with the same
- * space on both sides is skipped, with a warning unless it names that space as its back: that
+/** Add the portals of the world with the sectors on their two sides. A portal with the same
+ * sector on both sides is skipped, with a warning unless it names that sector as its back: that
  * is a dormant warp end, which becomes a warp once a portal links to it.
  *
  * @param world The world
@@ -240,7 +240,7 @@ static void box_portal_index_portals(
             mat4 frame;
 
             ecs_os_memset_t(&p, 0, box_portal_portal_t);
-            box_space_frame(world, &index->frames, it.entities[i], frame);
+            box_sector_frame(world, &index->frames, it.entities[i], frame);
             glm_mat4_mulv3(frame, ECS_CONST_CAST(float*, src->normal), 0.0f, p.normal);
 
             if (glm_vec3_norm(p.normal) < 1e-6f || src->size[0] <= 0 || src->size[1] <= 0) {
@@ -260,8 +260,8 @@ static void box_portal_index_portals(
             }
 
             p.entity = it.entities[i];
-            p.scene = box_space_scene_of(world, it.entities[i]);
-            p.mover = box_space_mover_slot(world, index->space, it.entities[i]);
+            p.scene = box_view_scene_of(world, it.entities[i]);
+            p.mover = box_sector_mover_slot(world, index->sector, it.entities[i]);
             glm_vec3_copy(frame[3], p.center);
             p.d = -glm_vec3_dot(p.normal, p.center);
             p.width = src->size[0];
@@ -293,7 +293,7 @@ static void box_portal_index_portals(
             {
                 if (!src->back) {
                     char *path = ecs_get_path(world, p.entity);
-                    ecs_warn("portal '%s' has the same space on both sides, skipped", path);
+                    ecs_warn("portal '%s' has the same sector on both sides, skipped", path);
                     ecs_os_free(path);
                 } else {
                     *ecs_vec_append_t(NULL, &index->dormant, box_portal_portal_t) = p;
@@ -307,8 +307,8 @@ static void box_portal_index_portals(
     }
 }
 
-/** List the portals of every space: each portal is listed by the two spaces on its sides. A
- * warp is listed by none: nothing that walks the spaces goes through it, only crossing and
+/** List the portals of every sector: each portal is listed by the two sectors on its sides. A
+ * warp is listed by none: nothing that walks the sectors goes through it, only crossing and
  * the warp feed (warp.c).
  *
  * @param index The index
@@ -317,25 +317,25 @@ static void box_portal_index_links(
     box_portal_index_t *index)
 {
     const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
-    int32_t space_count = ecs_vec_count(&index->space->spaces);
+    int32_t sector_count = ecs_vec_count(&index->sector->sectors);
     int32_t portal_count = ecs_vec_count(&index->portals);
     int32_t i, first = 0;
 
-    ecs_vec_set_count_t(NULL, &index->space_links, box_portal_links_t, space_count);
-    box_portal_links_t *spaces = ecs_vec_first_t(&index->space_links, box_portal_links_t);
-    ecs_os_memset_n(spaces, 0, box_portal_links_t, space_count);
+    ecs_vec_set_count_t(NULL, &index->sector_links, box_portal_links_t, sector_count);
+    box_portal_links_t *sectors = ecs_vec_first_t(&index->sector_links, box_portal_links_t);
+    ecs_os_memset_n(sectors, 0, box_portal_links_t, sector_count);
 
     for (i = 0; i < portal_count; i ++) {
         if (portals[i].link < 0) {
-            spaces[portals[i].front].count ++;
-            spaces[portals[i].back].count ++;
+            sectors[portals[i].front].count ++;
+            sectors[portals[i].back].count ++;
         }
     }
 
-    for (i = 0; i < space_count; i ++) {
-        spaces[i].first = first;
-        first += spaces[i].count;
-        spaces[i].count = 0;
+    for (i = 0; i < sector_count; i ++) {
+        sectors[i].first = first;
+        first += sectors[i].count;
+        sectors[i].count = 0;
     }
 
     ecs_vec_set_count_t(NULL, &index->links, int32_t, first);
@@ -343,8 +343,8 @@ static void box_portal_index_links(
 
     for (i = 0; i < portal_count; i ++) {
         if (portals[i].link < 0) {
-            box_portal_links_t *front = &spaces[portals[i].front];
-            box_portal_links_t *back = &spaces[portals[i].back];
+            box_portal_links_t *front = &sectors[portals[i].front];
+            box_portal_links_t *back = &sectors[portals[i].back];
 
             links[front->first + front->count ++] = i;
             links[back->first + back->count ++] = i;
@@ -352,14 +352,14 @@ static void box_portal_index_links(
     }
 }
 
-box_portal_links_t box_portal_space_links(
+box_portal_links_t box_portal_sector_links(
     const box_portal_index_t *index,
-    int32_t space)
+    int32_t sector)
 {
     box_portal_links_t result = { 0, 0 };
 
-    if (space >= 0 && space < ecs_vec_count(&index->space_links)) {
-        result = *ecs_vec_get_t(&index->space_links, box_portal_links_t, space);
+    if (sector >= 0 && sector < ecs_vec_count(&index->sector_links)) {
+        result = *ecs_vec_get_t(&index->sector_links, box_portal_links_t, sector);
     }
 
     return result;
@@ -385,7 +385,7 @@ static void box_portal_index_occluders(
             mat4 frame;
 
             ecs_os_memset_t(&o, 0, box_portal_occluder_t);
-            box_space_frame(world, &index->frames, it.entities[i], frame);
+            box_sector_frame(world, &index->frames, it.entities[i], frame);
             glm_mat4_mulv3(frame, ECS_CONST_CAST(float*, src->normal), 0.0f, o.normal);
 
             if (glm_vec3_norm(o.normal) < 1e-6f || src->size[0] <= 0 || src->size[1] <= 0) {
@@ -394,15 +394,15 @@ static void box_portal_index_occluders(
 
             glm_vec3_normalize(o.normal);
             o.entity = it.entities[i];
-            o.scene = box_space_scene_of(world, it.entities[i]);
-            o.mover = box_space_mover_slot(world, index->space, it.entities[i]);
+            o.scene = box_view_scene_of(world, it.entities[i]);
+            o.mover = box_sector_mover_slot(world, index->sector, it.entities[i]);
             glm_vec3_copy(frame[3], o.center);
             glm_vec2_copy(ECS_CONST_CAST(float*, src->size), o.size);
             o.auto_orient_y = src->auto_orient_y;
-            o.space = box_portal_space_owned(world, index, it.entities[i], o.center);
+            o.sector = box_portal_sector_owned(world, index, it.entities[i], o.center);
 
-            if (o.space < 0) {
-                o.space = box_space_index_at(index->space, o.scene, o.center);
+            if (o.sector < 0) {
+                o.sector = box_sector_index_at(index->sector, o.scene, o.center);
             }
 
             *ecs_vec_append_t(NULL, &index->occluders, box_portal_occluder_t) = o;
@@ -410,8 +410,8 @@ static void box_portal_index_occluders(
     }
 }
 
-/** Build the index again from the portals and occluders of the world, between the spaces of the
- * space index, which is built.
+/** Build the index again from the portals and occluders of the world, between the sectors of the
+ * sector index, which is built.
  *
  * @param world The world
  * @param index The index
@@ -436,12 +436,12 @@ static void box_portal_index_build(
 
     index->dirty = false;
     index->builds ++;
-    index->space_builds = index->space->builds;
-    index->space_placements = index->space->placements;
-    index->space_statuses = index->space->statuses;
+    index->sector_builds = index->sector->builds;
+    index->sector_placements = index->sector->placements;
+    index->sector_statuses = index->sector->statuses;
 }
-/** Shut or open every portal again by the spaces on its two sides, after a space turned Loaded
- * or stopped being Loaded (SpaceStatus).
+/** Shut or open every portal again by the sectors on its two sides, after a sector turned Loaded
+ * or stopped being Loaded (StreamingStatus).
  *
  * @param index The index
  */
@@ -462,48 +462,48 @@ const box_portal_index_t* box_portal_index(
         ? ecs_singleton_get(world, PortalIndex)
         : NULL;
     box_portal_index_t *result = singleton ? singleton->index : NULL;
-    box_space_index_t *space = result ? box_space_index(world) : NULL;
+    box_sector_index_t *sector = result ? box_sector_index(world) : NULL;
 
-    if (result && result->dirty && space->builds == result->space_builds) {
-        space->dirty = true;
-        space = box_space_index(world);
+    if (result && result->dirty && sector->builds == result->sector_builds) {
+        sector->dirty = true;
+        sector = box_sector_index(world);
     }
 
     if (result) {
-        result->space = space;
+        result->sector = sector;
     }
 
-    if (result && (result->dirty || result->space_builds != space->builds)) {
+    if (result && (result->dirty || result->sector_builds != sector->builds)) {
         box_portal_index_build(world, result);
     }
 
-    if (result && result->space_placements != space->placements) {
+    if (result && result->sector_placements != sector->placements) {
         box_portal_movers_place(world, result);
-        result->space_placements = space->placements;
+        result->sector_placements = sector->placements;
     }
 
-    if (result && result->space_statuses != space->statuses) {
+    if (result && result->sector_statuses != sector->statuses) {
         box_portal_index_reopen(result);
-        result->space_statuses = space->statuses;
+        result->sector_statuses = sector->statuses;
     }
 
     return result;
 }
-/** Find the space a point passes into when it moves past a portal of its space.
+/** Find the sector a point passes into when it moves past a portal of its sector.
  *
  * @param portal The portal
  * @param scene Scene of the point
- * @param space Space of the point, a side of the portal
+ * @param sector Sector of the point, a side of the portal
  * @param from Where the point was
  * @param to Where it is now
  * @param t Receives where along the segment it passed the portal, 0 at from and 1 at to
- * @return The space on the other side when the point passed the open portal from the side of
- * its space, -1 when it did not
+ * @return The sector on the other side when the point passed the open portal from the side of
+ * its sector, -1 when it did not
  */
 static int32_t box_portal_index_crossed(
     const box_portal_portal_t *portal,
     ecs_entity_t scene,
-    int32_t space,
+    int32_t sector,
     const float *from,
     const float *to,
     float *t)
@@ -515,8 +515,8 @@ static int32_t box_portal_index_crossed(
     d0 += portal->d;
     d1 += portal->d;
 
-    bool forward = space == portal->front && d0 < 0 && d1 >= 0;
-    bool backward = space == portal->back && d0 >= 0 && d1 < 0;
+    bool forward = sector == portal->front && d0 < 0 && d1 >= 0;
+    bool backward = sector == portal->back && d0 >= 0 && d1 < 0;
 
     if (portal->scene == scene && portal->open > BOX_PORTAL_SHUT && (forward || backward)) {
         vec3 hit, offset;
@@ -537,7 +537,7 @@ static int32_t box_portal_index_crossed(
     return result;
 }
 
-int32_t box_portal_index_space_walk(
+int32_t box_portal_index_sector_walk(
     const box_portal_index_t *index,
     ecs_entity_t scene,
     const float *from,
@@ -552,7 +552,7 @@ int32_t box_portal_index_space_walk(
     glm_vec3_copy(ECS_CONST_CAST(float*, from), at);
 
     for (step = 0; step < BOX_PORTAL_WALK_MAX; step ++) {
-        box_portal_links_t a = box_portal_space_links(index, result);
+        box_portal_links_t a = box_portal_sector_links(index, result);
         int32_t next = -1;
         float nearest = 2.0f;
 
@@ -578,15 +578,15 @@ int32_t box_portal_index_space_walk(
     return result;
 }
 
-int32_t box_portal_index_space_follow(
+int32_t box_portal_index_sector_follow(
     const box_portal_index_t *index,
     ecs_entity_t scene,
     const float *from,
     const float *to,
     int32_t current)
 {
-    return box_space_index_kept(index->space, scene, to,
-        box_portal_index_space_walk(index, scene, from, to, current));
+    return box_sector_index_kept(index->sector, scene, to,
+        box_portal_index_sector_walk(index, scene, from, to, current));
 }
 
 int32_t box_portal_index_portal(
@@ -605,7 +605,7 @@ int32_t box_portal_index_portal(
     return result;
 }
 
-/** Mark the index changed when a space, a portal or an occluder is set or removed.
+/** Mark the index changed when a sector, a portal or an occluder is set or removed.
  *
  * @param it The observer iterator
  */
@@ -677,26 +677,26 @@ void box_portal_index_seen(
     const box_portal_vis_t *vis)
 {
     box_portal_index_t *writable = ECS_CONST_CAST(box_portal_index_t*, index);
-    const box_space_t *spaces = ecs_vec_first_t(&index->space->spaces, box_space_t);
+    const box_sector_t *sectors = ecs_vec_first_t(&index->sector->sectors, box_sector_t);
     int32_t i, count = ecs_vec_count(&vis->entries);
 
     for (i = 0; i < count; i ++) {
         const box_portal_entry_t *e = ecs_vec_get_t(&vis->entries, box_portal_entry_t, i);
 
-        if (spaces[e->space].entity) {
-            ecs_map_ensure(&writable->seen, spaces[e->space].entity);
+        if (sectors[e->sector].entity) {
+            ecs_map_ensure(&writable->seen, sectors[e->sector].entity);
         }
     }
 
     count = ecs_vec_count(&vis->wanted);
     for (i = 0; i < count; i ++) {
-        int32_t space = *ecs_vec_get_t(&vis->wanted, int32_t, i);
-        ecs_map_ensure(&writable->seen, spaces[space].entity);
+        int32_t sector = *ecs_vec_get_t(&vis->wanted, int32_t, i);
+        ecs_map_ensure(&writable->seen, sectors[sector].entity);
     }
 }
 
-/** Mark the index changed when an entity whose world transform placed part of it moved, or an
- * space, portal or occluder got its transform.
+/** Mark the index changed when an entity whose world transform placed part of it moved, or a
+ * sector, portal or occluder got its transform.
  *
  * @param world The world
  * @param entities The entities whose static transform changed
@@ -744,7 +744,7 @@ void box_portal_index_import(
     ecs_map_init(&index->frames, NULL);
     ecs_map_init(&index->frozen, NULL);
     ecs_map_init(&index->seen, NULL);
-    ecs_vec_init_t(NULL, &index->space_links, box_portal_links_t, 0);
+    ecs_vec_init_t(NULL, &index->sector_links, box_portal_links_t, 0);
     index->dirty = true;
     ref->index = index;
     ref->refs = 3;

@@ -18,12 +18,12 @@ typedef struct box_gpu_lights_t {
     WGPUBuffer none;                /**< Light buffer of a view whose light buffer is missing */
     WGPUBuffer no_probes;           /**< Reflection probe buffer of a cluster pass without probes */
     WGPUBuffer no_clips;            /**< Clip buffer of the views while no element clips */
-    WGPUBuffer space_buffer;        /**< Shading blocks of the spaces of the views of a target,
-                                     *   BOX_GPU_SPACES_SIZE per slot of the view buffer */
-    int32_t space_capacity;         /**< Views the space buffer holds */
-    WGPUBuffer no_spaces;           /**< Zero shading block, bound by views without spaces */
-    ecs_vec_t space_views;          /**< const box_render_view_t*, the view of each slot of the
-                                     *   space buffer in this target */
+    WGPUBuffer sector_buffer;       /**< Shading blocks of the sectors of the views of a target,
+                                     *   BOX_GPU_SECTORS_SIZE per slot of the view buffer */
+    int32_t sector_capacity;        /**< Views the sector buffer holds */
+    WGPUBuffer no_sectors;          /**< Zero shading block, bound by views without sectors */
+    ecs_vec_t sector_views;         /**< const box_render_view_t*, the view of each slot of the
+                                     *   sector buffer in this target */
 } box_gpu_lights_t;
 
 /** Create the view group layout of the forward pass and fog grid compute (no storage textures):
@@ -182,14 +182,14 @@ WGPUBindGroup box_gpu_light_group(
     WGPUTextureView ao,
     const box_gpu_snapshot_t *snapshot);
 
-/** Write the shading blocks of the spaces of the views of a target (box_render_view_t
- * space_first) into the space buffer, a slot per view in the order the views were written into
+/** Write the shading blocks of the sectors of the views of a target (box_render_view_t
+ * sector_first) into the sector buffer, a slot per view in the order the views were written into
  * the view buffer, and a zero header for a view without one.
  *
  * @param gpu The backend
  * @param packet The packet
  */
-void box_gpu_light_spaces(
+void box_gpu_light_sectors(
     box_gpu_t *gpu,
     const box_render_packet_t *packet);
 

@@ -1,5 +1,5 @@
 using box.transform
-using box.space
+using box.view
 using box.portal
 using box.geometry
 using box.material
@@ -8,7 +8,7 @@ using box.material
 // the window to the east and the doors to the corridor and the stairwell.
 // Positions are in the bunker's space; the interior's contents are its children, which it owns.
 template BunkerHallInterior : ConstructionPart {
-  VisSpace: {
+  Sector: {
     ambient: {0.018, 0.018, 0.022},
     hub: {0, 1.8, 5}
   }
@@ -42,7 +42,7 @@ template BunkerHallInterior : ConstructionPart {
 
   // Lights
   BunkerLamp light_0(
-    space: room,
+    sector: room,
     model: BunkerModel_ceilingLamp,
     color: {255, 204, 140},
     intensity: 10.4,
@@ -52,7 +52,7 @@ template BunkerHallInterior : ConstructionPart {
   }
 
   BunkerLamp light_1(
-    space: room,
+    sector: room,
     model: BunkerModel_ceilingLamp,
     color: {255, 204, 140},
     intensity: 10.4,
@@ -62,7 +62,7 @@ template BunkerHallInterior : ConstructionPart {
   }
 
   BunkerLamp light_2(
-    space: room,
+    sector: room,
     model: BunkerModel_ceilingLamp,
     color: {255, 204, 140},
     intensity: 10.4,
@@ -72,7 +72,7 @@ template BunkerHallInterior : ConstructionPart {
   }
 
   BunkerLamp light_3(
-    space: room,
+    sector: room,
     model: BunkerModel_ceilingLamp,
     color: {255, 204, 140},
     intensity: 10.4,
@@ -82,7 +82,7 @@ template BunkerHallInterior : ConstructionPart {
   }
 
   BunkerLamp light_4(
-    space: room,
+    sector: room,
     model: BunkerModel_wallLamp,
     color: {255, 179, 102},
     intensity: 6.4,
@@ -92,7 +92,7 @@ template BunkerHallInterior : ConstructionPart {
   }
 
   BunkerLamp light_5(
-    space: room,
+    sector: room,
     model: BunkerModel_wallLamp,
     color: {128, 204, 255},
     intensity: 5.6,
@@ -110,8 +110,8 @@ template BunkerHallInterior : ConstructionPart {
   }
 }
 
-// The hall's outside: the exterior faces of its walls and its roof, which the outdoors owns (no room
-// above them); the room holds it beside its interior, not in it
+// The hall's outside: the exterior faces of its walls and its roof, which the outdoors owns (no
+// room above them); the room holds it beside its interior, not in it
 template BunkerHallExterior : ConstructionPart {
   hall_ext_1_top : BunkerMat_concrete { Position: {0, 5.2, -0.05}; Rotation: {-1.5708, 0, 0}; Quad: {12, 0.1} }
   hall_ext_1_bottom : BunkerMat_concrete { Position: {0, 2.8, -0.05}; Rotation: {1.5708, 0, 0}; Quad: {12, 0.1} }

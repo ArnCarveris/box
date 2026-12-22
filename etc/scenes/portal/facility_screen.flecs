@@ -4,7 +4,7 @@
 // open, red locked and cyan closed, and readouts count the doors and the power.
 //
 // A level is a PortalMapLevel, the rectangle of the map in metres, and a room a PortalMapRoom, a
-// rectangle in the metres of the scene with the entity of its space for the power. The map runs
+// rectangle in the metres of the scene with the entity of its sector for the power. The map runs
 // north (+z) up and +x to the left. Where the viewer is is polled twice a second from its Position,
 // so the screen redraws when the viewer enters another room, not while it walks in one.
 //
@@ -27,8 +27,8 @@ using box.portal
 // A level of the map: its name, the greatest x and z and the extent in x and z, in metres
 struct PortalMapLevel(name: string, x: f32, z: f32, w: f32, d: f32)
 
-// A room of the map: its space, name, level, and the smallest x and z and the extent in metres
-struct PortalMapRoom(space: entity, name: string, level: i32, x: f32, z: f32, w: f32, d: f32)
+// A room of the map: its sector, name, level, and the smallest x and z and the extent in metres
+struct PortalMapRoom(sector: entity, name: string, level: i32, x: f32, z: f32, w: f32, d: f32)
 
 // A door of the map: a dot in the color of its state
 template PortalMapDoor {
@@ -55,7 +55,7 @@ template PortalMapDoor {
 
 // A room of the map
 template PortalMapCell {
-  prop space: entity = 0
+  prop sector: entity = 0
   prop name: string = ""
   prop here: bool = false             // The viewer is in the room
   prop x: f32 = 0                     // Place and size on the map in pixels
@@ -63,7 +63,7 @@ template PortalMapCell {
   prop w: f32 = 10
   prop h: f32 = 10
 
-  const dark = space != 0 && space[PortalBreaker].dark
+  const dark = sector != 0 && sector[PortalBreaker].dark
 
   Layout: {h: Center, v: Middle}
   Item: {
@@ -98,7 +98,7 @@ template PortalFacilityScreen : PortalScreen {
   const count: i32 = doors.count()
   const open: i32 = doors.filter((door) -> { door[VisPortal].open > 0.5 }).count()
   const locked: i32 = doors.filter((door) -> { door[VisPortal].locked }).count()
-  const live: i32 = rooms.filter((room) -> { !room.space[PortalBreaker].dark }).count()
+  const live: i32 = rooms.filter((room) -> { !room.sector[PortalBreaker].dark }).count()
   const total: i32 = rooms.count()
   const place = here >= 0 ? rooms[here].name : "OUTSIDE"
   const alert = total > 0 && live == 0
@@ -107,7 +107,7 @@ template PortalFacilityScreen : PortalScreen {
 
   PortalScreenHeader header(
     title: title,
-    status: "{open}/{count} DOORS OPEN · {live}/{total} SPACES POWERED",
+    status: "{open}/{count} DOORS OPEN · {live}/{total} SECTORS POWERED",
     alert: alert)
 
   body {
@@ -134,7 +134,7 @@ template PortalFacilityScreen : PortalScreen {
             if rooms[i].level == l {
               "room_{i}" {
                 PortalMapCell: {
-                  space: rooms[i].space, name: rooms[i].name, here: i == here,
+                  sector: rooms[i].sector, name: rooms[i].name, here: i == here,
                   x: (levels[l].x - rooms[i].x - rooms[i].w) * ppm,
                   y: (levels[l].z - rooms[i].z - rooms[i].d) * ppm,
                   w: rooms[i].w * ppm, h: rooms[i].d * ppm
@@ -169,7 +169,7 @@ template PortalFacilityScreen : PortalScreen {
         label: "DOORS LOCKED", text: "{locked}",
         red: locked > 0 ? 255 : 235, green: locked > 0 ? 70 : 245, blue: locked > 0 ? 55 : 255)
       PortalReadout power(
-        label: "SPACES POWERED", text: "{live} of {total}",
+        label: "SECTORS POWERED", text: "{live} of {total}",
         red: live < total ? 255 : 90, green: live < total ? 200 : 255, blue: live < total ? 80 : 140)
     }
   }

@@ -268,11 +268,11 @@
                 ]
             },
             {
-                "id": "SpaceWalk",
+                "id": "SectorWalk",
                 "testcases": [
                     "outdoor_box_ignored_inside",
-                    "space_box_ignored_outside",
-                    "space_box_blocks_inside",
+                    "sector_box_ignored_outside",
+                    "sector_box_blocks_inside",
                     "portal_box_blocks_both_sides",
                     "changes_room"
                 ]
