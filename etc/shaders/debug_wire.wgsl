@@ -58,7 +58,7 @@ fn wire_place(index: u32, slot: u32, assets: u32) -> Placed {
         wire_vertices[base + 5u]);
     v.uv = vec2f(wire_vertices[base + 6u], wire_vertices[base + 7u]);
     v.slot = slot;
-    v.draw = vec2u(assets, 0u);
+    v.draw = vec3u(assets, 0u, 0u);
     return place(v);
 }
 
