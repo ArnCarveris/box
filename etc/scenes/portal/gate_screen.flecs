@@ -221,13 +221,13 @@ template PortalGateScreen : PortalScreen {
         const sector = dial.sector
         const door = dial.door
         const locked = gate[VisPortal].locked
+        const closes = gate[VisPortal].link == dial.end
 
         gate[VisPortal].locked = true
         while gate.has(PortalDoor) && gate[VisPortal].open > 0 {
           await next_frame()
         }
 
-        const closes = gate[VisPortal].link == dial.end
         if sector.has(StreamingSource) {
           sector[StreamingSource].request = closes ? Release : Auto
         }
