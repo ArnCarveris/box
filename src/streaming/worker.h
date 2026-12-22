@@ -98,7 +98,7 @@ float box_streaming_worker_progress(
     const box_streaming_worker_t *worker,
     bool *failed);
 
-/** Let go of the content the worker has, once it is copied or failed.
+/** Let go of the content the worker has, once it is copied or failed or when it unloads.
  *
  * @param worker The worker
  */

@@ -45,8 +45,13 @@ The `box.streaming.Streams` system (PreUpdate) moves each entity with a source o
   within the budget, a whole child at a time; then two frames pass for the loads they started,
   and the content is `Loaded` once no job for an entity of it is in flight. Assets load on
   `box.jobs` as anywhere else; entity creation is main thread only.
-- **Unload** with `Auto` after `unload_after` seconds unwanted, or on `request: Unload`:
-  `Unloading` for a frame, then the content is deleted and the entity is `Unloaded`.
+- **Unload** with `Auto` after `unload_after` seconds unwanted, or on `request: Unload`. The entity is
+  `Unloading` while the content is deleted, 8 ms a frame, children before their parent, and
+  `Unloaded` once all of it is gone, the `source` of a file too. Small content takes
+  one frame, 8,000 entities about 40. Content wanted again meanwhile unloads whole, then loads.
+  What a template or an `Array` made goes in one frame, as it came, and so do the children of a
+  `Distribute`: large content of that kind needs a [`context`](#a-large-file-built-on-a-thread) to
+  unload without a long frame, as it does to load.
 - **Release** is for a user that is done with the content, such as a gate that closes: it unloads in
   the first frame nothing wants it, loading or loaded, and never under something that does (an
   actor in a sector, another opening that shows it). Once unloaded the request is `Auto` again, so a

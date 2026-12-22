@@ -25,6 +25,9 @@
  * the frame after the entity that asks for it appeared */
 #define BOX_STREAMING_SETTLE (2)
 
+/** Milliseconds from the start of the streaming of a frame after which no more is deleted in it */
+#define BOX_STREAMING_UNLOAD_MS (8.0)
+
 /** Private state of the stream of an entity */
 typedef struct StreamingStream {
     ecs_entity_t content;   /**< Entity the instances are created under, 0 while unloaded */
@@ -56,6 +59,7 @@ typedef struct box_streaming_t {
     ecs_vec_t sources;      /**< ecs_entity_t, entities with a StreamingSource this frame */
     ecs_vec_t users;        /**< box_streaming_user_t */
     ecs_map_t wanted;       /**< Entities wanted this frame */
+    ecs_time_t start;       /**< When the streams started to move on this frame */
     box_streaming_worker_t *worker; /**< Builds the files with a context, NULL until there is one */
 } box_streaming_t;
 
@@ -120,6 +124,81 @@ static ecs_entity_t box_streaming_child(
     }
 
     return result;
+}
+
+/** Get the last child of an entity.
+ *
+ * @param world The world
+ * @param e The entity
+ * @return The child, 0 when it has none
+ */
+static ecs_entity_t box_streaming_last_child(
+    ecs_world_t *world,
+    ecs_entity_t e)
+{
+    ecs_entity_t result = 0;
+    ecs_iter_t it = ecs_children(world, e);
+
+    while (!result && ecs_children_next(&it)) {
+        result = it.count ? it.entities[it.count - 1] : 0;
+    }
+
+    if (result) {
+        ecs_iter_fini(&it);
+    }
+
+    return result;
+}
+
+/** Check whether something makes or places the children of an entity and would react to the loss of
+ * one: a template and an Array make it again, a Distribute moves the others.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param child A child of it
+ * @return Whether the entity has to be deleted with its children at once
+ */
+static bool box_streaming_whole(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    ecs_entity_t child)
+{
+    return ecs_has_pair(world, child, EcsScriptTemplate, EcsWildcard) ||
+        ecs_has(world, e, Array) || ecs_has(world, e, Distribute);
+}
+
+/** Delete an entity and what is under it, until the time of the frame is up; at least one entity
+ * goes. Children go before their parent, and mostly the last one first, so that what others were
+ * made with, such as a profile or a material, tends to go after them.
+ *
+ * shortcut: what a template or an Array made is deleted in one frame, as it is made in one; give
+ * the source a context, whose copies have neither, when such content is large
+ *
+ * @param world The world
+ * @param e The entity
+ * @param start When the time started
+ * @return Whether there is time left, the entity is gone then
+ */
+static bool box_streaming_delete(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    const ecs_time_t *start)
+{
+    ecs_entity_t child = box_streaming_last_child(world, e);
+    bool more = true;
+
+    while (more && child && !box_streaming_whole(world, e, child)) {
+        more = box_streaming_delete(world, child, start);
+        child = box_streaming_last_child(world, e);
+    }
+
+    if (more) {
+        ecs_time_t now = *start;
+        ecs_delete(world, e);
+        more = ecs_time_measure(&now) * 1000.0 < BOX_STREAMING_UNLOAD_MS;
+    }
+
+    return more;
 }
 
 /** Set the status of an entity when it changed.
@@ -516,6 +595,61 @@ static void box_streaming_worker_follow(
     }
 }
 
+/** Start unloading. The worker lets go of the content, as it would copy into what is deleted.
+ *
+ * @param world The world
+ * @param streaming The streaming system
+ * @param e The entity
+ * @param s Its stream
+ * @param progress Its progress, which it keeps until it is unloaded
+ */
+static void box_streaming_unload(
+    ecs_world_t *world,
+    box_streaming_t *streaming,
+    ecs_entity_t e,
+    const StreamingStream *s,
+    float progress)
+{
+    if (streaming->worker && box_streaming_worker_has(streaming->worker, s->content)) {
+        box_streaming_worker_done(streaming->worker);
+    }
+
+    box_streaming_status(world, e, StreamingStateUnloading, progress);
+}
+
+/** Delete more of unloading content, then of the prefab its file was evaluated into, and make it
+ * Unloaded once both are gone.
+ *
+ * @param world The world
+ * @param streaming The streaming system
+ * @param e The entity
+ * @param s Its stream
+ */
+static void box_streaming_unload_frame(
+    ecs_world_t *world,
+    box_streaming_t *streaming,
+    ecs_entity_t e,
+    StreamingStream *s)
+{
+    ecs_entity_t *roots[] = { &s->content, &s->source };
+    bool more = true;
+    int32_t i;
+
+    for (i = 0; i < 2 && more; i ++) {
+        if (*roots[i] && ecs_is_alive(world, *roots[i])) {
+            more = box_streaming_delete(world, *roots[i], &streaming->start);
+        }
+
+        if (*roots[i] && !ecs_is_alive(world, *roots[i])) {
+            *roots[i] = 0;
+        }
+    }
+
+    if (!s->content && !s->source) {
+        box_streaming_status(world, e, StreamingStateUnloaded, 0);
+    }
+}
+
 /** Move the stream of an entity a frame on: load, unload or create more of its content. It works
  * on copies of StreamingSource and StreamingStream, as creating the content moves what ecs_get
  * points at.
@@ -554,22 +688,12 @@ static void box_streaming_step(
     s->unseen = wanted ? 0 : s->unseen + dt;
 
     if (state == StreamingStateUnloading) {
-        if (s->content && ecs_is_alive(world, s->content)) {
-            ecs_delete(world, s->content);
-        }
-
-        if (s->source && ecs_is_alive(world, s->source)) {
-            ecs_delete(world, s->source);
-        }
-
-        s->content = 0;
-        s->source = 0;
-        box_streaming_status(world, e, StreamingStateUnloaded, 0);
+        box_streaming_unload_frame(world, streaming, e, s);
     } else if (s->content && (source->request == StreamingRequestUnload ||
         (release && !wanted) ||
         (source->request == StreamingRequestAuto && after >= 0 && s->unseen >= after)))
     {
-        box_streaming_status(world, e, StreamingStateUnloading, progress);
+        box_streaming_unload(world, streaming, e, s, progress);
     } else if (state == StreamingStateUnloaded && wanted) {
         box_streaming_load(world, e, source, s, worker);
     } else if (state == StreamingStateLoading && worker) {
@@ -578,7 +702,7 @@ static void box_streaming_step(
         box_streaming_instantiate(world, e, source, s);
     }
 
-    if (release && !s->content) {
+    if (release && !s->content && !s->source) {
         ecs_get_mut(world, e, StreamingSource)->request = StreamingRequestAuto;
         ecs_modified(world, e, StreamingSource);
     }
@@ -632,6 +756,7 @@ static void BoxStreamingStreams(
     }
 
     box_streaming_users(world, streaming, false);
+    ecs_os_get_time(&streaming->start);
     box_streaming_worker_step(world, streaming->worker);
     count = ecs_vec_count(&streaming->sources);
 

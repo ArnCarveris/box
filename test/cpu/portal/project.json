@@ -256,7 +256,11 @@
                     "broken_file_fails",
                     "context_copies_content",
                     "context_builds_in_turn",
-                    "context_broken_file_fails"
+                    "context_broken_file_fails",
+                    "unload_spreads_frames",
+                    "unload_wanted_again",
+                    "unload_while_copying",
+                    "quit_while_unloading"
                 ]
             },
             {

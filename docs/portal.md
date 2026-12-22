@@ -62,8 +62,8 @@ they moved on:
   and the sector is `Loaded` once no job for an entity of the content is in flight. Assets load on
   `box.jobs` as anywhere else; entity creation is main thread only.
 - **Unload** after `unload_after` seconds without being seen and without a `PortalActor` in the
-  sector (its `InSector`, or its position), or on `request: Unload`: `Unloading` for a frame, then
-  the content is deleted (its GPU data goes with its entities) and the sector is `Unloaded`.
+  sector (its `InSector`, or its position), or on `request: Unload`: `Unloading` while
+  the content is deleted, 8 ms a frame (its GPU data goes with its entities), then `Unloaded`.
   Owner codes are slots, so no other sector's code changes, nor its own on reload.
 
 Why a prefab and not a `.flecs` file: a scene is evaluated as one script in one call, and an

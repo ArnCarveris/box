@@ -11,3 +11,11 @@ template Shelf {
   post : ShelfPaint { Position: {0, height / 2, 0}; Box: {0.1, height, 0.1} }
   board { Position: {0, height, 0}; Box: {1, 0.1, 0.4} }
 }
+
+template Rack {
+  prop count: i32 = 400
+
+  for i in 0..count {
+    "peg_{i}" { Position: {i, 0, 0}; Box: {0.1, 0.1, 0.4} }
+  }
+}

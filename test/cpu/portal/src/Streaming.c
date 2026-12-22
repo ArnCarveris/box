@@ -557,3 +557,191 @@ void Streaming_context_broken_file_fails(void)
     ecs_log_set_level(level);
     ecs_fini(world);
 }
+
+/** Count what is under an entity.
+ *
+ * @param world The world
+ * @param e The entity, 0 for none
+ * @return Its descendants
+ */
+static int32_t streaming_parts(
+    ecs_world_t *world,
+    ecs_entity_t e)
+{
+    int32_t i, result = 0;
+
+    if (e) {
+        ecs_iter_t it = ecs_children(world, e);
+
+        while (ecs_children_next(&it)) {
+            for (i = 0; i < it.count; i ++) {
+                result += 1 + streaming_parts(world, it.entities[i]);
+            }
+        }
+    }
+
+    return result;
+}
+
+/** Give the crate the yard, too much to delete in a frame.
+ *
+ * @param world The world
+ * @param context Whether the worker world builds it
+ * @param request What to ask
+ * @return The crate
+ */
+static ecs_entity_t streaming_yard(
+    ecs_world_t *world,
+    bool context,
+    StreamingRequest request)
+{
+    ecs_entity_t crate = ecs_lookup(world, "crate");
+
+    ecs_set(world, crate, StreamingSource, {
+        .file = "test/assets/streaming/yard.flecs",
+        .context = context ? "test/assets/streaming/parts.flecs" : NULL,
+        .request = request
+    });
+
+    return crate;
+}
+
+/** Run frames until the crate is unloaded: it is Unloading while any of its content is left, and
+ * none of it comes back.
+ *
+ * @param world The world
+ * @param crate The crate, Loading or Loaded
+ * @return Frames in which content was left
+ */
+static int32_t streaming_unload_frames(
+    ecs_world_t *world,
+    ecs_entity_t crate)
+{
+    int32_t frames = 0, left = INT32_MAX;
+
+    ecs_progress(world, 1.0f / 60.0f);
+
+    while (frames < 2000 && streaming_state(world, crate) == StreamingStateUnloading) {
+        int32_t parts = streaming_parts(world, ecs_lookup(world, "crate.content")) +
+            streaming_parts(world, ecs_lookup(world, "crate.source"));
+
+        test_assert(parts <= left);
+        left = parts;
+        frames ++;
+        ecs_progress(world, 1.0f / 60.0f);
+    }
+
+    test_int(streaming_state(world, crate), StreamingStateUnloaded);
+    test_assert(ecs_lookup(world, "crate.content") == 0);
+    test_assert(ecs_lookup(world, "crate.source") == 0);
+
+    return frames;
+}
+
+void Streaming_unload_spreads_frames(void)
+{
+    ecs_world_t *world = streaming_context_world();
+    ecs_entity_t crate = streaming_yard(world, false, StreamingRequestLoad);
+    int32_t cells, pegs, frames = 0;
+
+    test_assert(streaming_until_read(world, crate, StreamingStateLoaded));
+    cells = ecs_count(world, ArrayInstance);
+    pegs = streaming_parts(world, ecs_lookup(world, "crate.content.rack"));
+    test_int(cells, 400);
+    test_int(pegs, 400);
+
+    // What an Array or a template made goes in one frame, as they make a part that is gone again
+    streaming_yard(world, false, StreamingRequestUnload);
+
+    while (frames < 2000 && streaming_state(world, crate) != StreamingStateUnloaded) {
+        int32_t cells_left, pegs_left;
+
+        ecs_progress(world, 1.0f / 60.0f);
+        cells_left = ecs_count(world, ArrayInstance);
+        pegs_left = streaming_parts(world, ecs_lookup(world, "crate.content.rack"));
+        test_assert(cells_left == cells || !cells_left);
+        test_assert(pegs_left == pegs || !pegs_left);
+        frames ++;
+    }
+
+    test_assert(frames > 2);
+    test_int(streaming_state(world, crate), StreamingStateUnloaded);
+
+    // Copies of a worker world have neither
+    streaming_yard(world, true, StreamingRequestLoad);
+    test_assert(streaming_until_read(world, crate, StreamingStateLoaded));
+    streaming_yard(world, true, StreamingRequestUnload);
+    test_assert(streaming_unload_frames(world, crate) > 1);
+
+    ecs_fini(world);
+}
+
+void Streaming_unload_wanted_again(void)
+{
+    ecs_world_t *world = streaming_context_world();
+    ecs_entity_t crate = streaming_yard(world, false, StreamingRequestAuto);
+    bool want = true;
+    int32_t parts;
+
+    box_streaming_hook(world, streaming_want_crate, NULL, &want);
+    test_assert(streaming_until_read(world, crate, StreamingStateLoaded));
+    parts = streaming_parts(world, ecs_lookup(world, "crate.content"));
+
+    want = false;
+    streaming_yard(world, false, StreamingRequestRelease);
+    test_assert(streaming_until(world, crate, StreamingStateUnloading) > 0);
+    ecs_progress(world, 1.0f / 60.0f);
+    test_int(streaming_state(world, crate), StreamingStateUnloading);
+    test_int(ecs_get(world, crate, StreamingSource)->request, StreamingRequestRelease);
+
+    // It unloads whole first, then loads as before
+    want = true;
+    streaming_unload_frames(world, crate);
+    test_int(ecs_get(world, crate, StreamingSource)->request, StreamingRequestAuto);
+    test_assert(streaming_until_read(world, crate, StreamingStateLoaded));
+    test_int(streaming_parts(world, ecs_lookup(world, "crate.content")), parts);
+
+    ecs_fini(world);
+}
+
+void Streaming_unload_while_copying(void)
+{
+    ecs_world_t *world = streaming_context_world();
+    ecs_entity_t crate = streaming_yard(world, true, StreamingRequestLoad);
+    int32_t i, parts;
+
+    for (i = 0; i < 500 && ecs_get(world, crate, StreamingStatus)->progress <= 0; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        ecs_os_sleep(0, 10 * 1000 * 1000);
+    }
+
+    test_int(streaming_state(world, crate), StreamingStateLoading);
+    test_assert(ecs_get(world, crate, StreamingStatus)->progress < 0.9f);
+
+    // The worker stops copying, or what it adds would keep the content from going
+    streaming_yard(world, true, StreamingRequestUnload);
+    streaming_unload_frames(world, crate);
+
+    streaming_yard(world, true, StreamingRequestLoad);
+    test_assert(streaming_until_read(world, crate, StreamingStateLoaded));
+    parts = streaming_parts(world, ecs_lookup(world, "crate.content"));
+
+    // The rack, the row, the stacks and their parts
+    test_int(parts, 401 + 401 + 60 * 31);
+
+    ecs_fini(world);
+}
+
+void Streaming_quit_while_unloading(void)
+{
+    ecs_world_t *world = streaming_context_world();
+    ecs_entity_t crate = streaming_yard(world, false, StreamingRequestLoad);
+
+    test_assert(streaming_until_read(world, crate, StreamingStateLoaded));
+    streaming_yard(world, false, StreamingRequestUnload);
+    ecs_progress(world, 1.0f / 60.0f);
+    ecs_progress(world, 1.0f / 60.0f);
+    test_int(streaming_state(world, crate), StreamingStateUnloading);
+
+    ecs_fini(world);
+}

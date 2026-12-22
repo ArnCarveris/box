@@ -1,0 +1,22 @@
+// Streamed by test/cpu/portal Streaming, alone and with parts.flecs as its context: too much to
+// delete in a frame, with an Array and a template of many parts
+using box.transform
+using box.geometry
+using box.spatial
+
+rack { Rack: {}; Position: {0, 0, 20} }
+
+row {
+  Array: {axis: X, count: 400, spacing: 1}
+  cell : ShelfPaint { Position: {0, 0, 0}; Box: {0.5, 0.5, 0.5} }
+}
+
+for i in 0..60 {
+  "stack_{i}" {
+    Position: {i * 2, 0, 0}
+
+    for k in 0..30 {
+      "crate_{k}" { Position: {0, k, 0}; Box: {1, 0.9, 1} }
+    }
+  }
+}
