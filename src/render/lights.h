@@ -45,6 +45,8 @@ typedef struct box_light_list_t {
     uint32_t buffer;        /**< Handle of the light buffer, 0 before it is created */
     uint32_t capacity;      /**< Lights the light buffer holds, 0 when the backend lacks it */
     uint32_t directional;   /**< Directional lights at the start of lights */
+    int32_t warped;         /**< Lights at the end of lights that were taken through a warp, which
+                             *   no view counts: its sectors name those that shine into them */
     ecs_vec_t lights;       /**< box_render_light_t of this frame */
     ecs_vec_t entities;     /**< ecs_entity_t, the entity of each light of this frame */
     ecs_vec_t modes;        /**< uint8_t, the LightBakeMode of each light of this frame */
@@ -89,7 +91,8 @@ typedef struct box_light_caster_t {
                              *   in every frame of the transition */
     float outer;            /**< Outer half angle in degrees of a spot light, the largest one
                              *   it renders while it transitions */
-    bool point;             /**< A point light, whose tile is octahedral */
+    bool point;             /**< A point light, whose tile is octahedral unless via is set */
+    uint32_t via;           /**< Of the light (box_render_light_t) */
 } box_light_caster_t;
 
 /** A tile the shadow atlas of a scene holds, as it last rendered or kept it */
@@ -97,6 +100,7 @@ typedef struct box_light_tile_t {
     ecs_entity_t light;     /**< Entity of the light */
     int32_t resolution;     /**< Its shadow_resolution */
     bool point;             /**< A point light tile */
+    uint32_t via;           /**< Of the light (box_render_light_t) */
     box_render_shadow_record_t record; /**< Its record, which holds the projection and place */
 } box_light_tile_t;
 
@@ -109,7 +113,8 @@ typedef struct box_light_atlas_t {
     float min_texels;       /**< ShadowAtlas.min_caster_texels the tiles rendered with */
     bool buffer;            /**< The backend has the tile buffer */
     ecs_vec_t records;      /**< box_render_shadow_record_t of this frame */
-    ecs_vec_t tiles;        /**< box_render_shadow_tile_t of this frame, as records */
+    ecs_vec_t tiles;        /**< box_render_shadow_tile_t of this frame, as records, then
+                             *   the ones beyond the warps */
     ecs_vec_t sent;         /**< box_render_shadow_record_t the tile buffer holds */
     ecs_vec_t known;        /**< box_light_tile_t, the tiles of the last frame, which the atlas
                              *   holds */
@@ -179,6 +184,7 @@ typedef struct box_render_lights_t {
     box_render_handles_t buffers; /**< Light buffer handles */
     box_render_handles_t atlas_handles; /**< Shadow atlas handles */
     ecs_vec_t requests;         /**< box_render_shadow_request_t, scratch of the allocation */
+    ecs_vec_t beyond;           /**< box_render_shadow_tile_t, scratch: tiles beyond the warps */
     ecs_vec_t places;           /**< box_render_shadow_place_t, scratch of the allocation */
     ecs_vec_t order;            /**< box_render_shadow_order_t, scratch of the allocation */
     ecs_vec_t candidates;       /**< int32_t, scratch: the spot of each request */

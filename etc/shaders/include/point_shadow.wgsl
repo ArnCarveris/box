@@ -70,7 +70,8 @@ fn punctual_shadow(light: Light, world: vec3f, normal: vec3f) -> f32 {
         moved_to = moved - tile.light.xyz;
         uv = point_shadow_uv(moved_to);
     } else {
-        let beam = dot(world - light.position, light.direction);
+        let axis = spot_shadow_axis(tile);
+        let beam = dot(world - light.position, axis);
         if (beam <= 0.0) {
             return 1.0;
         }
@@ -78,7 +79,7 @@ fn punctual_shadow(light: Light, world: vec3f, normal: vec3f) -> f32 {
         texel = beam * tile.params.z;
         let l = normalize(light.position - world);
         let moved = world + shadow_normal_offset(normal, l, view.spot_bias.y * texel);
-        along = dot(moved - light.position, light.direction);
+        along = dot(moved - light.position, axis);
         if (along >= far_) {
             return 1.0;
         }

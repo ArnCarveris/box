@@ -259,6 +259,106 @@ void ShadowAtlas_at_most_64_tiles(void) {
     tiles_check(places, 70, 2048);
 }
 
+void ShadowAtlas_warped_take_two(void) {
+    // lighting/shadows
+    ShadowAtlas atlas = {2048, 64};
+    box_render_shadow_request_t requests[70];
+    box_render_shadow_place_t places[70];
+    int32_t i, dropped = 0;
+    for (i = 0; i < 70; i ++) {
+        requests[i] = (box_render_shadow_request_t){
+            (ecs_entity_t)(100 + i), 64, (float)i, i < 10
+        };
+    }
+
+    /* 8 of the 10 warped lights take 16 tiles, 48 others the rest */
+    test_int(box_render_shadow_allocate(requests, 70, &atlas, places, &dropped, NULL), 56);
+    test_int(dropped, 14);
+    test_int(places[7].size, 64);
+    test_int(places[8].size, 0);
+    test_int(places[9].size, 0);
+    test_int(places[57].size, 64);
+    test_int(places[58].size, 0);
+    tiles_check(places, 70, 2048);
+}
+
+/** Get where a point lies in the clip space of a matrix, divided by its w.
+ *
+ * @param matrix The matrix
+ * @param at The point
+ * @param out Receives x, y and depth
+ */
+static void opening_project(
+    const mat4 matrix,
+    const float *at,
+    float *out)
+{
+    vec4 clip;
+    glm_mat4_mulv(ECS_CONST_CAST(vec4*, matrix), (vec4){ at[0], at[1], at[2], 1 }, clip);
+    glm_vec3_scale(clip, 1.0f / clip[3], out);
+}
+
+void ShadowAtlas_opening_sides(void) {
+    // lighting/shadows
+    /* The tiles before and beyond a warp hold the depth of the one record a light has, each in
+     * its part of it, and end at the opening */
+    box_render_shadow_place_t place = { .size = 256 };
+    box_render_portal_opening_t opening = {
+        .center = { 100, 1.2f, 2 }, .right = { 0, 0, 1 }, .up = { 0, 1.2f, 0 }
+    };
+    box_render_shadow_record_t record;
+    box_render_shadow_tile_t before = {0}, beyond = {0};
+    vec3 light = { 97, 2, 2.5f }, a, b, min, max;
+    float distance, t;
+    mat4 back;
+
+    glm_rotate_make(opening.warp, 1.2f, (vec3){ 0, 1, 0 });
+    glm_vec3_copy((vec3){ 30, 5, -7 }, opening.warp[3]);
+    glm_mat4_inv(opening.warp, back);
+    distance = box_render_shadow_opening(light, &opening, 20, &place, 1024, &record);
+    test_assert(fabsf(distance - 3) < 1e-4f);
+    box_render_shadow_side(&record, distance, &opening, BOX_RENDER_SHADOW_BEFORE, &before);
+    box_render_shadow_side(&record, distance, &opening, BOX_RENDER_SHADOW_BEYOND, &beyond);
+    test_assert(before.split > 0 && before.split < 1 && before.split == beyond.split);
+
+    /* The frame of the opening lies in the tile, its center in the middle */
+    opening_project(record.matrix, opening.center, a);
+    test_assert(fabsf(a[0]) < 1e-4f && fabsf(a[1]) < 1e-4f);
+    test_assert(fabsf(a[2] - before.split) < 1e-4f);
+    opening_project(record.matrix, (vec3){ 100, 2.4f, 3 }, a);
+    test_assert(fabsf(a[0]) < 1 && fabsf(a[1]) < 1 && fabsf(a[0]) > 0.8f && fabsf(a[1]) > 0.8f);
+
+    for (t = 0.2f; t < 3; t += 0.2f) {
+        vec3 near_ = { 97 + t, 1.6f, 2.3f }, far_ = { 100 + 5 * t, 1.1f, 1.8f }, there;
+
+        glm_mat4_mulv3(back, near_, 1, there);
+        opening_project(record.matrix, near_, a);
+        opening_project(before.matrix, there, b);
+        b[2] = before.split + b[2] * (1 - before.split);
+        test_assert(glm_vec3_distance(a, b) < 1e-3f);
+
+        opening_project(record.matrix, far_, a);
+        opening_project(beyond.matrix, far_, b);
+        b[2] *= beyond.split;
+        test_assert(glm_vec3_distance(a, b) < 1e-3f);
+    }
+
+    /* What stands behind the opening on its far side is cut off, as is what lies beyond it on
+     * the side of the lamp */
+    opening_project(beyond.matrix, (vec3){ 99, 1.2f, 2 }, b);
+    test_assert(b[2] > 1);
+    glm_mat4_mulv3(back, (vec3){ 101, 1.2f, 2 }, 1, a);
+    opening_project(before.matrix, a, b);
+    test_assert(b[2] < 0);
+
+    box_render_shadow_tile_bounds(&beyond, min, max);
+    test_assert(min[0] > 99.9f && min[0] < 100.1f && max[0] > 116.9f && max[0] < 117.1f);
+
+    /* From within the plane of the opening there is no tile */
+    test_assert(box_render_shadow_opening((vec3){ 100, 2, 4 }, &opening, 20, &place, 1024,
+        &record) == 0);
+}
+
 /** Create a world that renders into the null backend, with a camera at (0, 2, 10) looking down
  * -Z and a view of it that renders shadows.
  *

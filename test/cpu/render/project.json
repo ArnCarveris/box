@@ -636,7 +636,9 @@
                     "spot_tile_bounds",
                     "point_tile_bounds",
                     "touched_by_scene",
-                    "extract_renders_changed_tiles"
+                    "extract_renders_changed_tiles",
+                    "warped_take_two",
+                    "opening_sides"
                 ]
             },
             {

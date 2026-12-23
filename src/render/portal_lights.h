@@ -33,6 +33,14 @@ typedef struct box_render_portal_view_t {
     int32_t seen_count;     /**< Sectors seen has room for */
 } box_render_portal_view_t;
 
+/** The opening a light taken through a warp shines out of, relative to the render origin */
+typedef struct box_render_portal_opening_t {
+    vec3 center;            /**< Center */
+    vec3 right;             /**< Half its width along its width */
+    vec3 up;                /**< Half its height along its height */
+    mat4 warp;              /**< Takes a point of the lamp's side to this one */
+} box_render_portal_opening_t;
+
 /** Lighting of the portal-room scenes in one frame */
 typedef struct box_render_portal_lights_t {
     const box_portal_index_t *index; /**< The index, NULL when the world has no sectors */
@@ -89,10 +97,117 @@ bool box_render_portal_lights_seen(
     float range,
     ecs_entity_t owner);
 
+/** Take a point or spot light through the warps it reaches (box_portal_light_warped) from the
+ * sectors that own it.
+ *
+ * @param s The state
+ * @param scene Scene of the light
+ * @param center Position of the light, relative to the render origin
+ * @param range Range of the light in world units
+ * @param owner Sector or portal that owns the light (box_sector_owner), 0 for the outdoors
+ * @param out Receives the lights behind the ends it shines out of, BOX_PORTAL_LIGHT_WARPS at most
+ * @return Lights written
+ */
+int32_t box_render_portal_lights_warped(
+    const box_render_portal_lights_t *s,
+    ecs_entity_t scene,
+    const float *center,
+    float range,
+    ecs_entity_t owner,
+    box_portal_light_t *out);
+
+/** Check whether a light taken through a warp lights a sector a view sees.
+ *
+ * @param s The state
+ * @param view Index of the view in the packet
+ * @param scene Scene of the light
+ * @param light The light (box_render_portal_lights_warped)
+ * @param center Receives its position relative to the render origin
+ * @return Whether it may light what the view sees: true when the view walked no sectors of the
+ * scene of the light
+ */
+bool box_render_portal_lights_warped_seen(
+    const box_render_portal_lights_t *s,
+    int32_t view,
+    ecs_entity_t scene,
+    const box_portal_light_t *light,
+    float *center);
+
+/** Take a light of a list through the warps it reaches. Each light it gives lights only what its
+ * rays reach through the opening it shines out of.
+ *
+ * @param s The state
+ * @param scene Scene of the lights
+ * @param light The light, its sector tagged (box_render_portal_lights_tag)
+ * @param out Receives the lights, BOX_PORTAL_LIGHT_WARPS at most
+ * @return Lights written
+ */
+int32_t box_render_portal_lights_warp(
+    const box_render_portal_lights_t *s,
+    ecs_entity_t scene,
+    const box_render_light_t *light,
+    box_render_light_t *out);
+
+/** Get the opening a light taken through a warp shines out of.
+ *
+ * @param s The state
+ * @param via The via of the light
+ * @param out Receives the opening
+ */
+void box_render_portal_lights_opening(
+    const box_render_portal_lights_t *s,
+    uint32_t via,
+    box_render_portal_opening_t *out);
+
+/** Get the portals to look for warps in, none without an index or its openings.
+ *
+ * @param s The state
+ * @return Portals of the index
+ */
+int32_t box_render_portal_lights_warps(
+    const box_render_portal_lights_t *s);
+
+/** Find the place whose sun may shine into a portal that is an end of a warp: the apart sector in
+ * front of it, unless its Sector.sun is 0, else the outdoors.
+ *
+ * @param world The world
+ * @param s The state
+ * @param scene Scene of the portal
+ * @param portal Index of the portal
+ * @param place Receives the apart sector, 0 for the outdoors
+ * @return Whether it is an end of a warp of the scene and a sun may shine into it
+ */
+bool box_render_portal_lights_place(
+    ecs_world_t *world,
+    const box_render_portal_lights_t *s,
+    ecs_entity_t scene,
+    int32_t portal,
+    ecs_entity_t *place);
+
+/** Take the sun of the place in front of an end of a warp through it, when a view sees a sector it
+ * then lights.
+ *
+ * shortcut: a cookie, such as that of clouds, stays behind, sample it along the ray of the place
+ * when cloud shadows have to pass a warp.
+ *
+ * @param s The state
+ * @param scene Scene of the portal
+ * @param portal Index of the end
+ * @param sun The sun, a directional light
+ * @param out Receives the light
+ * @return Whether it lights what a view sees
+ */
+bool box_render_portal_lights_sun(
+    const box_render_portal_lights_t *s,
+    ecs_entity_t scene,
+    int32_t portal,
+    const box_render_light_t *sun,
+    box_render_light_t *out);
+
 /** Write the sectors a shadowed light lights into the sunlit flags of a packet for its shadow
  * tile, whose casters of other sectors the tile skips: its own sector and those behind the open
- * portals it shines through (box_portal_light_lit). A light of no sector leaves the tile without
- * flags.
+ * portals it shines through (box_portal_light_lit), or for the tile beyond a warp those it lights
+ * from the end it shines out of. A light of no sector leaves the tile without flags.
  *
  * @param s The state
  * @param scene Scene of the light

@@ -225,6 +225,17 @@ static bool box_gpu_atlas_renders(
     return result;
 }
 
+void box_gpu_atlas_side(
+    WGPURenderPassEncoder pass,
+    const box_render_shadow_tile_t *tile)
+{
+    bool before = tile->side == BOX_RENDER_SHADOW_BEFORE;
+
+    wgpuRenderPassEncoderSetViewport(pass, (float)tile->x, (float)tile->y,
+        (float)tile->size, (float)tile->size, before ? tile->split : 0.0f,
+        before ? 1.0f : tile->split);
+}
+
 /** Record the render pass that draws the casters of each tile of an atlas that renders, within
  * the viewport of the tile; a point light tile draws the casters of each octant, skipping an
  * octant without any. No pass when no tile renders.
@@ -302,9 +313,13 @@ static void box_gpu_atlas_pass(
             (float)tile->size, (float)tile->size, 0.0f, 1.0f);
         wgpuRenderPassEncoderSetScissorRect(pass, (uint32_t)tile->x, (uint32_t)tile->y,
             (uint32_t)tile->size, (uint32_t)tile->size);
-        if (!every) {
+        if (!every && tile->side != BOX_RENDER_SHADOW_BEYOND) {
             box_gpu_pass_bind_pipeline(pass, box_gpu_pipeline_render(gpu->shadows->clear));
             box_gpu_pass_draw(pass, 3, 1, 0, 0);
+        }
+
+        if (tile->side) {
+            box_gpu_atlas_side(pass, tile);
         }
 
         for (o = 0; o < (octahedral ? BOX_RENDER_SHADOW_OCTANTS : 1); o ++) {

@@ -176,6 +176,20 @@ bool box_lights_culled(
                 box_render_portal_lights_seen(l->portals, i, s->scene, center, radius, owner);
         }
     }
+
+    if (viewed && !seen) {
+        box_portal_light_t warped[BOX_PORTAL_LIGHT_WARPS];
+        int32_t k, warps = box_render_portal_lights_warped(l->portals, s->scene, center, radius,
+            owner, warped);
+        for (i = 0; i < count * warps && !seen; i ++) {
+            const box_light_cull_view_t *cv = ecs_vec_get_t(
+                &l->cull_views, box_light_cull_view_t, i / warps);
+            k = i % warps;
+            seen = cv->scene == s->scene && cv->rendered && box_render_portal_lights_warped_seen(
+                l->portals, i / warps, s->scene, &warped[k], center) &&
+                box_lights_cull_sees(cv, center, radius);
+        }
+    }
 done:
     return viewed && !seen;
 }

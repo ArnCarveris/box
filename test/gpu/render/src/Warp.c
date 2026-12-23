@@ -63,7 +63,8 @@
     "using box.text\n" \
     "using box.particle\n"
 
-/** The rooms, a bright lamp beside the opening in a and one in b */
+/** The rooms, a bright lamp beside the opening in a, behind its plane, and one in b, and the
+ * shaders of what the cases add */
 static const char *warp_rooms =
     WARP_USING
     "rooms {\n"
@@ -76,8 +77,11 @@ static const char *warp_rooms =
     "  green {\n"
     "    Position: {100, 1.5, 0.5}; Box: {18, 6, 0.2}; Rgb: {40, 200, 60}; (InSector, b)\n"
     "  }\n"
-    "  lamp_a { Position: {1.5, 2, 4}; PointLight: {intensity: 200, range: 20}; (InSector, a) }\n"
+    "  lamp_a { Position: {1.5, 2, 1.5}; PointLight: {intensity: 200, range: 20}; (InSector, a) }\n"
     "  lamp_b { Position: {102, 2.4, 4}; PointLight: {intensity: 60, range: 20}; (InSector, b) }\n"
+    "  solids { MeshShader: {surfaces: true} }\n"
+    "  panes { MeshShader: {blend: AlphaBlend} }\n"
+    "  glasses { MeshShader: {transmission: true} }\n"
     "}\n";
 
 /** The warp from ga in a to gb in b */
@@ -94,6 +98,59 @@ static const char *warp_ends =
     "  }\n"
     "}\n";
 
+/** Create a headless world with a view that renders into an image file of the temporary folder.
+ *
+ * @param file Image file
+ * @param rooms Script of the rooms
+ * @param room Name of the room the eye stands in, NULL for outdoors
+ * @param eye Where the eye stands
+ * @param pitch Its rotation about x
+ * @param yaw Its rotation about y, 0 to look along -z
+ * @return The world
+ */
+static ecs_world_t* warp_world_of(
+    const char *file,
+    const char *rooms,
+    const char *room,
+    const float *eye,
+    float pitch,
+    float yaw)
+{
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+
+    test_int(ecs_script_run(world, "rooms", rooms, NULL), 0);
+
+    ecs_entity_t c = ecs_new(world);
+    ecs_set(world, c, Position, {eye[0], eye[1], eye[2]});
+    ecs_set(world, c, Rotation, {pitch, yaw, 0});
+    if (room) {
+        ecs_add_pair(world, c, InSector, ecs_lookup(world, room));
+    }
+
+    ecs_set(world, c, Camera, {.fov = 40, .near_ = 0.05f, .far_ = 300});
+
+    ecs_entity_t view = ecs_entity(world, { .name = "eye" });
+    ecs_add(world, view, View);
+    View *v = ecs_get_mut(world, view, View);
+    v->camera = c;
+    v->clear = (ClearSettings){.enabled = true, .color = {0, 0, 0, 255}};
+    v->lighting.enabled = true;
+    v->culling.enabled = true;
+    v->culling.portals = true;
+    ecs_modified(world, view, View);
+
+    ecs_entity_t capture = ecs_entity(world, { .name = "capture" });
+    ecs_set(world, capture, Surface, {.width = WARP_WIDTH, .height = WARP_HEIGHT,
+        .write_to_file = ECS_CONST_CAST(char*, file), .resolution_scale = 1});
+
+    return world;
+}
+
 /** Create a headless world with the rooms and a view of them that renders into an image file of
  * the temporary folder.
  *
@@ -109,36 +166,7 @@ static ecs_world_t* warp_world(
     float x,
     float z)
 {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    ecs_singleton_modified(world, App);
-    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
-
-    test_int(ecs_script_run(world, "rooms", warp_rooms, NULL), 0);
-
-    ecs_entity_t c = ecs_new(world);
-    ecs_set(world, c, Position, {x, 1.2f, z});
-    ecs_set(world, c, Rotation, {0, 0, 0});
-    ecs_add_pair(world, c, InSector, ecs_lookup(world, room));
-    ecs_set(world, c, Camera, {.fov = 40, .near_ = 0.05f, .far_ = 300});
-
-    ecs_entity_t view = ecs_new(world);
-    ecs_add(world, view, View);
-    View *v = ecs_get_mut(world, view, View);
-    v->camera = c;
-    v->clear = (ClearSettings){.enabled = true, .color = {0, 0, 0, 255}};
-    v->lighting.enabled = true;
-    v->culling.enabled = true;
-    v->culling.portals = true;
-    ecs_modified(world, view, View);
-
-    ecs_entity_t capture = ecs_entity(world, { .name = "capture" });
-    ecs_set(world, capture, Surface, {.width = WARP_WIDTH, .height = WARP_HEIGHT,
-        .write_to_file = ECS_CONST_CAST(char*, file), .resolution_scale = 1});
-
-    return world;
+    return warp_world_of(file, warp_rooms, room, (vec3){x, 1.2f, z}, 0, 0);
 }
 
 /** Render WARP_SETTLE frames, the last into the image file, and load it.
@@ -317,14 +345,69 @@ void Warp_particles_match(void) {
         "    size: {1.2, 1.2}, color: {250, 120, 20}} } }\n");
 }
 
-void Warp_water_matches(void) {
-    // portals/warp
-    warp_matches(WARP_USING
+/** Render a pool outdoors, which is where water draws, as warp_through and warp_directly do.
+ *
+ * @param file Image file
+ * @param through Whether to look through the warp, else from where it takes the eye
+ * @param pool Whether the pool has water
+ * @return The RGBA pixels, freed with stbi_image_free
+ */
+static unsigned char* warp_water(
+    const char *file,
+    bool through,
+    bool pool)
+{
+    const char *rooms = WARP_USING
+        "rooms {\n"
+        "  a { Sector: {shape: [{-5, 0}, {5, 0}, {5, 11}, {-5, 11}], height: 3} }\n"
+        "  wall { Position: {100, 1.5, 0.5}; Box: {18, 6, 0.2}; Rgb: {40, 200, 60} }\n"
+        "  lamp { Position: {102, 2.4, 4}; PointLight: {intensity: 60, range: 20} }\n"
+        "  solids { MeshShader: {surfaces: true} }\n"
+        "  waters { MeshShader: {water: true} }\n"
+        "}\n";
+    const char *ends = WARP_USING
+        "rooms {\n"
+        "  ga {\n"
+        "    Position: {0, 1.2, 2}\n"
+        "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, -1}, front: rooms.a}\n"
+        "  }\n"
+        "  gb {\n"
+        "    Position: {100, 1.2, 5}\n"
+        "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, 1}, link: ga}\n"
+        "  }\n"
+        "}\n";
+    const char *water = WARP_USING
         "rooms { pool { Position: {100, 0.7, 2.5}; Rotation: {-1.5708, 0, 0}; Quad: {4, 3}\n"
-        "  PbrMaterial: {roughness: 0.05}; (InSector, rooms.b)\n"
+        "  PbrMaterial: {roughness: 0.05}\n"
         "  Water: {shallow_color: {40, 120, 160}, deep_color: {10, 40, 80}, depth: 1,\n"
         "    visibility: 2, absorption: {200, 150, 120}, refraction: 0.05,\n"
-        "    foam_color: {255, 255, 255}, foam_width: 0, foam_scale: 1} } }\n");
+        "    foam_color: {255, 255, 255}, foam_width: 0, foam_scale: 1} } }\n";
+    vec3 eye = { through ? 0 : 100, 1.2f, through ? 8 : 11 };
+    ecs_world_t *world = warp_world_of(file, rooms, through ? "rooms.a" : NULL, eye, 0, 0);
+    if (through) {
+        test_int(ecs_script_run(world, "ends", ends, NULL), 0);
+    }
+
+    if (pool) {
+        test_int(ecs_script_run(world, "water", water, NULL), 0);
+    }
+
+    return warp_frame(world, file);
+}
+
+void Warp_water_matches(void) {
+    // portals/warp
+    unsigned char *plain = warp_water("warp_plain.png", false, false);
+    unsigned char *direct = warp_water("warp_direct.png", false, true);
+    unsigned char *through = warp_water("warp_through.png", true, true);
+    int32_t shows = warp_differ(plain, direct), differ = warp_differ(direct, through);
+    printf("changes %d pixels, %d differ through the warp\n", shows, differ);
+    test_assert(shows >= WARP_SHOWS);
+    test_assert(differ <= WARP_EDGES);
+
+    stbi_image_free(plain);
+    stbi_image_free(direct);
+    stbi_image_free(through);
 }
 
 void Warp_fog_volume_matches(void) {
@@ -600,4 +683,347 @@ void Warp_capture_of_view(void) {
 void Warp_capture_without_view(void) {
     // portals/warp
     warp_captures(false);
+}
+
+/** Rooms lit by a lamp of the other side: hall holds the lamp behind the opening at z 2, lit lies
+ * before it down to z -10, and the closet with a lamp of its own is behind a door of the hall at
+ * z 8. In warp_lit_far lit is that room again, a quarter turn about y and 100 away */
+static const char *warp_lit_hall =
+    WARP_USING
+    "rooms {\n"
+    "  hall { Sector: {shape: [{-5, 2}, {5, 2}, {5, 8}, {-5, 8}], height: 3} }\n"
+    "  closet { Sector: {shape: [{-5, 8}, {5, 8}, {5, 16}, {-5, 16}], height: 3} }\n"
+    "  door {\n"
+    "    Position: {0, 1.2, 8}\n"
+    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, 1}, front: hall, back: closet}\n"
+    "  }\n"
+    "}\n";
+
+/** What stands in lit, before the opening */
+#define WARP_LIT_THINGS \
+    "    floor { Position: {0, -0.1, -4}; Box: {10, 0.2, 12}; Rgb: {220, 220, 220}\n" \
+    "      (InSector, rooms.lit) }\n" \
+    "    wall { Position: {0, 1.5, -9}; Box: {10, 3, 0.2}; Rgb: {220, 220, 220}\n" \
+    "      (InSector, rooms.lit) }\n"
+
+/** The opening as a plain portal, its front to be written into it */
+static const char *warp_lit_near =
+    "rooms {\n"
+    "  lit { Sector: {shape: [{-5, -10}, {5, -10}, {5, 2}, {-5, 2}], height: 3} }\n"
+    "  opening {\n"
+    "    Position: {0, 1.2, 2}\n"
+    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, -1}, %s back: lit}\n"
+    "  }\n"
+    "  place {\n"
+    WARP_LIT_THINGS
+    "  }\n"
+    "}\n";
+
+/** The opening as a warp, its front to be written into it */
+static const char *warp_lit_far =
+    "rooms {\n"
+    "  lit { Sector: {shape: [{90, -5}, {102, -5}, {102, 5}, {90, 5}], height: 3} }\n"
+    "  place {\n"
+    "    Position: {100, 0, 0}; Rotation: {0, 1.5707963, 0}\n"
+    WARP_LIT_THINGS
+    "    end {\n"
+    "      Position: {0, 1.2, 2}\n"
+    "      VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, 1}, front: rooms.lit}\n"
+    "    }\n"
+    "  }\n"
+    "  opening {\n"
+    "    Position: {0, 1.2, 2}\n"
+    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, -1}, %s\n"
+    "      link: place.end}\n"
+    "  }\n"
+    "}\n";
+
+/** Render what a light behind the opening lights in lit, seen from beside the opening.
+ *
+ * @param file Image file
+ * @param warp The opening is a warp
+ * @param outdoors The opening leads outdoors, there is no hall
+ * @param hall What is in the hall and the closet, such as the lamp
+ * @param place What is before the opening, in place, NULL for nothing
+ * @return The RGBA pixels, freed with stbi_image_free
+ */
+static unsigned char* warp_lit_from(
+    const char *file,
+    bool warp,
+    bool outdoors,
+    const char *hall,
+    const char *place)
+{
+    ecs_os_init();
+    char *rooms = flecs_asprintf(warp ? warp_lit_far : warp_lit_near,
+        outdoors ? "" : "front: hall,");
+    char *all = flecs_asprintf("%s%s", outdoors ? WARP_USING : warp_lit_hall, rooms);
+    ecs_world_t *world = warp ? warp_world_of(file, all, "rooms.lit", (vec3){101, 2.2f, 0}, -0.3f,
+        1.5707963f) : warp_world_of(file, all, "rooms.lit", (vec3){0, 2.2f, 1}, -0.3f, 0);
+
+    ecs_os_free(all);
+    ecs_os_free(rooms);
+    ecs_get_mut(world, ecs_lookup(world, "eye"), View)->shadows.enabled = true;
+    ecs_singleton_set(world, Scene, {.punctual_shadows = true});
+    test_int(ecs_script_run(world, "lights", hall, NULL), 0);
+    if (place) {
+        test_int(ecs_script_run(world, "more", place, NULL), 0);
+    }
+
+    return warp_frame(world, file);
+}
+
+/** Render what a lamp of the hall lights in lit (warp_lit_from).
+ *
+ * @param file Image file
+ * @param warp The opening is a warp
+ * @param hall What is in the hall and the closet, such as the lamp
+ * @param place What is before the opening, in place, NULL for nothing
+ * @return The RGBA pixels, freed with stbi_image_free
+ */
+static unsigned char* warp_lit(
+    const char *file,
+    bool warp,
+    const char *hall,
+    const char *place)
+{
+    return warp_lit_from(file, warp, false, hall, place);
+}
+
+/** Count the pixels of two images that differ by more than a difference.
+ *
+ * @param a An image
+ * @param b Another
+ * @param least The difference
+ * @return The pixels
+ */
+static int32_t warp_lit_differ(
+    const unsigned char *a,
+    const unsigned char *b,
+    int32_t least)
+{
+    int32_t i, result = 0;
+    for (i = 0; i < WARP_WIDTH * WARP_HEIGHT; i ++) {
+        result += abs(a[i * 4 + 1] - b[i * 4 + 1]) > least;
+    }
+
+    return result;
+}
+
+/** Test that light comes through a plain portal, and the same through a warp. Frees the images.
+ *
+ * @param dark The image without the light
+ * @param plain The image with it behind a plain portal
+ * @param warp The image with it behind a warp
+ * @param edges Pixels that may differ
+ */
+static void warp_lights_match(
+    unsigned char *dark,
+    unsigned char *plain,
+    unsigned char *warp,
+    int32_t edges)
+{
+    int32_t lit = warp_lit_differ(dark, plain, 24), differ = warp_lit_differ(plain, warp, 8);
+    printf("lights %d pixels, %d differ through the warp\n", lit, differ);
+    test_assert(lit >= 1000);
+    test_assert(differ <= edges);
+
+    stbi_image_free(dark);
+    stbi_image_free(plain);
+    stbi_image_free(warp);
+}
+
+/** Test that lamps light the same through a warp as through a plain portal, and that they do.
+ *
+ * @param hall What is in the hall and the closet
+ * @param place What is before the opening, in place, NULL for nothing
+ * @param edges Pixels that may differ, such as those of the edge of a shadow
+ */
+static void warp_lights(
+    const char *hall,
+    const char *place,
+    int32_t edges)
+{
+    warp_lights_match(warp_lit("warp_dark.png", true, "", place),
+        warp_lit("warp_lit_plain.png", false, hall, place),
+        warp_lit("warp_lit.png", true, hall, place), edges);
+}
+
+void Warp_lamp_lights(void) {
+    // portals/warp
+    warp_lights(WARP_USING
+        "rooms { lamp { Position: {0.6, 2, 4.5}; PointLight: {intensity: 60, range: 20}\n"
+        "  (InSector, rooms.hall) } }\n", NULL, 40);
+}
+
+void Warp_spot_lights(void) {
+    // portals/warp
+    /* The cone turns with the warp */
+    warp_lights(WARP_USING
+        "rooms { lamp { Position: {1, 2.2, 5}; Rotation: {0.3, 3.4, 0}\n"
+        "  SpotLight: {intensity: 90, range: 20, inner_angle: 12, outer_angle: 20}\n"
+        "  (InSector, rooms.hall) } }\n", NULL, 40);
+}
+
+void Warp_lamp_behind_door(void) {
+    // portals/warp
+    /* A door and then the warp: the light passes both */
+    warp_lights(WARP_USING
+        "rooms { lamp { Position: {0.2, 1.6, 9.5}; PointLight: {intensity: 200, range: 30}\n"
+        "  (InSector, rooms.closet) } }\n", NULL, 40);
+}
+
+void Warp_lamp_shut(void) {
+    // portals/warp
+    unsigned char *dark = warp_lit("warp_dark.png", true, "", NULL);
+    unsigned char *shut = warp_lit("warp_shut.png", true, WARP_USING
+        "rooms {\n"
+        "  lamp { Position: {0.6, 2, 4.5}; PointLight: {intensity: 60, range: 20}\n"
+        "    (InSector, rooms.hall) }\n"
+        "  opening { VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, -1},\n"
+        "    front: rooms.hall, link: rooms.place.end, open: 0} }\n"
+        "}\n", NULL);
+    test_int(warp_lit_differ(dark, shut, 0), 0);
+    stbi_image_free(dark);
+    stbi_image_free(shut);
+}
+
+/** A lamp in the hall whose shadows are on or off */
+#define WARP_LIT_LAMP(shadows) \
+    WARP_USING \
+    "rooms { lamp { Position: {0.6, 2, 6}\n" \
+    "  PointLight: {intensity: 60, range: 20, shadows: " shadows "}\n" \
+    "  (InSector, rooms.hall) } }\n"
+
+/** Test that a box throws the shadow a lamp of the hall gives it, the same through a warp as
+ * through a plain portal, but for its edge: the tile of a point lamp spreads over the whole sphere,
+ * that of the warp just over the opening, so its edge is sharper.
+ *
+ * @param box The box, a script appended to the lamp
+ * @param place What is before the opening, in place, NULL for nothing
+ */
+static void warp_shadows(
+    const char *box,
+    const char *place)
+{
+    ecs_os_init();
+    char *with = flecs_asprintf("%s%s", WARP_LIT_LAMP("true"), box);
+    char *without = flecs_asprintf("%s%s", WARP_LIT_LAMP("false"), box);
+    unsigned char *lit = warp_lit("warp_unshadowed.png", true, without, place);
+    unsigned char *shadow = warp_lit("warp_shadowed.png", true, with, place);
+    int32_t differ = warp_lit_differ(lit, shadow, 24);
+    printf("shadow %d pixels\n", differ);
+    test_assert(differ >= 200);
+    warp_lights(with, place, 700);
+
+    stbi_image_free(lit);
+    stbi_image_free(shadow);
+    ecs_os_free(with);
+    ecs_os_free(without);
+}
+
+void Warp_shadow_before(void) {
+    // portals/warp
+    /* A box on the lamp's side, between the lamp and the opening */
+    warp_shadows("rooms { box { Position: {0.2, 1.5, 3.5}; Box: {0.5, 0.5, 0.5}\n"
+        "  Rgb: {200, 200, 200}; (InSector, rooms.hall) } }\n", NULL);
+}
+
+void Warp_shadow_beyond(void) {
+    // portals/warp
+    /* A box on the side the light comes out on */
+    warp_shadows("", WARP_USING
+        "rooms { place { box { Position: {-0.3, 0.6, -2}; Box: {0.6, 1.2, 0.6}\n"
+        "  Rgb: {200, 200, 200}; (InSector, rooms.lit) } } }\n");
+}
+
+void Warp_shadow_behind_none(void) {
+    // portals/warp
+    /* What stands behind the opening on the far side is not on the way of the light */
+    unsigned char *lit = warp_lit("warp_lit.png", true, WARP_LIT_LAMP("true"), NULL);
+    unsigned char *behind = warp_lit("warp_behind.png", true, WARP_LIT_LAMP("true"),
+        WARP_USING
+        "rooms { place { back { Position: {0, 1.5, 3}; Box: {10, 3, 0.2}; Rgb: {200, 200, 200}\n"
+        "  (InSector, rooms.lit) } } }\n");
+    int32_t differ = warp_lit_differ(lit, behind, 4);
+    printf("behind %d pixels\n", differ);
+    test_assert(differ <= 40);
+
+    stbi_image_free(lit);
+    stbi_image_free(behind);
+}
+
+/** A sun that shines through the opening onto the floor of lit, closed by the caller */
+#define WARP_LIT_SUN \
+    "  sun { DirectionalLight: {intensity: 3}; Rotation: {0.3, 3.3, 0}\n"
+
+/** That sun outdoors */
+static const char *warp_lit_outdoors =
+    WARP_USING
+    "rooms {\n"
+    WARP_LIT_SUN
+    "  }\n"
+    "}\n";
+
+/** The hall as a place apart that is lit by that sun, and another one outdoors */
+#define WARP_LIT_PLACE(sun) \
+    WARP_USING \
+    "rooms {\n" \
+    "  hall { Sector: {shape: [{-5, 2}, {5, 2}, {5, 8}, {-5, 8}], height: 3,\n" \
+    "    apart: true, sun: " sun "} }\n" \
+    WARP_LIT_SUN \
+    "    (InSector, rooms.hall)\n" \
+    "  }\n" \
+    "  other { DirectionalLight: {intensity: 9}; Rotation: {0.3, 2.8, 0}; Rgb: {255, 0, 0} }\n" \
+    "}\n"
+
+/** A box before and one behind the opening, in the way of the sun */
+#define WARP_LIT_SUN_BOX \
+    "rooms { box { Position: {0.4, 1.9, 3.5}; Box: {0.5, 0.5, 0.5}; Rgb: {200, 200, 200} } }\n"
+#define WARP_LIT_SUN_BOX_BEYOND \
+    WARP_USING \
+    "rooms { place { box { Position: {-0.9, 0.4, -2.4}; Box: {0.4, 0.8, 0.4}\n" \
+    "  Rgb: {200, 200, 200}; (InSector, rooms.lit) } } }\n"
+
+void Warp_sun_outdoors(void) {
+    // portals/warp
+    warp_lights_match(warp_lit("warp_dark.png", true, "", NULL),
+        warp_lit_from("warp_sun_plain.png", false, true, warp_lit_outdoors, NULL),
+        warp_lit_from("warp_sun.png", true, true, warp_lit_outdoors, NULL), 250);
+}
+
+void Warp_sun_of_place(void) {
+    // portals/warp
+    /* The sun of the place the warp leads to comes in, not the red one outdoors */
+    warp_lights_match(warp_lit("warp_dark.png", true, "", NULL),
+        warp_lit_from("warp_sun_plain.png", false, true, warp_lit_outdoors, NULL),
+        warp_lit("warp_sun.png", true, WARP_LIT_PLACE("1"), NULL), 250);
+}
+
+void Warp_sun_none(void) {
+    // portals/warp
+    unsigned char *dark = warp_lit("warp_dark.png", true, "", NULL);
+    unsigned char *none = warp_lit("warp_none.png", true, WARP_LIT_PLACE("0"), NULL);
+    test_int(warp_lit_differ(dark, none, 0), 0);
+    stbi_image_free(dark);
+    stbi_image_free(none);
+}
+
+void Warp_sun_shadows(void) {
+    // portals/warp
+    /* A box on either side of the opening */
+    ecs_os_init();
+    char *boxed = flecs_asprintf("%s%s", warp_lit_outdoors, WARP_LIT_SUN_BOX);
+    unsigned char *lit = warp_lit_from("warp_sun.png", true, true, warp_lit_outdoors, NULL);
+    unsigned char *before = warp_lit_from("warp_sun_before.png", true, true, boxed, NULL);
+    int32_t differ = warp_lit_differ(lit, before, 24);
+    printf("shadow %d pixels\n", differ);
+    test_assert(differ >= 300);
+    warp_lights_match(warp_lit("warp_dark.png", true, "", WARP_LIT_SUN_BOX_BEYOND),
+        warp_lit_from("warp_sun_plain.png", false, true, boxed, WARP_LIT_SUN_BOX_BEYOND),
+        warp_lit_from("warp_sun_both.png", true, true, boxed, WARP_LIT_SUN_BOX_BEYOND), 500);
+
+    stbi_image_free(lit);
+    stbi_image_free(before);
+    ecs_os_free(boxed);
 }

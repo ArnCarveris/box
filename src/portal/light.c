@@ -36,9 +36,13 @@ typedef struct box_portal_walk_t {
 /** A run of openings from the side a light comes from, the one into the sector last */
 typedef struct box_portal_path_t {
     int32_t count;                            /**< Openings */
+    int32_t via;                              /**< Index plus one of the warp end among them, 0
+                                               *   for none */
     int32_t portals[BOX_PORTAL_LIGHT_DEPTH];  /**< Indices of their portals */
     float far[BOX_PORTAL_LIGHT_DEPTH];        /**< Side of each plane the light comes from: 1
                                                *   along the normal, -1 against it */
+    box_portal_aperture_t apertures[BOX_PORTAL_LIGHT_DEPTH]; /**< The openings, those before the
+                                               *   warp taken through it */
 } box_portal_path_t;
 
 /** Shrink the opening of a portal to the part its cover left clear: a partly open portal is
@@ -234,9 +238,9 @@ static void box_portal_light_keep(
         glm_vec3_one(t->pass);
 
         for (k = 0; k < path->count; k ++) {
-            const box_portal_aperture_t *a = &w->apertures[path->portals[k]];
             t->portals[k] = path->portals[k];
-            glm_vec3_mul(t->pass, ECS_CONST_CAST(float*, a->pass), t->pass);
+            t->apertures[k] = path->apertures[k];
+            glm_vec3_mul(t->pass, t->apertures[k].pass, t->pass);
         }
     }
 }
@@ -253,20 +257,19 @@ static void box_portal_light_lights(
     int32_t sector,
     const box_portal_path_t *path)
 {
-    const box_portal_aperture_t *last = &w->apertures[path->portals[path->count - 1]];
-    float near = box_portal_light_near(w, last);
+    float near = box_portal_light_near(w, &path->apertures[path->count - 1]);
     int32_t i, k;
 
     for (i = 0; i < w->light_count; i ++) {
         const box_portal_light_t *l = &w->lights[i];
         float weight = l->intensity * near;
 
-        if (l->sector != sector || l->range <= 0) {
+        if (l->sector != sector || l->via != path->via || l->range <= 0) {
             continue;
         }
 
         for (k = 0; k < path->count && weight > 0; k ++) {
-            const box_portal_aperture_t *a = &w->apertures[path->portals[k]];
+            const box_portal_aperture_t *a = &path->apertures[k];
             vec3 d;
             float reach = box_portal_light_reach(l->position, a);
 
@@ -300,24 +303,119 @@ static void box_portal_light_sun(
     int32_t k;
 
     for (k = 0; k < path->count && shines; k ++) {
-        const box_portal_aperture_t *a = &w->apertures[path->portals[k]];
+        const box_portal_aperture_t *a = &path->apertures[k];
         shines = glm_vec3_dot(ECS_CONST_CAST(float*, w->sun),
             ECS_CONST_CAST(float*, a->normal)) * path->far[k] > BOX_PORTAL_SUN_GRAZE;
     }
 
     if (shines && path->count > 1) {
-        shines = box_portal_light_beam(&w->apertures[path->portals[0]], w->sun,
-            &w->apertures[path->portals[1]]);
+        shines = box_portal_light_beam(&path->apertures[0], w->sun, &path->apertures[1]);
     }
 
     if (shines) {
         box_portal_light_keep(w, path, -1, BOX_PORTAL_SUN_WEIGHT *
-            box_portal_light_near(w, &w->apertures[path->portals[path->count - 1]]));
+            box_portal_light_near(w, &path->apertures[path->count - 1]));
     }
 }
 
-/** Walk out from a sector through its open portals, keeping the lights of the sectors behind them
- * and the sun.
+/** Take an opening through a warp.
+ *
+ * @param warp The transform of the warp
+ * @param a The opening, updated
+ */
+static void box_portal_aperture_warp(
+    const box_portal_warp_t *warp,
+    box_portal_aperture_t *a)
+{
+    dvec3 center = { a->center[0], a->center[1], a->center[2] };
+    int32_t i;
+
+    box_portal_warp_point(warp, center, center);
+    for (i = 0; i < 3; i ++) {
+        a->center[i] = (float)center[i];
+    }
+
+    box_portal_warp_vector(warp, a->right, a->right);
+    box_portal_warp_vector(warp, a->up, a->up);
+    box_portal_warp_vector(warp, a->normal, a->normal);
+}
+
+box_portal_aperture_t box_portal_light_opening(
+    const box_portal_index_t *index,
+    const box_portal_aperture_t *apertures,
+    int32_t portal)
+{
+    const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
+    int32_t link = portals[portal].link;
+    box_portal_aperture_t result = apertures[portal];
+
+    if (portals[link].open < portals[portal].open) {
+        result = apertures[link];
+        box_portal_aperture_warp(&portals[link].warp, &result);
+        glm_vec3_negate(result.normal);
+    }
+
+    result.open = apertures[portal].open && apertures[link].open;
+
+    return result;
+}
+
+static void box_portal_light_walk(
+    box_portal_walk_t *w,
+    int32_t sector,
+    const box_portal_path_t *path,
+    int32_t from);
+
+/** Step from a sector out through an open portal: keep the lights behind it and the sun, and walk
+ * on from there.
+ *
+ * @param w The walk
+ * @param across The sector behind the portal
+ * @param portal The portal
+ * @param opening Its opening
+ * @param far Side of its plane the light comes from
+ * @param path The openings that led to it
+ * @param via The via of the lights from there
+ */
+static void box_portal_light_step(
+    box_portal_walk_t *w,
+    int32_t across,
+    int32_t portal,
+    const box_portal_aperture_t *opening,
+    float far,
+    const box_portal_path_t *path,
+    int32_t via)
+{
+    box_portal_path_t next;
+    int32_t k;
+
+    next.count = path->count + 1;
+    next.via = via;
+    next.portals[0] = portal;
+    next.far[0] = far;
+    next.apertures[0] = *opening;
+
+    for (k = 0; k < path->count; k ++) {
+        next.portals[k + 1] = path->portals[k];
+        next.far[k + 1] = path->far[k];
+        next.apertures[k + 1] = path->apertures[k];
+    }
+
+    if (across == 0 && !via) {
+        box_portal_light_sun(w, &next);
+    }
+
+    box_portal_light_lights(w, across, &next);
+
+    if (next.count < BOX_PORTAL_LIGHT_DEPTH) {
+        box_portal_light_walk(w, across, &next, portal);
+    }
+}
+
+/** Walk out from a sector through its open portals and warps, keeping the lights of the sectors
+ * behind them and the sun.
+ *
+ * shortcut: a light passes one warp, walk on past a second when places in a row need it.
  *
  * @param w The walk
  * @param sector The sector to walk out of
@@ -330,40 +428,42 @@ static void box_portal_light_walk(
     const box_portal_path_t *path,
     int32_t from)
 {
+    const box_portal_portal_t *portals = ecs_vec_first_t(&w->index->portals, box_portal_portal_t);
     box_portal_links_t a = box_portal_sector_links(w->index, sector);
     const int32_t *links = ecs_vec_first_t(&w->index->links, int32_t);
-    int32_t i, k;
+    int32_t i, count = path->via ? 0 : ecs_vec_count(&w->index->portals);
 
     for (i = 0; i < a.count; i ++) {
         int32_t portal = links[a.first + i];
-        const box_portal_portal_t *p = ecs_vec_get_t(
-            &w->index->portals, box_portal_portal_t, portal);
+        const box_portal_portal_t *p = &portals[portal];
         int32_t across = p->front == sector ? p->back : p->front;
-        box_portal_path_t next;
+        box_portal_aperture_t opening = w->apertures[portal];
 
-        if (across == w->sector || across == sector || portal == from ||
-            !w->apertures[portal].open)
+        if ((across == w->sector && !path->via) || across == sector || portal == from ||
+            !opening.open)
         {
             continue;
         }
 
-        next.count = path->count + 1;
-        next.portals[0] = portal;
-        next.far[0] = p->back == across ? 1.0f : -1.0f;
-
-        for (k = 0; k < path->count; k ++) {
-            next.portals[k + 1] = path->portals[k];
-            next.far[k + 1] = path->far[k];
+        if (path->via) {
+            box_portal_aperture_warp(box_portal_light_warp(w->index, path->via), &opening);
         }
 
-        if (across == 0) {
-            box_portal_light_sun(w, &next);
+        box_portal_light_step(w, across, portal, &opening, p->back == across ? 1.0f : -1.0f,
+            path, path->via);
+    }
+
+    for (i = 0; i < count; i ++) {
+        const box_portal_portal_t *p = &portals[i];
+        box_portal_aperture_t opening;
+
+        if (p->link < 0 || p->front != sector) {
+            continue;
         }
 
-        box_portal_light_lights(w, across, &next);
-
-        if (next.count < BOX_PORTAL_LIGHT_DEPTH) {
-            box_portal_light_walk(w, across, &next, portal);
+        opening = box_portal_light_opening(w->index, w->apertures, i);
+        if (opening.open) {
+            box_portal_light_step(w, p->back, i, &opening, 1.0f, path, i + 1);
         }
     }
 }
@@ -418,6 +518,26 @@ int32_t box_portal_through(
     return w.count;
 }
 
+/** Check whether a light reaches an opening within its range from one side.
+ *
+ * @param light The light
+ * @param a The opening
+ * @param side Side the light passes it to: 1 along its normal, -1 against it
+ * @return Whether it reaches it
+ */
+static bool box_portal_light_enters(
+    const box_portal_light_t *light,
+    const box_portal_aperture_t *a,
+    float side)
+{
+    vec3 d;
+
+    glm_vec3_sub(ECS_CONST_CAST(float*, light->position), ECS_CONST_CAST(float*, a->center), d);
+
+    return glm_vec3_dot(d, ECS_CONST_CAST(float*, a->normal)) * side <= 0 &&
+        box_portal_light_reach(light->position, a) < light->range;
+}
+
 /** Find the sector a light shines into through a portal of the sector it is in.
  *
  * @param index The index
@@ -440,24 +560,118 @@ static int32_t box_portal_light_passes(
     const box_portal_portal_t *p = ecs_vec_get_t(&index->portals, box_portal_portal_t, portal);
     const box_portal_aperture_t *x = &apertures[portal];
     int32_t across = p->front == sector ? p->back : p->front;
-    float side = p->back == across ? 1.0f : -1.0f;
-    int32_t result = -1;
-    vec3 d;
+    bool passes = portal != from && across != sector && x->open &&
+        box_portal_light_enters(light, x, p->back == across ? 1.0f : -1.0f);
 
-    if (portal == from || across == sector || !x->open) {
-        goto done;
+    return passes ? across : -1;
+}
+
+const box_portal_warp_t* box_portal_light_warp(
+    const box_portal_index_t *index,
+    int32_t via)
+{
+    const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
+
+    return &portals[portals[via - 1].link].warp;
+}
+
+/** Check whether a light reaches an end of a warp that is open at both, from its own sector or
+ * through one open portal of it.
+ *
+ * @param index The index
+ * @param openings The openings of its portals
+ * @param light The light
+ * @param warp The end
+ * @return Whether it reaches it
+ */
+static bool box_portal_light_reaches_warp(
+    const box_portal_index_t *index,
+    const box_portal_aperture_t *openings,
+    const box_portal_light_t *light,
+    int32_t warp)
+{
+    const box_portal_portal_t *p = ecs_vec_get_t(&index->portals, box_portal_portal_t, warp);
+    const int32_t *links = ecs_vec_first_t(&index->links, int32_t);
+    box_portal_links_t a = box_portal_sector_links(index, light->sector);
+    bool lit = p->link >= 0 && openings[warp].open && openings[p->link].open &&
+        box_portal_light_enters(light, &openings[warp], 1.0f);
+    bool result = lit && p->front == light->sector;
+    int32_t k;
+
+    for (k = 0; k < a.count && lit && !result; k ++) {
+        result = box_portal_light_passes(index, openings, light, light->sector, -1,
+            links[a.first + k]) == p->front;
     }
 
-    glm_vec3_sub(ECS_CONST_CAST(float*, light->position), ECS_CONST_CAST(float*, x->center), d);
-    if (glm_vec3_dot(d, ECS_CONST_CAST(float*, x->normal)) * side > 0 ||
-        box_portal_light_reach(light->position, x) >= light->range)
-    {
-        goto done;
+    return result;
+}
+
+/** Take a light through a warp.
+ *
+ * @param p The end it shines into
+ * @param light The light
+ * @param out Receives the light behind the other end
+ */
+static void box_portal_light_take(
+    const box_portal_portal_t *p,
+    const box_portal_light_t *light,
+    box_portal_light_t *out)
+{
+    dvec3 at = { light->position[0], light->position[1], light->position[2] };
+    int32_t k;
+
+    box_portal_warp_point(&p->warp, at, at);
+    *out = *light;
+    out->via = p->link + 1;
+    for (k = 0; k < 3; k ++) {
+        out->position[k] = (float)at[k];
+    }
+}
+
+bool box_portal_sun_warped(
+    const box_portal_index_t *index,
+    const ecs_vec_t *apertures,
+    int32_t warp,
+    int32_t sector,
+    const float *sun,
+    box_portal_light_t *out)
+{
+    const box_portal_portal_t *p = ecs_vec_get_t(&index->portals, box_portal_portal_t, warp);
+    const box_portal_aperture_t *openings = ecs_vec_first_t(apertures, box_portal_aperture_t);
+    box_portal_light_t light = { .range = BOX_PORTAL_SUN_RANGE, .sector = sector,
+        .sun = true };
+    bool result;
+
+    glm_vec3_copy(ECS_CONST_CAST(float*, openings[warp].center), light.position);
+    glm_vec3_muladds(ECS_CONST_CAST(float*, sun), BOX_PORTAL_SUN_FAR, light.position);
+    result = box_portal_light_reaches_warp(index, openings, &light, warp);
+    if (result) {
+        box_portal_light_take(p, &light, out);
     }
 
-    result = across;
+    return result;
+}
 
-done:
+int32_t box_portal_light_warped(
+    const box_portal_index_t *index,
+    const ecs_vec_t *apertures,
+    const box_portal_light_t *light,
+    box_portal_light_t *out,
+    int32_t max)
+{
+    const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
+    const box_portal_aperture_t *openings = ecs_vec_first_t(apertures, box_portal_aperture_t);
+    bool known = light->sector >= 0 && light->sector < ecs_vec_count(&index->sector->sectors) &&
+        ecs_vec_count(apertures) == ecs_vec_count(&index->portals);
+    int32_t i, result = 0, count = known ? ecs_vec_count(&index->portals) : 0;
+
+    for (i = 0; i < count && result < max; i ++) {
+        if (box_portal_light_reaches_warp(index, openings, light, i)) {
+            box_portal_light_take(&portals[i], light, &out[result]);
+            result ++;
+        }
+    }
+
     return result;
 }
 

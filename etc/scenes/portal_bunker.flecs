@@ -150,7 +150,8 @@ Bunker bunker(
 
 $ {
   box.app.FpsTarget: {60}
-  Scene: {environment: true, aerial_perspective: true, reflections: true,
+  // punctual_shadows: the sun that shines through a gate casts its shadows from such a tile
+  Scene: {environment: true, aerial_perspective: true, reflections: true, punctual_shadows: true,
     terrain: {texture_blend: true}}
 }
 

@@ -9,6 +9,7 @@
 
 #include "render.h"
 #include "packet_light.h"
+#include "portal_lights.h"
 
 /** A cascade fitted to a slice of the view frustum */
 typedef struct box_render_cascade_t {
@@ -27,6 +28,7 @@ typedef struct box_render_shadow_request_t {
     ecs_entity_t light;     /**< Entity of the light, which breaks ties */
     int32_t size;           /**< Tile edge it asks for, a power of two */
     float distance;         /**< Distance from the nearest camera to its range sphere, 0 inside */
+    bool warped;            /**< Its light passes a warp and takes two tiles, both at its place */
 } box_render_shadow_request_t;
 
 /** A request as the allocation orders it */
@@ -262,8 +264,9 @@ int32_t box_render_shadow_request_size(
 /** Allocate the tiles of the lights of a shadow atlas.
  *
  * Lights are taken nearest first, then larger request, then lower entity; at most
- * BOX_RENDER_SHADOW_TILES of them. Each gets the largest power of two up to its request that
- * fits in the area still free, at least min_tile, else no tile.
+ * BOX_RENDER_SHADOW_TILES of them, a warped one counted twice, and BOX_RENDER_SHADOW_WARPED of
+ * those. Each gets the largest power of two up to its request that fits in the area still free, at
+ * least min_tile, else no tile.
  *
  * Tiles are then placed by size (largest first), then entity, in quadtree (Morton) order, which
  * fits whenever their area does and depends only on the set of lights and their sizes.
@@ -304,6 +307,45 @@ void box_render_shadow_spot(
     const box_render_shadow_place_t *place,
     int32_t resolution,
     box_render_shadow_record_t *out);
+
+/** Write the tile record of a light that shines through an opening: the reversed Z perspective
+ * square to the opening, just around it, whatever the light is.
+ *
+ * @param position World position of the light
+ * @param opening The opening, before the light
+ * @param range Range of the light
+ * @param place The tile, with a size
+ * @param resolution Edge of the atlas in texels
+ * @param out Receives the record
+ * @return Distance of the opening along the axis of the tile, 0 without a record when the light is
+ * too close to its plane
+ */
+float box_render_shadow_opening(
+    const float *position,
+    const box_render_portal_opening_t *opening,
+    float range,
+    const box_render_shadow_place_t *place,
+    int32_t resolution,
+    box_render_shadow_record_t *out);
+
+/** Set the side of a warp whose casters a tile of its record holds: its matrix and its split.
+ *
+ * Its depth goes from 1 at its near to 0 at its far plane, one of which is the opening. Within its
+ * part of the depth, split by the viewport, that is the depth of the record, as both go by the
+ * reciprocal of the distance.
+ *
+ * @param record The record (box_render_shadow_opening)
+ * @param distance Distance of the opening along its axis
+ * @param opening The opening, whose warp takes the casters of the lamp's side to its light
+ * @param side The side, not BOX_RENDER_SHADOW_WHOLE
+ * @param tile The tile, updated
+ */
+void box_render_shadow_side(
+    const box_render_shadow_record_t *record,
+    float distance,
+    const box_render_portal_opening_t *opening,
+    box_render_shadow_side_t side,
+    box_render_shadow_tile_t *tile);
 
 /** Get the near plane of the shadow tile of a spot or a point light.
  *

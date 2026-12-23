@@ -124,7 +124,7 @@ fn lights_direct(s: Surface, v: vec3f, world: vec3f, cluster: u32, sides: u32,
         if (i >= portal) {
             through = sector_through_record(i - portal);
             let found = sector_through_light(through);
-            if (found < 0 || u32(found) >= view.lights.y) {
+            if (found < 0 || u32(found) >= arrayLength(&lights)) {
                 continue;
             }
             index = u32(found);

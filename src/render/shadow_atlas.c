@@ -28,6 +28,15 @@
 /** Tangent of the half field of view of an octant of a point light tile, sqrt(6) */
 #define BOX_SHADOW_OCTAHEDRAL_TANGENT (2.4494897427831781f)
 
+/** Nearest an opening may be to a light along its normal to get a tile through it */
+#define BOX_SHADOW_OPENING_NEAR (0.02f)
+
+/** Distance before the opening from which such a tile holds casters, for a light far away */
+#define BOX_SHADOW_OPENING_DEPTH (200.0f)
+
+/** Room of such a tile around its opening, so that its frame lies in it */
+#define BOX_SHADOW_OPENING_AROUND (0.05f)
+
 /** Round a value down to a power of two.
  *
  * @param value The value
@@ -147,7 +156,7 @@ int32_t box_render_shadow_allocate(
     ecs_vec_init_t(NULL, &local, box_render_shadow_order_t, 0);
     ecs_vec_t *vec = scratch ? scratch : &local;
     int64_t left = (int64_t)atlas->resolution * atlas->resolution, cursor = 0;
-    int32_t i, tiles = 0, lost = 0, min_tile = glm_max(atlas->min_tile, 1);
+    int32_t i, tiles = 0, warped = 0, lost = 0, min_tile = glm_max(atlas->min_tile, 1);
     ecs_vec_set_count_t(NULL, vec, box_render_shadow_order_t, count);
     box_render_shadow_order_t *order = ecs_vec_first(vec);
     for (i = 0; i < count; i ++) {
@@ -172,11 +181,15 @@ int32_t box_render_shadow_allocate(
             size >>= 1;
         }
 
-        if (tiles >= BOX_RENDER_SHADOW_TILES || size < min_tile) {
+        int32_t warp = requests[order[i].index].warped;
+        if (tiles + warped + warp >= BOX_RENDER_SHADOW_TILES || size < min_tile ||
+            warped + warp > BOX_RENDER_SHADOW_WARPED)
+        {
             lost ++;
             continue;
         }
 
+        warped += warp;
         out[order[i].index].size = size;
         left -= (int64_t)size * size;
         order[tiles] = order[i];
@@ -283,6 +296,107 @@ void box_render_shadow_spot(
     out->light[3] = (float)BOX_RENDER_SHADOW_PERSPECTIVE;
 }
 
+float box_render_shadow_opening(
+    const float *position,
+    const box_render_portal_opening_t *opening,
+    float range,
+    const box_render_shadow_place_t *place,
+    int32_t resolution,
+    box_render_shadow_record_t *out)
+{
+    float near_ = box_render_shadow_near(range), far_ = box_render_shadow_far(range), depth;
+    float size = (float)glm_max(place->size, 1);
+    float margin = 0.5f * (float)BOX_RENDER_SHADOW_FILTER_MAX + 1.0f;
+    float widen = size > 4.0f * margin ? size / (size - 2.0f * margin) : 2.0f;
+    float res = (float)glm_max(resolution, 1), result;
+    vec3 axes[3], to;
+    float slope[2], half[2], widest = 0;
+    int32_t i, k;
+
+    glm_vec3_normalize_to(ECS_CONST_CAST(float*, opening->right), axes[0]);
+    glm_vec3_normalize_to(ECS_CONST_CAST(float*, opening->up), axes[1]);
+    glm_vec3_cross(axes[1], axes[0], axes[2]);
+    glm_vec3_sub(ECS_CONST_CAST(float*, opening->center), ECS_CONST_CAST(float*, position), to);
+    result = glm_vec3_dot(to, axes[2]);
+    if (result < 0) {
+        glm_vec3_negate(axes[0]);
+        glm_vec3_negate(axes[2]);
+        result = -result;
+    }
+
+    if (result < glm_max(BOX_SHADOW_OPENING_NEAR, 2.0f * near_) || result >= far_) {
+        result = 0;
+        goto done;
+    }
+
+    near_ = glm_max(near_, result - BOX_SHADOW_OPENING_DEPTH);
+    depth = near_ / (far_ - near_);
+    half[0] = glm_vec3_norm(ECS_CONST_CAST(float*, opening->right));
+    half[1] = glm_vec3_norm(ECS_CONST_CAST(float*, opening->up));
+    glm_mat4_zero(out->matrix);
+    for (k = 0; k < 2; k ++) {
+        float tangent = (half[k] + BOX_SHADOW_OPENING_AROUND) / result * widen;
+        slope[k] = glm_vec3_dot(to, axes[k]) / result;
+        widest = glm_max(widest, tangent);
+        for (i = 0; i < 3; i ++) {
+            out->matrix[i][k] = (axes[k][i] - slope[k] * axes[2][i]) / tangent;
+        }
+    }
+
+    for (i = 0; i < 3; i ++) {
+        out->matrix[i][2] = -axes[2][i] * depth;
+        out->matrix[i][3] = axes[2][i];
+        out->light[i] = position[i];
+    }
+
+    for (k = 0; k < 4; k ++) {
+        out->matrix[3][k] = k == 2 ? far_ * depth : 0;
+        for (i = 0; i < 3; i ++) {
+            out->matrix[3][k] -= out->matrix[i][k] * position[i];
+        }
+    }
+
+    out->rect[0] = (float)place->x / res;
+    out->rect[1] = (float)place->y / res;
+    out->rect[2] = size / res;
+    out->rect[3] = 1.0f / res;
+    out->params[0] = near_;
+    out->params[1] = far_;
+    out->params[2] = 2.0f * widest / size;
+    out->params[3] = size;
+    out->light[3] = (float)BOX_RENDER_SHADOW_PERSPECTIVE;
+
+done:
+    return result;
+}
+
+void box_render_shadow_side(
+    const box_render_shadow_record_t *record,
+    float distance,
+    const box_render_portal_opening_t *opening,
+    box_render_shadow_side_t side,
+    box_render_shadow_tile_t *tile)
+{
+    bool before = side == BOX_RENDER_SHADOW_BEFORE;
+    float near_ = before ? record->params[0] : distance;
+    float far_ = before ? distance : record->params[1];
+    float depth = near_ / (far_ - near_);
+    int32_t i;
+
+    glm_mat4_copy(ECS_CONST_CAST(vec4*, record->matrix), tile->matrix);
+    for (i = 0; i < 4; i ++) {
+        tile->matrix[i][2] = (i == 3 ? far_ * depth : 0) - tile->matrix[i][3] * depth;
+    }
+
+    if (before) {
+        glm_mat4_mul(tile->matrix, ECS_CONST_CAST(vec4*, opening->warp), tile->matrix);
+    }
+
+    tile->side = side;
+    tile->split = record->params[0] * (record->params[1] - distance) /
+        (distance * (record->params[1] - record->params[0]));
+}
+
 void box_render_shadow_point(
     const float *position,
     float range,
@@ -336,6 +450,33 @@ void box_render_shadow_octant_planes(
     }
 }
 
+/** Get the bounds of what the tile of one side of a warp holds: the box around its frustum.
+ *
+ * @param tile The tile
+ * @param min Receives the smallest corner
+ * @param max Receives the largest corner
+ */
+static void box_shadow_side_bounds(
+    const box_render_shadow_tile_t *tile,
+    float *min,
+    float *max)
+{
+    mat4 inverse;
+    int32_t i;
+
+    glm_mat4_inv(ECS_CONST_CAST(vec4*, tile->matrix), inverse);
+    glm_vec3_fill(min, FLT_MAX);
+    glm_vec3_fill(max, -FLT_MAX);
+    for (i = 0; i < 8; i ++) {
+        vec4 corner = { i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : 0, 1 };
+
+        glm_mat4_mulv(inverse, corner, corner);
+        glm_vec3_scale(corner, 1.0f / corner[3], corner);
+        glm_vec3_minv(min, corner, min);
+        glm_vec3_maxv(max, corner, max);
+    }
+}
+
 void box_render_shadow_tile_bounds(
     const box_render_shadow_tile_t *tile,
     float *min,
@@ -346,6 +487,11 @@ void box_render_shadow_tile_bounds(
     for (i = 0; i < 3; i ++) {
         min[i] = tile->position[i] - far_;
         max[i] = tile->position[i] + far_;
+    }
+
+    if (tile->side) {
+        box_shadow_side_bounds(tile, min, max);
+        goto done;
     }
 
     if (tile->projection == BOX_RENDER_SHADOW_OCTAHEDRAL) {
@@ -589,7 +735,7 @@ static bool box_lights_tile_changed(
     int32_t i;
     for (i = 0; i < ecs_vec_count(&a->known); i ++) {
         const box_light_tile_t *k = ecs_vec_get_t(&a->known, box_light_tile_t, i);
-        if (k->light == caster->entity) {
+        if (k->light == caster->entity && k->via == caster->via) {
             result = k->point != caster->point || k->resolution != caster->resolution ||
                 ecs_os_memcmp_t(&k->record, record, box_render_shadow_record_t);
             break;
@@ -597,6 +743,99 @@ static bool box_lights_tile_changed(
     }
 
     return result;
+}
+
+/** Set the two tiles of a light taken through a warp: the one of its record holds the casters of
+ * the lamp's side, and one added to l->beyond those beyond.
+ *
+ * shortcut: a light too close to the plane of the opening gets no tile and throws no shadow, aim
+ * the tile at the light's cone when lamps in a doorway need one.
+ *
+ * @param l The state
+ * @param light The light
+ * @param caster Its caster
+ * @param place Its place
+ * @param resolution Edge of the atlas in texels
+ * @param record Receives the record
+ * @param tile The tile of the record, updated
+ * @return Whether the light has a tile
+ */
+static bool box_lights_shadow_warped(
+    box_render_lights_t *l,
+    const box_render_light_t *light,
+    const box_light_caster_t *caster,
+    const box_render_shadow_place_t *place,
+    int32_t resolution,
+    box_render_shadow_record_t *record,
+    box_render_shadow_tile_t *tile)
+{
+    box_render_portal_opening_t opening;
+    float distance;
+
+    box_render_portal_lights_opening(l->portals, caster->via, &opening);
+    distance = box_render_shadow_opening(light->position, &opening, caster->range, place,
+        resolution, record);
+    if (distance > 0) {
+        box_render_shadow_tile_t *other = ecs_vec_append_t(NULL, &l->beyond,
+            box_render_shadow_tile_t);
+
+        *other = *tile;
+        box_render_shadow_side(record, distance, &opening, BOX_RENDER_SHADOW_BEFORE, tile);
+        box_render_shadow_side(record, distance, &opening, BOX_RENDER_SHADOW_BEYOND, other);
+        glm_mat4_inv(opening.warp, opening.warp);
+        glm_mat4_mulv3(opening.warp, ECS_CONST_CAST(float*, light->position), 1, tile->position);
+    }
+
+    return distance > 0;
+}
+
+/** Get how far the views with shadows are from the opening the sun shines out of, which ranks its
+ * tile, as the sun itself has no place.
+ *
+ * @param l The state, whose views are set
+ * @param p The packet
+ * @param via The via of the sun
+ * @return The distance of the nearest
+ */
+static float box_lights_sun_distance(
+    const box_render_lights_t *l,
+    const box_render_packet_t *p,
+    uint32_t via)
+{
+    box_render_portal_opening_t opening;
+    float result = FLT_MAX;
+    int32_t i;
+
+    box_render_portal_lights_opening(l->portals, via, &opening);
+    for (i = 0; i < ecs_vec_count(&l->views); i ++) {
+        const box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t,
+            *ecs_vec_get_t(&l->views, int32_t, i));
+        result = glm_min(result, glm_vec3_distance(box_render_view_cull_transform(v)[3],
+            opening.center));
+    }
+
+    return result;
+}
+
+/** Render both tiles of a light taken through a warp when one renders, since they share a place.
+ *
+ * @param tiles The tiles, those of the records first
+ * @param records Tiles of the records
+ * @param count Tiles
+ */
+static void box_lights_shadow_pair(
+    box_render_shadow_tile_t *tiles,
+    int32_t records,
+    int32_t count)
+{
+    int32_t i, j;
+    for (i = records; i < count; i ++) {
+        for (j = 0; j < records; j ++) {
+            if (tiles[j].light == tiles[i].light && tiles[j].via == tiles[i].via) {
+                tiles[j].render = tiles[i].render = tiles[j].render || tiles[i].render;
+            }
+        }
+    }
 }
 
 /** Allocate the tiles of the shadow casting spot and point lights of a scene that a view with
@@ -621,13 +860,14 @@ static void box_lights_shadow_tiles(
     box_light_atlas_t *a = &s->atlas;
     box_render_light_t *lights = ecs_vec_first_t(
         &s->lists[BOX_LIGHTS_VIEW].lights, box_render_light_t);
-    int32_t i, j, n, dropped = 0, count = ecs_vec_count(&s->casters);
+    int32_t i, j, n, records, dropped = 0, count = ecs_vec_count(&s->casters);
     bool all = l->uncached || a->resolution != a->settings.resolution ||
         a->min_texels != a->settings.min_caster_texels;
     a->min_texels = a->settings.min_caster_texels;
     ecs_vec_clear(&l->requests);
     ecs_vec_clear(&l->candidates);
     ecs_vec_clear(&l->views);
+    ecs_vec_clear(&l->beyond);
     for (i = 0; count && i < ecs_vec_count(&p->views); i ++) {
         if (box_lights_shadow_view(ecs_vec_get_t(&p->views, box_render_view_t, i), s->scene)) {
             *ecs_vec_append_t(NULL, &l->views, int32_t) = i;
@@ -648,12 +888,17 @@ static void box_lights_shadow_tiles(
             seen = seen || box_render_view_sees(v, light->position, caster->range);
         }
 
+        if (light->sun) {
+            distance = box_lights_sun_distance(l, p, caster->via);
+        }
+
         if (seen) {
             *ecs_vec_append_t(NULL, &l->requests, box_render_shadow_request_t) =
                 (box_render_shadow_request_t){
                     .light = caster->entity,
                     .size = box_render_shadow_request_size(caster->resolution, &a->settings),
-                    .distance = distance
+                    .distance = distance,
+                    .warped = caster->via != 0
                 };
             *ecs_vec_append_t(NULL, &l->candidates, int32_t) = i;
         }
@@ -669,7 +914,7 @@ static void box_lights_shadow_tiles(
         &a->settings, ecs_vec_first(&l->places), &dropped, &l->order);
     l->stats.shadow_dropped += dropped;
     for (i = 0; i < n; i ++) {
-        const box_render_shadow_place_t *place = ecs_vec_get_t(
+        box_render_shadow_place_t *place = ecs_vec_get_t(
             &l->places, box_render_shadow_place_t, i);
         const box_light_caster_t *caster = ecs_vec_get_t(&s->casters, box_light_caster_t,
             *ecs_vec_get_t(&l->candidates, int32_t, i));
@@ -680,7 +925,29 @@ static void box_lights_shadow_tiles(
 
         box_render_shadow_record_t *r = ecs_vec_append_t(
             NULL, &a->records, box_render_shadow_record_t);
-        if (caster->point) {
+        box_render_shadow_tile_t *t = ecs_vec_append_t(NULL, &a->tiles, box_render_shadow_tile_t);
+        *t = (box_render_shadow_tile_t){
+            .light = caster->entity,
+            .x = place->x,
+            .y = place->y,
+            .size = place->size,
+            .via = caster->via,
+            .projection = caster->point && !caster->via
+                ? BOX_RENDER_SHADOW_OCTAHEDRAL
+                : BOX_RENDER_SHADOW_PERSPECTIVE,
+            .near_ = box_render_shadow_near(caster->range),
+            .far_ = box_render_shadow_far(caster->range)
+        };
+        glm_vec3_copy(light->position, t->position);
+        if (caster->via) {
+            if (!box_lights_shadow_warped(l, light, caster, place, a->settings.resolution, r, t)) {
+                ecs_vec_remove_last(&a->records);
+                ecs_vec_remove_last(&a->tiles);
+                l->stats.shadow_tiles --;
+                place->size = 0;
+                continue;
+            }
+        } else if (caster->point) {
             box_render_shadow_point(light->position, caster->range, place,
                 a->settings.resolution, r);
         } else {
@@ -688,20 +955,18 @@ static void box_lights_shadow_tiles(
                 caster->outer, place, a->settings.resolution, r);
         }
 
-        box_render_shadow_tile_t *t = ecs_vec_append_t(NULL, &a->tiles, box_render_shadow_tile_t);
-        t->light = caster->entity;
-        t->x = place->x;
-        t->y = place->y;
-        t->size = place->size;
-        t->projection = caster->point
-            ? BOX_RENDER_SHADOW_OCTAHEDRAL
-            : BOX_RENDER_SHADOW_PERSPECTIVE;
-        glm_mat4_copy(r->matrix, t->matrix);
-        glm_vec3_copy(light->position, t->position);
-        t->near_ = r->params[0];
-        t->far_ = r->params[1];
+        if (!caster->via) {
+            glm_mat4_copy(r->matrix, t->matrix);
+        }
+
         t->render = all || box_lights_tile_changed(a, caster, r);
         light->shadow = (uint32_t)ecs_vec_count(&a->records) - 1;
+    }
+
+    records = ecs_vec_count(&a->tiles);
+    for (i = 0; i < ecs_vec_count(&l->beyond); i ++) {
+        *ecs_vec_append_t(NULL, &a->tiles, box_render_shadow_tile_t) =
+            *ecs_vec_get_t(&l->beyond, box_render_shadow_tile_t, i);
     }
 
     if (l->regions) {
@@ -709,6 +974,7 @@ static void box_lights_shadow_tiles(
             ecs_vec_first(l->regions), ecs_vec_count(l->regions));
     }
 
+    box_lights_shadow_pair(ecs_vec_first(&a->tiles), records, ecs_vec_count(&a->tiles));
     for (i = 0, j = 0; i < n; i ++) {
         const box_light_caster_t *caster = ecs_vec_get_t(&s->casters, box_light_caster_t,
             *ecs_vec_get_t(&l->candidates, int32_t, i));
@@ -722,6 +988,7 @@ static void box_lights_shadow_tiles(
         k->light = caster->entity;
         k->resolution = caster->resolution;
         k->point = caster->point;
+        k->via = caster->via;
         k->record = *ecs_vec_get_t(&a->records, box_render_shadow_record_t, j);
         j ++;
     }
@@ -750,17 +1017,17 @@ static void box_lights_shadow_lit(
 {
     const box_light_list_t *list = &s->lists[BOX_LIGHTS_VIEW];
     const ecs_entity_t *entities = ecs_vec_first_t(&list->entities, ecs_entity_t);
+    const box_render_light_t *all = ecs_vec_first_t(&list->lights, box_render_light_t);
     int32_t i, j, lights = ecs_vec_count(&list->entities);
 
     for (i = 0; i < count; i ++) {
         j = 0;
-        while (j < lights && entities[j] != tiles[i].light) {
+        while (j < lights && (entities[j] != tiles[i].light || all[j].via != tiles[i].via)) {
             j ++;
         }
 
         if (j < lights) {
-            box_render_portal_lights_lit(l->portals, s->scene,
-                ecs_vec_get_t(&list->lights, box_render_light_t, j), p, &tiles[i]);
+            box_render_portal_lights_lit(l->portals, s->scene, &all[j], p, &tiles[i]);
         }
     }
 }
@@ -781,7 +1048,7 @@ static void box_lights_atlas_send(
     box_render_packet_t *p)
 {
     box_light_atlas_t *a = &s->atlas;
-    int32_t count = ecs_vec_count(&a->records);
+    int32_t count = ecs_vec_count(&a->records), tile_count = ecs_vec_count(&a->tiles);
     uint32_t size = (uint32_t)count * (uint32_t)sizeof(box_render_shadow_record_t);
     if (!count) {
         box_lights_atlas_release(l, s, p);
@@ -825,11 +1092,11 @@ static void box_lights_atlas_send(
     atlas->resolution = a->resolution;
     atlas->min_texels = a->settings.min_caster_texels;
     atlas->first = ecs_vec_count(&p->shadow_tiles);
-    atlas->count = count;
+    atlas->count = tile_count;
     box_render_shadow_tile_t *tiles = ecs_vec_grow_t(NULL, &p->shadow_tiles,
-        box_render_shadow_tile_t, count);
-    ecs_os_memcpy_n(tiles, ecs_vec_first(&a->tiles), box_render_shadow_tile_t, count);
-    box_lights_shadow_lit(l, s, p, tiles, count);
+        box_render_shadow_tile_t, tile_count);
+    ecs_os_memcpy_n(tiles, ecs_vec_first(&a->tiles), box_render_shadow_tile_t, tile_count);
+    box_lights_shadow_lit(l, s, p, tiles, tile_count);
 done:
     return;
 }

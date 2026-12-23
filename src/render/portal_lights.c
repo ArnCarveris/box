@@ -242,6 +242,169 @@ bool box_render_portal_lights_seen(
     return result;
 }
 
+int32_t box_render_portal_lights_warped(
+    const box_render_portal_lights_t *s,
+    ecs_entity_t scene,
+    const float *center,
+    float range,
+    ecs_entity_t owner,
+    box_portal_light_t *out)
+{
+    int32_t i, result = 0;
+    box_portal_light_t light = { .range = range };
+    uint32_t code;
+
+    if (!s->index || !box_sector_index_has(s->index->sector, scene)) {
+        goto done;
+    }
+
+    box_render_portal_lights_world(s, center, light.position);
+    code = box_sector_owner_code(s->index->sector, owner);
+    for (i = 0; i < 2; i ++) {
+        light.sector = (int32_t)(i ? code / BOX_SECTOR_OWNER_SECOND
+            : code % BOX_SECTOR_OWNER_SECOND) - 1;
+        result += box_portal_light_warped(s->index, &s->apertures, &light, &out[result],
+            BOX_PORTAL_LIGHT_WARPS - result);
+    }
+
+done:
+    return result;
+}
+
+/** Get the position of a point of the world relative to the render origin of the packet.
+ *
+ * @param s The state
+ * @param at The point
+ * @param out Receives the position
+ */
+static void box_render_portal_lights_relative(
+    const box_render_portal_lights_t *s,
+    const float *at,
+    float *out)
+{
+    int32_t i;
+
+    for (i = 0; i < 3; i ++) {
+        out[i] = (float)((double)at[i] - s->origin[i]);
+    }
+}
+
+bool box_render_portal_lights_warped_seen(
+    const box_render_portal_lights_t *s,
+    int32_t view,
+    ecs_entity_t scene,
+    const box_portal_light_t *light,
+    float *center)
+{
+    const box_render_portal_view_t *v = view < ecs_vec_count(&s->views)
+        ? ecs_vec_get_t(&s->views, box_render_portal_view_t, view)
+        : NULL;
+    box_portal_light_t beyond = *light;
+
+    box_render_portal_lights_relative(s, light->position, center);
+    beyond.sector = ecs_vec_get_t(&s->index->portals, box_portal_portal_t, light->via - 1)->front;
+
+    return !v || !v->walked || v->scene != scene ||
+        box_portal_light_reaches(s->index, &s->apertures, &beyond, v->seen);
+}
+
+int32_t box_render_portal_lights_warp(
+    const box_render_portal_lights_t *s,
+    ecs_entity_t scene,
+    const box_render_light_t *light,
+    box_render_light_t *out)
+{
+    box_portal_light_t from = { .range = light->range, .sector = (int32_t)light->sector - 1 };
+    box_portal_light_t warped[BOX_PORTAL_LIGHT_WARPS];
+    int32_t i, result = 0;
+
+    if (!s->index || light->range <= 0 || !box_sector_index_has(s->index->sector, scene)) {
+        goto done;
+    }
+
+    box_render_portal_lights_world(s, light->position, from.position);
+    result = box_portal_light_warped(s->index, &s->apertures, &from, warped,
+        BOX_PORTAL_LIGHT_WARPS);
+    for (i = 0; i < result; i ++) {
+        out[i] = *light;
+        out[i].via = (uint32_t)warped[i].via;
+        box_render_portal_lights_relative(s, warped[i].position, out[i].position);
+        box_portal_warp_vector(box_portal_light_warp(s->index, warped[i].via), light->direction,
+            out[i].direction);
+    }
+
+done:
+    return result;
+}
+
+int32_t box_render_portal_lights_warps(
+    const box_render_portal_lights_t *s)
+{
+    return s->index && ecs_vec_count(&s->apertures) == ecs_vec_count(&s->index->portals)
+        ? ecs_vec_count(&s->index->portals)
+        : 0;
+}
+
+bool box_render_portal_lights_place(
+    ecs_world_t *world,
+    const box_render_portal_lights_t *s,
+    ecs_entity_t scene,
+    int32_t portal,
+    ecs_entity_t *place)
+{
+    const box_portal_portal_t *p = ecs_vec_get_t(&s->index->portals, box_portal_portal_t, portal);
+    const box_sector_t *sector = ecs_vec_get_t(&s->index->sector->sectors, box_sector_t,
+        p->front);
+    bool result = p->link >= 0 && p->scene == scene;
+
+    *place = 0;
+    if (result && sector->apart) {
+        const Sector *value = ecs_get(world, sector->entity, Sector);
+        result = value && value->sun > 0;
+        *place = sector->entity;
+    }
+
+    return result;
+}
+
+bool box_render_portal_lights_sun(
+    const box_render_portal_lights_t *s,
+    ecs_entity_t scene,
+    int32_t portal,
+    const box_render_light_t *sun,
+    box_render_light_t *out)
+{
+    const box_portal_portal_t *p = ecs_vec_get_t(&s->index->portals, box_portal_portal_t, portal);
+    const box_sector_t *sector = ecs_vec_get_t(&s->index->sector->sectors, box_sector_t,
+        p->front);
+    int32_t i, from = sector->apart ? p->front : 0, views = ecs_vec_count(&s->views);
+    box_portal_light_t light;
+    bool result = false;
+    vec3 center;
+
+    if (!box_portal_sun_warped(s->index, &s->apertures, portal, from, sun->position, &light)) {
+        goto done;
+    }
+
+    for (i = 0; i < views && !result; i ++) {
+        result = ecs_vec_get_t(&s->views, box_render_portal_view_t, i)->scene == scene &&
+            box_render_portal_lights_warped_seen(s, i, scene, &light, center);
+    }
+
+    if (result) {
+        *out = (box_render_light_t){
+            .range = light.range, .spot_offset = 1, .shadow = BOX_RENDER_SHADOW_NONE,
+            .sector = (uint32_t)from + 1, .via = (uint32_t)light.via, .sun = 1
+        };
+        glm_vec3_copy(center, out->position);
+        glm_vec3_scale(ECS_CONST_CAST(float*, sun->color),
+            BOX_PORTAL_SUN_FAR * BOX_PORTAL_SUN_FAR, out->color);
+    }
+
+done:
+    return result;
+}
+
 void box_render_portal_lights_tag(
     const ecs_world_t *world,
     const box_render_portal_lights_t *s,
@@ -270,6 +433,25 @@ void box_render_portal_lights_tag(
     }
 }
 
+void box_render_portal_lights_opening(
+    const box_render_portal_lights_t *s,
+    uint32_t via,
+    box_render_portal_opening_t *out)
+{
+    box_portal_aperture_t a = box_portal_light_opening(s->index,
+        ecs_vec_first_t(&s->apertures, box_portal_aperture_t), (int32_t)via - 1);
+    const box_portal_warp_t *warp = box_portal_light_warp(s->index, (int32_t)via);
+    dvec3 origin;
+
+    box_render_portal_lights_relative(s, a.center, out->center);
+    glm_vec3_copy(a.right, out->right);
+    glm_vec3_copy(a.up, out->up);
+    box_portal_warp_point(warp, s->origin, origin);
+    glm_mat4_identity(out->warp);
+    glm_mat4_ins3(ECS_CONST_CAST(vec3*, warp->rotation), out->warp);
+    box_dvec3_rel(origin, s->origin, out->warp[3]);
+}
+
 void box_render_portal_lights_lit(
     box_render_portal_lights_t *s,
     ecs_entity_t scene,
@@ -290,7 +472,11 @@ void box_render_portal_lights_lit(
         goto done;
     }
 
-    box_render_portal_lights_world(s, light->position, from.position);
+    box_render_portal_lights_world(s, tile->position, from.position);
+    if (tile->side == BOX_RENDER_SHADOW_BEYOND) {
+        from.sector = ecs_vec_get_t(&s->index->portals, box_portal_portal_t, tile->via - 1)->front;
+    }
+
     tile->lit_first = ecs_vec_count(&p->sunlit);
     tile->lit_count = sectors;
     box_portal_light_lit(s->index, &s->apertures, &from,
@@ -320,6 +506,11 @@ static void box_render_portal_lights_fill(
         out->range = l->range;
         out->intensity = glm_max(l->color[0], glm_max(l->color[1], l->color[2]));
         out->sector = l->sector ? (int32_t)l->sector - 1 : -1;
+        out->via = (int32_t)l->via;
+        out->sun = l->sun != 0;
+        if (out->sun) {
+            out->intensity = BOX_PORTAL_SUN_WEIGHT;
+        }
     }
 }
 

@@ -489,6 +489,10 @@ void box_gpu_grass_atlas(
             (float)tile->size, (float)tile->size, 0.0f, 1.0f);
         wgpuRenderPassEncoderSetScissorRect(pass, (uint32_t)tile->x, (uint32_t)tile->y,
             (uint32_t)tile->size, (uint32_t)tile->size);
+        if (tile->side) {
+            box_gpu_atlas_side(pass, tile);
+        }
+
         if (box_gpu_grass_tile(gpu, s, pass, a->scene, tile, spot, point)) {
             gpu->pending.grass_tiles ++;
         }

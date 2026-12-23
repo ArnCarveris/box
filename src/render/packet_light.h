@@ -15,6 +15,9 @@
 /** Tiles of the shadow atlas of a scene at most, the tile records of its uniform buffer */
 #define BOX_RENDER_SHADOW_TILES (64)
 
+/** Lights taken through a warp that get tiles at most in an atlas, two each */
+#define BOX_RENDER_SHADOW_WARPED (8)
+
 /** Tile record index of a light without a tile */
 #define BOX_RENDER_SHADOW_NONE (0xFFFFFFFFu)
 
@@ -61,7 +64,9 @@ typedef struct box_render_light_t {
                          *   scene, BOX_RENDER_SHADOW_NONE for none */
     uint32_t sector;    /**< Index plus one of the sector of a portal-room scene that holds a
                          *   point or spot light, 0 for none (box_render_portal_lights_tag) */
-    uint32_t pad[2];    /**< Unused, zero */
+    uint32_t via;       /**< Of a light taken through a warp: index plus one of the portal it shines
+                         *   out of, 0 for any other (box_render_portal_lights_warp) */
+    uint32_t sun;       /**< 1 for the sun taken through a warp, else 0 */
 } box_render_light_t;
 
 /** Bytes of a light record that describe the light, its tile index excluded */
@@ -96,6 +101,16 @@ typedef struct box_render_shadow_record_t {
                          *   BOX_RENDER_SHADOW_PERSPECTIVE or BOX_RENDER_SHADOW_OCTAHEDRAL */
 } box_render_shadow_record_t;
 
+/** Side of a warp whose casters a shadow tile holds. The light of a lamp taken through a warp has
+ * two tiles at one place, aimed square at the opening: one of what stands on the lamp's side, up to
+ * the opening, and one of what stands beyond, from the opening on. Each draws into its part of the
+ * depth of the one record, on either side of the depth of the opening */
+typedef enum box_render_shadow_side_t {
+    BOX_RENDER_SHADOW_WHOLE,    /**< No warp: every caster */
+    BOX_RENDER_SHADOW_BEFORE,   /**< The lamp's side; the tile is cleared before it */
+    BOX_RENDER_SHADOW_BEYOND    /**< The side the light comes out on, drawn over the other */
+} box_render_shadow_side_t;
+
 /** A tile the renderer draws the shadow casters of its light into */
 typedef struct box_render_shadow_tile_t {
     ecs_entity_t light;     /**< Entity of the light */
@@ -115,6 +130,9 @@ typedef struct box_render_shadow_tile_t {
                              *   of the portal index whether its light lights the sector, whose
                              *   casters alone it takes (box_render_portal_lights_lit) */
     int32_t lit_count;      /**< Sectors of those flags, 0 to take the casters of every sector */
+    uint32_t via;           /**< Of the light it shades (box_render_light_t) */
+    box_render_shadow_side_t side; /**< Casters it holds */
+    float split;            /**< Depth of the opening of the warp in the tile */
 } box_render_shadow_tile_t;
 
 /** The shadow atlas of a scene in a packet: its tiles that render, once per packet before the

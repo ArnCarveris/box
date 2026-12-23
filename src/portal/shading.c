@@ -348,8 +348,6 @@ static void box_portal_shade_throughs(
     int32_t first,
     int32_t end)
 {
-    const box_portal_aperture_t *apertures = ecs_vec_first_t(
-        desc->apertures, box_portal_aperture_t);
     box_portal_through_t through[BOX_PORTAL_THROUGH_MAX];
     int32_t count = box_portal_through(desc->index, desc->apertures, sector, desc->lights,
         desc->light_count, desc->sun, desc->eye, through, BOX_PORTAL_THROUGH_MAX);
@@ -366,7 +364,7 @@ static void box_portal_shade_throughs(
     for (i = 0; i < count; i ++) {
         const box_portal_through_t *t = &through[i];
         vec4 *rec = ecs_vec_get_t(out, vec4, start + i * BOX_PORTAL_SHADE_THROUGH);
-        float size = t->light < 0
+        float size = t->light < 0 || desc->lights[t->light].sun
             ? BOX_PORTAL_SUN_SOFT * BOX_PORTAL_SUN_FAR
             : BOX_PORTAL_LIGHT_SIZE;
 
@@ -374,7 +372,7 @@ static void box_portal_shade_throughs(
         glm_vec3_copy(ECS_CONST_CAST(float*, t->pass), rec[1]);
 
         for (k = 0; k < t->count; k ++) {
-            const box_portal_aperture_t *a = &apertures[t->portals[k]];
+            const box_portal_aperture_t *a = &t->apertures[k];
             glm_vec3_copy(ECS_CONST_CAST(float*, a->center), rec[2 + 3 * k]);
             glm_vec3_copy(ECS_CONST_CAST(float*, a->right), rec[3 + 3 * k]);
             glm_vec3_copy(ECS_CONST_CAST(float*, a->up), rec[4 + 3 * k]);

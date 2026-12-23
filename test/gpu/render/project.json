@@ -2160,7 +2160,18 @@
                     "two_overlap",
                     "two_in_a_row",
                     "capture_of_view",
-                    "capture_without_view"
+                    "capture_without_view",
+                    "lamp_lights",
+                    "spot_lights",
+                    "lamp_behind_door",
+                    "lamp_shut",
+                    "shadow_before",
+                    "shadow_beyond",
+                    "shadow_behind_none",
+                    "sun_outdoors",
+                    "sun_of_place",
+                    "sun_none",
+                    "sun_shadows"
                 ]
             },
             {

@@ -314,7 +314,10 @@
                     "walk_occluders_by_side",
                     "walk_limit",
                     "walk_eye_in_opening",
-                    "walk_shut"
+                    "walk_shut",
+                    "light_as_plain_portal",
+                    "light_shut",
+                    "light_taken"
                 ]
             }
         ]

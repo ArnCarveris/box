@@ -746,6 +746,16 @@ void box_gpu_atlas_render(
     box_gpu_t *gpu,
     const box_render_packet_t *packet);
 
+/** Narrow the viewport of a pass over an atlas to the part of the depth of a tile that holds the
+ * casters of one side of a warp.
+ *
+ * @param pass The pass
+ * @param tile The tile, its side not BOX_RENDER_SHADOW_WHOLE
+ */
+void box_gpu_atlas_side(
+    WGPURenderPassEncoder pass,
+    const box_render_shadow_tile_t *tile);
+
 /** Get the shadow atlas and the tile records a view samples.
  *
  * @param gpu The backend

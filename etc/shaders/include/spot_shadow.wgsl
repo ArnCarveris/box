@@ -24,11 +24,17 @@ const SHADOW_TILES: u32 = 64u;
 @group(0) @binding(15) var shadow_atlas: texture_depth_2d;
 @group(0) @binding(16) var<uniform> shadow_tiles: array<ShadowTile, SHADOW_TILES>;
 
+// Axis of the perspective tile of a light: that of a spot light, or of a light taken through a warp
+// the normal of the opening it shines through.
+fn spot_shadow_axis(tile: ShadowTile) -> vec3f {
+    return vec3f(tile.matrix[0].w, tile.matrix[1].w, tile.matrix[2].w);
+}
+
 // Fraction of a spot light with a tile that reaches a position in a medium, without a normal:
 // one depth comparison of the tile, no tent filter, for the many lookups of a raymarch.
 fn spot_shadow_point(light: Light, world: vec3f) -> f32 {
     let tile = shadow_tiles[light.shadow];
-    let along = dot(world - light.position, light.direction);
+    let along = dot(world - light.position, spot_shadow_axis(tile));
     let near_ = tile.params.x;
     let far_ = tile.params.y;
     if (along <= 0.0 || along >= far_) {

@@ -15,6 +15,7 @@
  */
 
 #include "portal_test.h"
+#include "light.h"
 
 /** The rooms of the tests; far streams its content and is only loaded when asked */
 static const char *warp_test_rooms =
@@ -789,5 +790,136 @@ void PortalWarp_walk_shut(void) {
     test_int(vis.closed, 1);
 
     box_portal_vis_fini(&vis);
+    ecs_fini(world);
+}
+
+/** Find the lights that shine into a sector of the row, from a lamp in each room and those lamps
+ * taken through the warps.
+ *
+ * @param world The world
+ * @param sector Name of the sector
+ * @param out Receives the lights, their index that of the lamp
+ * @return Lights
+ */
+static int32_t walk_test_through(
+    ecs_world_t *world,
+    const char *sector,
+    box_portal_through_t *out)
+{
+    static const char *rooms[3] = { "row.near", "row.far", "row.deep" };
+    const box_portal_index_t *index = box_portal_index(world);
+    box_portal_light_t lights[3 + 3 * BOX_PORTAL_LIGHT_WARPS];
+    int32_t lamps[3 + 3 * BOX_PORTAL_LIGHT_WARPS];
+    int32_t i, k, result, count = 3;
+    ecs_vec_t apertures;
+
+    ecs_vec_init_t(NULL, &apertures, box_portal_aperture_t, 0);
+    box_portal_apertures(world, index, &apertures);
+    for (i = 0; i < 3; i ++) {
+        lamps[i] = i;
+        lights[i] = (box_portal_light_t){
+            .position = { 4.5f + (float)i, 2, 6 + 9 * (float)i },
+            .range = 30, .intensity = 10 + (float)i,
+            .sector = portal_test_sector(world, rooms[i])
+        };
+    }
+
+    for (i = 0; i < 3; i ++) {
+        int32_t warped = box_portal_light_warped(index, &apertures, &lights[i], &lights[count],
+            BOX_PORTAL_LIGHT_WARPS);
+        for (k = 0; k < warped; k ++) {
+            lamps[count ++] = i;
+        }
+    }
+
+    result = box_portal_through(index, &apertures, portal_test_sector(world, sector), lights,
+        count, NULL, (vec3){5, 1.7f, 12}, out, BOX_PORTAL_THROUGH_MAX);
+    for (i = 0; i < result; i ++) {
+        out[i].light = lamps[out[i].light];
+    }
+
+    ecs_vec_fini_t(NULL, &apertures, box_portal_aperture_t);
+
+    return result;
+}
+
+void PortalWarp_light_as_plain_portal(void) {
+    static const char *rooms[3] = { "row.near", "row.far", "row.deep" };
+    ecs_world_t *warp = walk_test_world(walk_test_warp);
+    ecs_world_t *plain = walk_test_world(walk_test_plain);
+    int32_t i, k, at;
+
+    // Through the opening, through it and then a door, and through a door and then it
+    for (i = 0; i < 3; i ++) {
+        box_portal_through_t a[BOX_PORTAL_THROUGH_MAX], b[BOX_PORTAL_THROUGH_MAX];
+        int32_t count = walk_test_through(warp, rooms[i], a);
+
+        test_int(count, 2);
+        test_int(walk_test_through(plain, rooms[i], b), count);
+        for (at = 0; at < count; at ++) {
+            test_int(a[at].light, b[at].light);
+            test_int(a[at].count, b[at].count);
+            test_assert(fabsf(a[at].weight - b[at].weight) < 1e-3f);
+            for (k = 0; k < a[at].count; k ++) {
+                const box_portal_aperture_t *x = &a[at].apertures[k], *y = &b[at].apertures[k];
+                test_assert(glm_vec3_distance(ECS_CONST_CAST(float*, x->center),
+                    ECS_CONST_CAST(float*, y->center)) < 1e-3f);
+                test_assert(fabsf(glm_vec3_dot(ECS_CONST_CAST(float*, x->normal),
+                    ECS_CONST_CAST(float*, y->normal))) > 0.999f);
+            }
+        }
+    }
+
+    ecs_fini(warp);
+    ecs_fini(plain);
+}
+
+void PortalWarp_light_shut(void) {
+    ecs_world_t *world = walk_test_world(walk_test_warp);
+    box_portal_through_t through[BOX_PORTAL_THROUGH_MAX];
+
+    test_int(walk_test_through(world, "row.near", through), 2);
+    portal_test_open(world, ecs_lookup(world, "row.exit"), 0);
+    ecs_progress(world, 0.1f);
+    test_int(walk_test_through(world, "row.near", through), 0);
+
+    ecs_fini(world);
+}
+
+void PortalWarp_light_taken(void) {
+    // A lamp in front of the gate of the test rooms comes out behind the exit, turned with it
+    ecs_world_t *world = warp_test_world();
+    const box_portal_index_t *index = box_portal_index(world);
+    const box_portal_portal_t *gate = warp_test_portal(world, "warping.gate");
+    box_portal_light_t light = { .range = 20, .intensity = 1, .sector = gate->front }, out[2];
+    ecs_vec_t apertures;
+    dvec3 at;
+    int32_t k;
+
+    ecs_vec_init_t(NULL, &apertures, box_portal_aperture_t, 0);
+    box_portal_apertures(world, index, &apertures);
+    glm_vec3_copy(ECS_CONST_CAST(float*, gate->center), light.position);
+    glm_vec3_muladds(ECS_CONST_CAST(float*, gate->normal), -2, light.position);
+    test_int(box_portal_light_warped(index, &apertures, &light, out, 2), 1);
+    test_int(out[0].via, gate->link + 1);
+    test_int(out[0].sector, gate->front);
+
+    for (k = 0; k < 3; k ++) {
+        at[k] = light.position[k];
+    }
+
+    box_portal_warp_point(&gate->warp, at, at);
+    for (k = 0; k < 3; k ++) {
+        test_assert(fabs(at[k] - (double)out[0].position[k]) < 1e-3);
+    }
+
+    // Out of range of the opening, or behind it, the lamp does not reach the warp
+    light.range = 1.5f;
+    test_int(box_portal_light_warped(index, &apertures, &light, out, 2), 0);
+    light.range = 20;
+    glm_vec3_muladds(ECS_CONST_CAST(float*, gate->normal), 4, light.position);
+    test_int(box_portal_light_warped(index, &apertures, &light, out, 2), 0);
+
+    ecs_vec_fini_t(NULL, &apertures, box_portal_aperture_t);
     ecs_fini(world);
 }
