@@ -300,6 +300,7 @@ static void box_shadows_view(
     }
 
     out->enabled = true;
+    out->apart = v->lights.apart;
     out->cascades = s.cascades;
     out->resolution = s.resolution;
     out->fade = s.fade;

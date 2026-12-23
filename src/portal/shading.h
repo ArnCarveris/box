@@ -3,8 +3,9 @@
  * @brief Packs how the sectors of a scene light and fog what lies in them, as one view sees them,
  * into the block the mesh shaders read (sectors.wgsl).
  *
- * A fragment takes the sector whose box holds it. The sector sets its ambient, its unshadowed sun,
- * which lights reach it through portals and the fog of the air between it and the eye.
+ * A fragment takes the sector whose box holds it. The sector sets its ambient, its sun (unshadowed
+ * but for the own sun of an apart sector), which lights reach it through portals and the fog of the
+ * air between it and the eye.
  */
 
 #ifndef BOX_PORTAL_SHADING_H
@@ -57,6 +58,8 @@ typedef struct box_portal_shade_desc_t {
                                           *   buffer */
     int32_t light_count;                 /**< Lights */
     const float *sun;                    /**< Unit direction toward the sun, NULL for none */
+    int32_t own;                         /**< Apart sector whose own sun that is, so it is
+                                          *   shadowed there, 0 for none */
     const float *eye;                    /**< World position of the eye */
     bool *sunlit;                        /**< Receives per sector of the index whether the sun
                                           *   lights it, through its portals or on the way

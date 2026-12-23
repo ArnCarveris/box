@@ -288,6 +288,7 @@ static void box_gpu_cull_cascade(
         box_gpu_cull_desc_init(f, v->view, slot, BOX_GPU_CASCADE_STATIC(cascade, r), index,
             BOX_GPU_CULL_CASTERS | BOX_GPU_CULL_STATIC | (plan->whole ? 0 : BOX_GPU_CULL_SPARSE));
         box_gpu_cull_desc_sunlit(f, packet, v->sunlit_first, lit);
+        f->apart = v->shadows.apart;
         f->lod = v->lod.levels > 1 ? plan->lod : plan->pixels;
         f->calm = plan->calm;
         f->ortho_height = plan->ortho_height;
@@ -303,6 +304,7 @@ static void box_gpu_cull_cascade(
         box_gpu_cull_desc_init(f, v->view, slot, cascade, index, BOX_GPU_CULL_CASTERS |
             BOX_GPU_CULL_DYNAMIC | (receivers >= 0 ? BOX_GPU_CULL_DEFERRED : 0));
         box_gpu_cull_desc_sunlit(f, packet, v->sunlit_first, lit);
+        f->apart = v->shadows.apart;
         f->lod = v->lod.levels > 1 ? 0.0f : plan->pixels;
         f->calm = plan->calm;
         f->ortho_height = plan->ortho_height;
@@ -387,6 +389,7 @@ void box_gpu_cull_add(
         box_gpu_cull_desc_init(copy, v->view, slot, cascades + i, index, BOX_GPU_CULL_CASTERS);
         box_gpu_cull_desc_sunlit(copy, packet, v->sunlit_first,
             v->sunlit_key ? v->sunlit_count : 0);
+        copy->apart = v->shadows.apart;
         copy->lod = v->lod.levels > 1 ? 0.0f : first->pixels;
         if (v->cull.enabled) {
             copy->flags |= v->cull.bounds ? BOX_GPU_CULL_BOUNDS : 0;

@@ -11,8 +11,8 @@ using box.atmosphere
 // shares its position with the island. Nothing leads into it but the gate: the point lookup never
 // finds it, so a walker on the island where it stands stays on the island, and one in it stays in
 // it wherever it walks. It has a sun and a sky of its own (town_sun, town_sky), a late afternoon that
-// stands still whatever the island's hour; the sun lights it unshadowed and what it owns casts no
-// shadow on the island. Its streets are the town scene's (town/town.flecs, assets.Town),
+// stands still whatever the island's hour; what it owns casts shadows on it and none on the island.
+// Its streets are the town scene's (town/town.flecs, assets.Town),
 // streamed from worlds/town_content.flecs, so it loads only once dialed, built on a
 // thread (docs/streaming.md).
 //

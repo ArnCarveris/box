@@ -106,8 +106,9 @@ ECS_STRUCT(Sector, {
                                  *   through its portals and warps, never found where it stands
                                  *   (box_view_sector_at), so it may share its position with the
                                  *   outdoors; the sky shows over it and gives it its
-                                 *   ambient, its sun (sun) is unshadowed and what it owns casts
-                                 *   no sun shadow */
+                                 *   ambient; under a sun of its own what it owns casts shadows
+                                 *   on it alone, under that of the scene none and its sun (sun)
+                                 *   is unshadowed */
 });
 
 /** An entity sensors notice when it comes near, a camera or a character. The sector it is in

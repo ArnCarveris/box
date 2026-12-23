@@ -568,7 +568,8 @@
                     "camera_sees_own_sector",
                     "sector_light_settings",
                     "apart_own_sun",
-                    "apart_own_sky"
+                    "apart_own_sky",
+                    "apart_own_shadows"
                 ]
             },
             {

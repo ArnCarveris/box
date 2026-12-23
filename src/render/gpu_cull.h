@@ -418,6 +418,8 @@ typedef struct box_gpu_cull_desc_t {
                                      *   frustum skips the casters of other sectors; NULL for
                                      *   none */
     int32_t sunlit_count;           /**< Sectors of those flags */
+    bool apart;                     /**< It is a cascade of the own sun of an apart sector, which
+                                     *   skips the casters of the outdoors too */
 } box_gpu_cull_desc_t;
 
 /** Uniforms of one cull dispatch, as in Cull of cull.wgsl; the frustums of its group are

@@ -237,15 +237,16 @@ fn sector_through(rec: u32, p: vec3f, l: vec3f) -> vec3f {
     return sector_through_at(rec, sector_world(p), sector_world(l));
 }
 
-// Whether the sun shadow counts at the fragment: outside sectors, or in a sector the sun lights
-// through its openings; sector_sun ignores the shadow anywhere else.
+// Whether the sun shadow counts at the fragment: outside sectors, in a sector the sun lights
+// through its openings, or in an apart sector with a sun of its own (a sun below 0 in its record);
+// sector_sun ignores the shadow anywhere else.
 fn sector_sun_shadowed() -> bool {
     if (fragment_sector <= 0) {
         return true;
     }
 
     let count = sector_through_count();
-    var result = false;
+    var result = sector_block[fragment_record].w < 0.0;
     for (var k = 0u; k < count; k++) {
         if (sector_through_light(sector_through_record(k)) < 0) {
             result = true;
@@ -256,8 +257,8 @@ fn sector_sun_shadowed() -> bool {
 }
 
 // Factor of a directional light toward l at p, shadowed by shadow: for the fragment of a sector,
-// the sun through the openings to the outdoors, shadowed, plus the unshadowed sun of the sector;
-// for the outdoors and without sectors the shadow.
+// the sun through the openings to the outdoors, shadowed, plus the sun of the sector, shadowed when
+// it is its own; for the outdoors and without sectors the shadow.
 fn sector_sun(p: vec3f, l: vec3f, shadow: f32) -> vec3f {
     if (fragment_sector <= 0) {
         return vec3f(shadow);
@@ -274,7 +275,9 @@ fn sector_sun(p: vec3f, l: vec3f, shadow: f32) -> vec3f {
         }
     }
 
-    return min(through, vec3f(1.0)) * shadow + vec3f(max(sector_block[fragment_record].w, 0.0));
+    let sun = sector_block[fragment_record].w;
+    let own = select(sun, -sun * shadow, sun < 0.0);
+    return min(through, vec3f(1.0)) * shadow + vec3f(own);
 }
 
 // Fog of the air between the eye and world: in scattered light in rgb and transmittance in w.

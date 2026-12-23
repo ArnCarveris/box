@@ -331,7 +331,9 @@ uint32_t box_render_grass_cascades(
 {
     uint32_t result = 0;
     int32_t i, n = s->cascades;
-    if (!s->enabled || !(g->shadow > 0.0f) || n < 1 || n > BOX_RENDER_SHADOW_CASCADES) {
+    if (!s->enabled || s->apart || !(g->shadow > 0.0f) || n < 1 ||
+        n > BOX_RENDER_SHADOW_CASCADES)
+    {
         goto done;
     }
 

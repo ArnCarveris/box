@@ -497,6 +497,8 @@ typedef struct box_render_view_lights_t {
  */
 typedef struct box_render_view_shadows_t {
     bool enabled;           /**< The view renders shadows and its scene has a directional light */
+    bool apart;             /**< That light is the own sun of the apart sector of the eye, whose
+                             *   casters alone the cascades render: nothing of the outdoors */
     int32_t cascades;       /**< Cascades, 1 to BOX_RENDER_SHADOW_CASCADES */
     int32_t resolution;     /**< Edge of a cascade in texels */
     int32_t filter_size;    /**< Width of the tent filter in texels, odd, 1 to

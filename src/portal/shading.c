@@ -5,7 +5,7 @@
  *
  * Header: boxes, records, offset of the records, 1 plus the sector of the eye. Box: min, sector,
  * max and mover slot + 1, at the rest of the mover; its three world to rest rows follow the boxes.
- * Record: ambient and sun (ambient below 0 keeps the scene's), fog, entries and lights.
+ * Record: ambient (below 0 the scene's) and sun (below 0 shadowed), fog, entries and lights.
  *
  * Entry: planes and links, the planes, then plane and fog of each link, nearest first. Light: index
  * (-1 the sun), openings and size; pass; the openings. After the records: the open portals of the
@@ -157,7 +157,7 @@ static bool box_portal_shade_sectors(
                     ambient[0] = BOX_PORTAL_SHADE_SCENE_AMBIENT;
                 }
 
-                ambient[3] = sector->sun;
+                ambient[3] = glm_max(sector->sun, 0) * (desc->own == i ? -1.0f : 1.0f);
                 glm_vec4_copy(ECS_CONST_CAST(float*, sector->fog), fog);
                 if (desc->sunlit && sector->sun > 0) {
                     desc->sunlit[i] = true;

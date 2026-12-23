@@ -27,6 +27,7 @@
 #include "captures.h"
 #include "lights.h"
 #include "packet_light.h"
+#include "wind.h"
 #include "../portal/portal.h"
 #include <box_render_null.h>
 
@@ -721,6 +722,66 @@ void SectorIsolation_apart_own_sky(void) {
     vo = isolation_packet_view(p, view_out);
     test_assert(glm_vec3_distance(ECS_CONST_CAST(float*, va->lights.sun), was_a) > 0.1f);
     test_assert(glm_vec3_distance(ECS_CONST_CAST(float*, vo->lights.sun), was_out) == 0);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+/** Check which rooms cast in the sun cascades of a view.
+ *
+ * @param world The world
+ * @param p The packet
+ * @param v The view
+ * @param a Whether room a casts
+ * @param b Whether room b casts
+ */
+static void isolation_casts(
+    ecs_world_t *world,
+    const box_render_packet_t *p,
+    const box_render_view_t *v,
+    bool a,
+    bool b)
+{
+    const box_sector_index_t *index = box_sector_index(world);
+    int32_t at_a = box_sector_index_of(index, isolation_get(world, "a"));
+    int32_t at_b = box_sector_index_of(index, isolation_get(world, "b"));
+    test_assert(at_a > 0 && at_b > 0);
+    test_assert(v->sunlit_key != 0);
+    test_bool(*ecs_vec_get_t(&p->sunlit, bool, v->sunlit_first + at_a), a);
+    test_bool(*ecs_vec_get_t(&p->sunlit, bool, v->sunlit_first + at_b), b);
+}
+
+void SectorIsolation_apart_own_shadows(void) {
+    // portal/isolation
+    box_render_null_t *null;
+    ecs_world_t *world = isolation_world(&null);
+    ecs_entity_t a = isolation_apart(world, "a");
+    ecs_entity_t b = isolation_apart(world, "b");
+    ecs_entity_t views[3] = {
+        isolation_view(world, a), isolation_view(world, b), isolation_view_outdoors(world)
+    };
+
+    int32_t i;
+
+    /* Only b has a sun of its own: b casts in its cascades alone, and neither room in those of
+     * the sun of the outdoors. Grass is of the outdoors */
+    const box_render_grass_t grass = { .shadow = 50 };
+    isolation_sun(world, 0, (Rgb){0, 255, 0}, 1);
+    ecs_entity_t sun = isolation_sun(world, b, (Rgb){0, 0, 255}, 1);
+    const box_render_packet_t *p = isolation_frame(world, null);
+    for (i = 0; i < 3; i ++) {
+        const box_render_view_t *v = isolation_packet_view(p, views[i]);
+        test_bool(v->shadows.enabled, true);
+        test_bool(v->shadows.apart, i == 1);
+        test_bool(box_render_grass_cascades(&grass, &v->shadows) != 0, i != 1);
+        isolation_casts(world, p, v, false, i == 1);
+    }
+
+    /* Nor in b once it has lost it */
+    ecs_delete(world, sun);
+    p = isolation_frame(world, null);
+    test_bool(isolation_packet_view(p, views[1])->shadows.apart, false);
+    isolation_casts(world, p, isolation_packet_view(p, views[1]), false, false);
 
     ecs_fini(world);
     box_render_null_free(null);

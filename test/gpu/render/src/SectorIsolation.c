@@ -21,6 +21,7 @@
 
 #include <box.h>
 #include <bake_test.h>
+#include <math.h>
 #include <stdlib.h>
 #include "render.h"
 
@@ -88,7 +89,8 @@ static const char *iso_scene =
 typedef enum iso_camera_t {
     ISO_A,      /**< In a, along -z at the props */
     ISO_B,      /**< In b, from the same point as ISO_A */
-    ISO_GATE    /**< In a, along +x through the gate at the far prop of b */
+    ISO_GATE,   /**< In a, along +x through the gate at the far prop of b */
+    ISO_OUT     /**< Outdoors, from the same point as ISO_A once a and b are worlds apart */
 } iso_camera_t;
 
 /** Create a headless world with the scene and a view of one camera.
@@ -125,7 +127,10 @@ static ecs_world_t* iso_world(
     }
 
     ecs_entity_t sector = ecs_lookup(world, camera == ISO_B ? "twin.b" : "twin.a");
-    ecs_add_pair(world, c, InSector, sector);
+    if (camera != ISO_OUT) {
+        ecs_add_pair(world, c, InSector, sector);
+    }
+
     ecs_set(world, c, Camera, {.fov = 40, .near_ = 0.05f, .far_ = 100});
 
     ecs_entity_t view = ecs_new(world);
@@ -314,4 +319,91 @@ void SectorIsolation_apart_sun_stays(void) {
         stbi_image_free(after);
         ecs_fini(world);
     }
+}
+
+/** Render the floor a camera sees, under the sun of the outdoors and that of b or one of them, with
+ * a slab over it above the frame, where a and b are worlds apart.
+ *
+ * @param camera The camera, ISO_B or ISO_OUT
+ * @param own Whether b has a sun of its own
+ * @param owner Name of the owner of the slab, "" for the outdoors, NULL for no slab
+ * @return The mean of the lower half of the image, all floor and props
+ */
+static float iso_floor(
+    iso_camera_t camera,
+    bool own,
+    const char *owner)
+{
+    ecs_world_t *world = iso_world(camera);
+    ecs_entity_t rooms[2] = { ecs_lookup(world, "twin.a"), ecs_lookup(world, "twin.b") };
+    float result = 0;
+    int32_t i;
+    for (i = 0; i < 2; i ++) {
+        Sector *sector = ecs_get_mut(world, rooms[i], Sector);
+        sector->apart = true;
+        sector->sun = 1;
+        ecs_modified(world, rooms[i], Sector);
+    }
+
+    ecs_entity_t ground = ecs_new(world);
+    ecs_set(world, ground, Position, {0, -0.1f, 5});
+    ecs_set(world, ground, Box, {10, 0.2f, 10});
+    ecs_set(world, ground, Rgb, {200, 200, 200});
+
+    for (i = 0; i < (own ? 2 : 1); i ++) {
+        ecs_entity_t sun = ecs_new(world);
+        ecs_set(world, sun, DirectionalLight, {.intensity = 2});
+        ecs_set(world, sun, Rotation, {1.4f, 0, 0});
+        if (i) {
+            ecs_add_pair(world, sun, InSector, rooms[1]);
+        }
+    }
+
+    if (owner) {
+        ecs_entity_t slab = ecs_new(world);
+        ecs_set(world, slab, Position, {-3.5f, 2.9f, 5});
+        ecs_set(world, slab, Box, {8, 0.2f, 12});
+        if (owner[0]) {
+            ecs_add_pair(world, slab, InSector, ecs_lookup_child(world,
+                ecs_lookup(world, "twin"), owner));
+        }
+    }
+
+    unsigned char *image = iso_frame(world, "sector_iso_floor.png");
+    for (i = ISO_WIDTH * ISO_HEIGHT * 2; i < ISO_WIDTH * ISO_HEIGHT * 4; i += 4) {
+        result += (float)(image[i] + image[i + 1] + image[i + 2]);
+    }
+
+    result /= (float)(ISO_WIDTH * ISO_HEIGHT / 2 * 3);
+    printf("camera %d, own sun %d, slab of %s: floor %f\n", (int)camera, own,
+        owner ? owner : "none", result);
+
+    stbi_image_free(image);
+    ecs_fini(world);
+
+    return result;
+}
+
+void SectorIsolation_apart_sun_shadows(void) {
+    // portals/sector_isolation
+    /* The own sun of b shadows b with what b owns alone, that of the outdoors shadows the outdoors
+     * with what they own alone, though all three slabs hang at one place. */
+    const char *owners[] = { "", "a", "b" };
+    for (int32_t i = 0; i < 2; i ++) {
+        iso_camera_t camera = i ? ISO_B : ISO_OUT;
+        float lit = iso_floor(camera, true, NULL);
+        test_assert(lit > 60);
+        for (int32_t k = 0; k < 3; k ++) {
+            float mean = iso_floor(camera, true, owners[k]);
+            bool shaded = k == (i ? 2 : 0);
+            test_bool(mean < lit * 0.7f, shaded);
+            test_bool(fabsf(mean - lit) < 1, !shaded);
+        }
+    }
+
+    /* Without one b takes the sun of the outdoors, unshadowed */
+    float lit = iso_floor(ISO_B, false, NULL);
+    test_assert(lit > 60);
+    test_assert(fabsf(iso_floor(ISO_B, false, "b") - lit) < 1);
+    test_assert(fabsf(iso_floor(ISO_B, false, "") - lit) < 1);
 }

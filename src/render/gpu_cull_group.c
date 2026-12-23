@@ -261,7 +261,7 @@ static bool box_gpu_cull_sunlit(
 
 /** Check whether a shadow cascade or a shadow tile skips a batch because its sun or its light
  * lights none of the sectors of the batch: only for a frustum with sunlit flags, never for what
- * the outdoors or a single view owns.
+ * a single view owns, and for what the outdoors owns only under the sun of an apart sector.
  *
  * @param b The batch
  * @param f The frustum
@@ -274,7 +274,9 @@ static bool box_gpu_cull_sunless(
     uint32_t front = b->sector % BOX_SECTOR_OWNER_SECOND;
     uint32_t back = b->sector / BOX_SECTOR_OWNER_SECOND;
     bool result = false;
-    if (!f->sunlit || b->sector <= BOX_SECTOR_OWNER_OUTDOORS || b->view != -1) {
+    if (!f->sunlit || b->sector == 0 || b->view != -1 ||
+        (b->sector == BOX_SECTOR_OWNER_OUTDOORS && !f->apart))
+    {
         goto done;
     }
 

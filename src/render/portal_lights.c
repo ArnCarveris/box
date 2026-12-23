@@ -295,19 +295,22 @@ static void box_render_portal_lights_fill(
  * flags.
  *
  * An apart sector (Sector.apart) shares its position with others, so what it owns casts in no
- * cascade: its flag is cleared, and a view that may see the outdoors flags every other.
+ * cascade: its flag is cleared, and a view that may see the outdoors flags every other. Only the
+ * cascades of a view in one that has its own sun render its casters, and no others.
  *
  * @param v The view
  * @param index The sector index
  * @param sunlit Per sector of the portal index whether the sun lights it
  * @param count Sectors
+ * @param own Apart sector whose own sun lights the view, 0 or below for none
  * @return The key
  */
 static uint32_t box_render_portal_sunlit_key(
     const box_render_view_t *v,
     const box_sector_index_t *index,
     bool *sunlit,
-    int32_t count)
+    int32_t count,
+    int32_t own)
 {
     const box_sector_t *sectors = ecs_vec_first_t(&index->sectors, box_sector_t);
     bool outdoors = box_render_portal_outdoors(v), apart = false;
@@ -321,7 +324,7 @@ static uint32_t box_render_portal_sunlit_key(
     if (!outdoors || apart) {
         result = 2166136261u;
         for (i = 0; i < count; i ++) {
-            sunlit[i] = !sectors[i].apart && (outdoors || sunlit[i]);
+            sunlit[i] = own > 0 ? i == own : !sectors[i].apart && (outdoors || sunlit[i]);
             result = (result ^ (sunlit[i] ? 1u : 0u)) * 16777619u;
         }
 
@@ -351,6 +354,7 @@ void box_render_portal_lights_view(
     v->sunlit_key = 0;
     if (pv && !v->camera_data.ortho && box_sector_index_has(s->index->sector, v->scene)) {
         int32_t sectors = ecs_vec_count(&s->index->sector->sectors);
+        int32_t own = v->lights.apart ? box_sector_index_of(s->index->sector, v->place) : 0;
         bool *sunlit = ecs_vec_grow_t(NULL, &p->sunlit, bool, sectors);
         box_portal_shade_desc_t desc;
         vec3 eye;
@@ -368,6 +372,7 @@ void box_render_portal_lights_view(
             .lights = ecs_vec_first_t(&s->lights, box_portal_light_t),
             .light_count = ecs_vec_count(&s->lights),
             .sun = sun,
+            .own = own,
             .eye = eye,
             .sunlit = sunlit
         };
@@ -375,7 +380,8 @@ void box_render_portal_lights_view(
         if (box_portal_shade_pack(world, &desc, &p->sectors, BOX_PORTAL_SHADE_MAX)) {
             v->sector_count = ecs_vec_count(&p->sectors) - v->sector_first;
             v->sunlit_count = sectors;
-            v->sunlit_key = box_render_portal_sunlit_key(v, s->index->sector, sunlit, sectors);
+            v->sunlit_key = box_render_portal_sunlit_key(v, s->index->sector, sunlit, sectors,
+                own);
         } else {
             ecs_vec_set_count_t(NULL, &p->sunlit, bool, v->sunlit_first);
         }

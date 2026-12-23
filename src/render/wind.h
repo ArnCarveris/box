@@ -181,6 +181,7 @@ void box_render_grass_wind(
 
 /** Get the cascades of the directional light of a view a Grass casts into: those that start
  * within its shadow distance, none when the view renders no shadows or the Grass casts none.
+ * Grass is of the outdoors, so it casts under no sun of an apart sector (shadows.apart).
  *
  * @param g The Grass of the packet
  * @param s The shadows of the view
