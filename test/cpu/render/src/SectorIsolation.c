@@ -526,3 +526,202 @@ void SectorIsolation_sector_light_settings(void) {
     ecs_fini(world);
     box_render_null_free(null);
 }
+
+/** Make room a or b a world apart, which shares its position with the outdoors.
+ *
+ * @param world The world
+ * @param name The room
+ * @return The sector
+ */
+static ecs_entity_t isolation_apart(
+    ecs_world_t *world,
+    const char *name)
+{
+    ecs_entity_t e = isolation_get(world, name);
+    ecs_get_mut(world, e, Sector)->apart = true;
+    ecs_modified(world, e, Sector);
+
+    return e;
+}
+
+/** Add a view of the outdoors from where the views of the rooms look.
+ *
+ * @param world The world
+ * @return The view
+ */
+static ecs_entity_t isolation_view_outdoors(
+    ecs_world_t *world)
+{
+    ecs_entity_t view = isolation_view(world, isolation_get(world, "a"));
+    ecs_remove_pair(world, ecs_get(world, view, View)->camera, InSector, EcsWildcard);
+
+    return view;
+}
+
+/** Add a directional light, one of a primary color so a view tells which one lights it.
+ *
+ * @param world The world
+ * @param sector The sector that owns it, 0 for the outdoors
+ * @param color The color
+ * @param intensity The intensity
+ * @return The light
+ */
+static ecs_entity_t isolation_sun(
+    ecs_world_t *world,
+    ecs_entity_t sector,
+    Rgb color,
+    float intensity)
+{
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, DirectionalLight, {.intensity = intensity});
+    ecs_set_ptr(world, e, Rgb, &color);
+    ecs_set(world, e, Rotation, {0.8f, 0, 0});
+    if (sector) {
+        ecs_add_pair(world, e, InSector, sector);
+    }
+
+    return e;
+}
+
+/** Check that a view is lit by one sun, that of a color channel.
+ *
+ * @param v The view
+ * @param channel The channel, 0 to 2
+ */
+static void isolation_lit_by(
+    const box_render_view_t *v,
+    int32_t channel)
+{
+    int32_t i;
+    test_uint(v->lights.directional, 1);
+    for (i = 0; i < 3; i ++) {
+        test_bool(v->lights.sun_color[i] > 0, i == channel);
+    }
+}
+
+void SectorIsolation_apart_own_sun(void) {
+    // portal/isolation
+    box_render_null_t *null;
+    ecs_world_t *world = isolation_world(&null);
+    ecs_entity_t a = isolation_apart(world, "a");
+    ecs_entity_t b = isolation_apart(world, "b");
+    ecs_entity_t view_a = isolation_view(world, a);
+    ecs_entity_t view_b = isolation_view(world, b);
+    ecs_entity_t view_out = isolation_view_outdoors(world);
+
+    /* The sun of a, by far the brightest, lights a alone: without a sun of their own b and the
+     * outdoors take the default one */
+    isolation_sun(world, a, (Rgb){255, 0, 0}, 50);
+    const box_render_packet_t *p = isolation_frame(world, null);
+    isolation_lit_by(isolation_packet_view(p, view_a), 0);
+    uint32_t buffer = isolation_packet_view(p, view_out)->lights.buffer;
+    test_assert(isolation_packet_view(p, view_a)->lights.buffer != buffer);
+    test_uint(isolation_packet_view(p, view_b)->lights.buffer, buffer);
+
+    /* The sun of the outdoors lights them both */
+    isolation_sun(world, 0, (Rgb){0, 255, 0}, 1);
+    p = isolation_frame(world, null);
+    isolation_lit_by(isolation_packet_view(p, view_a), 0);
+    isolation_lit_by(isolation_packet_view(p, view_b), 1);
+    isolation_lit_by(isolation_packet_view(p, view_out), 1);
+
+    /* Until b has its own. The lamps of the scene reach every view, tagged with their sectors
+     * and with their shadow tiles */
+    ecs_entity_t sun_b = isolation_sun(world, b, (Rgb){0, 0, 255}, 1);
+    isolation_light(world, a, -3, 1, 2, 5);
+    p = isolation_frame(world, null);
+    isolation_lit_by(isolation_packet_view(p, view_a), 0);
+    isolation_lit_by(isolation_packet_view(p, view_b), 2);
+    isolation_lit_by(isolation_packet_view(p, view_out), 1);
+    test_uint(isolation_packet_view(p, view_a)->lights.count, 2);
+    test_uint(isolation_packet_view(p, view_b)->lights.count, 2);
+    test_uint(isolation_packet_view(p, view_out)->lights.count, 2);
+
+    const box_render_lights_t *l = box_render_lights_state(world);
+    const box_light_list_t *lists[2];
+    int32_t i;
+    for (i = 0; i < 2; i ++) {
+        int32_t index = box_lights_find(ECS_CONST_CAST(box_render_lights_t*, l), i ? a : 0);
+        test_assert(index != -1);
+        lists[i] = &ecs_vec_get_t(&l->scenes, box_light_scene_t, index)->lists[BOX_LIGHTS_VIEW];
+        test_int(ecs_vec_count(&lists[i]->lights), 2);
+    }
+
+    const box_render_light_t *lamp = ecs_vec_get_t(&lists[0]->lights, box_render_light_t, 1);
+    test_assert(lamp->shadow != BOX_RENDER_SHADOW_NONE);
+    test_assert(!ecs_os_memcmp_t(lamp, ecs_vec_get_t(&lists[1]->lights, box_render_light_t, 1),
+        box_render_light_t));
+
+    /* And again once b has lost it */
+    ecs_delete(world, sun_b);
+    p = isolation_frame(world, null);
+    isolation_lit_by(isolation_packet_view(p, view_b), 1);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+void SectorIsolation_apart_own_sky(void) {
+    // portal/isolation
+    box_render_null_t *null;
+    ecs_world_t *world = isolation_world(&null);
+    ecs_entity_t a = isolation_apart(world, "a");
+    ecs_entity_t b = isolation_apart(world, "b");
+    ecs_entity_t view_a = isolation_view(world, a);
+    ecs_entity_t view_b = isolation_view(world, b);
+    ecs_entity_t view_out = isolation_view_outdoors(world);
+
+    /* The sky of a comes first, and neither time of day names its lights */
+    ecs_entity_t sun_a = isolation_sun(world, a, (Rgb){255, 0, 0}, 50);
+    ecs_entity_t sky_a = ecs_new_w_pair(world, InSector, a);
+    ecs_add(world, sky_a, Atmosphere);
+    ecs_get_mut(world, sky_a, Atmosphere)->sun = sun_a;
+    ecs_modified(world, sky_a, Atmosphere);
+
+    ecs_entity_t sun = isolation_sun(world, 0, (Rgb){0, 255, 0}, 1);
+    ecs_entity_t sky = ecs_new(world);
+    ecs_add(world, sky, Atmosphere);
+    ecs_get_mut(world, sky, Atmosphere)->sun = sun;
+    ecs_modified(world, sky, Atmosphere);
+    ecs_set(world, sky, TimeOfDay, {.hour = 9, .day_of_year = 172, .latitude = 20});
+    isolation_frame(world, null);
+    const box_render_packet_t *p = isolation_frame(world, null);
+    const box_render_view_t *va = isolation_packet_view(p, view_a);
+    const box_render_view_t *vb = isolation_packet_view(p, view_b);
+    const box_render_view_t *vo = isolation_packet_view(p, view_out);
+    test_uint(va->atmos.entity, sky_a);
+    test_uint(vb->atmos.entity, sky);
+    test_uint(vo->atmos.entity, sky);
+    test_assert(va->atmosphere != vo->atmosphere);
+    test_uint(vb->atmosphere, vo->atmosphere);
+    test_assert(va->atmos.sun_color[0] > 0 && va->atmos.sun_color[1] == 0);
+    test_assert(vo->atmos.sun_color[0] == 0 && vo->atmos.sun_color[1] > 0);
+
+    /* The hour of the outdoors turns its own sun, which b follows, not that of a */
+    vec3 was_a, was_out;
+    glm_vec3_copy(ECS_CONST_CAST(float*, va->lights.sun), was_a);
+    glm_vec3_copy(ECS_CONST_CAST(float*, vo->lights.sun), was_out);
+    ecs_set(world, sky, TimeOfDay, {.hour = 15, .day_of_year = 172, .latitude = 20});
+    isolation_frame(world, null);
+    p = isolation_frame(world, null);
+    va = isolation_packet_view(p, view_a);
+    vb = isolation_packet_view(p, view_b);
+    vo = isolation_packet_view(p, view_out);
+    test_assert(glm_vec3_distance(ECS_CONST_CAST(float*, va->lights.sun), was_a) == 0);
+    test_assert(glm_vec3_distance(ECS_CONST_CAST(float*, vo->lights.sun), was_out) > 0.1f);
+    test_assert(glm_vec3_distance(ECS_CONST_CAST(float*, vb->lights.sun),
+        ECS_CONST_CAST(float*, vo->lights.sun)) == 0);
+
+    /* A time of day in a turns the sun of a alone */
+    glm_vec3_copy(ECS_CONST_CAST(float*, vo->lights.sun), was_out);
+    ecs_set(world, sky_a, TimeOfDay, {.hour = 7, .day_of_year = 172, .latitude = 20});
+    isolation_frame(world, null);
+    p = isolation_frame(world, null);
+    va = isolation_packet_view(p, view_a);
+    vo = isolation_packet_view(p, view_out);
+    test_assert(glm_vec3_distance(ECS_CONST_CAST(float*, va->lights.sun), was_a) > 0.1f);
+    test_assert(glm_vec3_distance(ECS_CONST_CAST(float*, vo->lights.sun), was_out) == 0);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}

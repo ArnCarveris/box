@@ -279,3 +279,39 @@ void SectorIsolation_portal_opens_view(void) {
     const char *far[] = { "far_b", NULL };
     iso_expect(ISO_GATE, far, false);
 }
+
+void SectorIsolation_apart_sun_stays(void) {
+    // portals/sector_isolation
+    /* With b a world apart, a sun it owns, far brighter than that of a and the outdoors, changes
+     * what the camera of b sees and nothing in a. */
+    for (int32_t i = 0; i < 2; i ++) {
+        iso_camera_t camera = i ? ISO_B : ISO_A;
+        ecs_world_t *world = iso_world(camera);
+        ecs_entity_t b = ecs_lookup(world, "twin.b");
+        Sector *sector = ecs_get_mut(world, b, Sector);
+        sector->apart = true;
+        sector->sun = 1;
+        ecs_modified(world, b, Sector);
+        ecs_get_mut(world, ecs_lookup(world, "twin.a"), Sector)->sun = 1;
+        ecs_modified(world, ecs_lookup(world, "twin.a"), Sector);
+
+        ecs_entity_t sun = ecs_new(world);
+        ecs_set(world, sun, DirectionalLight, {.intensity = 1});
+        ecs_set(world, sun, Rotation, {1, 0, 0});
+        unsigned char *before = iso_frame(world, "sector_iso_before.png");
+
+        ecs_entity_t own = ecs_new_w_pair(world, InSector, b);
+        ecs_set(world, own, DirectionalLight, {.intensity = 20});
+        ecs_set(world, own, Rgb, {255, 80, 80});
+        ecs_set(world, own, Rotation, {1, 2, 0});
+        unsigned char *after = iso_frame(world, "sector_iso_after.png");
+        int32_t worst = iso_worst(before, after);
+        printf("camera %d, own sun of b: worst %d\n", (int)camera, worst);
+        test_bool(worst >= ISO_CHANGED, i == 1);
+        test_bool(worst <= ISO_SAME, i == 0);
+
+        stbi_image_free(before);
+        stbi_image_free(after);
+        ecs_fini(world);
+    }
+}

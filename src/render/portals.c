@@ -298,8 +298,11 @@ done:
 }
 
 /** Light a view as the sector its eye is in asks: the LightSettings of the sector, when it has
- * them, replace View.lighting. Runs before the extracts of the lights, the environment and the
- * atmosphere, which read the settings from the packet.
+ * them, replace View.lighting, and an apart sector is the place of the view, whose own sun and
+ * sky stand in for those of the scene.
+ *
+ * Runs before the extracts of the lights, the environment and the atmosphere, which read the
+ * settings from the packet.
  *
  * @param world The world
  * @param index The portal index
@@ -312,15 +315,20 @@ static void box_render_portals_light(
     int32_t sector,
     box_render_view_t *v)
 {
-    ecs_entity_t e = sector > 0
-        ? ecs_vec_get_t(&index->sector->sectors, box_sector_t, sector)->entity
-        : 0;
+    const box_sector_t *in = sector > 0
+        ? ecs_vec_get_t(&index->sector->sectors, box_sector_t, sector)
+        : NULL;
+    ecs_entity_t e = in ? in->entity : 0;
     const LightSettings *lighting = e && ecs_is_alive(world, e)
         ? ecs_get(world, e, LightSettings)
         : NULL;
 
     if (lighting) {
         box_render_view_light(world, v, lighting);
+    }
+
+    if (in && in->apart) {
+        v->place = e;
     }
 }
 

@@ -2129,7 +2129,8 @@
                     "sees_own_props",
                     "other_sees_own_props",
                     "lamp_stays_in_sector",
-                    "portal_opens_view"
+                    "portal_opens_view",
+                    "apart_sun_stays"
                 ]
             },
             {

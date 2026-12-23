@@ -7,6 +7,7 @@
  */
 
 #include "atmosphere.h"
+#include "../view/sector.h"
 #include <math.h>
 
 /** Days in the year of the time of day */
@@ -291,20 +292,20 @@ static void box_tod_restart(
     }
 }
 
-/** Find the first entity of a query in a scene.
+/** Find the first entity of a query in a place (box_sector_place).
  *
  * @param world The world
  * @param q The query, its Scene(self|up) field at index 1
- * @param scene The scene
+ * @param place The place
  * @param skip An entity that does not count, 0 for none
  * @param out Receives a copy of the first field of the entity, NULL when not needed
  * @param size Size of the first field
- * @return The entity, 0 when the scene has none
+ * @return The entity, 0 when the place has none
  */
 static ecs_entity_t box_tod_first(
     const ecs_world_t *world,
     ecs_query_t *q,
-    ecs_entity_t scene,
+    ecs_entity_t place,
     ecs_entity_t skip,
     void *out,
     ecs_size_t size)
@@ -314,7 +315,9 @@ static ecs_entity_t box_tod_first(
     while (!result && ecs_query_next(&it)) {
         int32_t i;
         for (i = 0; i < it.count && !result; i ++) {
-            if (it.entities[i] != skip && box_view_scene_field(&it, 1, i) == scene) {
+            if (it.entities[i] != skip && box_sector_place(world, it.entities[i],
+                box_view_scene_field(&it, 1, i)) == place)
+            {
                 result = it.entities[i];
                 if (out) {
                     ecs_os_memcpy(out, ECS_OFFSET(ecs_field_w_size(&it, size, 0), size * i),
@@ -332,7 +335,7 @@ static ecs_entity_t box_tod_first(
 }
 
 /** Find the sun and moon lights of a time of day: its own, else those of the Atmosphere of
- * its scene as the light extract picks them, else the first DirectionalLight of the scene.
+ * its place as the light extract picks them, else the first DirectionalLight of the place.
  *
  * @param world The world
  * @param state The state of the system
@@ -349,11 +352,11 @@ static void box_tod_lights(
     ecs_entity_t *sun,
     ecs_entity_t *moon)
 {
-    ecs_entity_t scene = box_view_scene_of(world, e);
+    ecs_entity_t place = box_sector_place(world, e, box_view_scene_of(world, e));
     Atmosphere atmos = {0};
     *sun = t->sun;
     *moon = t->moon;
-    if ((!*sun || !*moon) && box_tod_first(world, state->atmospheres, scene, 0, &atmos,
+    if ((!*sun || !*moon) && box_tod_first(world, state->atmospheres, place, 0, &atmos,
         ECS_SIZEOF(Atmosphere)))
     {
         *sun = *sun ? *sun : atmos.sun;
@@ -361,7 +364,7 @@ static void box_tod_lights(
     }
 
     if (!*sun) {
-        *sun = box_tod_first(world, state->lights, scene, *moon, NULL, 0);
+        *sun = box_tod_first(world, state->lights, place, *moon, NULL, 0);
     }
 }
 

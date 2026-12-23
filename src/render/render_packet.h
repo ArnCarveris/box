@@ -476,6 +476,8 @@ typedef struct box_render_view_cookie_t {
 /** The lights a view is shaded with: the light buffer of its scene and its ambient light */
 typedef struct box_render_view_lights_t {
     bool enabled;            /**< Shade with the lights, else draw base color and emission */
+    bool apart;              /**< The suns are those of the apart sector of the eye, not those of
+                              *   the scene */
     uint32_t buffer;         /**< Handle of the light buffer, BOX_RENDER_BUFFER_LIGHT_FIRST for
                               *   the shared buffer of the default sun */
     uint32_t directional;    /**< Directional lights at the start of the buffer */
@@ -742,6 +744,8 @@ typedef struct box_render_view_t {
     ecs_entity_t camera;        /**< Entity with the Camera component */
     ecs_entity_t parent;        /**< Parent of the view, matched against Surface.view_root */
     ecs_entity_t scene;         /**< Scene root of the camera, 0 for the default scene */
+    ecs_entity_t place;         /**< Apart sector the eye is in, whose own sun and sky stand in
+                                 *   for those of the scene (box_sector_place), else the scene */
     mat4 camera_transform;      /**< World transform of the camera */
     mat4 view_matrix;           /**< Inverse of the camera transform */
     Camera camera_data;         /**< Settings of the camera */

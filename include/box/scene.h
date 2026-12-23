@@ -80,9 +80,13 @@ ECS_STRUCT(Scene, {
  *
  * A sector may have a LightSettings of its own (view.h): it replaces View.lighting in every view
  * whose eye is in the sector and that culls by portals, a warp's feed included. It is meant for a
- * world apart (apart) with another sky than the scene's: an environment for a background, no
- * atmosphere, and the lights of a Scene of its own (LightSettings.scene). It chooses for a whole
- * view, so a sector seen from another through a plain portal is lit as the eye's sector asks.
+ * world apart (apart) with another sky than the scene's: the environment of its own Atmosphere, or
+ * one for a background and no atmosphere. It chooses for a whole view, so a sector seen from
+ * another through a plain portal is lit as the eye's sector asks.
+ *
+ * A DirectionalLight, Atmosphere, CloudLayer or TimeOfDay an apart sector owns (InSector) counts
+ * only for the views whose eye is in it, in place of those of the scene. One it owns none of is
+ * the scene's; the clouds are those of the Atmosphere the view shows.
  */
 ECS_STRUCT(Sector, {
     ecs_vec(vec2) shape;        /**< Outline corners in x and z, in either winding; left empty,
@@ -101,7 +105,7 @@ ECS_STRUCT(Sector, {
     bool apart;                 /**< A world apart, open to the sky: entered and left only
                                  *   through its portals and warps, never found where it stands
                                  *   (box_view_sector_at), so it may share its position with the
-                                 *   outdoors; the sky shows over it and gives it the scene's
+                                 *   outdoors; the sky shows over it and gives it its
                                  *   ambient, its sun (sun) is unshadowed and what it owns casts
                                  *   no sun shadow */
 });

@@ -162,7 +162,7 @@ void box_probe_scenes_views(
                 p->origin[k]);
         }
 
-        if (!s->viewed) {
+        if (!s->viewed && !rv->lights.apart) {
             s->view = rv->lights;
             s->viewed = true;
         }

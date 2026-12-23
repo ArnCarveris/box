@@ -278,6 +278,20 @@ ecs_entity_t box_sector_owner(
     const ecs_world_t *world,
     ecs_entity_t e);
 
+/** Find the place whose sun and sky an entity is part of: the apart sector (Sector.apart) that owns
+ * it, else its scene. What a place owns of them counts only there, and stands in for that of the
+ * scene.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param scene The scene of the entity, 0 for the default scene
+ * @return The apart sector, or the scene
+ */
+ecs_entity_t box_sector_place(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    ecs_entity_t scene);
+
 /** Get the owner code of an owner, which the cull pass and box_portal_block_sees take: the index
  * of its sector plus one, or for a portal that of its front sector plus that of its back sector
  * times BOX_SECTOR_OWNER_SECOND.

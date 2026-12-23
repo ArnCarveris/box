@@ -147,6 +147,7 @@ box_light_scene_t* box_lights_ensure(
         box_light_scene_t *s = ecs_vec_append_t(NULL, &l->scenes, box_light_scene_t);
         ecs_os_memset_t(s, 0, box_light_scene_t);
         s->scene = scene;
+        s->root = scene;
         for (k = 0; k < BOX_LIGHTS_LISTS; k ++) {
             box_lights_list_init(&s->lists[k]);
         }
@@ -158,6 +159,27 @@ box_light_scene_t* box_lights_ensure(
 
     box_light_scene_t *result = ecs_vec_get_t(&l->scenes, box_light_scene_t, index);
     box_dvec3_copy(l->origin, result->origin);
+
+    return result;
+}
+
+/** Find the lights of the place an entity is part of the sun and sky of (box_sector_place),
+ * adding an entry when it has none.
+ *
+ * @param world The world
+ * @param l The state
+ * @param e The entity
+ * @param scene The scene of the entity
+ * @return The place, valid until the next entry is added
+ */
+static box_light_scene_t* box_lights_ensure_place(
+    const ecs_world_t *world,
+    box_render_lights_t *l,
+    ecs_entity_t e,
+    ecs_entity_t scene)
+{
+    box_light_scene_t *result = box_lights_ensure(l, box_sector_place(world, e, scene));
+    result->root = scene;
 
     return result;
 }
@@ -475,7 +497,8 @@ done:
 
 /** Collect the lights one query matches into the scenes they belong to.
  *
- * The scene of a light comes from the Scene(self|up) field of the query. Its Rgb may be
+ * The scene of a light comes from the Scene(self|up) field of the query. A directional light goes
+ * to its place (box_sector_place), a point or spot light always to its scene. Its Rgb may be
  * inherited from a prefab, which the field then holds once for every row.
  *
  * @param world The world
@@ -507,7 +530,9 @@ static void box_lights_collect(
                 : transforms ? &transforms[i] : NULL;
             const Rgb *rgb = colors ? &colors[i * color_step] : NULL;
             ecs_entity_t member = box_view_scene_field(&it, 3, i);
-            if (!s || member != scene) {
+            if (kind == 0) {
+                s = box_lights_ensure_place(world, l, it.entities[i], member);
+            } else if (!s || member != scene) {
                 scene = member;
                 s = box_lights_ensure(l, scene);
             }
@@ -545,8 +570,8 @@ static void box_lights_collect(
     }
 }
 
-/** Give the atmosphere of every scene in this frame to its scene, the first one of a scene
- * that has several.
+/** Give the atmosphere of every scene and place in this frame to its scene or place, the first
+ * one of a scene that has several.
  *
  * @param world The world
  * @param l The state
@@ -561,7 +586,8 @@ static void box_lights_collect_atmospheres(
             const Atmosphere *values = ecs_field(&it, Atmosphere, 0);
             int32_t i;
             for (i = 0; i < it.count; i ++) {
-                box_light_scene_t *s = box_lights_ensure(l, box_view_scene_field(&it, 1, i));
+                box_light_scene_t *s = box_lights_ensure_place(world, l, it.entities[i],
+                    box_view_scene_field(&it, 1, i));
                 box_light_atmos_t *a = &s->atmos;
                 if (!a->entity) {
                     a->entity = it.entities[i];
@@ -576,8 +602,8 @@ static void box_lights_collect_atmospheres(
     }
 }
 
-/** Give the time of day of every scene in this frame to its scene, the first one of a scene
- * that has several.
+/** Give the time of day of every scene and place in this frame to its scene or place, the first
+ * one of a scene that has several.
  *
  * @param world The world
  * @param l The state
@@ -592,7 +618,8 @@ static void box_lights_collect_times(
             const TimeOfDay *values = ecs_field(&it, TimeOfDay, 0);
             int32_t i;
             for (i = 0; i < it.count; i ++) {
-                box_light_scene_t *s = box_lights_ensure(l, box_view_scene_field(&it, 1, i));
+                box_light_scene_t *s = box_lights_ensure_place(world, l, it.entities[i],
+                    box_view_scene_field(&it, 1, i));
                 if (!s->tod.entity) {
                     s->tod.entity = it.entities[i];
                     s->tod.sun = values[i].sun;
@@ -969,6 +996,33 @@ static void box_lights_tag(
     }
 }
 
+/** Append the point and spot lights the views of a scene are lit with to the suns of its places,
+ * as tagged and with their shadow records, so that they light both.
+ *
+ * @param l The state
+ */
+static void box_lights_places(
+    box_render_lights_t *l)
+{
+    int32_t i, k;
+    for (i = 0; i < ecs_vec_count(&l->scenes); i ++) {
+        box_light_scene_t *s = ecs_vec_get_t(&l->scenes, box_light_scene_t, i);
+        int32_t root = s->root != s->scene && s->has_lights ? box_lights_find(l, s->root) : -1;
+        if (root == -1) {
+            continue;
+        }
+
+        const box_light_list_t *list = &ecs_vec_get_t(&l->scenes, box_light_scene_t, root)
+            ->lists[BOX_LIGHTS_VIEW];
+        for (k = (int32_t)list->directional; k < ecs_vec_count(&list->lights); k ++) {
+            box_lights_append(&s->lists[BOX_LIGHTS_VIEW],
+                *ecs_vec_get_t(&list->entities, ecs_entity_t, k),
+                (LightBakeMode)*ecs_vec_get_t(&list->modes, uint8_t, k),
+                ecs_vec_get_t(&list->lights, box_render_light_t, k));
+        }
+    }
+}
+
 /** Send the light buffers of the scenes and drop the scenes that lost their lights, ambient
  * and LightBake. The capture, mixed and baked lists have a buffer only while they are split
  * off, the baked list only while it holds a light.
@@ -1003,14 +1057,36 @@ static void box_lights_send(
 
         box_render_redraw_pop(p, scope);
 
-        if (s->has_lights) {
+        if (s->has_lights && s->root == s->scene) {
             l->stats.scenes ++;
             l->stats.lights += ecs_vec_count(&s->lists[BOX_LIGHTS_VIEW].lights);
         }
     }
 }
 
-/** Give every view of the packet the lights and the ambient light of its scene.
+/** Find the place whose suns light a view: the apart sector its eye is in, when that has any and
+ * the LightSettings of the view name no other scene.
+ *
+ * @param l The state
+ * @param v The view
+ * @return The place, NULL when the lights of the scene light the view
+ */
+static box_light_scene_t* box_lights_view_place(
+    box_render_lights_t *l,
+    const box_render_view_t *v)
+{
+    int32_t index = v->place != v->scene && v->light_settings.scene == v->scene
+        ? box_lights_find(l, v->place)
+        : -1;
+    box_light_scene_t *result = index != -1
+        ? ecs_vec_get_t(&l->scenes, box_light_scene_t, index)
+        : NULL;
+
+    return result && result->has_lights ? result : NULL;
+}
+
+/** Give every view of the packet the lights and the ambient light of its scene, with the suns of
+ * the place its eye is in when that has its own.
  *
  * @param world The world
  * @param l The state
@@ -1029,10 +1105,13 @@ static void box_lights_views(
         box_light_scene_t *s = index != -1
             ? ecs_vec_get_t(&l->scenes, box_light_scene_t, index)
             : NULL;
+        box_light_scene_t *place = box_lights_view_place(l, v);
+        box_light_scene_t *lit = place ? place : s;
         out->enabled = !v->impostor && (!v->view || v->light_settings.enabled);
+        out->apart = place != NULL;
         ecs_os_memset_t(&out->cookie, 0, box_render_view_cookie_t);
-        const box_light_list_t *list = s ? &s->lists[BOX_LIGHTS_VIEW] : NULL;
-        if (s && (s->has_lights || s->atmos_unlit)) {
+        const box_light_list_t *list = lit ? &lit->lists[BOX_LIGHTS_VIEW] : NULL;
+        if (lit && (lit->has_lights || lit->atmos_unlit)) {
             out->buffer = list->buffer;
             out->directional = list->directional;
             out->count = (uint32_t)ecs_vec_count(&list->lights);
@@ -1129,6 +1208,7 @@ static void BoxRenderExtractLights(
     box_lights_collect_ambient(world, l);
     box_lights_tag(world, l);
     box_lights_shadows(world, l, p);
+    box_lights_places(l);
     box_lights_send(l, p);
     box_lights_views(world, l, p);
     box_lights_atmos_status(it, l);

@@ -49,10 +49,11 @@ typedef struct box_atmos_luts_t {
     box_render_atmosphere_desc_t key; /**< That medium as the LUT passes read it */
 } box_atmos_luts_t;
 
-/** The LUTs of the atmosphere of a scene */
+/** The LUTs of the atmosphere of a scene, or of an apart sector of it that has its own
+ * (box_sector_place) */
 typedef struct box_atmos_scene_t {
     box_atmos_luts_t luts;  /**< The LUTs */
-    ecs_entity_t scene;     /**< Scene root, 0 for the default scene */
+    ecs_entity_t scene;     /**< Scene root, 0 for the default scene, or the apart sector */
     ecs_entity_t entity;    /**< Entity with the Atmosphere the LUTs are built from */
     Atmosphere value;       /**< Values of the Atmosphere in this frame */
     bool env_sent;          /**< The sky was rendered into the environment of env_entity */
@@ -86,6 +87,8 @@ typedef struct box_atmos_planet_t {
     box_atmos_luts_t luts;  /**< Its LUTs as of this frame */
     ecs_entity_t entity;    /**< Entity with the PlanetAtmosphere */
     ecs_entity_t scene;     /**< Its scene root, 0 for the default scene */
+    ecs_entity_t place;     /**< The place whose sun lights it (box_sector_place), before that of
+                             *   its scene */
     PlanetAtmosphere value; /**< Values of the PlanetAtmosphere in this frame */
     float center[3];        /**< Position of the entity in this frame relative to the render
                              *   origin */
@@ -283,8 +286,9 @@ static box_atmos_scene_t* box_atmos_add(
     return result;
 }
 
-/** Visit the valid atmosphere of every scene, the first one of a scene that has several as the
- * light extract picks it, and build its LUTs when the backend lacks them or its medium changed.
+/** Visit the valid atmosphere of every scene and place, the first one of a scene that has several
+ * as the light extract picks it, and build its LUTs when the backend lacks them or its medium
+ * changed.
  *
  * @param world The world
  * @param a The state
@@ -300,7 +304,8 @@ static void box_atmos_collect(
         const Atmosphere *values = ecs_field(&it, Atmosphere, 0);
         int32_t i;
         for (i = 0; i < it.count; i ++) {
-            ecs_entity_t scene = box_view_scene_field(&it, 1, i);
+            ecs_entity_t scene = box_sector_place(world, it.entities[i],
+                box_view_scene_field(&it, 1, i));
             box_atmos_scene_t *s = box_atmos_find(a, scene);
             if ((s && s->luts.seen) || box_atmos_error(&values[i])) {
                 continue;
@@ -382,8 +387,8 @@ static int box_atmos_cloud_compare(
     return result;
 }
 
-/** Collect the CloudLayers of every scene with LUTs, sort them by altitude and compute the
- * offsets of their wind at the total time.
+/** Collect the CloudLayers of every scene and place with LUTs, sort them by altitude and compute
+ * the offsets of their wind at the total time.
  *
  * @param world The world
  * @param a The state
@@ -403,7 +408,8 @@ static void box_atmos_collect_clouds(
     while (ecs_query_next(&it)) {
         const CloudLayer *values = ecs_field(&it, CloudLayer, 0);
         for (i = 0; i < it.count; i ++) {
-            box_atmos_scene_t *s = box_atmos_find(a, box_view_scene_field(&it, 1, i));
+            box_atmos_scene_t *s = box_atmos_find(a, box_sector_place(world, it.entities[i],
+                box_view_scene_field(&it, 1, i)));
             if (s && s->luts.seen) {
                 box_atmos_cloud_add(a, s, it.entities[i], &values[i]);
             }
@@ -561,6 +567,7 @@ static void box_atmos_collect_planets(
                 ecs_os_memset_t(l, 0, box_atmos_planet_t);
                 l->entity = e;
                 l->scene = box_view_scene_field(&it, 2, i);
+                l->place = box_sector_place(world, e, l->scene);
                 l->value = values[i];
                 WorldTransform buf;
                 const WorldTransform *t = spread
@@ -772,7 +779,7 @@ static void box_atmos_view(
     ecs_os_memset_t(out, 0, box_render_view_atmos_t);
     v->atmosphere = s->luts.handle;
     box_render_packet_use(p, BOX_RENDER_SHADER_ATMOSPHERE);
-    if (!box_render_lights_atmos_sun(lights, v->scene, out->sun, out->sun_color)) {
+    if (!box_render_lights_atmos_sun(lights, s->scene, out->sun, out->sun_color)) {
         glm_vec3_copy((vec3){0, -1, 0}, out->sun);
         glm_vec3_zero(out->sun_color);
     }
@@ -784,7 +791,7 @@ static void box_atmos_view(
     out->sun_disk[0] = cosf(radius);
     out->sun_disk[1] = sinf(radius);
     out->sun_disk[2] = glm_max(value->sun_disk_intensity, 0.0f);
-    if (!box_render_lights_atmos_moon(lights, v->scene, out->moon, out->moon_color,
+    if (!box_render_lights_atmos_moon(lights, s->scene, out->moon, out->moon_color,
         &out->moon[3]))
     {
         glm_vec4_copy((vec4){0, -1, 0, 0}, out->moon);
@@ -803,7 +810,7 @@ static void box_atmos_view(
     out->aerial_distance = value->aerial_distance;
     out->aerial_intensity = value->aerial_intensity;
     out->km_per_unit = 1.0f / value->units_per_km;
-    box_atmos_view_fog(lights, v->scene, out);
+    box_atmos_view_fog(lights, s->scene, out);
     out->sky = v->view ? v->light_settings.atmosphere : true;
     out->entity = s->entity;
     if (out->sky) {
@@ -844,6 +851,25 @@ static float box_atmos_planet_km(
     return radius > 0.0f ? l->value.medium.planet_radius / radius : 0.0f;
 }
 
+/** Get the sun of a planet: its PlanetAtmosphere.sun, or the first one, of its place, else of its
+ * scene.
+ *
+ * @param lights The state of the light extract
+ * @param l The LUTs of the planet
+ * @param direction Receives the normalized direction toward the sun
+ * @param color Receives its linear color times intensity
+ * @return Whether the planet has a sun
+ */
+static bool box_atmos_planet_sun(
+    const void *lights,
+    const box_atmos_planet_t *l,
+    float *direction,
+    float *color)
+{
+    return box_render_lights_planet_sun(lights, l->place, l->value.sun, direction, color) ||
+        box_render_lights_planet_sun(lights, l->scene, l->value.sun, direction, color);
+}
+
 /** Write the shell of a planet as a view draws it, lit by its sun.
  *
  * @param lights The state of the light extract
@@ -860,7 +886,7 @@ static void box_atmos_planet_record(
     out->medium = l->luts.key;
     glm_vec3_copy(ECS_CONST_CAST(float*, l->center), out->center);
     out->center[3] = box_atmos_planet_km(l);
-    if (!box_render_lights_planet_sun(lights, l->scene, value->sun, out->sun, out->sun_color)) {
+    if (!box_atmos_planet_sun(lights, l, out->sun, out->sun_color)) {
         glm_vec3_copy((vec3){0, -1, 0}, out->sun);
         glm_vec3_zero(out->sun_color);
     }
@@ -968,7 +994,7 @@ static void box_atmos_planet_lights(
         out->radii[0] = l->luts.key.radii[0];
         out->radii[1] = l->luts.key.radii[1];
         out->radii[3] = glm_max(l->value.intensity, 0.0f);
-        if (box_render_lights_planet_sun(lights, l->scene, l->value.sun, out->sun, color) &&
+        if (box_atmos_planet_sun(lights, l, out->sun, color) &&
             glm_vec3_norm(out->sun) > 0.0f)
         {
             glm_vec3_normalize(out->sun);
@@ -983,8 +1009,8 @@ static void box_atmos_planet_lights(
     }
 }
 
-/** Give every view of a scene with LUTs its atmosphere and every lit view the planet shells of
- * its scene, after the light extract found the suns.
+/** Give every view of a place or scene with LUTs its atmosphere and every lit view the planet
+ * shells of its scene, after the light extract found the suns.
  *
  * @param it The iterator of the system
  */
@@ -1004,7 +1030,11 @@ static void BoxRenderExtractAtmosphereViews(
     count = ecs_vec_count(&p->views);
     for (i = 0; i < count; i ++) {
         box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, i);
-        const box_atmos_scene_t *s = box_atmos_find(a, v->scene);
+        const box_atmos_scene_t *s = box_atmos_find(a, v->place);
+        if (!s) {
+            s = box_atmos_find(a, v->scene);
+        }
+
         if (s && s->luts.seen) {
             box_atmos_view(it->world, lights, s, p, v);
         }

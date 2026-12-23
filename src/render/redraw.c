@@ -482,8 +482,10 @@ static bool box_render_redraw_target_changed(
         result = result || *ecs_vec_get_t(&s->changed, bool, i) ||
             box_render_redraw_has(&p->redraw_changed, v->scene) ||
             box_render_redraw_has(&p->redraw_changed, lit) ||
+            box_render_redraw_has(&p->redraw_changed, v->place) ||
             box_render_redraw_has(&p->redraw_live, v->scene) ||
-            box_render_redraw_has(&p->redraw_live, lit);
+            box_render_redraw_has(&p->redraw_live, lit) ||
+            box_render_redraw_has(&p->redraw_live, v->place);
         int32_t n = box_render_redraw_settle(p, v, seconds);
         *settle = n > *settle ? n : *settle;
     }

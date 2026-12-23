@@ -35,6 +35,17 @@ done:
     return result;
 }
 
+ecs_entity_t box_sector_place(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    ecs_entity_t scene)
+{
+    ecs_entity_t owner = box_sector_owner(world, e);
+    const Sector *sector = owner ? ecs_get(world, owner, Sector) : NULL;
+
+    return sector && sector->apart ? owner : scene;
+}
+
 uint32_t box_sector_owner_code(
     const box_sector_index_t *index,
     ecs_entity_t owner)

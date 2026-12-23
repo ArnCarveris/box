@@ -4,12 +4,15 @@ using box.portal
 using box.geometry
 using box.material
 using box.streaming
+using box.light
+using box.atmosphere
 
 // A town behind the bunker's gate (bunker/bunker.flecs): a world apart (Sector.apart) that
 // shares its position with the island. Nothing leads into it but the gate: the point lookup never
 // finds it, so a walker on the island where it stands stays on the island, and one in it stays in
-// it wherever it walks. The sky shows over it, its sun lights it unshadowed and what it owns casts
-// no shadow on the island. Its streets are the town scene's (town/town.flecs, assets.Town),
+// it wherever it walks. It has a sun and a sky of its own (town_sun, town_sky), a late afternoon that
+// stands still whatever the island's hour; the sun lights it unshadowed and what it owns casts no
+// shadow on the island. Its streets are the town scene's (town/town.flecs, assets.Town),
 // streamed from worlds/town_content.flecs, so it loads only once dialed, built on a
 // thread (docs/streaming.md).
 //
@@ -25,6 +28,33 @@ template TownWorld {
   StreamingSource: {
     file: "etc/scenes/portal_bunker/worlds/town_content.flecs",
     context: "etc/scenes/town/town.flecs", unload_after: 10
+  }
+
+  // The sun stands 24 degrees up in the southwest, over the shoulder of a walker who comes out of
+  // the warp facing the town
+  town_sun {
+    Rotation: {0.42, 2.45, 0}
+    DirectionalLight: {intensity: 9.4}
+    Rgb: {255, 226, 190}
+  }
+
+  town_sky {
+    Atmosphere: {
+      sun: town_sun,
+      units_per_km: 220,
+      ground_altitude: 0.2,
+      medium: {mie: {scale_height: 1.2, anisotropy: 0.8, scattering_scale: 1, tint: {255, 236, 214}}},
+      sun_disk_intensity: 8,
+      sun_radius: 1.1
+    }
+  }
+
+  town_cloud { CloudLayer: {texture: sky_cloud_h, size: 6500, altitude: 1500, threshold: 0.68, softness: 0.14, density: 0.6, velocity: {4, 2}} }
+
+  // The view's own settings (portal_bunker.flecs) with the light of this sky
+  LightSettings: {
+    enabled: true, baked: true, reflections: true, depth_prepass: true, atmosphere: true,
+    fog_volumes: true, fog_distance: 100, environment: {source: town_sky, intensity: 1}
   }
 
   // The meadow around the town, out to the sector's outline

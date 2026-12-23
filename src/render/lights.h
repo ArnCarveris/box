@@ -124,9 +124,12 @@ typedef struct box_light_tod_t {
     bool moon_found;        /**< The moon was collected in this frame */
 } box_light_tod_t;
 
-/** The lights of one scene */
+/** The lights of one scene, or of an apart sector of it that has a sun or a sky of its own
+ * (box_sector_place): its directional lights, Atmosphere and TimeOfDay are only here, everything
+ * else is that of the scene */
 typedef struct box_light_scene_t {
-    ecs_entity_t scene;     /**< Scene root, 0 for the default scene */
+    ecs_entity_t scene;     /**< Scene root, 0 for the default scene, or the apart sector */
+    ecs_entity_t root;      /**< Scene root of the apart sector, else scene */
     dvec3 origin;           /**< Render origin of the frame the light positions are relative to */
     bool has_lights;        /**< The scene has a light entity, even one that lights nothing */
     bool has_ambient;       /**< The scene has an AmbientLight */
@@ -171,7 +174,8 @@ typedef struct box_render_lights_t {
     box_render_transitions_t *transitions; /**< State of the transition extract, which lists
                                  *   the lights that transition, NULL without it */
     ecs_vec_t scenes;           /**< box_light_scene_t */
-    ecs_map_t lookup;           /**< Scene root plus one to the index of its scene plus one */
+    ecs_map_t lookup;           /**< Scene root or apart sector plus one to the index of its
+                                 *   scene plus one */
     box_render_handles_t buffers; /**< Light buffer handles */
     box_render_handles_t atlas_handles; /**< Shadow atlas handles */
     ecs_vec_t requests;         /**< box_render_shadow_request_t, scratch of the allocation */

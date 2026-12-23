@@ -14,9 +14,8 @@ using box.light
 //
 // It is in space, not under the island's sky: the LightSettings on its sector stand in for those of
 // the view while its eye is here, in the walker's view and in the feed of the gate alike. They leave
-// out the atmosphere (sky, clouds, sun disc, haze), draw the starfield instead, and take the lights
-// of cosmos_light, a Scene of its own, not the island's sun and moon. The PointLights of the dock's
-// lamps are in the island's scene, so they light nothing here; the lamps themselves glow.
+// out the atmosphere (sky, clouds, sun disc, haze) and draw the starfield instead. Its suns are its
+// own too: the DirectionalLights under a world apart light it in place of the island's sun and moon.
 //
 // Positions are in the spaceship scene's frame, the frigate at the origin with its bow to +z. The
 // walker comes out on a deck off the bow, facing the ship. The deck is part of the shell, so it is
@@ -41,16 +40,6 @@ template CosmosRail {
   }
 }
 
-// The lights of the cosmos, the spaceship scene's: a cold sun, a warm rim and a blue fill. The
-// ambient is the starfield's (environment)
-cosmos_light {
-  Scene: {}
-
-  sun { Rotation: {0.85, -2.5, 0}; DirectionalLight: {intensity: 4.2}; Rgb: {213, 231, 255} }
-  rim { Rotation: {0.35, 0.65, 0}; DirectionalLight: {intensity: 1.6}; Rgb: {255, 180, 113} }
-  fill { Rotation: {-0.5, 2.5, 0}; DirectionalLight: {intensity: 0.65}; Rgb: {86, 151, 215} }
-}
-
 cosmos_stars {
   EnvironmentImage: {path: "etc/scenes/spaceship/assets/starfield.hdr"}
   Environment: {resolution: 512}
@@ -61,13 +50,19 @@ template CosmosWorld {
     shape: [{-150, -140}, {150, -140}, {150, 150}, {-150, 150}], height: 90, sun: 1, apart: true
   }
   LightSettings: {
-    enabled: true, depth_prepass: true, scene: cosmos_light,
+    enabled: true, depth_prepass: true,
     environment: {source: cosmos_stars, intensity: 0.035, background: true}
   }
   StreamingSource: {
     file: "etc/scenes/portal_bunker/worlds/cosmos_content.flecs",
     context: "etc/scenes/spaceship/parts.flecs", unload_after: 10
   }
+
+  // The spaceship scene's lights: a cold sun, a warm rim and a blue fill. The ambient is the
+  // starfield's (environment)
+  cosmos_sun { Rotation: {0.85, -2.5, 0}; DirectionalLight: {intensity: 4.2}; Rgb: {213, 231, 255} }
+  cosmos_rim { Rotation: {0.35, 0.65, 0}; DirectionalLight: {intensity: 1.6}; Rgb: {255, 180, 113} }
+  cosmos_fill { Rotation: {-0.5, 2.5, 0}; DirectionalLight: {intensity: 0.65}; Rgb: {86, 151, 215} }
 
   // The arrival deck, 16 x 10 m, its top at y 0 of its frame
   deck {

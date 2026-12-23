@@ -309,6 +309,7 @@ void box_render_view_init(
     ecs_os_memset_t(v, 0, box_render_view_t);
     v->view = e;
     v->scene = scene;
+    v->place = scene;
     v->scene_features = box_render_scene_features(world, scene);
     int32_t i, count;
     const box_render_variant_t *variants = box_render_variants_of(world, scene, &count);

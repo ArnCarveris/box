@@ -566,7 +566,9 @@
                     "lights_owned",
                     "shadow_casters_own_sector",
                     "camera_sees_own_sector",
-                    "sector_light_settings"
+                    "sector_light_settings",
+                    "apart_own_sun",
+                    "apart_own_sky"
                 ]
             },
             {
