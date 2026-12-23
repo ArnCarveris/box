@@ -321,8 +321,7 @@ static void box_portal_index_portals(
 }
 
 /** List the portals of every sector: each portal is listed by the two sectors on its sides. A
- * warp is listed by none: nothing that walks the sectors goes through it, only crossing and
- * the warp feed (warp.c).
+ * warp is listed by none: crossing, the traversal and the light walk look for warps themselves.
  *
  * @param index The index
  */

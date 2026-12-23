@@ -107,8 +107,9 @@ gb { Position: {200, 1.2, 5}; VisPortal: {size: {2, 2.4}, normal: {0, 0, 1}, fro
 A warp is entered from the front of an end, moving along its normal, and leads out of the front
 of the other end, moving against that end's normal. The back of an end means nothing: the index
 sets it to the front of the other end, so a warp into a sector that is not `Loaded` counts shut
-like any portal into one, and no sector lists a warp among its links (the traversal, light and
-bakes do not look through it). `test/assets/portal/warp.flecs` is a demo.
+like any portal into one, and no sector lists a warp among its links: views and light look for the
+warps of a sector on their own, and bakes do not look through one. `test/assets/portal/warp.flecs`
+is a demo.
 
 ### Dormant ends and dialing
 
@@ -117,7 +118,7 @@ its `back` is set. What stands in it still belongs to that sector alone. An end 
 front as its back is a dormant warp end, skipped without a warning, and it becomes a warp once a
 portal links to it. Several dormant ends and one gate that names one of them in `link` make a
 dial: setting the gate's `VisPortal.link` at run time rebuilds the index, the end it named before
-goes dormant again and its feed is deleted.
+goes dormant again.
 Give the gate the same `back` as its front, so it is dormant too while its `link` is 0.
 
 ```
@@ -199,8 +200,8 @@ town_world {
 The town has a late afternoon that stands still whatever the island's hour.
 
 A `LightSettings` on a sector stands in for `View.lighting` in every view whose eye is in the sector:
-the window view of a walker in it, and the feed of a warp into it, which is a view of its own, so each
-side of the gate has its own sky. Nothing is chosen per pixel, so it costs nothing where it is not
+the window view of a walker in it, and what is seen of it through a warp, which is drawn as a view of
+its own, so each side of the gate has its own sky. Nothing is chosen per pixel, so it costs nothing where it is not
 used, and a view that has no atmosphere to draw is cheaper. It replaces the settings as a whole, and
 its fields start at 0: set `enabled` and `depth_prepass`.
 
@@ -236,59 +237,60 @@ both put where the index has the mover. In world space the ship's travel between
 start of the path past a bay's warp end (the walker never warped) or beside a hatch (a frame in
 the outdoors).
 
-### Feed
+### Looking through
 
-Each end gets a feed once a window view exists (the first view that clears of a surface without a
-texture): a child `warp_screen`, a quad on the opening facing out of its front, and a child
-`warp_feed`, a `Surface` with a `texture`, a `view` and a `camera`. While the eye of the window view
-is within two near distances of the opening, the quad stands that far behind it, so the near plane
-does not clip it away as the eye crosses; further off it is flush with the opening. Every frame
-(`WarpFeeds`, PreStore) the camera stands at `T` times the camera of the window view, in the sector
-the warp leads to, with its field of view. The camera carries `PortalFeedEye`: the traversal and the
-light walk start in its sector although its eye stands outside it. The feed is the size of the window
-view, so the screen shows one texel per pixel, renders while its screen is seen and pauses while the
-warp is shut. An end that is no longer linked loses both children. The screen shows the texture in
-its emissive slot with `MappingScreen`: its texture coordinates are the position of the fragment on
-the window, so it lines up with the window from any angle.
+A view with `CullSettings.portals` looks through an open warp as through any open portal, only from
+another place: the eye and the planes of the opening are taken through `T`, and the traversal goes
+on in the sector the warp leads to (`box_portal_traverse_warp`). No texture stands in between, so a
+warp needs no screen, camera or `Surface`, and looks the same from any angle, in any view and at any
+scale of the window. That holds for the view of a `Surface` too, such as a CCTV feed.
 
-An end that has a `warp_screen` child of its own before its feed is made keeps it: the feed adds
-its texture, but not the quad or its placing, so the scene gives the screen its shape and place.
-A round warp is a square opening with a disc screen (an `NGon`) a little behind it, as the
-portal_bunker gate and bays have. Crossing still tests the square, so the corners outside the disc
-pass too: put a ring or frame there. When such an end goes dormant its screen stays, without the
-feed's texture, in its own color, and it belongs to the end's front alone, like what stands in a
-linked end. Tag the screen and a ring near the floor `box.spatial.Ignore`, or
-the walker bumps into them. A screen under a mover (a ship) needs `DynamicTransform`: spread, it
-was drawn black on some frames, and the auto exposure turned those into whole black frames.
+What is seen through a warp is a view of its own in the packet (`box_render_portals_through`): it has
+the lens, the settings and the target of the view it is seen in, and the sector, `LightSettings`,
+sun and sky of where it leads. It draws only inside the opening, in stencil regions of its own, and
+the opening is then closed again as a surface at its place, so glass, fog and what stands before the
+warp draw over it as over a wall. Bloom, tone mapping and the other effects on the finished image run
+once, over both sides.
 
-### Seamless
+The moved eye stands behind the far end, so the view is cut at the plane of that end
+(`box_portal_warp_clip`): nothing between the eye and the far end shows. While the eye is within two
+near distances of the opening, the opening is drawn that far behind its place, so the near plane does
+not cut it away as the eye crosses.
 
-The feed camera stands behind the far end, outside the sector it looks into, so it clips at that
-end: it carries `PortalFeedClip`, the plane of the far end keeping the sector the warp leads to,
-and the render makes the plane the oblique near plane of its view (`box_render_view_near_clip`,
-the projection planar reflections use). Nothing between the camera and the far end shows, at any
-angle; the cull of the view uses the same projection, so its depth pyramid and its frustum agree
-with what it draws. When the eye stands on the far end's own side (the window camera behind the
-near end), the plane is dropped and the feed keeps its plain near plane. It is dropped too while
-the feed camera stands nearer the far end than its near distance, as the eye is about to cross:
-an oblique plane inside the near plane leaves the feed empty, which showed as a black or sky frame
-at every crossing, and the near plane already cuts what stands in between.
+An opening is a rectangle. For a round warp hide its corners behind a ring or frame, as the
+portal_bunker gate and bays do; crossing still tests the rectangle. A shut warp draws nothing: what
+stands behind the opening shows, so close the bore with a door or a disc. Tag a disc and a ring near
+the floor `box.spatial.Ignore`, or the walker bumps into them.
+
+### Light
+
+A `PointLight` or `SpotLight` that reaches the front of an open warp, from its own sector or through
+one open portal of it, shines out of the other end: it lights there what the opening lets through,
+from where `T` takes it. So does the sun of the place a warp leads from: the `DirectionalLight` the
+apart sector owns, else the outdoors' sun, and none where the `sun` of an apart sector is 0. As
+between plain portals, light passes two openings in a row at most, the warp counted.
+
+With `ShadowSettings.enabled` and `Scene.punctual_shadows` what comes through casts shadows, of what
+stands on either side: a lamp when it has `shadows`, the sun always. Such a light takes two of the 64
+tiles of the shadow atlas, and at most 8 lights of a scene get them, the nearest first; the others
+shine through without shadows.
 
 ### Limits
 
-- One recursion level: in any view that renders into a texture a `MappingScreen` quad shows a flat
-  fill (its emissive color), so a warp seen through a warp, or in a CCTV feed, is a white pane.
-- The warp is drawn through a texture the size of the window, not as its own pass inside the
-  stencil marks of the view: a feed renders the far sector once more per seen end, a view other
-  than the window view (or a HiDPI window, whose points are fewer than its pixels) sees it
-  resampled, and effects of the window view (bloom, temporal) do not run in the feed.
-- The feed follows one viewer, the window view; other views see the same picture.
-- The feed is stored as an 8 bit sRGB image without tone mapping, so light above 1 clips.
+- A view looks through two warps in a row; a third is not drawn, as if shut.
+- What is seen through a warp is drawn as one more view, with its own culling and sun shadows. A view
+  and all it sees through warps share 64 stencil regions; a warp that gets none is left out.
+- An orthographic view does not look through warps, nor does one without `CullSettings.portals`.
+- Light passes one warp, not two in a row, and a lamp shines through four warps at most. It lights
+  surfaces only: fog, particles and grass get none of it. Ambient, baked and bounced light do not
+  pass.
+- Light cookies and the shadows of clouds do not pass with the sun, and what stands more than 200
+  units before the opening casts no shadow of it through the warp.
+- A lamp within 2 cm of the plane of the opening shines through it without shadows.
 - Crossing turns only the yaw of `Rotation`: a tilted warp gives a walker no roll.
 - `Position` and `Velocity` are taken as world values: right for scene roots, not for an entity
   whose parent turns.
 - Thrown bodies cross only as `PortalActor`s with a `Velocity`.
-- No light or sun passes a warp.
 - An apart sector has sun shadows only under a sun of its own, and grass casts none there. A plain
   sector inside its outline takes the scene's sun when the eye is in it, and neither casts nor
   receives the shadows of the apart sector's sun.
@@ -297,5 +299,3 @@ at every crossing, and the near plane already cuts what stands in between.
   of the eye: a sector seen from it through a plain portal is lit by them too.
 - A `StarField` or a `PlanetAtmosphere` of the scene shows over an apart sector, whatever its
   `LightSettings`.
-- A shut warp pauses its feed: the screen keeps the last picture, for a far sector that unloaded
-  the room as it was.

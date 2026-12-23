@@ -635,8 +635,7 @@ void box_portal_index_seen(
     const box_portal_vis_t *vis);
 
 /** Make the transform of a warp from end a to end b, from their axes and f64 centers. This is
- * the one place T is made: crossing and the feed camera use it, and so can a traversal that
- * looks through warps.
+ * the one place T is made: crossing, the traversal and light use it.
  *
  * @param a The end things enter
  * @param b The end they come out of

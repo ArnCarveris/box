@@ -109,7 +109,7 @@ ecs_observer(world, {
   outdoors itself has no event.
 - Only entities that carry their own `InSector` get events, not what they carry under them.
 - Without the `PortalActor` term the observer also sees authored `(InSector, x)` pairs when a
-  scene loads, feed cameras (box.portal), and pairs removed by deletion.
+  scene loads, and pairs removed by deletion.
 
 ## Streaming
 

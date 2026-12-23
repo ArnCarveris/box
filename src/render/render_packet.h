@@ -870,8 +870,7 @@ typedef struct box_render_view_t {
                                  *   in, facing the outdoors */
     vec4 near_clip;             /**< Plane relative to the render origin it draws only the non
                                  *   negative side of, all zero for none: the far end of the warp
-                                 *   of a feed camera, as its oblique near plane, or of a view
-                                 *   through a warp, which cuts its fragments */
+                                 *   a view is seen through, which cuts its fragments */
     int32_t region_base;        /**< Region of the sector of its eye in the stencil: 0, for a view
                                  *   through a warp one of its own */
     int32_t region_end;         /**< Region after its last one. The regions of the views through

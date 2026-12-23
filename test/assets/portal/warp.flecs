@@ -9,9 +9,9 @@
 //       x -5         5                      x 195       205
 //
 // Walking into ga along -z comes out of gb along -z in the far room; gb leads back the other way
-// (its front is the side its normal points away from, z < 5). Each end shows the other room
-// through its feed. The walls are one sided, facing in: the camera of a feed stands behind the
-// far end, outside the far room, and sees through its walls from there.
+// (its front is the side its normal points away from, z < 5). Each end shows the other
+// room. The walls are one sided, facing in: the eye taken through a warp stands behind the far end,
+// outside the far room, and sees through its walls from there.
 
 using box.transform
 using box.geometry
