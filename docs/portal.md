@@ -159,11 +159,11 @@ picking ray stands) never finds it, so nothing walks, falls or flies into it, an
 stays in it wherever it goes, past its outline too: it is entered and left only through its portals
 and warps, and for streaming an actor in it occupies only it.
 
-The sky shows over it as over the outdoors and the scene's ambient lights it; its `sun` is
-unshadowed, and what it owns casts no sun shadow in any view, so it never shades the place it
-shares. To give it a sky of its own, see below. Particles, like shapes, draw only in the views that
-see the sector of their emitter, and the water and ladders a walker finds are, like what it collides
-with, those its sector admits.
+The sky shows over it as over the outdoors and the scene's ambient lights it. Under the scene's sun
+its `sun` is unshadowed, and what it owns casts no sun shadow in any view of the outdoors, so it
+never shades the place it shares. To give it a sun and a sky of its own, see below. Particles, like
+shapes, draw only in the views that see the sector of their emitter, and the water and ladders a
+walker finds are, like what it collides with, those its sector admits.
 
 ```
 town_world {
@@ -181,6 +181,23 @@ portal_bunker's gate dials one where the bunker stands, `portal_bunker/worlds/to
 scene's streets (`assets.Town`) streamed from a file onto a meadow. Give such a world a floor out to
 its outline: an actor that walks off it falls, but stays in it.
 
+A `DirectionalLight`, `Atmosphere`, `CloudLayer` or `TimeOfDay` such a sector owns counts only for
+the views whose eye is in it, in place of those of the scene; one it owns none of stays the scene's.
+A sun of its own shadows it, with what the sector owns as the only casters.
+
+```
+town_world {
+  town_sun { Rotation: {0.42, 2.45, 0}; DirectionalLight: {intensity: 9.4}; Rgb: {255, 226, 190} }
+  town_sky { Atmosphere: {sun: town_sun} }
+  LightSettings: {
+    enabled: true, depth_prepass: true, atmosphere: true,
+    environment: {source: town_sky, intensity: 1}
+  }
+}
+```
+
+The town has a late afternoon that stands still whatever the island's hour.
+
 A `LightSettings` on a sector stands in for `View.lighting` in every view whose eye is in the sector:
 the window view of a walker in it, and the feed of a warp into it, which is a view of its own, so each
 side of the gate has its own sky. Nothing is chosen per pixel, so it costs nothing where it is not
@@ -188,21 +205,21 @@ used, and a view that has no atmosphere to draw is cheaper. It replaces the sett
 its fields start at 0: set `enabled` and `depth_prepass`.
 
 ```
-cosmos_light { Scene: {}; sun { Rotation: {0.85, -2.5, 0}; DirectionalLight: {intensity: 4} } }
 cosmos_stars { EnvironmentImage: {path: "etc/scenes/spaceship/assets/starfield.hdr"} }
 cosmos {
   Sector: {shape: [{-150, -140}, {150, -140}, {150, 150}, {-150, 150}], height: 90, sun: 1, apart: true}
   LightSettings: {
-    enabled: true, depth_prepass: true, scene: cosmos_light,
+    enabled: true, depth_prepass: true,
     environment: {source: cosmos_stars, intensity: 0.035, background: true}
   }
+  sun { Rotation: {0.85, -2.5, 0}; DirectionalLight: {intensity: 4.2} }
 }
 ```
 
 Without `atmosphere` there is no sky, cloud, sun disc or haze; `environment.background` draws the
-stars instead; `scene` names a `Scene` whose directional lights and ambient light the sector in place
-of the scene's sun and moon. portal_bunker's second world, `portal_bunker/worlds/cosmos`, is the
-spaceship scene's orbital dock lit this way.
+stars instead. `scene` can name another `Scene` to light the sector from, but see the limits below.
+portal_bunker's second world, `portal_bunker/worlds/cosmos`, is the spaceship scene's orbital dock
+lit by suns of its own.
 
 ### Crossing
 
@@ -272,7 +289,9 @@ at every crossing, and the near plane already cuts what stands in between.
   whose parent turns.
 - Thrown bodies cross only as `PortalActor`s with a `Velocity`.
 - No light or sun passes a warp.
-- An apart sector has no sun shadows: its sun is unshadowed.
+- An apart sector has sun shadows only under a sun of its own, and grass casts none there. A plain
+  sector inside its outline takes the scene's sun when the eye is in it, and neither casts nor
+  receives the shadows of the apart sector's sun.
 - `LightSettings.scene` on a sector lights the whole view from that scene, so point and spot lights in
   the sector, which are in the scene around it, light nothing there. The settings go with the sector
   of the eye: a sector seen from it through a plain portal is lit by them too.
