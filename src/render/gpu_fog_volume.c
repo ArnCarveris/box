@@ -401,20 +401,23 @@ done:
  *
  * @param gpu The backend
  * @param format The format of the color target
+ * @param portal Whether it draws only in the region of the stencil reference
  * @return The pipeline, NULL until the shader exists
  */
 static WGPURenderPipeline box_gpu_fog_pipeline(
     box_gpu_t *gpu,
-    WGPUTextureFormat format)
+    WGPUTextureFormat format,
+    bool portal)
 {
     box_gpu_fog_volumes_t *f = gpu->fog_volumes;
 
-    return box_gpu_pipeline_set_get(gpu, &f->pipelines, 0, &(box_gpu_pass_desc_t){
+    return box_gpu_pipeline_set_get(gpu, &f->pipelines, portal, &(box_gpu_pass_desc_t){
         .shader = BOX_RENDER_SHADER_FOG_VOLUME,
         .groups = f->apply_pipeline_layout,
         .format = format,
         .blend = &box_gpu_blend_scatter,
-        .depth = WGPUCompareFunction_Always
+        .depth = WGPUCompareFunction_Always,
+        .portal = portal
     });
 }
 
@@ -761,7 +764,7 @@ void box_gpu_fog_volumes_inject(
     u = g->uniforms;
     box_gpu_history_desc_t desc = {
         .target = t->handle,
-        .view = v->view,
+        .view = v->key,
         .consumer = BOX_GPU_HISTORY_FOG_VOLUMES,
         .dimension = WGPUTextureDimension_3D,
         .width = g->size[0],
@@ -847,7 +850,7 @@ bool box_gpu_fog_volumes_draw(
 {
     box_gpu_fog_volumes_t *f = gpu->fog_volumes;
     WGPURenderPipeline pipeline = box_gpu_fog_volumes_ready(gpu, v)
-        ? box_gpu_fog_pipeline(gpu, format)
+        ? box_gpu_fog_pipeline(gpu, format, v->outer != 0)
         : NULL;
     box_gpu_froxels_t *g = f ? box_gpu_view_state(gpu, t, v)->froxels : NULL;
     box_gpu_fog_uniforms_t u;

@@ -6,6 +6,7 @@
  */
 
 #include "portal.h"
+#include <stdlib.h>
 
 ECS_TAG_DECLARE(PortalFeedEye);
 ECS_COMPONENT_DECLARE(PortalFeedClip);
@@ -14,6 +15,17 @@ ECS_COMPONENT_DECLARE(PortalFeedClip);
  * of the window camera, so an eye about to cross does not clip the screen away and see what stands
  * behind it */
 #define BOX_PORTAL_FEED_BEHIND (2.0f)
+
+bool box_portal_warp_direct(void)
+{
+    static int32_t direct = -1;
+
+    if (direct < 0) {
+        direct = getenv("BOX_WARP_DIRECT") != NULL;
+    }
+
+    return direct == 1;
+}
 
 /** The entities of the feed of a warp end */
 typedef struct box_portal_feed_t {
@@ -378,7 +390,7 @@ static void BoxPortalFeeds(
         warps += portals[i].link >= 0;
     }
 
-    if (!warps || !box_portal_feed_viewer(world, &viewer)) {
+    if (box_portal_warp_direct() || !warps || !box_portal_feed_viewer(world, &viewer)) {
         goto done;
     }
 

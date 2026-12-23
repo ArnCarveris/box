@@ -485,6 +485,10 @@ fn ranked_depth(depth: f32, rank: u32) -> f32 {
 }
 
 @fragment fn fs(f: VertexOut) -> FragmentOut {
+    if (view_cut(f.pos)) {
+        discard;
+    }
+
     let depth = ranked_depth(f.pos.z, f.rank);
     let world_dx = dpdx(f.world);
     let world_dy = dpdy(f.world);
@@ -630,6 +634,10 @@ fn polygon_distance(index: u32, p: vec2f) -> vec4f {
 // footprint of the fragment along its gradient, with the border, the image over the bounds, the
 // tint and the clip of fs.
 @fragment fn fs_polygon(f: VertexOut) -> FragmentOut {
+    if (view_cut(f.pos)) {
+        discard;
+    }
+
     let depth = ranked_depth(f.pos.z, f.rank);
     let world_dx = dpdx(f.world);
     let world_dy = dpdy(f.world);
@@ -668,6 +676,10 @@ fn polygon_distance(index: u32, p: vec2f) -> vec4f {
 // The shadows of Polygon2D shapes: the Gaussian falloff of the distance to the outline moved by
 // the offset and grown by the spread, cut out by the polygon.
 @fragment fn fs_shadow_polygon(f: VertexOut) -> FragmentOut {
+    if (view_cut(f.pos)) {
+        discard;
+    }
+
     let depth = ranked_depth(f.pos.z, f.rank);
     let world_dx = dpdx(f.world);
     let world_dy = dpdy(f.world);
@@ -740,6 +752,10 @@ fn slice_axis(p: f32, edges: vec4f, coords: vec4f, period: f32, half: f32) -> ve
 // The 2D shapes with an ImageSlice: fs with the texel of the part of the nine slice image under
 // the fragment, transparent in the center of a hollow one.
 @fragment fn fs_slice(f: VertexOut) -> FragmentOut {
+    if (view_cut(f.pos)) {
+        discard;
+    }
+
     let depth = ranked_depth(f.pos.z, f.rank);
     let world_dx = dpdx(f.world);
     let world_dy = dpdy(f.world);
@@ -795,6 +811,10 @@ fn slice_axis(p: f32, edges: vec4f, coords: vec4f, period: f32, half: f32) -> ve
 // The shadows of the 2D shapes, drawn by pipelines of their own: no texture samples and none of
 // the shape and glyph coverage of fs, only the blurred shadow box cut out by its element.
 @fragment fn fs_shadow(f: VertexOut) -> FragmentOut {
+    if (view_cut(f.pos)) {
+        discard;
+    }
+
     let depth = ranked_depth(f.pos.z, f.rank);
     let world_dx = dpdx(f.world);
     let world_dy = dpdy(f.world);

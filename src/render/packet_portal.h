@@ -35,6 +35,12 @@ typedef struct box_render_portal_mark_t {
 /** Levels a view draws its sectors in, at most: the bits of box_render_portal_region_t.levels */
 #define BOX_RENDER_PORTAL_LEVELS (16)
 
+/** Regions a view and the views through its warps have, the region bits of its stencil */
+#define BOX_RENDER_PORTAL_REGIONS ((int32_t)BOX_RENDER_STENCIL_REGION + 1)
+
+/** Vertices of the opening of a warp, two triangles */
+#define BOX_RENDER_OPENING_VERTS (6)
+
 /** What a view sees of a sector through its portals (box_render_portal_marks): the stencil value
  * of its pixels and the levels its batches draw in.
  *

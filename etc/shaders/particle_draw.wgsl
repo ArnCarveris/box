@@ -241,6 +241,10 @@ fn particle_light(world: vec3f, n: vec3f, nearest: f32) -> vec3f {
 
 @fragment
 fn fs(in: VertexOut) -> @location(0) vec4f {
+    if (view_cut(in.clip)) {
+        discard;
+    }
+
     let texel = textureSample(sprite_texture, sprite_sampler, in.tex);
     var alpha = clamp(in.opacity, 0.0, 1.0);
     var color = in.color;

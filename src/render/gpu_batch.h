@@ -18,13 +18,14 @@ typedef struct box_gpu_batch_pipelines_t {
     WGPURenderPipeline forward[2][2][2]; /**< Forward pipeline by Equal, mirrored and portal
                                      *   stencil test, NULL before the first request in the
                                      *   packet */
-    WGPURenderPipeline prepass[2];  /**< Depth only prepass pipeline by portal stencil test,
+    WGPURenderPipeline prepass[3];  /**< Depth only prepass pipeline by BOX_GPU_PREPASS_* test,
                                      *   NULL before the first request in the packet */
     WGPURenderPipeline pooled[2][2]; /**< Forward pipeline of pooled draws by Equal and portal
                                      *   stencil test, NULL before the first request in the
                                      *   packet */
-    WGPURenderPipeline prepass_pooled[2]; /**< Prepass pipeline of pooled draws by portal stencil
-                                     *   test, NULL before the first request in the packet */
+    WGPURenderPipeline prepass_pooled[3]; /**< Prepass pipeline of pooled draws by
+                                     *   BOX_GPU_PREPASS_* test, NULL before the first request in
+                                     *   the packet */
 } box_gpu_batch_pipelines_t;
 
 /** A batch of the packet being rendered as the backend resolved it. The mesh, page and levels

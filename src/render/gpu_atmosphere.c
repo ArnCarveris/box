@@ -1188,7 +1188,7 @@ static box_gpu_atmos_view_t* box_gpu_atmos_view_find(
     int32_t i;
     for (i = 0; i < ecs_vec_count(&a->views); i ++) {
         box_gpu_atmos_view_t *s = *ecs_vec_get_t(&a->views, box_gpu_atmos_view_t*, i);
-        if (s->target == t->handle && s->view == v->view) {
+        if (s->target == t->handle && s->view == v->key) {
             result = s;
             break;
         }
@@ -1254,7 +1254,7 @@ static box_gpu_atmos_view_t* box_gpu_atmos_view(
     if (!result) {
         result = ecs_os_calloc_t(box_gpu_atmos_view_t);
         result->target = t->handle;
-        result->view = v->view;
+        result->view = v->key;
         result->uniforms = box_gpu_atmos_uniform_buffer(gpu);
         result->sky = box_gpu_atmos_texture(gpu, BOX_RENDER_ATMOS_SKY_WIDTH,
             BOX_RENDER_ATMOS_SKY_HEIGHT, 1, &result->sky_view);

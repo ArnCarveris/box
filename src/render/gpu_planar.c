@@ -411,7 +411,8 @@ void box_gpu_planar_uniforms(
         box_gpu_view_uniforms_t *mirror = (box_gpu_view_uniforms_t*)
             (data + (size_t)(pass->slot + 1) * BOX_GPU_VIEW_STRIDE);
         *lit = pass->uniforms;
-        *mirror = pass->uniforms;
+        glm_vec4_zero(lit->cut);
+        *mirror = *lit;
         glm_mat4_copy(ECS_CONST_CAST(vec4*, pass->view_matrix), mirror->view);
         glm_vec4_copy(ECS_CONST_CAST(float*, pass->shadow_plane), mirror->shadow_plane);
     }
@@ -672,7 +673,7 @@ WGPUTextureView box_gpu_planar_view(
     for (i = 0; p && t && v && i < ecs_vec_count(&p->arrays); i ++) {
         const box_gpu_planar_array_t *a = *ecs_vec_get_t(
             &p->arrays, box_gpu_planar_array_t*, i);
-        if (a->target == t->handle && a->view == v->view && a->all) {
+        if (a->target == t->handle && a->view == v->key && a->all) {
             result = a->all;
             break;
         }
@@ -796,7 +797,7 @@ void box_gpu_planar_render(
 
         const box_render_planar_t *rec = ecs_vec_get_t(&packet->planar_reflections,
             box_render_planar_t, pass->record);
-        box_gpu_planar_image_t *img = box_gpu_planar_image(gpu, t, v->view, rec->slot,
+        box_gpu_planar_image_t *img = box_gpu_planar_image(gpu, t, v->key, rec->slot,
             pass->width, pass->height);
         img->frame = packet->frame;
         if (!group) {
@@ -849,7 +850,7 @@ void box_gpu_planar_render(
         }
 
         if (!array) {
-            array = box_gpu_planar_array(gpu, t, v->view, pass->array_width,
+            array = box_gpu_planar_array(gpu, t, v->key, pass->array_width,
                 pass->array_height, pass->mip_count);
             array->frame = packet->frame;
         }

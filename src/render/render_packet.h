@@ -742,6 +742,14 @@ typedef struct box_render_view_outline_t {
  */
 typedef struct box_render_view_t {
     ecs_entity_t view;          /**< Entity with the View component */
+    uint64_t key;               /**< What the backend keeps the state of the view by: view, for a
+                                 *   view through a warp a hash of the views and warps it is
+                                 *   seen through */
+    int32_t outer;              /**< Index plus one of the view it is drawn in, whose eye sees
+                                 *   it through a warp, 0 for a view of its own. It comes after
+                                 *   that view, has its View and target, draws into its image,
+                                 *   depth and stencil, and has no effect passes */
+    int32_t warp;               /**< Portal of that warp in the portal index */
     int32_t order;              /**< View.order, the views render in ascending order */
     ecs_entity_t camera;        /**< Entity with the Camera component */
     ecs_entity_t parent;        /**< Parent of the view, matched against Surface.view_root */
@@ -861,8 +869,17 @@ typedef struct box_render_view_t {
                                  *   between an indoor sector and the outdoors the eye stands
                                  *   in, facing the outdoors */
     vec4 near_clip;             /**< Plane relative to the render origin it draws only the non
-                                 *   negative side of, as its oblique near plane, all zero for
-                                 *   none: the far end of the warp of a feed camera */
+                                 *   negative side of, all zero for none: the far end of the warp
+                                 *   of a feed camera, as its oblique near plane, or of a view
+                                 *   through a warp, which cuts its fragments */
+    int32_t region_base;        /**< Region of the sector of its eye in the stencil: 0, for a view
+                                 *   through a warp one of its own */
+    int32_t region_end;         /**< Region after its last one. The regions of the views through
+                                 *   the warps of a view come after its own, and it counts them */
+    int32_t opening_first;      /**< Index of the first of the BOX_RENDER_OPENING_VERTS vertices of
+                                 *   the opening a view through a warp is seen in, at the far end,
+                                 *   in the vertices of the portal marks */
+    uint32_t opening_parent;    /**< Stencil value around that opening, in the outer view */
     bool sealed;                /**< Its portals are frozen and cull, and the camera they froze
                                  *   from saw no outdoors: it draws nothing only seen there */
     uint32_t stencil_clear;     /**< Stencil value its passes clear to: the region of the sector

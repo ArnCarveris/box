@@ -147,7 +147,8 @@ struct box_gpu_particles_t {
     WGPUBindGroupLayout depth_layout; /**< Depth of the view a soft particle reads, lights and
                                      *   clusters of the view */
     const box_gpu_layout_t *draw_pipeline_layout; /**< View uniforms, the draw, the depth */
-    box_gpu_pipeline_set_t draws;   /**< Draw pipeline per ParticleBlend and color format */
+    box_gpu_pipeline_set_t draws;   /**< Draw pipeline per ParticleBlend, region test and
+                                    *   color format */
     WGPUBuffer blocks;              /**< box_render_particle_block_t per pool of the packet */
     uint64_t blocks_size;           /**< Bytes of the block buffer */
     WGPUBuffer slots;               /**< Spawn slots of every pool of the packet */
@@ -525,12 +526,14 @@ static bool box_gpu_particle_cull_pipelines(
  * @param gpu The backend
  * @param format The format of the color target
  * @param blend_mode The ParticleBlend
+ * @param portal Whether it draws only in the region of the stencil reference
  * @return The pipeline, NULL until the draw shader and the pipeline exist
  */
 static WGPURenderPipeline box_gpu_particle_draw_pipeline(
     box_gpu_t *gpu,
     WGPUTextureFormat format,
-    uint32_t blend_mode)
+    uint32_t blend_mode,
+    bool portal)
 {
     WGPUBlendState blend = {
         .color = {
@@ -552,7 +555,8 @@ static WGPURenderPipeline box_gpu_particle_draw_pipeline(
         .attributes = &item
     };
 
-    return box_gpu_pipeline_set_get(gpu, &gpu->particles->draws, blend_mode,
+    return box_gpu_pipeline_set_get(gpu, &gpu->particles->draws,
+        blend_mode << 1 | (portal ? 1u : 0u),
         &(box_gpu_pass_desc_t){
             .shader = BOX_RENDER_SHADER_PARTICLE_DRAW,
             .groups = gpu->particles->draw_pipeline_layout,
@@ -561,7 +565,8 @@ static WGPURenderPipeline box_gpu_particle_draw_pipeline(
             .depth = WGPUCompareFunction_Greater,
             .cull = WGPUCullMode_None,
             .buffers = &visible,
-            .buffer_count = 1
+            .buffer_count = 1,
+            .portal = portal
         });
 }
 
@@ -1354,7 +1359,8 @@ bool box_gpu_particles_draw(
             continue;
         }
 
-        WGPURenderPipeline pipeline = box_gpu_particle_draw_pipeline(gpu, format, run->blend);
+        WGPURenderPipeline pipeline = box_gpu_particle_draw_pipeline(gpu, format, run->blend,
+            v->outer != 0);
         if (!pipeline) {
             break;
         }

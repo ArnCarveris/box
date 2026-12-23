@@ -1008,7 +1008,7 @@ box_gpu_view_state_t* box_gpu_view_state(
     int32_t i, count = ecs_vec_count(&t->views);
     for (i = 0; i < count; i ++) {
         box_gpu_view_state_t *s = ecs_vec_get_t(&t->views, box_gpu_view_state_t*, i)[0];
-        if (s->view == v->view) {
+        if (s->view == v->key) {
             result = s;
             break;
         }
@@ -1016,7 +1016,7 @@ box_gpu_view_state_t* box_gpu_view_state(
 
     if (!result) {
         result = ecs_os_calloc_t(box_gpu_view_state_t);
-        result->view = v->view;
+        result->view = v->key;
         ecs_vec_init_t(NULL, &result->effects, box_gpu_fx_state_t*, 0);
         ecs_vec_append_t(NULL, &t->views, box_gpu_view_state_t*)[0] = result;
     }

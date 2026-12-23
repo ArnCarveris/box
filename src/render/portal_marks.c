@@ -7,8 +7,13 @@
 #include <float.h>
 #include <math.h>
 
-/** Regions a view has, the region bits of its stencil */
-#define BOX_RENDER_PORTAL_REGIONS ((int32_t)BOX_RENDER_STENCIL_REGION + 1)
+/** Near distances the opening of a warp stands behind the warp while the eye is that near it, so
+ * the near plane does not cut it away as the eye crosses */
+#define BOX_RENDER_OPENING_BEHIND (2.0f)
+
+/** Near distances it stands in front of the warp, or of where BOX_RENDER_OPENING_BEHIND puts it,
+ * so it covers what the scene put on the warp itself */
+#define BOX_RENDER_OPENING_BEFORE (0.25f)
 
 /** What the marks of one view are built from */
 typedef struct box_render_portal_marks_t {
@@ -26,6 +31,8 @@ typedef struct box_render_portal_marks_t {
     int32_t *ids;           /**< Per sector of the index, the region its first own entry
                              *   marked, -1 for none */
     int32_t sector_count;   /**< Sectors of the index */
+    int32_t base;           /**< Region of the eye */
+    int32_t regions;        /**< Region after the last one given */
     uint32_t values[BOX_RENDER_PORTAL_REGIONS]; /**< Per region, its stencil value */
     box_render_packet_t *p; /**< The packet the marks are appended to */
 } box_render_portal_marks_t;
@@ -125,7 +132,7 @@ static float box_render_portal_marks_nearest(
  *
  * @param m The marks
  * @param at Index of the entry
- * @return Whether its pixels are in region 0
+ * @return Whether its pixels are in the region of the eye
  */
 static bool box_render_portal_marks_at_eye(
     const box_render_portal_marks_t *m,
@@ -158,7 +165,7 @@ static void box_render_portal_marks_regions(
     box_render_portal_marks_t *m)
 {
     bool wet[BOX_RENDER_PORTAL_REGIONS] = {0};
-    int32_t i, regions = 1;
+    int32_t i, regions = m->base + 1;
     vec3 clipped[BOX_PORTAL_POLY_MAX];
 
     for (i = 0; i < m->sector_count; i ++) {
@@ -170,7 +177,7 @@ static void box_render_portal_marks_regions(
         bool known = e->sector >= 0 && e->sector < m->sector_count;
 
         if (known && box_render_portal_marks_at_eye(m, i)) {
-            m->ids[e->sector] = 0;
+            m->ids[e->sector] = m->base;
         }
     }
 
@@ -180,14 +187,14 @@ static void box_render_portal_marks_regions(
         bool own = false;
         bool seen = true;
 
-        m->region[i] = 0;
+        m->region[i] = m->base;
         m->level[i] = 0;
         m->distance[i] = 0;
         m->visited[i] = false;
 
         if (e->parent < 0) {
             if (known && m->ids[e->sector] < 0) {
-                m->ids[e->sector] = 0;
+                m->ids[e->sector] = m->base;
             }
         } else {
             int32_t corners = box_render_portal_marks_clip(m, i, clipped);
@@ -223,6 +230,7 @@ static void box_render_portal_marks_regions(
         }
     }
 
+    m->regions = regions;
     for (i = 0; i < BOX_RENDER_PORTAL_REGIONS; i ++) {
         m->values[i] = (uint32_t)i | (wet[i] ? 0u : BOX_RENDER_STENCIL_DRY);
     }
@@ -343,7 +351,7 @@ static void box_render_portal_marks_visit(
 }
 
 /** Find the plane the water of a view is clipped by: when the eye stands in an opening
- * between an indoor sector and the outdoors, both share region 0, so the stencil cannot keep the
+ * between an indoor sector and the outdoors, both share its region, so the stencil cannot keep the
  * water out of the indoor sector. The plane of that opening, facing the outdoors, does.
  *
  * @param m The marks, whose regions are given
@@ -358,7 +366,7 @@ static void box_render_portal_marks_water_clip(
     for (i = 0; i < m->count; i ++) {
         const box_portal_entry_t *e = &m->entries[i];
 
-        if (e->parent < 0 || m->region[i] != 0) {
+        if (e->parent < 0 || m->region[i] != m->base) {
             continue;
         }
 
@@ -400,6 +408,7 @@ void box_render_portal_marks(
         .count = count,
         .eye = eye,
         .sector_count = ecs_vec_count(&index->sector->sectors),
+        .base = v->region_base,
         .p = p
     };
 
@@ -407,8 +416,9 @@ void box_render_portal_marks(
     v->mark_count = 0;
     v->region_first = ecs_vec_count(&p->portal_regions);
     v->region_count = 0;
+    v->region_end = v->region_base + 1;
     v->outdoor_regions = 0;
-    v->stencil_clear = 0;
+    v->stencil_clear = (uint32_t)v->region_base;
     glm_vec4_zero(v->water_clip);
     if (!count) {
         goto done;
@@ -424,7 +434,8 @@ void box_render_portal_marks(
 
     box_render_portal_marks_regions(&m);
     box_render_portal_marks_water_clip(&m, v);
-    v->stencil_clear = m.values[0];
+    v->region_end = m.regions;
+    v->stencil_clear = m.values[m.base];
 
     for (i = 0; i < count; i ++) {
         if (m.entries[i].parent < 0) {
@@ -434,7 +445,7 @@ void box_render_portal_marks(
 
     v->mark_count = ecs_vec_count(&p->portal_marks) - v->mark_first;
 
-    if (v->mark_count && m.sector_count) {
+    if ((v->mark_count || v->outer) && m.sector_count) {
         box_render_portal_region_t *regions = ecs_vec_grow_t(NULL, &p->portal_regions,
             box_render_portal_region_t, m.sector_count);
 
@@ -460,6 +471,50 @@ void box_render_portal_marks(
     ecs_os_free(m.ids);
 done:
     return;
+}
+
+bool box_render_portal_marks_opening(
+    const box_portal_portal_t *warp,
+    const float *eye,
+    box_render_packet_t *p,
+    const box_render_view_t *outer,
+    box_render_view_t *v)
+{
+    static const int32_t corners[BOX_RENDER_OPENING_VERTS] = { 0, 1, 2, 0, 2, 3 };
+    const box_render_portal_region_t *around = outer->region_count
+        ? ecs_vec_get_t(&p->portal_regions, box_render_portal_region_t,
+            outer->region_first + warp->front)
+        : NULL;
+    float side = glm_vec3_dot(ECS_CONST_CAST(float*, warp->normal),
+        ECS_CONST_CAST(float*, eye)) + warp->d;
+    float near_ = outer->camera_data.near_;
+    float behind = fabsf(side) < BOX_RENDER_OPENING_BEHIND * near_
+        ? BOX_RENDER_OPENING_BEHIND * near_ : 0.0f;
+    bool result = !around || around->levels;
+    int32_t i, k;
+
+    if (!result) {
+        goto done;
+    }
+
+    behind -= BOX_RENDER_OPENING_BEFORE * near_;
+    v->opening_parent = around ? around->value : outer->stencil_clear;
+    v->opening_first = ecs_vec_count(&p->portal_mark_verts);
+    vec4 *verts = ecs_vec_grow_t(NULL, &p->portal_mark_verts, vec4, BOX_RENDER_OPENING_VERTS);
+    for (i = 0; i < BOX_RENDER_OPENING_VERTS; i ++) {
+        dvec3 at;
+        vec3 vert;
+
+        for (k = 0; k < 3; k ++) {
+            at[k] = (double)warp->verts[corners[i]][k] + (double)(warp->normal[k] * behind);
+        }
+
+        box_portal_warp_point(&warp->warp, at, at);
+        box_dvec3_rel(at, p->origin, vert);
+        glm_vec4(vert, 1.0f, verts[i]);
+    }
+done:
+    return result;
 }
 
 bool box_render_portal_outdoors(

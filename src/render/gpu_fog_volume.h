@@ -231,6 +231,7 @@ void box_gpu_height_fog_record(
  * @param gpu The backend
  * @param pass The render pass of the view, with the bind group of the view at 0
  * @param format The format of the color target
+ * @param v The view, which draws in the region of the stencil reference when seen through a warp
  * @param slot Slot of the view in the view buffer, its uniforms written
  * @return Whether the background was fogged
  */
@@ -238,6 +239,7 @@ bool box_gpu_height_fog_draw(
     box_gpu_t *gpu,
     WGPURenderPassEncoder pass,
     WGPUTextureFormat format,
+    const box_render_view_t *v,
     int32_t slot);
 
 #endif

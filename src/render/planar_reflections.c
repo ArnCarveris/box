@@ -105,7 +105,7 @@ bool box_render_view_near_clip(
 
     glm_mat4_copy(proj, out);
 
-    if (!glm_vec4_dot(ECS_CONST_CAST(float*, v->near_clip),
+    if (v->outer || !glm_vec4_dot(ECS_CONST_CAST(float*, v->near_clip),
         ECS_CONST_CAST(float*, v->near_clip)))
     {
         goto done;

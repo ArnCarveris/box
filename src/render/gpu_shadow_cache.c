@@ -76,7 +76,7 @@ static int32_t box_gpu_cascade_store(
     int32_t i, count = ecs_vec_count(&gpu->shadows->cascade_stores), result = count;
     for (i = 0; i < count; i ++) {
         store = ecs_vec_get_t(&gpu->shadows->cascade_stores, box_gpu_cascade_store_t, i);
-        if (store->view == v->view) {
+        if (store->view == v->key) {
             result = i;
             break;
         }
@@ -86,7 +86,7 @@ static int32_t box_gpu_cascade_store(
         store = ecs_vec_append_t(NULL, &gpu->shadows->cascade_stores, box_gpu_cascade_store_t);
         ecs_os_memset_t(store, 0, box_gpu_cascade_store_t);
         ecs_vec_init_t(NULL, &store->regions, box_render_shadow_region_t, 0);
-        store->view = v->view;
+        store->view = v->key;
     }
 
     box_gpu_shadow_map_ensure(gpu, &store->map, s->resolution, s->cascades);
@@ -1108,7 +1108,7 @@ WGPUTextureView box_gpu_shadow_binding(
     for (i = 0; i < ecs_vec_count(&gpu->shadows->cascade_stores); i ++) {
         const box_gpu_cascade_store_t *store = ecs_vec_get_t(
             &gpu->shadows->cascade_stores, box_gpu_cascade_store_t, i);
-        if (store->view == v->view && store->map.array) {
+        if (store->view == v->key && store->map.array) {
             result = store->map.array;
             break;
         }

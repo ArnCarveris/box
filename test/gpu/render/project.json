@@ -2141,6 +2141,28 @@
                 ]
             },
             {
+                "id": "Warp",
+                "testcases": [
+                    "solid_matches",
+                    "blended_matches",
+                    "glass_matches",
+                    "text_matches",
+                    "particles_match",
+                    "water_matches",
+                    "fog_volume_matches",
+                    "fogged_sector_matches",
+                    "solid_before",
+                    "glass_before",
+                    "cut_at_far_end",
+                    "eye_at_opening",
+                    "same_sector_twice",
+                    "two_overlap",
+                    "two_in_a_row",
+                    "capture_of_view",
+                    "capture_without_view"
+                ]
+            },
+            {
                 "id": "WarpFeed",
                 "testcases": [
                     "shows_far_sector",

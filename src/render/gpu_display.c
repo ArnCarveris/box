@@ -82,7 +82,7 @@ void box_gpu_display_copy(
     int32_t i;
     for (i = 0; i < ecs_vec_count(&t->views) && !vs; i ++) {
         const box_gpu_view_state_t *s = *ecs_vec_get_t(&t->views, box_gpu_view_state_t*, i);
-        vs = s->view == v->view ? s : NULL;
+        vs = s->view == v->key ? s : NULL;
     }
 
     if (!vs || !exposure || !gpu->view_buffer) {

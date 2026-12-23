@@ -931,7 +931,7 @@ void box_gpu_cookie_update(
         const box_render_view_t *v = ecs_vec_get_t(&packet->views, box_render_view_t, i);
         box_gpu_cookie_reader_t *r = NULL;
         if (box_render_target_has_view(frame, v) && box_gpu_cookie_reads(gpu, v)) {
-            r = box_gpu_cookie_reader(c, v->view);
+            r = box_gpu_cookie_reader(c, v->key);
         }
 
         if (!r || r->seen == c->packet) {
@@ -940,7 +940,7 @@ void box_gpu_cookie_update(
 
         bool single = r->set >= 0 && c->sets[r->set].count == 1;
         box_gpu_cookie_need_t n = box_gpu_cookie_need(gpu, t, packet, v, single);
-        r->set = box_gpu_cookie_place(gpu, c, encoder, v->view, &n);
+        r->set = box_gpu_cookie_place(gpu, c, encoder, v->key, &n);
         r->seen = c->packet;
     }
 
@@ -957,7 +957,7 @@ const box_gpu_cookie_set_t* box_gpu_cookie_set(
     int32_t i;
     for (i = 0; i < BOX_GPU_COOKIE_READERS && !result; i ++) {
         const box_gpu_cookie_reader_t *r = &c->readers[i];
-        if (r->view == v->view && r->seen == c->packet && r->set >= 0) {
+        if (r->view == v->key && r->seen == c->packet && r->set >= 0) {
             result = &c->sets[r->set];
         }
     }

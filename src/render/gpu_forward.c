@@ -186,6 +186,8 @@ typedef struct box_gpu_forward_state_t {
                                      *   (box_gpu_terrain_page_pipeline) */
     uint64_t pooled : 1;            /**< The vertex stage pulls the vertices of a pooled draw
                                      *   (vs_pool, vs_depth_pool) */
+    uint64_t cut : 1;               /**< A prepass draw cuts the fragments behind the near clip of
+                                     *   the view (BOX_GPU_PREPASS_CUT) */
 } box_gpu_forward_state_t;
 
 /** Pack the state of a pipeline into its key in the forward cache.
@@ -197,7 +199,7 @@ static uint64_t box_gpu_forward_key(
     const box_gpu_forward_state_t *s)
 {
     return ((uint64_t)s->shader << 52) | ((uint64_t)s->format << 40) |
-        ((uint64_t)s->terrain << 26) | ((uint64_t)s->depth << 23) |
+        ((uint64_t)s->cut << 27) | ((uint64_t)s->terrain << 26) | ((uint64_t)s->depth << 23) |
         ((uint64_t)s->blend << 19) | ((uint64_t)s->cull << 18) | ((uint64_t)s->cutout << 17) |
         ((uint64_t)s->transmissive << 16) | ((uint64_t)s->water << 15) |
         ((uint64_t)s->texture_blend << 13) |
@@ -496,6 +498,11 @@ static box_gpu_pipeline_t* box_gpu_prepass_create(
         entry = "fs_clip";
     }
 
+    bool plain = s->depth == BOX_GPU_DEPTH_PREPASS && !s->cutout && !s->impostor;
+    if (plain && s->cut) {
+        entry = "fs_cut";
+    }
+
     WGPUBlendState add = {
         .color = {
             .operation = WGPUBlendOperation_Add,
@@ -558,8 +565,7 @@ static box_gpu_pipeline_t* box_gpu_prepass_create(
         },
         .depthStencil = &depth,
         .multisample = { .count = 1, .mask = 0xFFFFFFFF },
-        .fragment = s->depth == BOX_GPU_DEPTH_PREPASS && !s->cutout && !s->impostor
-            ? NULL : &fragment
+        .fragment = plain && !s->cut ? NULL : &fragment
     };
 
     return box_gpu_render_pipeline_hold(gpu, &desc, groups);
@@ -891,19 +897,18 @@ done:
  * @param gpu The backend
  * @param b The batch, box_gpu_prepass_draws
  * @param count Format of the overdraw count target, Undefined for a depth only prepass
- * @param portal Whether it draws only where the stencil holds the portal region of the
- * reference (box_gpu_portal_stencil_test)
+ * @param test BOX_GPU_PREPASS_* value
  * @return The pipeline, NULL without a mesh shader
  */
 WGPURenderPipeline box_gpu_prepass_pipeline(
     box_gpu_t *gpu,
     const box_render_batch_t *b,
     WGPUTextureFormat count,
-    bool portal)
+    uint32_t test)
 {
     box_gpu_batch_t *r = count == WGPUTextureFormat_Undefined
         ? box_gpu_batch_get(gpu, b) : NULL;
-    WGPURenderPipeline result = r ? r->pipelines.prepass[portal] : NULL;
+    WGPURenderPipeline result = r ? r->pipelines.prepass[test] : NULL;
     box_gpu_forward_state_t state;
     box_gpu_pipeline_t *e;
     WGPUShaderModule shader;
@@ -913,7 +918,8 @@ WGPURenderPipeline box_gpu_prepass_pipeline(
     }
 
     box_gpu_prepass_state(gpu, b, count, &state);
-    state.portal = portal;
+    state.portal = test != BOX_GPU_PREPASS_PLAIN;
+    state.cut = test == BOX_GPU_PREPASS_CUT;
     key = box_gpu_forward_key(&state);
     e = ecs_map_get_deref(&gpu->forward, box_gpu_pipeline_t, key);
     if (!e) {
@@ -927,7 +933,7 @@ WGPURenderPipeline box_gpu_prepass_pipeline(
 
     result = box_gpu_forward_settle(gpu, key, e);
     if (r && result && result == box_gpu_pipeline_render(e)) {
-        r->pipelines.prepass[portal] = result;
+        r->pipelines.prepass[test] = result;
     }
 
 done:
@@ -1018,20 +1024,21 @@ WGPURenderPipeline box_gpu_prepass_pipeline_pooled(
     box_gpu_t *gpu,
     const box_render_batch_t *b,
     WGPUTextureFormat count,
-    bool portal)
+    uint32_t test)
 {
     box_gpu_batch_t *r = count == WGPUTextureFormat_Undefined
         ? box_gpu_batch_get(gpu, b) : NULL;
-    WGPURenderPipeline result = r ? r->pipelines.prepass_pooled[portal] : NULL;
+    WGPURenderPipeline result = r ? r->pipelines.prepass_pooled[test] : NULL;
     box_gpu_forward_state_t state;
     bool settled = false;
     if (!result && box_gpu_poolable(gpu, b)) {
         box_gpu_prepass_state(gpu, b, count, &state);
         state.pooled = 1;
-        state.portal = portal;
+        state.portal = test != BOX_GPU_PREPASS_PLAIN;
+        state.cut = test == BOX_GPU_PREPASS_CUT;
         result = box_gpu_forward_cached(gpu, &state, b->depth, true, &settled);
         if (r && settled) {
-            r->pipelines.prepass_pooled[portal] = result;
+            r->pipelines.prepass_pooled[test] = result;
         }
     }
 
@@ -1096,11 +1103,12 @@ void box_gpu_draw_prewarm(
 {
     int32_t i;
     bool outline = v->outline.width > 0.0f;
+    uint32_t test = v->outer ? BOX_GPU_PREPASS_CUT : BOX_GPU_PREPASS_PLAIN;
     for (i = 0; i < v->shader_count; i ++) {
         const box_render_mesh_shader_t *m = &v->shaders[i];
         uint64_t key = ((uint64_t)m->shader << 52) | ((uint64_t)m->features << 20) |
             ((uint64_t)m->blend << 14) | ((uint64_t)format << 1) | (uint64_t)prepass |
-            ((uint64_t)outline << 63);
+            ((uint64_t)outline << 63) | ((uint64_t)(v->outer != 0) << 62);
         bool transmissive = m->features & BOX_RENDER_FEATURE_TRANSMISSIVE;
         bool water = m->features & BOX_RENDER_FEATURE_WATER;
         if (ecs_map_get(&gpu->forward_prewarmed, key)) {
@@ -1159,10 +1167,10 @@ void box_gpu_draw_prewarm(
                     b.clip_only = j == 2;
                     b.cutout = cutout && j != 0;
                     b.range[1] = range && j != 0 ? 1.0f : 0.0f;
-                    box_gpu_prepass_pipeline(gpu, &b, WGPUTextureFormat_Undefined, false);
+                    box_gpu_prepass_pipeline(gpu, &b, WGPUTextureFormat_Undefined, test);
                     if (pool) {
                         box_gpu_prepass_pipeline_pooled(gpu, &b, WGPUTextureFormat_Undefined,
-                            false);
+                            test);
                     }
                 }
             }

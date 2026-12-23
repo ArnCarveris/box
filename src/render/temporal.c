@@ -73,7 +73,7 @@ const box_render_temporal_t* box_render_history_update(
     int32_t height,
     const mat4 proj)
 {
-    int32_t i = box_render_history_index(histories, target, v->view);
+    int32_t i = box_render_history_index(histories, target, v->key);
     box_render_history_t *h = NULL;
     bool first = i < 0;
     mat4 view_proj;
@@ -81,7 +81,7 @@ const box_render_temporal_t* box_render_history_update(
         h = ecs_vec_append_t(NULL, histories, box_render_history_t);
         ecs_os_memset_t(h, 0, box_render_history_t);
         h->target = target;
-        h->view = v->view;
+        h->view = v->key;
     } else {
         h = ecs_vec_get_t(histories, box_render_history_t, i);
         if (h->frame == frame) {

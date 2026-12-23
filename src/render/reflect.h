@@ -218,7 +218,7 @@ bool box_render_planar_oblique(
     mat4 out);
 
 /** Make the near plane of the projection of a view its near clip (box_render_view_t.near_clip),
- * with box_render_planar_oblique.
+ * with box_render_planar_oblique. A view through a warp cuts its fragments instead.
  *
  * @param v The view
  * @param proj Its projection, as box_camera_projection makes it

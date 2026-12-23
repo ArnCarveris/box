@@ -58,7 +58,55 @@ typedef struct box_gpu_portal_test_t {
                              *   sector: Equal under BOX_RENDER_STENCIL_REGION */
     uint32_t ref;           /**< Stencil reference of its draws: the region of its sector when
                              *   tested, else 0, which the dry test of water compares to */
+    uint32_t regions;       /**< Regions from ref on it draws in, a draw for each: 1, but for
+                             *   what a view through a warp cannot tie to one region, which
+                             *   draws in each of its own, as the rest is of other views */
 } box_gpu_portal_test_t;
+
+/** Open the warp a view is seen through: give the pixels the outer view sees its opening in to the
+ * first region of the view, at the far depth. Replaces the pipeline and the vertex buffer at 0.
+ *
+ * @param gpu The backend
+ * @param pass A depth pass over the depth and stencil of the outer view after its last prepass,
+ * with the bind group of the view at 0
+ * @param v The view, seen through a warp
+ */
+void box_gpu_portal_stencil_open(
+    box_gpu_t *gpu,
+    WGPURenderPassEncoder pass,
+    const box_render_view_t *v);
+
+/** Close the warp a view was drawn through: give its regions back to the one around the opening,
+ * at the depth of the opening, so what the outer view draws next finds a surface there.
+ *
+ * @param gpu The backend
+ * @param t The target
+ * @param encoder The encoder of the frame, between two passes
+ * @param v The view, seen through a warp
+ * @param group The bind group of the view
+ * @param slot Slot of the view in the view buffer
+ */
+void box_gpu_portal_stencil_close(
+    box_gpu_t *gpu,
+    const box_gpu_target_t *t,
+    WGPUCommandEncoder encoder,
+    const box_render_view_t *v,
+    WGPUBindGroup group,
+    int32_t slot);
+
+/** Step through the regions a pass that is not of one sector draws in, such as particles, and set
+ * the stencil reference to each: those of a view through a warp, a single step without a
+ * reference for any other view.
+ *
+ * @param pass The pass
+ * @param v The view
+ * @param region The region of the last step, -1 before the first
+ * @return Whether there was another
+ */
+bool box_gpu_portal_stencil_own(
+    WGPURenderPassEncoder pass,
+    const box_render_view_t *v,
+    int32_t *region);
 
 /** Draw the portal marks of one level of a view into the stencil of its pass, after the
  * batches of the levels before it. Replaces the pipeline and the vertex buffer at 0, leaves the

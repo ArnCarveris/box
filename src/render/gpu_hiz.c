@@ -323,9 +323,9 @@ box_gpu_hiz_t* box_gpu_hiz_frozen(
 {
     box_gpu_cull_t *c = gpu->cull;
     bool first = v->freeze.frame == frame;
-    box_gpu_hiz_t *result = ecs_map_get_deref(&c->frozen, box_gpu_hiz_t, v->view);
+    box_gpu_hiz_t *result = ecs_map_get_deref(&c->frozen, box_gpu_hiz_t, v->key);
     if (result && (result->freeze != v->freeze.frame || (!first && !result->built))) {
-        ecs_map_remove(&c->frozen, v->view);
+        ecs_map_remove(&c->frozen, v->key);
         box_gpu_hiz_free(result);
         result = NULL;
     }
@@ -334,7 +334,7 @@ box_gpu_hiz_t* box_gpu_hiz_frozen(
         result = box_gpu_hiz_create(gpu, box_gpu_hiz_floor_pow2(width > 0 ? (uint32_t)width : 1),
             box_gpu_hiz_floor_pow2(height > 0 ? (uint32_t)height : 1));
         result->freeze = v->freeze.frame;
-        ecs_map_insert_ptr(&c->frozen, v->view, result);
+        ecs_map_insert_ptr(&c->frozen, v->key, result);
     }
 
     if (result) {

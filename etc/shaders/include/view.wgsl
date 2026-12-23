@@ -148,8 +148,16 @@ struct View {
     ground: vec4f,
     // x: local height of world height 0, the ground outside the ground map; y, z, w: unused
     ground_plane: vec4f,
+    // Its near clip in framebuffer space: dot with a fragment position is negative on the side the
+    // view does not draw, all zero for none
+    cut: vec4f,
     height_fog: HeightFog,
 };
+
+// Whether a fragment lies on the side of the near clip of the view it does not draw.
+fn view_cut(pos: vec4f) -> bool {
+    return dot(view.cut, vec4f(pos.xyz, 1.0)) < 0.0;
+}
 
 // World position of a uv of the image, (0, 0) at its top left, at a clip depth.
 fn view_world(uv: vec2f, depth: f32) -> vec3f {

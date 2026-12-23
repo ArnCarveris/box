@@ -852,6 +852,8 @@ typedef struct box_gpu_view_uniforms_t {
                                      *   of its first texel, meters between texels, texels
                                      *   along an edge, 0 without one */
     vec4 ground_plane;              /**< Local height of world height 0, three unused */
+    vec4 cut;                       /**< Near clip of a view through a warp in framebuffer space
+                                     *   (box_gpu_view_cut), all zero for none */
     box_gpu_height_fog_t height_fog; /**< Height fog (gpu_height_fog.c) */
 } box_gpu_view_uniforms_t;
 

@@ -227,8 +227,8 @@ bool box_portal_block_sees(
     int32_t k;
 
     for (k = 0; k < 3; k ++) {
-        center[k] = (min[k] + max[k]) * 0.5f;
-        extent[k] = (max[k] - min[k]) * 0.5f;
+        center[k] = min[k] * 0.5f + max[k] * 0.5f;
+        extent[k] = max[k] * 0.5f - min[k] * 0.5f;
     }
 
     if (!result && first >= 0) {

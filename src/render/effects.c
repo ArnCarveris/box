@@ -488,7 +488,9 @@ static void box_effects_view(
             box_render_packet_use(p, BOX_RENDER_SHADER_HEIGHT_FOG);
         }
 
-        box_effects_entity(world, stage, p, v, e);
+        if (!v->outer) {
+            box_effects_entity(world, stage, p, v, e);
+        }
     }
 }
 

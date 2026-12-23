@@ -34,20 +34,19 @@ void box_render_portals_owners(
     ecs_world_t *world,
     box_render_packet_t *p);
 
-/** Give the view of a capture whose camera no view renders the visibility block and the
- * stencil marks of what its camera sees, as a view of that camera that culls by portals has
- * them: water then draws only where the capture looks outdoors.
+/** Give the view of a capture what its camera sees through portals, as a view of that camera that
+ * culls by portals has it: the views through its warps and, when no view renders the camera, the
+ * visibility block and the stencil marks, so water draws only where the capture looks outdoors.
  *
  * @param world The world
- * @param p The packet
- * @param v The view of the capture, with its scene, camera data and view matrix
+ * @param p The packet, whose views the ones through warps are appended to
+ * @param at Index of the view of the capture, with its scene, camera data and view matrix
  * @param aspect The aspect ratio of the capture
  */
 void box_render_portals_capture(
     ecs_world_t *world,
     box_render_packet_t *p,
-    box_render_view_t *v,
+    int32_t at,
     float aspect);
-
 
 #endif

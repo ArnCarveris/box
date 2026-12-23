@@ -34,6 +34,16 @@ typedef enum box_gpu_depth_mode_t {
 bool box_gpu_prepass_draws(
     const box_render_batch_t *b);
 
+/** What a depth prepass pipeline tests: nothing but the depth */
+#define BOX_GPU_PREPASS_PLAIN (0u)
+
+/** It also draws only where the stencil holds the portal region of the reference
+ * (box_gpu_portal_stencil_test) */
+#define BOX_GPU_PREPASS_PORTAL (1u)
+
+/** It tests that region and cuts the fragments behind the near clip of a view through a warp */
+#define BOX_GPU_PREPASS_CUT (2u)
+
 /** Get the depth prepass pipeline of a batch the prepass draws, created on first use in the
  * forward cache from the mesh shader of the batch, so a recompiled or released mesh shader
  * empties it too.
@@ -41,15 +51,14 @@ bool box_gpu_prepass_draws(
  * @param gpu The backend
  * @param b The batch, box_gpu_prepass_draws
  * @param count Format of the overdraw count target, Undefined for a depth only prepass
- * @param portal Whether it draws only where the stencil holds the portal region of the
- * reference (box_gpu_portal_stencil_test)
+ * @param test BOX_GPU_PREPASS_* value
  * @return The pipeline, NULL without a mesh shader
  */
 WGPURenderPipeline box_gpu_prepass_pipeline(
     box_gpu_t *gpu,
     const box_render_batch_t *b,
     WGPUTextureFormat count,
-    bool portal);
+    uint32_t test);
 
 /** Get the probe pipeline of a transmissive batch, created on first use: the vertex stage of its
  * depth module, tested Greater against the forward depth without writing it or its color target,
@@ -110,14 +119,14 @@ WGPURenderPipeline box_gpu_forward_pipeline_pooled(
  * @param gpu The backend
  * @param b The batch, box_gpu_poolable
  * @param count Format of the overdraw count target, Undefined for a depth only prepass
- * @param portal Whether it tests the portal region of the stencil
+ * @param test BOX_GPU_PREPASS_* value
  * @return The pipeline, NULL for a batch that does not pool or until it exists
  */
 WGPURenderPipeline box_gpu_prepass_pipeline_pooled(
     box_gpu_t *gpu,
     const box_render_batch_t *b,
     WGPUTextureFormat count,
-    bool portal);
+    uint32_t test);
 
 /** Format of the outline mask of a view (gpu_outline.c): red where an outlined mesh covers,
  * green where an active one does, blue where one is in front of the depth of the view */

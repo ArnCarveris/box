@@ -82,6 +82,33 @@ static void box_render_portal_lights_reserve(
     ecs_vec_set_count_t(NULL, &s->views, box_render_portal_view_t, count);
 }
 
+/** Walk the sectors a view through a warp sees, from the traversal of the view it is seen in.
+ *
+ * @param s The state, whose earlier views are walked
+ * @param v The view of the packet
+ * @param out Receives what it sees
+ * @return Whether the outer view sees the warp and its traversal saw every sector it reaches
+ */
+static bool box_render_portal_lights_through(
+    const box_render_portal_lights_t *s,
+    const box_render_view_t *v,
+    box_render_portal_view_t *out)
+{
+    const box_render_portal_view_t *outer = ecs_vec_get_t(&s->views, box_render_portal_view_t,
+        v->outer - 1);
+    int32_t i, count = outer->walked ? ecs_vec_count(&outer->vis.warps) : 0;
+    bool result = false;
+
+    for (i = 0; i < count && !result; i ++) {
+        const box_portal_entry_t *warp = ecs_vec_get_t(&outer->vis.warps, box_portal_entry_t, i);
+
+        result = warp->via == v->warp && box_portal_traverse_warp(s->index, v->scene,
+            &outer->camera, warp, &out->camera, &out->vis);
+    }
+
+    return result;
+}
+
 /** Walk the sectors one view sees: a frozen view sees what its kept traversal saw, so the lights
  * of the sectors it did not see stay off as their instances do.
  *
@@ -102,7 +129,6 @@ static void box_render_portal_lights_walk(
         : NULL;
     int32_t count = ecs_vec_count(&s->index->sector->sectors), i;
     const box_portal_frozen_t *kept = NULL;
-    box_portal_camera_t camera;
     mat4 proj, view_matrix, view_proj;
     vec3 eye;
 
@@ -114,7 +140,13 @@ static void box_render_portal_lights_walk(
 
     kept = view->culling.freeze_portals ? box_portal_frozen(s->index, v->view) : NULL;
 
-    if (kept) {
+    if (v->outer) {
+        out->walked = box_render_portal_lights_through(s, v, out);
+        if (!out->walked) {
+            goto done;
+        }
+    } else if (kept) {
+        out->camera = kept->camera;
         box_portal_vis_copy(&out->vis, &kept->vis);
     } else {
         box_camera_projection(c, glm_max(BOX_RENDER_PORTAL_LIGHTS_ASPECT, c->aspect_ratio),
@@ -124,9 +156,10 @@ static void box_render_portal_lights_walk(
             (float)-s->origin[2] });
         glm_mat4_mul(proj, view_matrix, view_proj);
         box_render_portal_lights_world(s, v->camera_transform[3], eye);
-        box_portal_camera_init(&camera, view_proj, eye);
-        box_portal_camera_sector(world, s->index, v->camera, &camera);
-        box_portal_traverse(s->index, v->scene, &camera, &out->vis);
+        box_portal_camera_init(&out->camera, view_proj, eye);
+        box_portal_camera_sector(world, s->index, v->camera, &out->camera);
+        out->camera.warps = box_portal_warp_direct() ? BOX_PORTAL_WARPS_MAX : 0;
+        box_portal_traverse(s->index, v->scene, &out->camera, &out->vis);
     }
 
     out->walked = !out->vis.truncated;

@@ -616,7 +616,7 @@ void box_gpu_grass_record(
             continue;
         }
 
-        box_gpu_grass_cache_t *c = box_gpu_grass_cache(gpu, s, e, v->view);
+        box_gpu_grass_cache_t *c = box_gpu_grass_cache(gpu, s, e, v->key);
         if (!pass) {
             pass = box_gpu_grass_pass(gpu, encoder);
         }
@@ -662,7 +662,7 @@ void box_gpu_grass_record_late(
     ecs_map_iter_t it = ecs_map_iter(&s->entities);
     while (ecs_map_next(&it)) {
         box_gpu_grass_entity_t *e = ecs_map_ptr(&it);
-        box_gpu_grass_cache_t *c = box_gpu_grass_cache_find(e, v->view);
+        box_gpu_grass_cache_t *c = box_gpu_grass_cache_find(e, v->key);
         if (e->frame != packet->frame || e->grass.scene != v->scene || !c ||
             c->prepared != s->recording)
         {
@@ -739,7 +739,7 @@ bool box_gpu_grass_draw(
     ecs_map_iter_t it = ecs_map_iter(&s->entities);
     while (ecs_map_next(&it)) {
         box_gpu_grass_entity_t *e = ecs_map_ptr(&it);
-        const box_gpu_grass_cache_t *c = box_gpu_grass_cache_find(e, v->view);
+        const box_gpu_grass_cache_t *c = box_gpu_grass_cache_find(e, v->key);
         if (!c || c->recorded != s->recording || !c->recorded || !c->draw_group.group ||
             (phase != BOX_GPU_GRASS_ALL && c->late != (phase == BOX_GPU_GRASS_LATE)))
         {

@@ -160,20 +160,23 @@ done:
  *
  * @param gpu The backend
  * @param format The format of the color target
+ * @param portal Whether it draws only in the region of the stencil reference
  * @return The pipeline, NULL until the shader exists
  */
 static WGPURenderPipeline box_gpu_height_fog_pipeline(
     box_gpu_t *gpu,
-    WGPUTextureFormat format)
+    WGPUTextureFormat format,
+    bool portal)
 {
     box_gpu_height_fogs_t *h = gpu->height_fog;
 
-    return box_gpu_pipeline_set_get(gpu, &h->pipelines, 0, &(box_gpu_pass_desc_t){
+    return box_gpu_pipeline_set_get(gpu, &h->pipelines, portal, &(box_gpu_pass_desc_t){
         .shader = BOX_RENDER_SHADER_HEIGHT_FOG,
         .groups = h->layout,
         .format = format,
         .blend = &box_gpu_blend_over,
-        .depth = WGPUCompareFunction_GreaterEqual
+        .depth = WGPUCompareFunction_GreaterEqual,
+        .portal = portal
     });
 }
 
@@ -181,13 +184,14 @@ bool box_gpu_height_fog_draw(
     box_gpu_t *gpu,
     WGPURenderPassEncoder pass,
     WGPUTextureFormat format,
+    const box_render_view_t *v,
     int32_t slot)
 {
     const box_gpu_view_uniforms_t *u = (const box_gpu_view_uniforms_t*)ecs_vec_get_t(
         &gpu->view_data, uint8_t, slot * BOX_GPU_VIEW_STRIDE);
     WGPURenderPipeline pipeline = gpu->height_fog &&
         u->height_fog.mode[0] == BOX_GPU_HEIGHT_FOG_ALL
-        ? box_gpu_height_fog_pipeline(gpu, format)
+        ? box_gpu_height_fog_pipeline(gpu, format, v->outer != 0)
         : NULL;
     bool result = pipeline != NULL;
     if (result) {

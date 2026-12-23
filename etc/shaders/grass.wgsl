@@ -485,6 +485,10 @@ fn grass_light(world: vec3f, front: vec3f, n: vec3f, up: vec3f, along: f32, flat
 
 @fragment
 fn fs(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+    if (view_cut(in.clip)) {
+        discard;
+    }
+
     cookie_fragment(in.world);
     let flat_normal = normalize(in.normal) * select(-1.0, 1.0, front);
     let n = normalize(flat_normal + in.rounding * (1.0 - 0.65 * grass_config.base.a));

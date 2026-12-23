@@ -647,6 +647,22 @@ void Portal_block_layout(void) {
     ecs_fini(world);
 }
 
+void Portal_block_sees_unbounded(void) {
+    /* A block of the outdoors and sector 1, seen through one entry whose planes face along an
+     * axis, as they do for an eye square to a doorway. What has no bounds, such as a particle
+     * pool, is seen, though half its size does not fit a float when it is taken of the sum. */
+    vec4 block[2 + BOX_PORTAL_BLOCK_PLANES] = {{2, 0, 0, 0}, {2, 1, 0, 0}};
+    const vec3 min = {-FLT_MAX, -FLT_MAX, -FLT_MAX}, max = {FLT_MAX, FLT_MAX, FLT_MAX};
+    const vec3 low = {-9, 0, 0}, high = {-8, 1, 1};
+    int32_t i;
+    for (i = 0; i < BOX_PORTAL_BLOCK_PLANES; i ++) {
+        block[2 + i][0] = 1;
+    }
+
+    test_bool(box_portal_block_sees((const vec4*)block, 2, min, max), true);
+    test_bool(box_portal_block_sees((const vec4*)block, 2, low, high), false);
+}
+
 void Portal_block_without_sectors(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);

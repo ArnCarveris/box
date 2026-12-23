@@ -26,6 +26,7 @@ extern "C" {
 typedef struct box_render_portal_view_t {
     ecs_entity_t scene;     /**< Scene of its camera */
     bool walked;            /**< Its traversal ran and saw every sector it reaches */
+    box_portal_camera_t camera; /**< The camera of its traversal */
     box_portal_vis_t vis;   /**< What its camera saw */
     bool *seen;             /**< Per sector of the index, whether it is seen, NULL when not
                              *   walked */

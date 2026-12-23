@@ -14,6 +14,7 @@
 
 #include "effect.h"
 #include "simulate.h"
+#include "../portal/portal.h"
 #include "../render/particles.h"
 
 /** The play of an instance, on its root next to its ParticleEffect */
@@ -548,15 +549,15 @@ done:
     return result;
 }
 
-/** Check whether any view sees a burst, for EffectSkip.
+/** Check whether the lens of any view sees a point.
  *
  * @param world The world
  * @param s The state
- * @param position The point of the burst
+ * @param position The point
  * @param distance Largest distance from the camera of a view, 0 or less for any
  * @return Whether a view sees it
  */
-static bool box_particle_seen(
+static bool box_particle_point_seen(
     const ecs_world_t *world,
     box_particle_effects_t *s,
     const dvec3 position,
@@ -575,6 +576,45 @@ static bool box_particle_seen(
 
     if (result) {
         ecs_iter_fini(&it);
+    }
+
+    return result;
+}
+
+/** Check whether any view sees a burst, for EffectSkip: directly, or through one open warp the
+ * burst is in front of. Walls and the opening of the warp do not count.
+ *
+ * @param world The world
+ * @param s The state
+ * @param position The point of the burst
+ * @param distance Largest distance from a camera, 0 or less for any
+ * @return Whether a view sees it
+ */
+static bool box_particle_seen(
+    ecs_world_t *world,
+    box_particle_effects_t *s,
+    const dvec3 position,
+    float distance)
+{
+    const box_portal_index_t *index = box_portal_index(world);
+    bool result = box_particle_point_seen(world, s, position, distance);
+    int32_t i, count = index ? ecs_vec_count(&index->portals) : 0;
+
+    for (i = 0; i < count && !result; i ++) {
+        const box_portal_portal_t *portal = ecs_vec_get_t(&index->portals,
+            box_portal_portal_t, i);
+        dvec3 through;
+        vec3 offset;
+
+        if (portal->link < 0 || !(portal->open > 0.0f)) {
+            continue;
+        }
+
+        box_dvec3_rel(position, portal->origin, offset);
+        if (glm_vec3_dot(offset, ECS_CONST_CAST(float*, portal->normal)) <= 0.0f) {
+            box_portal_warp_point(&portal->warp, position, through);
+            result = box_particle_point_seen(world, s, through, distance);
+        }
     }
 
     return result;

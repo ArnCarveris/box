@@ -63,11 +63,11 @@ static bool box_gpu_draw_prepass_resolve(
     bool result = box_gpu_prepass_draws(b);
     if (result) {
         out->pipeline = box_gpu_prepass_pipeline(gpu, b, *(const WGPUTextureFormat*)ctx,
-            false);
+            BOX_GPU_PREPASS_PLAIN);
         out->material = box_gpu_forward_group(gpu, packet, b);
         out->pooled = out->pools
             ? box_gpu_prepass_pipeline_pooled(gpu, b, *(const WGPUTextureFormat*)ctx,
-            false) : NULL;
+            BOX_GPU_PREPASS_PLAIN) : NULL;
     }
 
     return result;
@@ -77,12 +77,14 @@ static bool box_gpu_draw_prepass_resolve(
  * pass: the marks of a level, then its batches, each tested against the region of its sector. Its
  * late pass finds the marks in the stencil, so it only tests.
  *
+ * A view through a warp opens the warp first.
+ *
  * No draw capture records them, as a bundle holds no stencil reference.
  *
  * @param gpu The backend
  * @param pass The pass, with the bind groups of the view at 0 and 3
  * @param packet The packet
- * @param v The view, which has portal regions
+ * @param v The view, which has portal regions or is seen through a warp
  * @param cv The cull view of the view, NULL for none
  * @param late Whether it draws the late arguments
  * @return The recorded draws
@@ -101,6 +103,11 @@ static int64_t box_gpu_draw_prepass_regions(
     box_gpu_draw_state_t state = { .material_group = 1, .instance_group = 2, .late = late };
     int64_t result = 0;
     int32_t i, level;
+    uint32_t r;
+    if (v->outer && !late) {
+        box_gpu_portal_stencil_open(gpu, pass, v);
+    }
+
     for (level = 0; level < levels; level ++) {
         if (!late && box_gpu_portal_stencil_draw(gpu, pass, none, packet, v, level)) {
             box_gpu_draw_state_reset(&state);
@@ -118,18 +125,23 @@ static int64_t box_gpu_draw_prepass_regions(
                 continue;
             }
 
-            WGPURenderPipeline pipeline = box_gpu_prepass_pipeline(gpu, b, none, test->tested);
+            uint32_t tested = v->outer ? BOX_GPU_PREPASS_CUT
+                : test->tested ? BOX_GPU_PREPASS_PORTAL : BOX_GPU_PREPASS_PLAIN;
+            WGPURenderPipeline pipeline = box_gpu_prepass_pipeline(gpu, b, none, tested);
             if (!pipeline || d->skip) {
                 continue;
             }
 
-            wgpuRenderPassEncoderSetStencilReference(pass, test->ref);
-            result += box_gpu_draw_bound(gpu, pass, packet, &state, d, &(box_gpu_draw_bind_t){
-                .pipeline = pipeline,
-                .material = box_gpu_forward_group(gpu, packet, b),
-                .pooled = box_gpu_cull_pooled(d)
-                    ? box_gpu_prepass_pipeline_pooled(gpu, b, none, test->tested) : NULL
-            });
+            for (r = 0; r < test->regions; r ++) {
+                wgpuRenderPassEncoderSetStencilReference(pass, test->ref + r);
+                result += box_gpu_draw_bound(gpu, pass, packet, &state, d,
+                    &(box_gpu_draw_bind_t){
+                        .pipeline = pipeline,
+                        .material = box_gpu_forward_group(gpu, packet, b),
+                        .pooled = box_gpu_cull_pooled(d)
+                            ? box_gpu_prepass_pipeline_pooled(gpu, b, none, tested) : NULL
+                    });
+            }
         }
     }
 
@@ -176,7 +188,7 @@ static void box_gpu_draw_prepass_draws(
     uint32_t offset = (uint32_t)(slot * BOX_GPU_VIEW_STRIDE);
     box_gpu_pass_bind_group(pass, 0, group, 1, &offset);
     box_gpu_pass_bind_group(pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
-    if (v->region_count && count == WGPUTextureFormat_Undefined) {
+    if ((v->region_count || v->outer) && count == WGPUTextureFormat_Undefined) {
         *counter += box_gpu_draw_prepass_regions(gpu, pass, packet, v, cv, late);
         goto done;
     }
@@ -204,10 +216,10 @@ void box_gpu_draw_prepass(
 {
     WGPURenderPassDepthStencilAttachment depth = {
         .view = t->depth_attachment,
-        .depthLoadOp = late ? WGPULoadOp_Load : WGPULoadOp_Clear,
+        .depthLoadOp = late || v->outer ? WGPULoadOp_Load : WGPULoadOp_Clear,
         .depthStoreOp = WGPUStoreOp_Store,
         .depthClearValue = 0.0f,
-        .stencilLoadOp = late ? WGPULoadOp_Load : WGPULoadOp_Clear,
+        .stencilLoadOp = late || v->outer ? WGPULoadOp_Load : WGPULoadOp_Clear,
         .stencilStoreOp = WGPUStoreOp_Store,
         .stencilClearValue = v->stencil_clear
     };

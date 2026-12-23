@@ -180,7 +180,7 @@ done:
 
 /** Add a capture to the packet: its target, the view that renders into it and the PNG path.
  *
- * A camera that no view renders sees through the portals itself, as a view of it would.
+ * It sees through the portals as a view of its camera would (box_render_portals_capture).
  *
  * @param world The world
  * @param q The capture queue
@@ -209,16 +209,15 @@ static void box_render_capture_send(
 
     glm_mat4_inv(view.camera_transform, view.view_matrix);
     box_render_view_frustum(&view);
-    if (!view.view && d->camera) {
-        float aspect = d->height ? (float)d->width / (float)d->height : 0.0f;
-        box_render_portals_capture(world, p, &view, aspect);
-    }
-
     view.clear = d->clear;
     view.target = handle;
     box_render_view_t *v = box_render_packet_append_t(p, views, box_render_view_t);
     *v = view;
     box_render_packet_view_use(p, v);
+    if (d->camera) {
+        box_render_portals_capture(world, p, ecs_vec_count(&p->views) - 1,
+            d->height ? (float)d->width / (float)d->height : 0.0f);
+    }
 
     box_render_target_t *target = box_render_packet_target(p, handle, d->path);
     target->exclusive = true;

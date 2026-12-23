@@ -9,7 +9,7 @@
  * eye stands in its opening, or one past the last region, keeps the region of its parent; a sector
  * reached through openings the eye stands in keeps region 0 in all its entries. A region
  * is wet when an entry in it is the outdoors and sees more than the sky; every other region
- * carries BOX_RENDER_STENCIL_DRY.
+ * carries BOX_RENDER_STENCIL_DRY. A view through a warp counts its regions from region_base.
  *
  * Marks come parents first and siblings nearest first, so a far portal never marks the pixels
  * of a near doorway; the passes draw the batches of a sector (box_render_portal_region_t) after
@@ -33,14 +33,30 @@ extern "C" {
  * @param vis What the camera of the view saw (box_portal_traverse)
  * @param eye World position of the eye
  * @param p The packet, whose portal marks and their vertices are appended to
- * @param v The view, whose mark_first, mark_count, region_first, region_count and stencil_clear
- * are set
+ * @param v The view, whose mark_first, mark_count, region_first, region_count, region_end and
+ * stencil_clear are set
  */
 void box_render_portal_marks(
     const box_portal_index_t *index,
     const box_portal_vis_t *vis,
     const float *eye,
     box_render_packet_t *p,
+    box_render_view_t *v);
+
+/** Write the opening a view through a warp is seen in, at the far end of the warp.
+ *
+ * @param warp The end of the warp the outer view sees
+ * @param eye World position of the eye of the outer view
+ * @param p The packet, whose vertices of the portal marks are appended to
+ * @param outer The outer view, its regions marked (box_render_portal_marks)
+ * @param v The view through the warp, whose opening_first and opening_parent are set
+ * @return Whether the outer view sees the sector the warp is in
+ */
+bool box_render_portal_marks_opening(
+    const box_portal_portal_t *warp,
+    const float *eye,
+    box_render_packet_t *p,
+    const box_render_view_t *outer,
     box_render_view_t *v);
 
 /** Check whether a view may see the outdoors: false only for a view whose portal regions see

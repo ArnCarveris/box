@@ -187,7 +187,7 @@ static void box_draws_send_outline(
     box_render_packet_t *p,
     box_render_view_t *v)
 {
-    const ViewOutline *o = v->view ? ecs_get(world, v->view, ViewOutline) : NULL;
+    const ViewOutline *o = v->view && !v->outer ? ecs_get(world, v->view, ViewOutline) : NULL;
     int32_t i, count = o ? ecs_vec_count(&o->entities) : 0;
     uint32_t offset = 0;
     ecs_vec_clear(&d->outlines);

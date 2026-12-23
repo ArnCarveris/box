@@ -749,6 +749,39 @@ void Effect_skip_distance(void) {
     box_render_null_free(null);
 }
 
+void Effect_skip_unseen_through_warp(void) {
+    // particle/effect
+    /* The camera at z 10 looks along -z at a warp to a room 1000 aside. A burst there is seen
+     * behind the far end, not before it, and one in neither room is not. */
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
+    view_new(world);
+    test_int(ecs_script_run(world, "rooms",
+        "using box.transform\n"
+        "using box.view\n"
+        "using box.portal\n"
+        "near { Sector: {shape: [{-9, -9}, {9, -9}, {9, 19}, {-9, 19}], height: 9}\n"
+        "  Position: {0, -4, 0} }\n"
+        "far { Sector: {shape: [{991, -9}, {1009, -9}, {1009, 19}, {991, 19}], height: 9}\n"
+        "  Position: {0, -4, 0} }\n"
+        "here { Position: {0, 0, 5}\n"
+        "  VisPortal: {kind: Door, size: {4, 4}, normal: {0, 0, -1}, front: near} }\n"
+        "there { Position: {1000, 0, 5}\n"
+        "  VisPortal: {kind: Door, size: {4, 4}, normal: {0, 0, 1}, front: far, link: here} }\n",
+        NULL), 0);
+    settings_set(world, (ParticleSettings){
+        .effect_max = 1, .effect_overflow = EffectSkip });
+
+    ecs_entity_t first = play(world, "Spark", 0, 0, 0, 1);
+    frame(world);
+    test_assert(play(world, "Spark", 1000, 0, 0, 1) == first);
+    test_assert(play(world, "Spark", 1000, 0, 7, 1) == 0);
+    test_assert(play(world, "Spark", 500, 0, 0, 1) == 0);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
 void Effect_skip_without_view(void) {
     // particle/effect
     box_render_null_t *null;

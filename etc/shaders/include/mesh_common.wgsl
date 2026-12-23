@@ -851,6 +851,13 @@ fn vertex_out(p: Placed, material: Material, frame: ModelFrame, s: VertexShading
 #endif
 
 #ifdef BOX_DEPTH_PASS
+// Depth prepass of a view through a warp, of what draws without a fragment stage in any other.
+@fragment fn fs_cut(@builtin(position) pos: vec4f) {
+    if (view_cut(pos)) {
+        discard;
+    }
+}
+
 // range: the dither code of the DrawRange of the instance with draw_range, 0 without.
 struct DepthOut {
     @builtin(position) @invariant pos: vec4f,
@@ -1173,7 +1180,7 @@ fn clip_vertex(v: VertexIn) -> ClipOut {
 
 @fragment fn fs_clip(f: ClipOut) {
     range_discard(f.range, f.pos);
-    if (cut_discard(f.cut, cut_world(f.world, view.origin))) {
+    if (view_cut(f.pos) || cut_discard(f.cut, cut_world(f.world, view.origin))) {
         discard;
     }
 }
@@ -1351,7 +1358,7 @@ fn depth_cutout(f: CutoutOut) {
     let albedo = mapping_alpha(albedo_map, material_sampler, f.uv, cutout_scalars(f).w, f.object,
         f.object_normal);
 #endif
-    if (cut_out_depth(f, f.alpha * albedo)) {
+    if (view_cut(f.pos) || cut_out_depth(f, f.alpha * albedo)) {
         discard;
     }
 }
@@ -1379,6 +1386,9 @@ fn depth_cutout(f: CutoutOut) {
 // discards what the dither of a DrawRange drops.
 @fragment fn fs_depth(f: DepthOut) {
     range_discard(f.range, f.pos);
+    if (view_cut(f.pos)) {
+        discard;
+    }
 }
 
 // Overdraw heat map of a view (box_gpu_debug_overdraw_record): the prepass again, adding one to

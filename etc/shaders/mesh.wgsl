@@ -1820,6 +1820,11 @@ fn blend_surface(f: VertexOut, front: bool) -> Surface {
 // The fragment stage of the mesh shader: the module is compiled for one MeshShader, whose
 // features choose its code.
 @fragment fn fs(f: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+#ifdef BOX_BLENDED
+    if (view_cut(f.pos)) {
+        discard;
+    }
+#endif
 #ifdef BOX_COOKIES
     cookie_fragment(f.world);
 #endif

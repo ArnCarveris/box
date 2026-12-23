@@ -84,6 +84,7 @@
                     "unowned_is_outdoors",
                     "owned_seen_only_with_sector",
                     "block_layout",
+                    "block_sees_unbounded",
                     "block_without_sectors",
                     "scene_scoping",
                     "index_follows_changes",

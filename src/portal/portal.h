@@ -759,6 +759,13 @@ bool box_portal_warp_clip(
     const dvec3 eye,
     double out[4]);
 
+/** Check whether views draw what they see through a warp themselves, without feeds: while the
+ * environment has BOX_WARP_DIRECT.
+ *
+ * @return Whether they do
+ */
+bool box_portal_warp_direct(void);
+
 /** Register the system that gives each end of a warp its feed, once a window view exists.
  *
  * A screen on the portal (warp_screen) shows, with MappingScreen, the texture of a Surface
