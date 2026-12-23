@@ -13,7 +13,7 @@ using box.light
 // built on a thread (docs/streaming.md).
 //
 // It is in space, not under the island's sky: the LightSettings on its sector stand in for those of
-// the view while its eye is here, in the walker's view and in the feed of the gate alike. They leave
+// the view while its eye is here, in the walker's view and through the gate alike. They leave
 // out the atmosphere (sky, clouds, sun disc, haze) and draw the starfield instead. Its suns are its
 // own too: the DirectionalLights under a world apart light it in place of the island's sun and moon.
 //

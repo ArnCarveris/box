@@ -308,12 +308,11 @@ static int32_t box_gpu_view_write(
 
         box_gpu_view_uniforms_t *u = (box_gpu_view_uniforms_t*)ecs_vec_get_t(
             &gpu->view_data, uint8_t, result * BOX_GPU_VIEW_STRIDE);
-        mat4 proj, clipped;
+        mat4 proj;
         ecs_os_memset_t(u, 0, box_gpu_view_uniforms_t);
         box_camera_projection(&v->camera_data,
             (float)t->desc.point_width, (float)t->desc.point_height, proj);
-        bool clips = box_render_view_near_clip(v, proj, clipped);
-        glm_mat4_mul(clipped, ECS_CONST_CAST(vec4*, v->view_matrix), u->view_proj);
+        glm_mat4_mul(proj, ECS_CONST_CAST(vec4*, v->view_matrix), u->view_proj);
         glm_mat4_inv(u->view_proj, u->inv_view_proj);
         glm_vec3_copy(ECS_CONST_CAST(float*, v->camera_transform[3]), u->camera);
         u->camera[3] = 1;
@@ -325,10 +324,6 @@ static int32_t box_gpu_view_write(
         box_gpu_light_uniforms(gpu, v, proj, u);
         u->reflection[3] = t->desc.texture ? 1u : 0u;
         box_gpu_lens_t *lens = box_gpu_lens_write(gpu, t, v, result);
-        if (clips) {
-            glm_mat4_copy(u->view_proj, lens->view_proj);
-        }
-
         box_gpu_lens_shadow_plane(lens->view, u->shadow_plane);
         box_gpu_shadow_uniforms(gpu, packet, v, lens->proj, result, u);
         box_gpu_atlas_uniforms(gpu, v, u);

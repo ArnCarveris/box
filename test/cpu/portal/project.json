@@ -279,9 +279,7 @@
                 "id": "WarpClip",
                 "testcases": [
                     "plane_keeps_far_sector",
-                    "eye_in_far_sector",
-                    "oblique_cuts_at_far_end",
-                    "no_plane_keeps_projection"
+                    "eye_in_far_sector"
                 ]
             },
             {

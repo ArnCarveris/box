@@ -226,10 +226,9 @@ template Bunker {
   // beside it. Its link is the destination dialed on the dial, one of gates (handed in), the first
   // to begin with; its back is its own front, so undialed it is a dormant end (docs/portal.md
   // "Warps"). Its door shuts until the dialed sector is Loaded, its lamp shows that sector's state.
-  // The opening is a square that the gate's own disc screen fills (warp_screen, kept by
-  // portal/feed.c), so the warp is round in the housing; the screen stands 0.2 behind the opening,
-  // out of an eye's near distance as it crosses, and closes the bore. The opening is 0.35 before
-  // the wall: a walker's radius and a little more, so its eye reaches the opening.
+  // The opening is a square whose corners the housing hides, so the warp is round in it. The black
+  // disc 0.2 behind it (warp_screen) closes the bore while the warp is shut. The opening is 0.35
+  // before the wall: a walker's radius and a little more, so its eye reaches the opening.
   // The corridor's sector is made by its template, so it is declared here for the gate to name it
   corridor { interior {} }
 

@@ -158,7 +158,7 @@ static void box_render_portal_lights_walk(
         box_render_portal_lights_world(s, v->camera_transform[3], eye);
         box_portal_camera_init(&out->camera, view_proj, eye);
         box_portal_camera_sector(world, s->index, v->camera, &out->camera);
-        out->camera.warps = box_portal_warp_direct() ? BOX_PORTAL_WARPS_MAX : 0;
+        out->camera.warps = BOX_PORTAL_WARPS_MAX;
         box_portal_traverse(s->index, v->scene, &out->camera, &out->vis);
     }
 

@@ -109,11 +109,6 @@ static ecs_world_t* warp_world(
     float x,
     float z)
 {
-#ifdef _WIN32
-    _putenv_s("BOX_WARP_DIRECT", "1");
-#else
-    setenv("BOX_WARP_DIRECT", "1", 1);
-#endif
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
@@ -347,6 +342,46 @@ void Warp_fogged_sector_matches(void) {
         "  Sector: {shape: [{91, -9}, {109, -9}, {109, 19}, {91, 19}], height: 3,\n"
         "    fog: {0.3, 0.4, 0.9, 0.1}}\n"
         "} }\n");
+}
+
+void Warp_background_around(void) {
+    // portals/warp
+    /* A room under a sky of its own: the background of its view stays out of the opening. */
+    ecs_world_t *world = warp_world("warp_background.png", "rooms.a", 0, 8);
+    test_int(ecs_script_run(world, "ends", warp_ends, NULL), 0);
+    test_int(ecs_script_run(world, "more", WARP_USING
+        "rooms { a { Sector: {shape: [{-5, 0}, {5, 0}, {5, 11}, {-5, 11}], height: 3,\n"
+        "  sun: 1, apart: true} } }\n", NULL), 0);
+    ecs_delete(world, ecs_lookup(world, "rooms.red"));
+    ecs_entity_t sky = ecs_new(world), view = 0;
+    ecs_singleton_set(world, Scene, {.environment = true});
+    ecs_set(world, sky, Environment, {.resolution = 16});
+    ecs_set(world, sky, EnvironmentImage, {.path = "test/assets/environments/axes.hdr"});
+    ecs_iter_t it = ecs_each(world, View);
+    while (ecs_each_next(&it)) {
+        view = it.entities[0];
+    }
+
+    View *v = ecs_get_mut(world, view, View);
+    v->lighting.environment.source = sky;
+    v->lighting.environment.intensity = 1;
+    v->lighting.environment.background = true;
+    ecs_modified(world, view, View);
+
+    const EnvironmentStatus *status = NULL;
+    for (int32_t i = 0; i < 100 && !(status && status->version); i ++) {
+        ecs_progress(world, WARP_DELTA);
+        box_render_sync(world);
+        status = ecs_get(world, sky, EnvironmentStatus);
+    }
+
+    unsigned char *image = warp_frame(world, "warp_background.png");
+    const unsigned char *around = warp_pixel(image, 80, 0), *inside = warp_pixel(image, 0, 0);
+    printf("around %d %d %d, inside %d %d %d\n", around[0], around[1], around[2], inside[0],
+        inside[1], inside[2]);
+    test_assert(around[0] >= 128 && around[1] >= 128 && around[2] < 64);
+    test_assert(inside[1] >= 32 && inside[1] > 2 * inside[0]);
+    stbi_image_free(image);
 }
 
 void Warp_solid_before(void) {

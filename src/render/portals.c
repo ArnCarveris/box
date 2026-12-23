@@ -245,28 +245,6 @@ static void box_render_portals_clip(
     v->near_clip[3] = (float)offset;
 }
 
-/** Set the near clip of a view from the PortalFeedClip of its camera.
- *
- * @param world The world
- * @param p The packet
- * @param v The view
- */
-static void box_render_portals_near_clip(
-    ecs_world_t *world,
-    const box_render_packet_t *p,
-    box_render_view_t *v)
-{
-    const PortalFeedClip *clip = v->camera && ecs_is_alive(world, v->camera)
-        ? ecs_get(world, v->camera, PortalFeedClip)
-        : NULL;
-
-    glm_vec4_zero(v->near_clip);
-
-    if (clip) {
-        box_render_portals_clip(p, clip->plane, v);
-    }
-}
-
 /** Light a view as the sector its eye is in asks: the LightSettings of the sector, when it has
  * them, replace View.lighting, and an apart sector is the place of the view, whose own sun and
  * sky stand in for those of the scene.
@@ -568,7 +546,6 @@ void box_render_portals(
         v->sealed = false;
         v->portal_debug_count = 0;
         v->portal_pose_count = 0;
-        box_render_portals_near_clip(world, p, v);
         if (!view || c->ortho || !box_sector_index_has(index->sector, v->scene) ||
             !box_render_portals_wanted(view))
         {
@@ -605,7 +582,7 @@ void box_render_portals(
         } else {
             box_render_portals_camera(p, v, aspect, &camera);
             box_portal_camera_sector(world, index, v->camera, &camera);
-            camera.warps = box_portal_warp_direct() && view->debug.wireframe != WireframeOnly
+            camera.warps = view->debug.wireframe != WireframeOnly
                 ? BOX_PORTAL_WARPS_MAX : 0;
             box_portal_traverse(index, v->scene, &camera, &vis);
             box_portal_index_seen(index, &vis);
@@ -686,7 +663,7 @@ void box_render_portals_capture(
     box_portal_vis_init(&vis);
     box_render_portals_camera(p, v, aspect, &camera);
     box_portal_camera_sector(world, index, v->camera, &camera);
-    camera.warps = box_portal_warp_direct() && v->debug.wireframe != WireframeOnly
+    camera.warps = v->debug.wireframe != WireframeOnly
         ? BOX_PORTAL_WARPS_MAX : 0;
     box_portal_traverse(index, v->scene, &camera, &vis);
 

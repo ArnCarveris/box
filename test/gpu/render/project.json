@@ -2151,6 +2151,7 @@
                     "water_matches",
                     "fog_volume_matches",
                     "fogged_sector_matches",
+                    "background_around",
                     "solid_before",
                     "glass_before",
                     "cut_at_far_end",
@@ -2160,16 +2161,6 @@
                     "two_in_a_row",
                     "capture_of_view",
                     "capture_without_view"
-                ]
-            },
-            {
-                "id": "WarpFeed",
-                "testcases": [
-                    "shows_far_sector",
-                    "nested_shows_fill",
-                    "cut_at_far_end",
-                    "eye_at_opening",
-                    "own_screen"
                 ]
             },
             {

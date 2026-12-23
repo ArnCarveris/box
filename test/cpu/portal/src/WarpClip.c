@@ -1,10 +1,9 @@
 /**
  * @file WarpClip.c
- * @brief Tests of the plane a warp feed clips at: the far end of the warp, keeping the sector the
- * warp leads to (box_portal_warp_clip), made the oblique near plane of the view of the feed
- * camera (box_render_view_near_clip).
+ * @brief Tests of the plane a view through a warp cuts at: the far end of the warp, keeping the
+ * sector the warp leads to (box_portal_warp_clip).
  *
- * Seen from above, x to the right and z down, as in the WarpFeed render test: ga in a faces -z,
+ * Seen from above, x to the right and z down, as in the Warp render test: ga in a faces -z,
  * gb in b faces +z and links ga. A camera in a at z 8 that looks at ga comes out behind gb, at
  * z 11 outside b, and looks along -z through gb at what stands in b.
  *
@@ -87,26 +86,6 @@ static double warp_clip_side(
     return plane[0] * x + plane[1] * y + plane[2] * z + plane[3];
 }
 
-/** Project a world point with a projection and a view matrix.
- *
- * @param proj The projection
- * @param view The view matrix
- * @param z Z of the point, at x 100 and y 1.2
- * @param out Receives the clip position
- */
-static void warp_clip_project(
-    mat4 proj,
-    mat4 view,
-    float z,
-    vec4 out)
-{
-    mat4 view_proj;
-    vec4 point = {100, 1.2f, z, 1};
-
-    glm_mat4_mul(proj, view, view_proj);
-    glm_mat4_mulv(view_proj, point, out);
-}
-
 void WarpClip_plane_keeps_far_sector(void) {
     ecs_world_t *world = warp_clip_world();
     const box_portal_portal_t *far = warp_clip_far(world);
@@ -132,50 +111,4 @@ void WarpClip_eye_in_far_sector(void) {
     test_bool(box_portal_warp_clip(far, eye, plane), false);
 
     ecs_fini(world);
-}
-
-void WarpClip_oblique_cuts_at_far_end(void) {
-    Camera camera = {.fov = 40, .near_ = 0.05f, .far_ = 300};
-    box_render_view_t v = {0};
-    mat4 proj, clipped;
-    vec4 on, between, beyond, plain;
-
-    glm_mat4_identity(v.camera_transform);
-    glm_vec3_copy((vec3){100, 1.2f, 11}, v.camera_transform[3]);
-    glm_mat4_inv(v.camera_transform, v.view_matrix);
-    glm_vec4_copy((vec4){0, 0, -1, 5}, v.near_clip);
-    box_camera_projection(&camera, 96, 64, proj);
-
-    test_bool(box_render_view_near_clip(&v, proj, clipped), true);
-
-    warp_clip_project(clipped, v.view_matrix, 5, on);
-    warp_clip_project(clipped, v.view_matrix, 8, between);
-    warp_clip_project(clipped, v.view_matrix, 1, beyond);
-    warp_clip_project(proj, v.view_matrix, 1, plain);
-
-    test_flt(on[2] / on[3], 1);
-    test_assert(between[2] > between[3]);
-    test_assert(beyond[2] >= 0 && beyond[2] < beyond[3]);
-    test_flt(beyond[0], plain[0]);
-    test_flt(beyond[1], plain[1]);
-    test_flt(beyond[3], plain[3]);
-}
-
-void WarpClip_no_plane_keeps_projection(void) {
-    Camera camera = {.fov = 40, .near_ = 0.05f, .far_ = 300};
-    box_render_view_t v = {0};
-    mat4 proj, clipped;
-    int32_t i, j;
-
-    glm_mat4_identity(v.camera_transform);
-    glm_mat4_identity(v.view_matrix);
-    box_camera_projection(&camera, 96, 64, proj);
-
-    test_bool(box_render_view_near_clip(&v, proj, clipped), false);
-
-    for (i = 0; i < 4; i ++) {
-        for (j = 0; j < 4; j ++) {
-            test_flt(clipped[i][j], proj[i][j]);
-        }
-    }
 }

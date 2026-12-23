@@ -61,6 +61,5 @@ void BoxPortalImport(
     box_sector_index_streaming_import(world);
     box_portal_streams_import(world);
     box_portal_actors_import(world);
-    box_portal_feeds_import(world);
     box_portal_commands_init(world);
 }

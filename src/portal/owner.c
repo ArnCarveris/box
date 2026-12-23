@@ -33,8 +33,6 @@ void box_portal_camera_sector(
     box_portal_camera_t *camera)
 {
     camera->sector = box_sector_carried(world, index->sector, e);
-    camera->pinned = PortalFeedEye && e && ecs_is_alive(world, e) &&
-        ecs_has_id(world, e, PortalFeedEye);
 }
 
 int32_t box_portal_sector_owned(

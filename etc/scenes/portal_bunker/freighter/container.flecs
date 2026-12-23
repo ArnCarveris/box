@@ -16,7 +16,7 @@ using box.streaming
 //
 // The warp end of a bay names its own interior as its back: it is dormant (docs/portal.md
 // "Warps") until the gate links to it, and leads back to the gate once it does. Its opening is a
-// square that a disc screen of its own fills (warp_screen, kept by portal/feed.c), in a bulkhead.
+// square in a round bulkhead; the black disc behind it (warp_screen) shows while it is shut.
 //
 // The container's door (ShipContainer door) is one PortalDoor from the dialed bay into the hold:
 // the gate's dial sets its front to the bay it dials (portal/gate_screen.flecs), so the bays

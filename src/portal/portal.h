@@ -159,7 +159,7 @@ typedef struct box_portal_camera_t {
     vec3 eye;               /**< World position of the eye */
     int32_t sector;         /**< Sector the eye is in, kept while it holds the eye; -1 to find
                              *   it from the eye */
-    bool pinned;            /**< The eye is in sector wherever it stands (PortalFeedEye) */
+    bool pinned;            /**< The eye is in sector wherever it stands, as beyond a warp */
     int32_t warps;          /**< Warps it may still look through in a row, 0 to note none */
     vec4 planes[6];         /**< World space planes of the frustum, inside where non negative;
                              *   the last two bound the depth */
@@ -536,12 +536,12 @@ bool box_portal_owner_seen(
     int32_t count);
 
 /** Set the sector a traversal starts from for the eye of a camera: the sector the camera carries
- * (box_sector_carried), pinned for a PortalFeedEye, which holds it wherever its eye stands.
+ * (box_sector_carried).
  *
  * @param world The world
  * @param index The index
  * @param e The camera, 0 for none
- * @param camera Receives the sector and whether it is pinned
+ * @param camera Receives the sector
  */
 void box_portal_camera_sector(
     const ecs_world_t *world,
@@ -733,49 +733,18 @@ void box_portal_warp_body(
 ecs_entity_t box_portal_window_view(
     ecs_world_t *world);
 
-/** A camera whose (InSector, sector) is its sector wherever its eye stands: the camera of a warp
- * feed, which stands behind the far end, outside the sector it looks into */
-extern ECS_TAG_DECLARE(PortalFeedEye);
-
-/** The plane a camera draws only the non negative side of, in f64 world space: the far end of
- * the warp of a feed, so what stands between the feed camera and that end does not show. The
- * render makes it the oblique near plane of the views of the camera */
-typedef struct PortalFeedClip {
-    double plane[4];        /**< Normal and offset: normal . p + offset is 0 on the plane */
-} PortalFeedClip;
-
-extern ECS_COMPONENT_DECLARE(PortalFeedClip);
-
-/** Get the plane a feed of a warp clips at: the far end, keeping the sector the warp leads to.
+/** Get the plane a view through a warp cuts at: the far end, keeping the sector the warp leads to.
  *
  * @param far The far end of the warp
- * @param eye World position of the feed camera
+ * @param eye World position of the eye of the view
  * @param out Receives the plane, normal . p + offset non negative in that sector
  * @return Whether the eye stands on the other side of the far end, as it does when the viewer
- * stands in front of the near end; when not, the plane would cut away what the feed shows
+ * stands in front of the near end; when not, the plane would cut away what the view shows
  */
 bool box_portal_warp_clip(
     const box_portal_portal_t *far,
     const dvec3 eye,
     double out[4]);
-
-/** Check whether views draw what they see through a warp themselves, without feeds: while the
- * environment has BOX_WARP_DIRECT.
- *
- * @return Whether they do
- */
-bool box_portal_warp_direct(void);
-
-/** Register the system that gives each end of a warp its feed, once a window view exists.
- *
- * A screen on the portal (warp_screen) shows, with MappingScreen, the texture of a Surface
- * (warp_feed) whose camera stands where the warp takes the camera of the window view, in the
- * sector the warp leads to. The feed renders while its screen is seen and the warp is open.
- *
- * @param world The world
- */
-void box_portal_feeds_import(
-    ecs_world_t *world);
 
 /** Register the system that gives each sector without an outline the outline of its floor.
  *

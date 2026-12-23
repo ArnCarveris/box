@@ -515,7 +515,8 @@ done:
 }
 
 /** Get the background pipeline of a color format, created on first use and again after the
- * environment shader recompiled.
+ * environment shader recompiled. It draws where the depth is that of a clear: after a depth prepass
+ * an opened warp, already drawn, keeps its picture.
  *
  * @param gpu The backend
  * @param s The background state
@@ -534,7 +535,7 @@ static WGPURenderPipeline box_gpu_env_background_pipeline(
         .vertex = "background_vs",
         .fragment = "background_fs",
         .format = format,
-        .depth = WGPUCompareFunction_Always
+        .depth = WGPUCompareFunction_GreaterEqual
     });
 }
 

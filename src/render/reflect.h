@@ -217,19 +217,6 @@ bool box_render_planar_oblique(
     const float *plane,
     mat4 out);
 
-/** Make the near plane of the projection of a view its near clip (box_render_view_t.near_clip),
- * with box_render_planar_oblique. A view through a warp cuts its fragments instead.
- *
- * @param v The view
- * @param proj Its projection, as box_camera_projection makes it
- * @param out Receives the projection, which may be proj
- * @return Whether the view has a near clip that crosses its frustum; when not, out is proj
- */
-bool box_render_view_near_clip(
-    const box_render_view_t *v,
-    mat4 proj,
-    mat4 out);
-
 /** Pick the planes a view renders reflections of: those that cross its frustum and have its
  * camera on their front side, at most BOX_PLANAR_REFLECTION_MAX, nearest to the camera first,
  * then by index.
