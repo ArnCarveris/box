@@ -420,3 +420,374 @@ void PortalWarp_dormant_end(void) {
 
     ecs_fini(world);
 }
+
+/** Rooms in a row toward +z: near, then far behind an opening at z 10, then deep behind a door
+ * at z 20. The opening is added by walk_test_world */
+static const char *walk_test_rooms =
+    "using box.transform\n"
+    "using box.view\n"
+    "using box.portal\n"
+    "row {\n"
+    "  near { Sector: {shape: [{0, 0}, {10, 0}, {10, 10}, {0, 10}], height: 3} }\n"
+    "  far { Sector: {shape: [{0, 10}, {10, 10}, {10, 20}, {0, 20}], height: 3} }\n"
+    "  deep { Sector: {shape: [{0, 20}, {10, 20}, {10, 30}, {0, 30}], height: 3} }\n"
+    "  door {\n"
+    "    Position: {5, 1.2, 20}\n"
+    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, 1}, front: far, back: deep}\n"
+    "  }\n"
+    "}\n";
+
+/** The opening of the rooms as a warp whose ends stand at one place, face to face */
+static const char *walk_test_warp =
+    "using box.transform\n"
+    "using box.portal\n"
+    "row {\n"
+    "  exit {\n"
+    "    Position: {5, 1.2, 10}\n"
+    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, -1}, front: row.far}\n"
+    "  }\n"
+    "  gate {\n"
+    "    Position: {5, 1.2, 10}\n"
+    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, 1}, front: row.near,\n"
+    "      link: row.exit}\n"
+    "  }\n"
+    "}\n";
+
+/** The opening of the rooms as a plain portal */
+static const char *walk_test_plain =
+    "using box.transform\n"
+    "using box.portal\n"
+    "row {\n"
+    "  gate {\n"
+    "    Position: {5, 1.2, 10}\n"
+    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, 1}, front: row.near,\n"
+    "      back: row.far}\n"
+    "  }\n"
+    "}\n";
+
+/** Create a world with the rooms in a row.
+ *
+ * @param opening The script of the opening between near and far
+ * @return The world
+ */
+static ecs_world_t* walk_test_world(
+    const char *opening)
+{
+    ecs_world_t *world = ecs_init();
+
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "row", walk_test_rooms, NULL), 0);
+    test_int(ecs_script_run(world, "opening", opening, NULL), 0);
+    ecs_progress(world, 0.1f);
+    ecs_progress(world, 0.1f);
+
+    return world;
+}
+
+/** Get an entry of a traversal.
+ *
+ * @param entries The entries or the warps of the traversal
+ * @param at Index of the entry
+ * @return The entry
+ */
+static const box_portal_entry_t* walk_test_entry(
+    const ecs_vec_t *entries,
+    int32_t at)
+{
+    test_assert(at < ecs_vec_count(entries));
+    return ecs_vec_get_t(entries, box_portal_entry_t, at);
+}
+
+/** Check that two entries have the same planes.
+ *
+ * @param a The one entry
+ * @param b The other
+ */
+static void walk_test_same_planes(
+    const box_portal_entry_t *a,
+    const box_portal_entry_t *b)
+{
+    int32_t i, k;
+
+    test_int(a->plane_count, b->plane_count);
+    test_int(a->hull_count, b->hull_count);
+    for (i = 0; i < a->plane_count; i ++) {
+        for (k = 0; k < 4; k ++) {
+            test_assert(fabsf(a->planes[i][k] - b->planes[i][k]) < 1e-3f);
+        }
+    }
+}
+
+/** Check whether a point is inside every plane of an entry.
+ *
+ * @param e The entry
+ * @param point The point
+ * @return Whether the entry sees the point
+ */
+static bool walk_test_sees(
+    const box_portal_entry_t *e,
+    const float *point)
+{
+    return box_portal_box_inside(point, point, e->planes, e->plane_count);
+}
+
+void PortalWarp_walk_noted_when_asked(void) {
+    ecs_world_t *world = warp_test_world();
+    const box_portal_index_t *index = box_portal_index(world);
+    int32_t near = portal_test_sector(world, "warping.near");
+    box_portal_camera_t camera;
+    box_portal_vis_t vis;
+
+    box_portal_vis_init(&vis);
+    portal_test_camera(&camera, 5.5f, 1.5f, 6, PORTAL_TEST_NORTH);
+    box_portal_traverse(index, 0, &camera, &vis);
+    test_int(ecs_vec_count(&vis.warps), 0);
+    test_int(vis.tested, 0);
+
+    // The warp is noted, what is behind it is no entry of this walk
+    camera.warps = BOX_PORTAL_WARPS_MAX;
+    box_portal_traverse(index, 0, &camera, &vis);
+    test_int(ecs_vec_count(&vis.warps), 1);
+    test_int(ecs_vec_count(&vis.entries), 1);
+    test_int(walk_test_entry(&vis.entries, 0)->sector, near);
+    test_int(walk_test_entry(&vis.warps, 0)->sector, portal_test_sector(world, "warping.far"));
+    test_int(walk_test_entry(&vis.warps, 0)->parent, 0);
+    test_assert(!vis.sky);
+
+    // Seen from behind or out of view it is not
+    portal_test_camera(&camera, 5.5f, 1.5f, 6, PORTAL_TEST_SOUTH);
+    camera.warps = BOX_PORTAL_WARPS_MAX;
+    box_portal_traverse(index, 0, &camera, &vis);
+    test_int(ecs_vec_count(&vis.warps), 0);
+
+    box_portal_vis_fini(&vis);
+    ecs_fini(world);
+}
+
+void PortalWarp_walk_turned(void) {
+    ecs_world_t *world = warp_test_world();
+    const box_portal_index_t *index = box_portal_index(world);
+    const box_portal_portal_t *gate = warp_test_portal(world, "warping.gate");
+    int32_t far_sector = portal_test_sector(world, "warping.far"), seen = 0, hidden = 0, x, z;
+    double eye[3] = { 5.5, 1.5, 6 };
+    box_portal_camera_t camera, far;
+    box_portal_vis_t vis, beyond;
+
+    box_portal_vis_init(&vis);
+    box_portal_vis_init(&beyond);
+    portal_test_camera(&camera, 5.5f, 1.5f, 6, PORTAL_TEST_NORTH);
+    camera.warps = BOX_PORTAL_WARPS_MAX;
+    box_portal_traverse(index, 0, &camera, &vis);
+
+    const box_portal_entry_t *warp = walk_test_entry(&vis.warps, 0);
+    test_assert(box_portal_traverse_warp(index, 0, &camera, warp, &far, &beyond));
+
+    box_portal_warp_point(&gate->warp, eye, eye);
+    test_flt(far.eye[0], (float)eye[0]);
+    test_flt(far.eye[1], (float)eye[1]);
+    test_flt(far.eye[2], (float)eye[2]);
+    test_int(far.warps, BOX_PORTAL_WARPS_MAX - 1);
+    test_int(beyond.root, far_sector);
+    test_int(ecs_vec_count(&beyond.entries), 1);
+    test_int(ecs_vec_count(&beyond.warps), 0);
+
+    // What the opening shows of the space behind the gate, it shows at the other end
+    for (z = 0; z < 8; z ++) {
+        for (x = -4; x < 16; x ++) {
+            double p[3] = { x + 0.25, 1.3, 10.5 + z }, q[3];
+            vec3 here = { (float)p[0], (float)p[1], (float)p[2] };
+            box_portal_warp_point(&gate->warp, p, q);
+            vec3 there = { (float)q[0], (float)q[1], (float)q[2] };
+            bool sees = walk_test_sees(warp, here);
+            test_assert(walk_test_sees(walk_test_entry(&beyond.entries, 0), there) == sees);
+            seen += sees;
+            hidden += !sees;
+        }
+    }
+
+    test_assert(seen > 10);
+    test_assert(hidden > 10);
+
+    box_portal_vis_fini(&vis);
+    box_portal_vis_fini(&beyond);
+    ecs_fini(world);
+}
+
+void PortalWarp_walk_as_plain_portal(void) {
+    ecs_world_t *warps = walk_test_world(walk_test_warp);
+    ecs_world_t *plain = walk_test_world(walk_test_plain);
+    box_portal_camera_t camera, far;
+    box_portal_vis_t vis, beyond, expect;
+
+    box_portal_vis_init(&vis);
+    box_portal_vis_init(&beyond);
+    box_portal_vis_init(&expect);
+    portal_test_camera(&camera, 4.5f, 1.5f, 6, PORTAL_TEST_NORTH);
+    camera.warps = BOX_PORTAL_WARPS_MAX;
+    box_portal_traverse(box_portal_index(plain), 0, &camera, &expect);
+    test_int(ecs_vec_count(&expect.entries), 3);
+    test_int(ecs_vec_count(&expect.warps), 0);
+
+    // The far room and the one behind its door, with the frustums plain portals leave
+    box_portal_traverse(box_portal_index(warps), 0, &camera, &vis);
+    test_assert(box_portal_traverse_warp(box_portal_index(warps), 0, &camera,
+        walk_test_entry(&vis.warps, 0), &far, &beyond));
+    test_int(ecs_vec_count(&beyond.entries), 2);
+    test_int(walk_test_entry(&beyond.entries, 0)->sector, portal_test_sector(warps, "row.far"));
+    test_int(walk_test_entry(&beyond.entries, 1)->sector, portal_test_sector(warps, "row.deep"));
+    walk_test_same_planes(walk_test_entry(&beyond.entries, 0),
+        walk_test_entry(&expect.entries, 1));
+    walk_test_same_planes(walk_test_entry(&beyond.entries, 1),
+        walk_test_entry(&expect.entries, 2));
+
+    box_portal_vis_fini(&vis);
+    box_portal_vis_fini(&beyond);
+    box_portal_vis_fini(&expect);
+    ecs_fini(warps);
+    ecs_fini(plain);
+}
+
+void PortalWarp_walk_occluders_by_side(void) {
+    ecs_world_t *world = walk_test_world(walk_test_warp);
+    ecs_entity_t wall = ecs_new(world);
+    box_portal_camera_t camera, far;
+    box_portal_vis_t vis, beyond;
+
+    box_portal_vis_init(&vis);
+    box_portal_vis_init(&beyond);
+    portal_test_camera(&camera, 5, 1.5f, 6, PORTAL_TEST_NORTH);
+    camera.warps = BOX_PORTAL_WARPS_MAX;
+
+    // Where the door of far stands, but of near: it hides nothing beyond the warp
+    ecs_set(world, wall, Position, {5, 1.5f, 17});
+    ecs_set(world, wall, VisOccluder, { .size = {8, 6}, .normal = {0, 0, 1} });
+    ecs_add_pair(world, wall, InSector, ecs_lookup(world, "row.near"));
+    ecs_progress(world, 0.1f);
+    box_portal_traverse(box_portal_index(world), 0, &camera, &vis);
+    test_assert(box_portal_traverse_warp(box_portal_index(world), 0, &camera,
+        walk_test_entry(&vis.warps, 0), &far, &beyond));
+    test_int(ecs_vec_count(&beyond.entries), 2);
+
+    // Of far it hides the door
+    ecs_add_pair(world, wall, InSector, ecs_lookup(world, "row.far"));
+    ecs_modified(world, wall, VisOccluder);
+    ecs_progress(world, 0.1f);
+    box_portal_traverse(box_portal_index(world), 0, &camera, &vis);
+    test_assert(box_portal_traverse_warp(box_portal_index(world), 0, &camera,
+        walk_test_entry(&vis.warps, 0), &far, &beyond));
+    test_int(ecs_vec_count(&beyond.entries), 1);
+    test_int(beyond.occluded, 1);
+
+    // Of near and before the gate, it hides the gate
+    ecs_set(world, wall, Position, {5, 1.5f, 8});
+    ecs_add_pair(world, wall, InSector, ecs_lookup(world, "row.near"));
+    ecs_progress(world, 0.1f);
+    box_portal_traverse(box_portal_index(world), 0, &camera, &vis);
+    test_int(ecs_vec_count(&vis.warps), 0);
+
+    box_portal_vis_fini(&vis);
+    box_portal_vis_fini(&beyond);
+    ecs_fini(world);
+}
+
+void PortalWarp_walk_limit(void) {
+    ecs_world_t *world = walk_test_world(walk_test_warp);
+    box_portal_camera_t camera, far, farther;
+    box_portal_vis_t vis, beyond, last;
+
+    // The far wall of far leads back into near, so the rooms repeat without end
+    test_int(ecs_script_run(world, "loop",
+        "using box.transform\n"
+        "using box.portal\n"
+        "row {\n"
+        "  start {\n"
+        "    Position: {2, 1.2, 0}\n"
+        "    VisPortal: {kind: Door, size: {3, 2.4}, normal: {0, 0, -1}, front: row.near}\n"
+        "  }\n"
+        "  end {\n"
+        "    Position: {2, 1.2, 20}\n"
+        "    VisPortal: {kind: Door, size: {3, 2.4}, normal: {0, 0, 1}, front: row.far,\n"
+        "      link: row.start}\n"
+        "  }\n"
+        "}\n", NULL), 0);
+    ecs_progress(world, 0.1f);
+    ecs_progress(world, 0.1f);
+
+    const box_portal_index_t *index = box_portal_index(world);
+    box_portal_vis_init(&vis);
+    box_portal_vis_init(&beyond);
+    box_portal_vis_init(&last);
+    portal_test_camera(&camera, 5, 1.5f, 8, PORTAL_TEST_NORTH);
+    camera.warps = BOX_PORTAL_WARPS_MAX;
+    box_portal_traverse(index, 0, &camera, &vis);
+    test_int(ecs_vec_count(&vis.warps), 1);
+    test_assert(box_portal_traverse_warp(index, 0, &camera, walk_test_entry(&vis.warps, 0),
+        &far, &beyond));
+    test_int(ecs_vec_count(&beyond.warps), 1);
+    test_assert(box_portal_traverse_warp(index, 0, &far, walk_test_entry(&beyond.warps, 0),
+        &farther, &last));
+    test_int(last.root, portal_test_sector(world, "row.near"));
+    test_int(ecs_vec_count(&last.warps), 0);
+
+    box_portal_vis_fini(&vis);
+    box_portal_vis_fini(&beyond);
+    box_portal_vis_fini(&last);
+    ecs_fini(world);
+}
+
+void PortalWarp_walk_eye_in_opening(void) {
+    ecs_world_t *world = walk_test_world(walk_test_warp);
+    const box_portal_index_t *index = box_portal_index(world);
+    box_portal_camera_t camera, far;
+    box_portal_vis_t vis, beyond;
+    int32_t i, k;
+
+    box_portal_vis_init(&vis);
+    box_portal_vis_init(&beyond);
+    portal_test_camera(&camera, 5, 1.5f, 9.9f, PORTAL_TEST_NORTH);
+    camera.warps = BOX_PORTAL_WARPS_MAX;
+    box_portal_traverse(index, 0, &camera, &vis);
+
+    // The whole frustum goes through, not the part the opening leaves of it
+    const box_portal_entry_t *warp = walk_test_entry(&vis.warps, 0);
+    test_assert(warp->standing);
+    test_assert(warp->whole);
+    test_assert(box_portal_traverse_warp(index, 0, &camera, warp, &far, &beyond));
+
+    const box_portal_entry_t *root = walk_test_entry(&beyond.entries, 0);
+    test_assert(root->whole);
+    test_int(root->plane_count, 6);
+    for (i = 0; i < 6; i ++) {
+        for (k = 0; k < 4; k ++) {
+            test_assert(fabsf(root->planes[i][k] - camera.planes[i][k]) < 1e-3f);
+        }
+    }
+
+    // It does not look back through the end it came out of
+    test_int(ecs_vec_count(&beyond.warps), 0);
+
+    box_portal_vis_fini(&vis);
+    box_portal_vis_fini(&beyond);
+    ecs_fini(world);
+}
+
+void PortalWarp_walk_shut(void) {
+    ecs_world_t *world = walk_test_world(walk_test_warp);
+    box_portal_camera_t camera;
+    box_portal_vis_t vis;
+
+    box_portal_vis_init(&vis);
+    portal_test_camera(&camera, 5, 1.5f, 6, PORTAL_TEST_NORTH);
+    camera.warps = BOX_PORTAL_WARPS_MAX;
+    box_portal_traverse(box_portal_index(world), 0, &camera, &vis);
+    test_int(ecs_vec_count(&vis.warps), 1);
+
+    portal_test_open(world, ecs_lookup(world, "row.gate"), 0);
+    ecs_progress(world, 0.1f);
+    box_portal_traverse(box_portal_index(world), 0, &camera, &vis);
+    test_int(ecs_vec_count(&vis.warps), 0);
+    test_int(vis.closed, 1);
+
+    box_portal_vis_fini(&vis);
+    ecs_fini(world);
+}

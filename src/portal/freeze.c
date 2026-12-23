@@ -56,6 +56,25 @@ static void box_portal_frozen_plane(
     glm_vec3_copy(normal, plane);
 }
 
+/** Move the planes of entries.
+ *
+ * @param delta The transform
+ * @param vec The entries, box_portal_entry_t
+ */
+static void box_portal_frozen_entries(
+    mat4 delta,
+    ecs_vec_t *vec)
+{
+    box_portal_entry_t *entries = ecs_vec_first_t(vec, box_portal_entry_t);
+    int32_t i, k, count = ecs_vec_count(vec);
+
+    for (i = 0; i < count; i ++) {
+        for (k = 0; k < entries[i].plane_count; k ++) {
+            box_portal_frozen_plane(delta, entries[i].planes[k]);
+        }
+    }
+}
+
 /** Free a frozen traversal.
  *
  * @param frozen The traversal
@@ -123,8 +142,7 @@ void box_portal_frozen_placed(
     box_portal_camera_t *camera,
     box_portal_vis_t *out)
 {
-    box_portal_entry_t *entries;
-    int32_t i, k, count;
+    int32_t k;
     mat4 delta;
 
     *camera = frozen->camera;
@@ -139,14 +157,8 @@ void box_portal_frozen_placed(
         box_portal_frozen_plane(delta, camera->planes[k]);
     }
 
-    entries = ecs_vec_first_t(&out->entries, box_portal_entry_t);
-    count = ecs_vec_count(&out->entries);
-
-    for (i = 0; i < count; i ++) {
-        for (k = 0; k < entries[i].plane_count; k ++) {
-            box_portal_frozen_plane(delta, entries[i].planes[k]);
-        }
-    }
+    box_portal_frozen_entries(delta, &out->entries);
+    box_portal_frozen_entries(delta, &out->warps);
 done:
     return;
 }

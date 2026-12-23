@@ -39,6 +39,7 @@ void box_portal_vis_init(
     ecs_vec_init_t(NULL, &vis->entries, box_portal_entry_t, 0);
     ecs_vec_init_t(NULL, &vis->pending, box_portal_entry_t, 0);
     ecs_vec_init_t(NULL, &vis->wanted, int32_t, 0);
+    ecs_vec_init_t(NULL, &vis->warps, box_portal_entry_t, 0);
 }
 
 void box_portal_vis_fini(
@@ -47,14 +48,31 @@ void box_portal_vis_fini(
     ecs_vec_fini_t(NULL, &vis->entries, box_portal_entry_t);
     ecs_vec_fini_t(NULL, &vis->pending, box_portal_entry_t);
     ecs_vec_fini_t(NULL, &vis->wanted, int32_t);
+    ecs_vec_fini_t(NULL, &vis->warps, box_portal_entry_t);
+}
+
+/** Copy entries.
+ *
+ * @param dst Receives the entries, box_portal_entry_t
+ * @param src The entries
+ */
+static void box_portal_entries_copy(
+    ecs_vec_t *dst,
+    const ecs_vec_t *src)
+{
+    int32_t count = ecs_vec_count(src);
+
+    ecs_vec_set_count_t(NULL, dst, box_portal_entry_t, count);
+    if (count) {
+        ecs_os_memcpy_n(ecs_vec_first_t(dst, box_portal_entry_t),
+            ecs_vec_first_t(src, box_portal_entry_t), box_portal_entry_t, count);
+    }
 }
 
 void box_portal_vis_copy(
     box_portal_vis_t *dst,
     const box_portal_vis_t *src)
 {
-    int32_t count = ecs_vec_count(&src->entries);
-
     dst->scene = src->scene;
     dst->root = src->root;
     dst->tested = src->tested;
@@ -64,12 +82,8 @@ void box_portal_vis_copy(
     dst->sky = src->sky;
     dst->truncated = src->truncated;
 
-    ecs_vec_set_count_t(NULL, &dst->entries, box_portal_entry_t, count);
-    if (count) {
-        ecs_os_memcpy_n(ecs_vec_first_t(&dst->entries, box_portal_entry_t),
-            ecs_vec_first_t(&src->entries, box_portal_entry_t), box_portal_entry_t, count);
-    }
-
+    box_portal_entries_copy(&dst->entries, &src->entries);
+    box_portal_entries_copy(&dst->warps, &src->warps);
     ecs_vec_clear(&dst->pending);
 }
 
@@ -343,47 +357,10 @@ static void box_portal_want(
     }
 }
 
-/** Note the sectors that the warps of an entry's sector lead to and that are not Loaded, when the
- * warp faces the eye within the frustum of the entry. A warp is not looked through: its far end
- * is seen in its feed.
- *
- * @param index The index
- * @param camera The eye and its frustum
- * @param vis The traversal, whose wanted sectors are added to
- * @param e The entry
- * @param scene The scene traversed
- */
-static void box_portal_look_warps(
-    const box_portal_index_t *index,
-    const box_portal_camera_t *camera,
-    box_portal_vis_t *vis,
-    const box_portal_entry_t *e,
-    ecs_entity_t scene)
-{
-    const box_sector_t *sectors = ecs_vec_first_t(&index->sector->sectors, box_sector_t);
-    const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
-    int32_t i, count = ecs_vec_count(&index->portals);
-
-    for (i = 0; i < count; i ++) {
-        const box_portal_portal_t *p = &portals[i];
-        box_portal_entry_t child = *e;
-        float side;
-
-        if (p->link < 0 || p->scene != scene || p->front != e->sector ||
-            !sectors[p->back].closed)
-        {
-            continue;
-        }
-
-        side = glm_vec3_dot(ECS_CONST_CAST(float*, p->normal),
-            ECS_CONST_CAST(float*, camera->eye)) + p->d;
-        child.sector = p->back;
-        box_portal_want(camera, vis, p, e, true, side, portals, &child);
-    }
-}
-
 /** Look from an entry through one portal of its sector, and queue the sector behind it when the
  * portal is open, faces the eye and reaches into the frustum of the entry.
+ *
+ * What is behind a warp is not queued: the warp is noted, when the camera looks through any.
  *
  * @param index The index
  * @param camera The eye and its frustum
@@ -405,12 +382,12 @@ static void box_portal_look(
     const box_portal_portal_t *p = &portals[portal];
     const box_portal_entry_t *e = ecs_vec_get_t(&vis->entries, box_portal_entry_t, at);
     box_portal_entry_t child = *e;
-    bool from_front = p->front == e->sector, seen = true;
+    bool from_front = p->front == e->sector, seen = true, closed;
     float side = glm_vec3_dot(ECS_CONST_CAST(float*, p->normal),
         ECS_CONST_CAST(float*, camera->eye)) + p->d;
 
-    vis->tested ++;
     child.sector = from_front ? p->back : p->front;
+    closed = sectors[child.sector].closed;
     child.parent = at;
     child.via = portal;
     child.depth = e->depth + 1;
@@ -418,10 +395,15 @@ static void box_portal_look(
     child.sky_only = p->sky_only && child.sector == 0;
     child.standing = false;
 
-    if (sectors[child.sector].closed) {
+    if (closed) {
         box_portal_want(camera, vis, p, e, from_front, side, portals, &child);
     }
 
+    if (p->link >= 0 && (closed || !camera->warps)) {
+        goto done;
+    }
+
+    vis->tested ++;
     if (p->open < BOX_PORTAL_SHUT) {
         vis->closed ++;
         seen = false;
@@ -441,31 +423,42 @@ static void box_portal_look(
 
     if (seen) {
         vis->passed ++;
-        *ecs_vec_append_t(NULL, &vis->pending, box_portal_entry_t) = child;
+        *ecs_vec_append_t(NULL, p->link >= 0 ? &vis->warps : &vis->pending,
+            box_portal_entry_t) = child;
     }
+done:
+    return;
 }
 
-void box_portal_traverse(
+/** Walk the sectors seen from a first entry. The warps of a sector are looked for among all
+ * portals, as no sector lists them in its links.
+ *
+ * @param index The index
+ * @param scene The scene, 0 for the default scene
+ * @param camera The eye and its frustum
+ * @param root The first entry, without a parent
+ * @param vis Receives the entries, cleared first
+ */
+static void box_portal_walk(
     const box_portal_index_t *index,
     ecs_entity_t scene,
     const box_portal_camera_t *camera,
+    const box_portal_entry_t *root,
     box_portal_vis_t *vis)
 {
     const box_sector_t *sectors = ecs_vec_first_t(&index->sector->sectors, box_sector_t);
     const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
     const int32_t *links = ecs_vec_first_t(&index->links, int32_t);
+    int32_t i, count = ecs_vec_count(&index->portals);
     box_portal_blockers_t blockers;
-    box_portal_entry_t *root;
-    int32_t i;
 
     ecs_vec_clear(&vis->entries);
     ecs_vec_clear(&vis->pending);
     ecs_vec_clear(&vis->wanted);
+    ecs_vec_clear(&vis->warps);
     blockers.count = 0;
     vis->scene = scene;
-    vis->root = camera->pinned && camera->sector >= 0
-        ? camera->sector
-        : box_sector_index_kept(index->sector, scene, camera->eye, camera->sector);
+    vis->root = root->sector;
     vis->tested = 0;
     vis->passed = 0;
     vis->closed = 0;
@@ -473,14 +466,7 @@ void box_portal_traverse(
     vis->sky = false;
     vis->truncated = false;
 
-    root = ecs_vec_append_t(NULL, &vis->pending, box_portal_entry_t);
-    ecs_os_memset_t(root, 0, box_portal_entry_t);
-    root->sector = vis->root;
-    root->parent = -1;
-    root->via = -1;
-    root->whole = true;
-    root->plane_count = 6;
-    ecs_os_memcpy_n(root->planes, camera->planes, vec4, 6);
+    *ecs_vec_append_t(NULL, &vis->pending, box_portal_entry_t) = *root;
 
     while (ecs_vec_count(&vis->pending) && !vis->truncated) {
         int32_t at = ecs_vec_count(&vis->entries);
@@ -512,8 +498,105 @@ void box_portal_traverse(
             }
         }
 
-        box_portal_look_warps(index, camera, vis, &e, scene);
+        for (i = 0; i < count; i ++) {
+            if (portals[i].link >= 0 && portals[i].front == e.sector &&
+                portals[i].scene == scene && !box_portal_in_path(vis, &e, i))
+            {
+                box_portal_look(index, camera, vis, at, i, &blockers);
+            }
+        }
     }
 
     ecs_vec_clear(&vis->pending);
+}
+
+void box_portal_traverse(
+    const box_portal_index_t *index,
+    ecs_entity_t scene,
+    const box_portal_camera_t *camera,
+    box_portal_vis_t *vis)
+{
+    box_portal_entry_t root = {
+        .sector = camera->pinned && camera->sector >= 0
+            ? camera->sector
+            : box_sector_index_kept(index->sector, scene, camera->eye, camera->sector),
+        .parent = -1,
+        .via = -1,
+        .whole = true,
+        .plane_count = 6
+    };
+
+    ecs_os_memcpy_n(root.planes, camera->planes, vec4, 6);
+    box_portal_walk(index, scene, camera, &root, vis);
+}
+
+/** Take a plane through a warp.
+ *
+ * @param warp The transform
+ * @param plane The plane, inside where non negative, moved in place
+ */
+static void box_portal_warp_plane(
+    const box_portal_warp_t *warp,
+    float *plane)
+{
+    double d = (double)plane[3];
+    vec3 normal;
+    int32_t i;
+
+    box_portal_warp_vector(warp, plane, normal);
+    for (i = 0; i < 3; i ++) {
+        d += (double)plane[i] * warp->from[i] - (double)normal[i] * warp->to[i];
+    }
+
+    glm_vec3_copy(normal, plane);
+    plane[3] = (float)d;
+}
+
+bool box_portal_traverse_warp(
+    const box_portal_index_t *index,
+    ecs_entity_t scene,
+    const box_portal_camera_t *camera,
+    const box_portal_entry_t *warp,
+    box_portal_camera_t *far,
+    box_portal_vis_t *vis)
+{
+    const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
+    const box_portal_portal_t *p = &portals[warp->via];
+    double eye[3] = { camera->eye[0], camera->eye[1], camera->eye[2] };
+    box_portal_entry_t root = *warp;
+    bool result = p->link >= 0;
+    int32_t i;
+
+    ecs_vec_clear(&vis->entries);
+    ecs_vec_clear(&vis->warps);
+    if (!result) {
+        goto done;
+    }
+
+    box_portal_warp_point(&p->warp, eye, eye);
+    far->sector = p->back;
+    far->pinned = true;
+    far->warps = camera->warps - 1;
+    for (i = 0; i < 3; i ++) {
+        far->eye[i] = (float)eye[i];
+    }
+
+    for (i = 0; i < 6; i ++) {
+        glm_vec4_copy(ECS_CONST_CAST(float*, camera->planes[i]), far->planes[i]);
+        box_portal_warp_plane(&p->warp, far->planes[i]);
+    }
+
+    root.sector = p->back;
+    root.parent = -1;
+    root.via = p->link;
+    root.depth = 0;
+    root.from_front = false;
+    root.standing = false;
+    for (i = 0; i < root.plane_count; i ++) {
+        box_portal_warp_plane(&p->warp, root.planes[i]);
+    }
+
+    box_portal_walk(index, scene, far, &root, vis);
+done:
+    return result;
 }

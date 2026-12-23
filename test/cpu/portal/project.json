@@ -308,7 +308,14 @@
                     "unloaded_shut",
                     "sensor_loads",
                     "moving_end",
-                    "dormant_end"
+                    "dormant_end",
+                    "walk_noted_when_asked",
+                    "walk_turned",
+                    "walk_as_plain_portal",
+                    "walk_occluders_by_side",
+                    "walk_limit",
+                    "walk_eye_in_opening",
+                    "walk_shut"
                 ]
             }
         ]

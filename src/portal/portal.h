@@ -24,6 +24,9 @@ extern "C" {
 /** Portals a traversal looks through in a row at most */
 #define BOX_PORTAL_DEPTH_MAX (12)
 
+/** Warps an eye looks through in a row at most, each with a traversal of its own */
+#define BOX_PORTAL_WARPS_MAX (2)
+
 /** Planes through the eye and the edges of a clipped portal an entry keeps at most */
 #define BOX_PORTAL_HULL_PLANES_MAX (7)
 
@@ -157,6 +160,7 @@ typedef struct box_portal_camera_t {
     int32_t sector;         /**< Sector the eye is in, kept while it holds the eye; -1 to find
                              *   it from the eye */
     bool pinned;            /**< The eye is in sector wherever it stands (PortalFeedEye) */
+    int32_t warps;          /**< Warps it may still look through in a row, 0 to note none */
     vec4 planes[6];         /**< World space planes of the frustum, inside where non negative;
                              *   the last two bound the depth */
 } box_portal_camera_t;
@@ -193,6 +197,9 @@ typedef struct box_portal_vis_t {
     bool truncated;         /**< It ran out of entries: sectors it did not reach may be seen */
     ecs_vec_t wanted;       /**< int32_t, sectors that are not Loaded behind portals that face
                              *   the eye within the frustum, open or not */
+    ecs_vec_t warps;        /**< box_portal_entry_t, what is seen of the open warps, on this
+                             *   side of them, when the camera asks: no entry is behind one, it
+                             *   has a traversal of its own (box_portal_traverse_warp) */
 } box_portal_vis_t;
 
 /** Get the index of a world, built again when a component or a transform changed.
@@ -372,6 +379,26 @@ void box_portal_traverse(
     const box_portal_index_t *index,
     ecs_entity_t scene,
     const box_portal_camera_t *camera,
+    box_portal_vis_t *vis);
+
+/** Walk the sectors a camera sees through a warp it noted, from its eye and planes taken through
+ * the warp. The far end counts as the portal the first sector was reached through, so what lies
+ * behind it is not seen.
+ *
+ * @param index The index
+ * @param scene The scene, 0 for the default scene
+ * @param camera The eye and its frustum on this side
+ * @param warp The warp, one of the warps of the traversal of camera
+ * @param far Receives the eye and its frustum on the other side, may not be camera
+ * @param vis Receives the entries, cleared first, may not be the traversal that noted warp
+ * @return Whether the portal still is a warp; when not, vis has no entries
+ */
+bool box_portal_traverse_warp(
+    const box_portal_index_t *index,
+    ecs_entity_t scene,
+    const box_portal_camera_t *camera,
+    const box_portal_entry_t *warp,
+    box_portal_camera_t *far,
     box_portal_vis_t *vis);
 
 /** The traversal a view keeps while it is frozen, as it was when it froze */

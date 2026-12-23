@@ -30,6 +30,7 @@ void box_portal_camera_init(
     glm_vec3_copy(ECS_CONST_CAST(float*, eye), camera->eye);
     camera->sector = -1;
     camera->pinned = false;
+    camera->warps = 0;
 
     for (i = 0; i < 4; i ++) {
         int32_t row = i / 2;
