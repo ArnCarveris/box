@@ -3,6 +3,7 @@ using box.transform
 using box.geometry
 using box.material
 using box.portal
+using box.view
 
 // The cargo ship's aft deckhouse on the poop and the bridge on its roof (cargo_ship.flecs), each a
 // storey of rooms (kit/block/storey) off the power grid, a window in each outer side of a room
@@ -52,7 +53,6 @@ template CargoShipDeckhouse {
 
   BlockStorey: {
     rooms: rooms, openings: openings, beside: [lift], half: {8, 12.15}, height: 3.35,
-    no_terrain: true,
     materials: {
       floor: BunkerMat_shipdeck, wall: BunkerMat_shipwall, ceiling: BunkerMat_shipwhite,
       exterior: BunkerMat_shipwhite, roof: BunkerMat_shipdeck
@@ -124,7 +124,6 @@ template CargoShipBridge {
 
   BlockStorey: {
     rooms: rooms, openings: openings, beside: [lift], half: {4.3, 6.2}, height: 3.2,
-    no_terrain: true,
     materials: {
       floor: BunkerMat_woodfloor, wall: BunkerMat_shipwall, ceiling: BunkerMat_panel,
       exterior: BunkerMat_shipwhite, roof: BunkerMat_shipdeck
@@ -173,9 +172,9 @@ template CargoShipBridge {
     // it, in a frame, 1.15 over the floor as the gate. A walker comes out facing the helm
     warp {
       Position: {-0.57, 1.15, 1.7}
-      VisPortal: {
-        kind: Door, size: {2.2, 2.2}, normal: {0, 0, -1}, front: wheelhouse, back: wheelhouse
-      }
+      Portal
+      AreaRect: {size: {2.2, 2.2}, normal: {0, 0, -1}}
+      PortalSides: {front: wheelhouse, back: wheelhouse}
 
       warp_screen {
         Position: {0, 0, -0.2}                   // Faces the wheelhouse

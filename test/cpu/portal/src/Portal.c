@@ -139,7 +139,7 @@ void Portal_closed_portal_blocks(void) {
     box_portal_vis_t vis;
     box_portal_vis_init(&vis);
 
-    test_flt(ecs_get(world, portal, VisPortal)->open, 0);
+    test_flt(ecs_get(world, portal, PortalCover)->open, 0);
     portal_test_traverse(world, &vis, -4, 1.5f, 5, PORTAL_TEST_EAST);
     test_int(portal_test_entries(&vis, store), 1);
     test_int(portal_test_entries(&vis, vault), 0);
@@ -148,7 +148,7 @@ void Portal_closed_portal_blocks(void) {
     test_bool(portal_test_sees(world, &vis, 20, 1, 5, 0.25f), false);
 
     portal_test_open(world, portal, 1);
-    test_flt(ecs_get(world, portal, VisPortal)->open, 1);
+    test_flt(ecs_get(world, portal, PortalCover)->open, 1);
     portal_test_traverse(world, &vis, -4, 1.5f, 5, PORTAL_TEST_EAST);
     test_int(portal_test_entries(&vis, vault), 1);
     test_int(vis.closed, 0);
@@ -362,7 +362,8 @@ void Portal_eye_in_opening_not_reentered(void) {
         "rooms {\n"
         "  hall_west {\n"
         "    Position: {-5, 1.5, 5}\n"
-        "    VisPortal: {kind: Window, size: {3, 1.5}, normal: {-1, 0, 0}}\n"
+        "    Portal\n"
+        "    AreaRect: {size: {3, 1.5}, normal: {-1, 0, 0}}\n"
         "  }\n"
         "}\n", NULL), 0);
     ecs_progress(world, 0.1f);
@@ -389,6 +390,35 @@ void Portal_eye_in_opening_not_reentered(void) {
     ecs_fini(world);
 }
 
+void Portal_cover_keeps_index(void) {
+    ecs_world_t *world = portal_test_world();
+    ecs_entity_t portal = ecs_lookup(world, "rooms.hall_store");
+    AreaRect rect = *ecs_get(world, portal, AreaRect);
+    const box_portal_index_t *index = box_portal_index(world);
+    int32_t builds = index->builds;
+
+    /* A cover that moves, the same rectangle again and a rectangle of no portal build nothing */
+    portal_test_open(world, portal, 0);
+    index = box_portal_index(world);
+    test_flt(ecs_vec_get_t(&index->portals, box_portal_portal_t,
+        box_portal_index_portal(index, portal))->open, 0);
+    ecs_set_ptr(world, portal, AreaRect, &rect);
+    ecs_set(world, ecs_new(world), AreaRect, { .size = {1, 1}, .normal = {1, 0, 0} });
+    test_int(box_portal_index(world)->builds, builds);
+
+    ecs_remove(world, portal, PortalCover);
+    index = box_portal_index(world);
+    test_int(index->builds, builds);
+    test_flt(ecs_vec_get_t(&index->portals, box_portal_portal_t,
+        box_portal_index_portal(index, portal))->open, 1);
+
+    rect.size[0] *= 0.5f;
+    ecs_set_ptr(world, portal, AreaRect, &rect);
+    test_int(box_portal_index(world)->builds, builds + 1);
+
+    ecs_fini(world);
+}
+
 void Portal_pass_through_keeps_frustum(void) {
     ecs_world_t *world = portal_test_world();
     ecs_entity_t portal = ecs_lookup(world, "rooms.hall_store");
@@ -398,9 +428,7 @@ void Portal_pass_through_keeps_frustum(void) {
     portal_test_traverse(world, &vis, -4, 1.5f, 3, PORTAL_TEST_EAST);
     test_bool(portal_test_sees(world, &vis, 10, 1, 2, 0.25f), false);
 
-    VisPortal *data = ecs_get_mut(world, portal, VisPortal);
-    data->pass_through = true;
-    ecs_modified(world, portal, VisPortal);
+    ecs_add_id(world, portal, PortalPassThrough);
 
     portal_test_traverse(world, &vis, -4, 1.5f, 3, PORTAL_TEST_EAST);
     test_bool(portal_test_sees(world, &vis, 10, 1, 2, 0.25f), true);
@@ -415,9 +443,7 @@ void Portal_sky_only(void) {
     box_portal_vis_t vis;
     box_portal_vis_init(&vis);
 
-    VisPortal *data = ecs_get_mut(world, portal, VisPortal);
-    data->sky_only = true;
-    ecs_modified(world, portal, VisPortal);
+    ecs_add_id(world, portal, PortalSkyOnly);
 
     portal_test_traverse(world, &vis, 0, 1.5f, 5, PORTAL_TEST_SOUTH);
     test_bool(vis.sky, true);
@@ -441,7 +467,8 @@ void Portal_occluder_hides_portal(void) {
 
     ecs_entity_t wall = ecs_new_w_pair(world, EcsChildOf, ecs_lookup(world, "rooms"));
     ecs_set(world, wall, Position, { 2, 1.5f, 5 });
-    ecs_set(world, wall, VisOccluder, { .size = {6, 3}, .normal = {1, 0, 0} });
+    ecs_add_id(world, wall, Occluder);
+    ecs_set(world, wall, AreaRect, { .size = {6, 3}, .normal = {1, 0, 0} });
     ecs_progress(world, 0.1f);
 
     portal_test_traverse(world, &vis, -4, 1.5f, 5, PORTAL_TEST_EAST);
@@ -694,7 +721,10 @@ void Portal_scene_scoping(void) {
         "using box.portal\n"
         "other {\n"
         "  Scene: {}\n"
-        "  room { Sector: {shape: [{100, 0}, {110, 0}, {110, 10}, {100, 10}], height: 3} }\n"
+        "  room {\n"
+        "    Sector\n"
+        "    AreaVolume: {shape: [{100, 0}, {110, 0}, {110, 10}, {100, 10}], height: 3}\n"
+        "  }\n"
         "}\n", NULL), 0);
     ecs_progress(world, 0.1f);
 
@@ -734,7 +764,7 @@ void Portal_index_follows_changes(void) {
     test_flt(ecs_vec_get_t(&index->portals, box_portal_portal_t, at)->center[2], 8);
 
     /* Without the side room its opening leads from the hall to the outdoors. */
-    ecs_remove(world, side, Sector);
+    ecs_remove_id(world, side, Sector);
     index = box_portal_index(world);
     test_assert(box_view_sector_at(world, 0, (vec3){0, 1.5f, 15}) == 0);
 

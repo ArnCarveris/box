@@ -3,6 +3,7 @@ using box.view
 using box.portal
 using box.geometry
 using box.material
+using box.light
 
 // The stairwell from the hall down to the basement, under the terrain. Positions are in the
 // bunker's space, moved to the floor by the interior's Position; the interior's contents are its
@@ -10,10 +11,9 @@ using box.material
 template BunkerStairwellInterior : ConstructionPart {
   Position: {0, -4, 0}
 
-  Sector: {
-    ambient: {0.012, 0.012, 0.014},
-    hub: {-10, 4.6, 3}
-  }
+  Sector
+  AreaVolume: {}
+  AmbientLight: {sky: {238, 238, 255}, ground: {158, 158, 170}, intensity: 0.014}
 
   // Walls, floor and ceiling, facing into the room
   wall_1 : BunkerMat_concrete { Position: {-10, 2.6, 1.1}; Quad: {8, 5.2} }

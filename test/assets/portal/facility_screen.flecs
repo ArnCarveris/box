@@ -34,13 +34,12 @@ struct PortalMapRoom(sector: entity, name: string, level: i32, x: f32, z: f32, w
 
 // A door of the map: a dot in the color of its state
 template PortalMapDoor {
-  prop door: entity = 0               // Entity with the VisPortal and the Position of the door
+  prop door: entity = 0               // Entity with the PortalDoor and the Position of the door
   prop x: f32 = 0                     // Place of the dot on the map in pixels (y down; Item y runs up)
   prop y: f32 = 0
 
-  const portal = door[VisPortal]
-  const locked = portal.locked
-  const open: f32 = portal.open
+  const locked = door[PortalDoor].locked
+  const open: f32 = door[PortalCover].open
 
   // Red locked, green open, cyan closed
   const red: u8 = locked ? 255 : open > 0.5 ? 90 : 110
@@ -98,8 +97,8 @@ template PortalFacilityScreen : PortalScreen {
   mut here: i32 = -1
 
   const count: i32 = doors.count()
-  const open: i32 = doors.filter((door) -> { door[VisPortal].open > 0.5 }).count()
-  const locked: i32 = doors.filter((door) -> { door[VisPortal].locked }).count()
+  const open: i32 = doors.filter((door) -> { door[PortalCover].open > 0.5 }).count()
+  const locked: i32 = doors.filter((door) -> { door[PortalDoor].locked }).count()
   const live: i32 = rooms.filter((room) -> { !room.sector[PortalBreaker].dark }).count()
   const total: i32 = rooms.count()
   const place = here >= 0 ? rooms[here].name : "OUTSIDE"

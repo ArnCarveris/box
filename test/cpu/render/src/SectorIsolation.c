@@ -38,11 +38,12 @@ static const char *isolation_scene =
     "using box.view\n"
     "using box.portal\n"
     "twin {\n"
-    "  a { Sector: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
-    "  b { Sector: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
+    "  a { Sector; AreaVolume: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
+    "  b { Sector; AreaVolume: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
     "  gate {\n"
     "    Position: {0, 1.2, 5}\n"
-    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {1, 0, 0}}\n"
+    "    Portal\n"
+    "    AreaRect: {size: {2, 2.4}, normal: {1, 0, 0}}\n"
     "  }\n"
     "  prop_a { Position: {-3, 0.5, 5}; Box: {1, 1, 1}; (InSector, a) }\n"
     "  prop_b { Position: {-3, 0.5, 8}; Box: {1, 1, 1}; (InSector, b) }\n"
@@ -152,10 +153,10 @@ static ecs_world_t* isolation_world(
     test_int(ecs_script_run(world, "isolation", isolation_scene, NULL), 0);
 
     ecs_entity_t gate = ecs_lookup(world, "twin.gate");
-    VisPortal *portal = ecs_ensure(world, gate, VisPortal);
+    PortalSides *portal = ecs_ensure(world, gate, PortalSides);
     portal->front = ecs_lookup(world, "twin.a");
     portal->back = ecs_lookup(world, "twin.b");
-    ecs_modified(world, gate, VisPortal);
+    ecs_modified(world, gate, PortalSides);
     ecs_progress(world, 0.1f);
 
     return world;
@@ -315,6 +316,40 @@ static bool isolation_sees(
     }
 
     return result;
+}
+
+void SectorIsolation_ambient_of_sector(void) {
+    // portal/isolation
+    box_render_null_t *null;
+    ecs_world_t *world = isolation_world(&null);
+    ecs_entity_t view = isolation_view(world, isolation_get(world, "a"));
+    float before[8], after[8];
+    const box_render_packet_t *p;
+    int32_t i, k;
+
+    /* The AmbientLight of a room is no light of the scene */
+    for (k = 0; k < 2; k ++) {
+        float *out = k ? after : before;
+        p = isolation_frame(world, null);
+        for (i = 0; i < ecs_vec_count(&p->views); i ++) {
+            const box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, i);
+            if (v->view == view) {
+                ecs_os_memcpy(out, v->lights.ambient_sky, 4 * ECS_SIZEOF(float));
+                ecs_os_memcpy(out + 4, v->lights.ambient_ground, 4 * ECS_SIZEOF(float));
+            }
+        }
+
+        ecs_set(world, isolation_get(world, "a"), AmbientLight, {
+            .sky = {255, 0, 0}, .ground = {0, 255, 0}, .intensity = 5
+        });
+    }
+
+    test_assert(before[0] > 0);
+    for (i = 0; i < 8; i ++) {
+        test_flt(after[i], before[i]);
+    }
+
+    ecs_fini(world);
 }
 
 void SectorIsolation_pick_own_sector(void) {
@@ -539,8 +574,7 @@ static ecs_entity_t isolation_apart(
     const char *name)
 {
     ecs_entity_t e = isolation_get(world, name);
-    ecs_get_mut(world, e, Sector)->apart = true;
-    ecs_modified(world, e, Sector);
+    ecs_add_id(world, e, SectorApart);
 
     return e;
 }

@@ -19,36 +19,45 @@ using box.portal
 
 rooms {
   hall {
-    Sector: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3}
+    Sector
+    AreaVolume: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3}
   }
   store {
-    Sector: {shape: [{5, 0}, {15, 0}, {15, 10}, {5, 10}], height: 3}
+    Sector
+    AreaVolume: {shape: [{5, 0}, {15, 0}, {15, 10}, {5, 10}], height: 3}
   }
   vault {
-    Sector: {shape: [{15, 0}, {25, 0}, {25, 10}, {15, 10}], height: 3}
+    Sector
+    AreaVolume: {shape: [{15, 0}, {25, 0}, {25, 10}, {15, 10}], height: 3}
   }
   side {
-    Sector: {shape: [{-5, 10}, {5, 10}, {5, 20}, {-5, 20}], height: 3}
+    Sector
+    AreaVolume: {shape: [{-5, 10}, {5, 10}, {5, 20}, {-5, 20}], height: 3}
   }
   bend {
-    Sector: {shape: [{40, 0}, {50, 0}, {50, 4}, {44, 4}, {44, 10}, {40, 10}], height: 3}
+    Sector
+    AreaVolume: {shape: [{40, 0}, {50, 0}, {50, 4}, {44, 4}, {44, 10}, {40, 10}], height: 3}
   }
 
   entry {
     Position: {0, 1.2, 0}
-    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, -1}}
+    Portal
+    AreaRect: {size: {2, 2.4}, normal: {0, 0, -1}}
   }
   hall_side {
     Position: {0, 1.2, 10}
-    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, 1}}
+    Portal
+    AreaRect: {size: {2, 2.4}, normal: {0, 0, 1}}
   }
   hall_store {
     Position: {5, 1.2, 5}
-    VisPortal: {kind: Door, size: {2, 2.4}, normal: {1, 0, 0}}
+    Portal
+    AreaRect: {size: {2, 2.4}, normal: {1, 0, 0}}
   }
   store_vault {
     Position: {15, 1.2, 5}
-    VisPortal: {kind: Door, size: {2, 2.4}, normal: {1, 0, 0}}
+    Portal
+    AreaRect: {size: {2, 2.4}, normal: {1, 0, 0}}
     PortalDoor: {}
   }
 }

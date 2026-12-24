@@ -1575,7 +1575,7 @@ static void BoxRenderExtractBake(
     ecs_iter_t qit = ecs_query_iter(world, b->bakes);
     while (ecs_query_next(&qit)) {
         const LightBake *bakes = ecs_field(&qit, LightBake, 0);
-        bool sectors = ecs_id(Sector) && ecs_table_has_id(world, qit.table, ecs_id(Sector));
+        bool sectors = Sector && ecs_table_has_id(world, qit.table, Sector);
         int32_t row;
         for (row = 0; sectors && row < qit.count; row ++) {
             box_bake_sector_update(world, b, p, box_view_scene_field(&qit, 1, row),

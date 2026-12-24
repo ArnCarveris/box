@@ -3,6 +3,7 @@ using box.view
 using box.portal
 using box.geometry
 using box.material
+using box.light
 
 // The vault, behind the heavy door at the south end of the basement hall. Positions are in the
 // bunker's space, moved to the floor by the interior's Position; the interior's contents are its
@@ -10,10 +11,9 @@ using box.material
 template BunkerVaultInterior : ConstructionPart {
   Position: {0, -4, 0}
 
-  Sector: {
-    ambient: {0.006, 0.007, 0.009},
-    hub: {-19, 1.8, -10}
-  }
+  Sector
+  AreaVolume: {}
+  AmbientLight: {sky: {213, 228, 255}, ground: {141, 151, 170}, intensity: 0.009}
 
   // Walls, floor and ceiling, facing into the room
   wall_1 : BunkerMat_panel { Position: {-19, 1.75, -13.9}; Quad: {10, 3.5} }

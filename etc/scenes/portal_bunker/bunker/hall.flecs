@@ -3,15 +3,15 @@ using box.view
 using box.portal
 using box.geometry
 using box.material
+using box.light
 
 // The entrance hall, behind the entry door on the south side: the bunker's lobby, with
 // the window to the east and the doors to the corridor and the stairwell.
 // Positions are in the bunker's space; the interior's contents are its children, which it owns.
 template BunkerHallInterior : ConstructionPart {
-  Sector: {
-    ambient: {0.018, 0.018, 0.022},
-    hub: {0, 1.8, 5}
-  }
+  Sector
+  AreaVolume: {}
+  AmbientLight: {sky: {233, 233, 255}, ground: {155, 155, 170}, intensity: 0.022}
 
   // Walls, floor and ceiling, facing into the room
   wall_1 : BunkerMat_plaster { Position: {0, 3.9, 0.1}; Quad: {12, 2.2} }

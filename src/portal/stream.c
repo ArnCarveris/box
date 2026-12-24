@@ -150,7 +150,7 @@ static void box_portal_stream_portals(
  * They differ while it stands past a shut portal into a sector that is not Loaded, which it
  * enters only once that sector loaded (box_sector_index_kept).
  *
- * An actor in an apart sector (Sector.apart) occupies only that sector: it is not where it stands.
+ * An actor in an apart sector (SectorApart) occupies only that sector: it is not where it stands.
  *
  * shortcut: where sectors share a position the lowest slot is noted, which may load a sector the
  * actor is not in; look up by its walk instead if streamed sectors ever overlap others
@@ -283,7 +283,7 @@ void box_portal_streams_import(
         .entity = ecs_entity(world, { .name = "StreamSectors" }),
         .terms = {
             { .id = ecs_id(StreamingSource), .inout = EcsIn },
-            { .id = ecs_id(Sector), .inout = EcsInOutNone }
+            { .id = Sector }
         }
     });
 

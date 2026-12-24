@@ -168,7 +168,7 @@ int32_t box_render_portal_lights_warps(
     const box_render_portal_lights_t *s);
 
 /** Find the place whose sun may shine into a portal that is an end of a warp: the apart sector in
- * front of it, unless its Sector.sun is 0, else the outdoors.
+ * front of it, unless its SectorLight.sun is 0, else the outdoors.
  *
  * @param world The world
  * @param s The state

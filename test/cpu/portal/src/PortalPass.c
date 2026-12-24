@@ -1,6 +1,6 @@
 /**
  * @file PortalPass.c
- * @brief A pass (a pass_through portal) in the rooms of test/assets/portal/rooms.flecs: the
+ * @brief A pass (a PortalPassThrough) in the rooms of test/assets/portal/rooms.flecs: the
  * opening between the hall and the store at x 5 made a pass. An eye that stands in it shares its
  * stencil region with the store; an eye that sees it from afar marks the store a region of its
  * own.
@@ -20,9 +20,7 @@ static void pass_test_make(
     ecs_entity_t portal = ecs_lookup(world, "rooms.hall_store");
     test_assert(portal != 0);
 
-    VisPortal *data = ecs_get_mut(world, portal, VisPortal);
-    data->pass_through = true;
-    ecs_modified(world, portal, VisPortal);
+    ecs_add_id(world, portal, PortalPassThrough);
 }
 
 /** Get the one entry of a sector in a traversal.

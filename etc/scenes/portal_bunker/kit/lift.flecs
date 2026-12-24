@@ -79,9 +79,9 @@ template LiftDoor : BunkerWallOpening {
   const state = lift[LiftState]
   const here = !state.moving && state.stop == stop && state.open
 
-  VisPortal: {kind: Door, size: size, normal: normal}
-  VisPortal = {locked: !here}
-  PortalDoor: {auto_open: true, radius: 2.2, material: material}
+  Portal
+  AreaRect: {size: size, normal: normal}
+  PortalDoor: {locked: !here, auto_open: true, radius: 2.2, material: material}
 
   sill : BunkerMat_steel {
     Position: {0, -size.y / 2 + 0.03, (0.1 - reach) / 2}
@@ -341,7 +341,7 @@ template Lift {
 
     BlockRoom: {
       min: {-half.x, -half.y}, max: {half.x, half.y}, height: height, lamp: false,
-      no_terrain: true, holes: lift_holes(floors, door, half.y),
+      holes: lift_holes(floors, door, half.y),
       materials: {
         floor: BunkerMat_steel, wall: wall, ceiling: BunkerMat_steel,
         exterior: wall, roof: BunkerMat_shipdeck

@@ -3,6 +3,7 @@ using box.view
 using box.portal
 using box.geometry
 using box.material
+using box.light
 
 // The loft above the control room, up the ladder through the hatch. Positions are in the bunker's
 // space, moved to the floor by the interior's Position; the interior's contents are its children,
@@ -10,10 +11,9 @@ using box.material
 template BunkerLoftInterior : ConstructionPart {
   Position: {0, 3.5, 0}
 
-  Sector: {
-    ambient: {0.018, 0.015, 0.012},
-    hub: {-6, 1.7, 17.5}
-  }
+  Sector
+  AreaVolume: {}
+  AmbientLight: {sky: {255, 235, 213}, ground: {170, 156, 141}, intensity: 0.018}
 
   // Walls, floor and ceiling, facing into the room
   wall_1 : BunkerMat_plaster { Position: {-7, 1.5, 14.1}; Quad: {8, 3} }

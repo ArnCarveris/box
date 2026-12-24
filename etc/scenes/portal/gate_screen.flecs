@@ -1,6 +1,6 @@
 // PortalGateScreen: the dial of a gate, a PortalScreen (portal/screen.flecs) that lists the
 // destinations of a warp and links the gate to one. Dialing shuts the gate's PortalDoor, then sets
-// VisPortal.link of the gate's portal to the destination's warp end; the end that was dialed before
+// PortalLink of the gate's portal to the destination's warp end; the end that was dialed before
 // goes dormant (its back is its own front, see docs/portal.md "Warps"), and the door opens again
 // once the new destination is Loaded. A destination with a door (doors, 0 for none) also sets that
 // door portal's front to its sector when dialed, so coincident destinations share one door out of
@@ -47,7 +47,7 @@ event PortalGateDial(gate: entity, end: entity, sector: entity, door: entity)
 // One destination of a PortalGateScreen: a stripe and the background in the color of its state,
 // the name, the state, a bar of its progress, and the button that dials it or closes the gate.
 template PortalGateRow {
-  prop gate: entity = 0               // Entity with the VisPortal of the gate
+  prop gate: entity = 0               // Entity with the Portal of the gate
   prop end: entity = 0                // The destination's warp end
   prop door: entity = 0               // A door portal whose front follows the dial, 0 for none
   prop sector: entity = 0             // The sector the end leads into
@@ -58,7 +58,7 @@ template PortalGateRow {
   Rect: {1, 1}
 
   if gate != 0 && sector != 0 {
-    const dialed = gate[VisPortal].link == end
+    const dialed = gate[PortalLink].portal == end
     const status = sector[StreamingStatus]
 
     // Match the state into words and numbers, as enums cannot be compared in script
@@ -157,10 +157,11 @@ template PortalGateHeader {
   Item: {width: {mode: Grow}}
 
   if gate != 0 {
-    const link = gate[VisPortal].link
+    const link = gate[PortalLink].portal
 
     if link == 0 {
-      PortalScreenHeader header(title: title, status: "CLOSED", alert: true)
+      // Not named header: the branch that ends deletes its header after this one is made
+      PortalScreenHeader closed(title: title, status: "CLOSED", alert: true)
     } else {
       for i in 0..ends.count() {
         if ends[i] == link {
@@ -172,7 +173,7 @@ template PortalGateHeader {
   }
 }
 
-// The dial of a gate. gate is the entity with the gate's VisPortal; ends are the warp ends of
+// The dial of a gate. gate is the entity with the gate's Portal; ends are the warp ends of
 // the destinations, sectors the sectors they lead into and names the names shown for them, in the
 // same order. doors, in the same order too, are portals whose front the dial sets to the dialed
 // sector, 0 (or missing) for a destination without one.
@@ -220,11 +221,14 @@ template PortalGateScreen : PortalScreen {
       if dial.gate == gate {
         const sector = dial.sector
         const door = dial.door
-        const locked = gate[VisPortal].locked
-        const closes = gate[VisPortal].link == dial.end
+        const doored = gate.has(PortalDoor)
+        const locked = doored ? gate[PortalDoor].locked : false
+        const closes = gate[PortalLink].portal == dial.end
 
-        gate[VisPortal].locked = true
-        while gate.has(PortalDoor) && gate[VisPortal].open > 0 {
+        if doored {
+          gate[PortalDoor].locked = true
+        }
+        while doored && gate[PortalCover].open > 0 {
           await next_frame()
         }
 
@@ -232,12 +236,14 @@ template PortalGateScreen : PortalScreen {
           sector[StreamingSource].request = closes ? Release : Auto
         }
         if !closes && door != 0 {
-          door[VisPortal].front = sector
+          door[PortalSides].front = sector
         }
-        gate[VisPortal].link = closes ? none : dial.end
+        gate[PortalLink].portal = closes ? none : dial.end
 
         await next_frame()
-        gate[VisPortal].locked = locked
+        if doored {
+          gate[PortalDoor].locked = locked
+        }
       }
     }
   }

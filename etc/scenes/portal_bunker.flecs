@@ -5,7 +5,7 @@
 // The barracks and the freighter's deckhouse are blocks (kit/block); the viewpoints are in
 // portal_bunker/views. This file holds the settings, the walker's camera and its view.
 
-// Rooms, openings and occluders are Sector, VisPortal and VisOccluder (include/box/portal.h),
+// Rooms, openings and occluders are Sector, Portal and Occluder (include/box/portal.h),
 // the doors PortalDoor templates (portal/door.flecs); what is behind closed or unseen portals is
 // not drawn. Walk with WASD (Shift runs, Space jumps, W/S climb ladders, swim in the sea, F
 // flies).

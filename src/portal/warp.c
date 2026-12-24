@@ -1,6 +1,6 @@
 /**
  * @file portal/warp.c
- * @brief Warps: two portals linked as one doorway (VisPortal.link). What passes the front of one
+ * @brief Warps: two portals linked as one doorway (PortalLink). What passes the front of one
  * end comes out of the front of the other, through the transform of the pair (box_portal_warp_t).
  */
 

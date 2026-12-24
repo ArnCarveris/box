@@ -134,7 +134,7 @@ static bool box_portal_opening_holds(
 /** Write the corners of an occluder as an eye sees it and the box around them.
  *
  * @param o The occluder
- * @param eye The eye, which an occluder with auto_orient_y turns to
+ * @param eye The eye, which an occluder with face_viewer turns to
  * @param normal Receives the normal it has for the eye
  * @param verts Receives the four corners
  * @param min Receives the smallest corner of the box around them
@@ -153,14 +153,14 @@ void box_portal_occluder_corners(
     int32_t k;
 
     glm_vec3_copy(ECS_CONST_CAST(float*, o->normal), normal);
-    if (o->auto_orient_y) {
+    if (o->face_viewer) {
         vec3 toward = { eye[0] - o->center[0], 0, eye[2] - o->center[2] };
         if (glm_vec3_norm(toward) > 1e-6f) {
             glm_vec3_normalize_to(toward, normal);
         }
     }
 
-    if (fabsf(normal[1]) > 0.9f) {
+    if (fabsf(normal[1]) > BOX_PORTAL_LEVEL) {
         glm_vec3_copy((vec3){1, 0, 0}, right);
         glm_vec3_cross(normal, right, up);
     } else {
@@ -311,7 +311,7 @@ static bool box_portal_faces(
     bool from_front,
     float side)
 {
-    bool result = p->double_side || (from_front ? side <= 0 : side >= 0);
+    bool result = from_front ? side <= 0 : side >= 0;
 
     if (result && e->via >= 0) {
         const box_portal_portal_t *via = &portals[e->via];

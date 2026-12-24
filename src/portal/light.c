@@ -79,8 +79,8 @@ void box_portal_apertures(
     for (i = 0; i < count; i ++) {
         const box_portal_portal_t *p = ecs_vec_get_t(&index->portals, box_portal_portal_t, i);
         box_portal_aperture_t *a = ecs_vec_get_t(out, box_portal_aperture_t, i);
-        const VisPortal *portal = ecs_is_alive(world, p->entity)
-            ? ecs_get(world, p->entity, VisPortal)
+        const PortalGlass *pane = ecs_is_alive(world, p->entity)
+            ? ecs_get(world, p->entity, PortalGlass)
             : NULL;
         vec4 glass;
         int32_t k;
@@ -93,8 +93,8 @@ void box_portal_apertures(
         a->open = true;
         box_portal_aperture_clear(a, p);
 
-        if (portal && portal->glass) {
-            glm_vec4_copy(ECS_CONST_CAST(float*, portal->glass_tint), glass);
+        if (pane) {
+            glm_vec4_copy(ECS_CONST_CAST(float*, pane->tint), glass);
             if (glass[3] <= 0) {
                 glm_vec4_copy(BOX_PORTAL_GLASS_DEFAULT, glass);
             }

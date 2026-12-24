@@ -271,27 +271,25 @@ static void box_cmd_portal_status(
     }
 }
 
-/** Get the name of the kind of a portal.
+/** Get what a portal is called: a hatch when it is level, a window when it is glazed, else a door.
  *
  * @param world The world
  * @param portal The portal entity
- * @return The kind
+ * @return Its name
  */
 static const char* box_cmd_portal_kind(
     const ecs_world_t *world,
     ecs_entity_t portal)
 {
-    const VisPortal *p = portal && ecs_is_alive(world, portal)
-        ? ecs_get(world, portal, VisPortal)
+    const AreaRect *rect = portal && ecs_is_alive(world, portal)
+        ? ecs_get(world, portal, AreaRect)
         : NULL;
     const char *result = "portal";
 
-    if (p && p->kind == PortalKindWindow) {
-        result = "window";
-    } else if (p && p->kind == PortalKindHatch) {
+    if (rect && fabsf(rect->normal[1]) > BOX_PORTAL_LEVEL) {
         result = "hatch";
-    } else if (p) {
-        result = "door";
+    } else if (rect) {
+        result = ecs_has(world, portal, PortalGlass) ? "window" : "door";
     }
 
     return result;

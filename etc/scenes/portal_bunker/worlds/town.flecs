@@ -7,7 +7,7 @@ using box.streaming
 using box.light
 using box.atmosphere
 
-// A town behind the bunker's gate (bunker/bunker.flecs): a world apart (Sector.apart) that
+// A town behind the bunker's gate (bunker/bunker.flecs): a world apart (SectorApart) that
 // shares its position with the island. Nothing leads into it but the gate: the point lookup never
 // finds it, so a walker on the island where it stands stays on the island, and one in it stays in
 // it wherever it walks. It has a sun and a sky of its own (town_sun, town_sky), a late afternoon that
@@ -22,9 +22,10 @@ using box.atmosphere
 // corridor's floor. It is dormant (docs/portal.md "Warps") until the gate links to it; a walker
 // comes out facing the town, to the north.
 template TownWorld {
-  Sector: {
-    shape: [{-60, -60}, {60, -60}, {60, 60}, {-60, 60}], height: 60, sun: 1, apart: true
-  }
+  Sector
+  AreaVolume: {shape: [{-60, -60}, {60, -60}, {60, 60}, {-60, 60}], height: 60}
+  SectorLight: {sun: 1}
+  SectorApart
   StreamingSource: {
     file: "etc/scenes/portal_bunker/worlds/town_content.flecs",
     context: "etc/scenes/town/town.flecs", unload_after: 10
@@ -66,7 +67,9 @@ template TownWorld {
 
   warp {
     Position: {0, 2.09, 24}
-    VisPortal: {kind: Door, size: {2.2, 2.2}, normal: {0, 0, 1}, front: this, back: this}
+    Portal
+    AreaRect: {size: {2.2, 2.2}, normal: {0, 0, 1}}
+    PortalSides: {front: this, back: this}
 
     warp_screen {
       Position: {0, 0, 0.2}                    // Faces the town

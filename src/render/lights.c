@@ -789,7 +789,8 @@ static void box_lights_atmos_status(
     }
 }
 
-/** Sum the AmbientLight of every scene.
+/** Sum the AmbientLight of every scene. That of a Sector lights the sector alone
+ * (box_portal_shade_ambient).
  *
  * @param world The world
  * @param l The state
@@ -802,6 +803,10 @@ static void box_lights_collect_ambient(
     while (ecs_query_next(&it)) {
         const AmbientLight *a = ecs_field(&it, AmbientLight, 0);
         int32_t i, c;
+        if (ecs_table_has_id(world, it.table, Sector)) {
+            continue;
+        }
+
         for (i = 0; i < it.count; i ++) {
             box_light_scene_t *s = box_lights_ensure(l, box_view_scene_field(&it, 1, i));
             const uint8_t sky[3] = { a[i].sky.r, a[i].sky.g, a[i].sky.b };

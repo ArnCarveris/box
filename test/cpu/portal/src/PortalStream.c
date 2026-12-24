@@ -217,15 +217,18 @@ void PortalStream_door_waits_for_sector(void) {
         ecs_progress(world, 0.1f);
     }
 
-    test_flt(ecs_get(world, door, VisPortal)->open, 0);
-    test_bool(ecs_get(world, door, VisPortal)->locked, false);
+    test_flt(ecs_get(world, door, PortalCover)->open, 0);
+    ecs_meta_cursor_t cur;
+    ecs_value_t copy = portal_test_door_copy(world, door, "locked", &cur);
+    test_bool(ecs_meta_get_bool(&cur), false);
+    ecs_value_fini(world, &copy);
     test_int(stream_status(world, "streaming.hall_vault").state, StreamingStateUnloaded);
 
     stream_request(world, "streaming.vault", StreamingRequestLoad);
     ecs_progress(world, 0.1f);
     ecs_progress(world, 0.1f);
     test_int(stream_status(world, "streaming.hall_vault").state, StreamingStateLoading);
-    test_flt(ecs_get(world, door, VisPortal)->open, 0);
+    test_flt(ecs_get(world, door, PortalCover)->open, 0);
 
     stream_until_loaded(world, "streaming.vault");
     ecs_progress(world, 0.1f);
@@ -235,7 +238,7 @@ void PortalStream_door_waits_for_sector(void) {
         ecs_progress(world, 0.1f);
     }
 
-    test_flt(ecs_get(world, door, VisPortal)->open, 1);
+    test_flt(ecs_get(world, door, PortalCover)->open, 1);
 
     ecs_fini(world);
 }
@@ -300,7 +303,7 @@ void PortalStream_unloaded_not_traversed(void) {
     box_portal_vis_init(&vis);
 
     // The opening is open, but the annex behind it is not loaded: shut and wanted
-    test_flt(ecs_get(world, ecs_lookup(world, "streaming.hall_annex"), VisPortal)->open, 1);
+    test_flt(ecs_get(world, ecs_lookup(world, "streaming.hall_annex"), PortalCover)->open, 1);
     portal_test_traverse(world, &vis, 0, 1.5f, 5, PORTAL_TEST_NORTH);
     test_int(portal_test_entries(&vis, annex), 0);
     test_assert(vis.closed >= 1);

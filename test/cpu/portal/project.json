@@ -75,6 +75,7 @@
                     "wrong_side_not_entered",
                     "eye_in_opening",
                     "eye_in_opening_not_reentered",
+                    "cover_keeps_index",
                     "pass_through_keeps_frustum",
                     "sky_only",
                     "occluder_hides_portal",
@@ -269,6 +270,7 @@
                 "testcases": [
                     "sector_of",
                     "admits_coincident",
+                    "volume_alone_is_no_sector",
                     "admits_after_sector_build",
                     "filter_query",
                     "enter_leave_events",

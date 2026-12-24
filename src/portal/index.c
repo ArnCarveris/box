@@ -4,12 +4,12 @@
  * space, and answers which sector holds a point, through a tree over the boxes of the sectors.
  * Every sector keeps its slot, its index in the sectors, across builds (portal.h).
  *
- * The first query after a Sector, VisPortal or VisOccluder was set or removed, or a static
+ * The first query after a Sector, Portal or Occluder was added, changed or removed, or a static
  * transform that placed one moved, builds the index again; what a mover carries is only placed
  * where the mover is (portal/mover.c).
  *
- * A VisPortal set with only its open state changed (open, slide, locked, glass) updates its portal
- * in place, so doors that move do not build the index again.
+ * A PortalCover updates its portal in place, so doors that move do not build the index again; nor
+ * does a component of a portal set to the value it had.
  */
 
 #include "portal.h"
@@ -27,6 +27,14 @@ typedef struct box_portal_index_ref_t {
     box_portal_index_t *index; /**< The index */
     int32_t refs;              /**< Observers and callbacks that hold it */
 } box_portal_index_ref_t;
+
+/** An observer of the index */
+typedef struct box_portal_watched_t {
+    const char *name;           /**< Name of the observer */
+    ecs_id_t id;                /**< What it watches */
+    ecs_iter_action_t callback; /**< What it does */
+    ecs_entity_t event;         /**< Its event beside OnRemove */
+} box_portal_watched_t;
 
 /** Free the index when the last observer or callback that holds it is deleted.
  *
@@ -60,7 +68,7 @@ static void box_portal_index_release(
  *
  * @param index The index, its sectors built
  * @param p The portal, its sides found
- * @param open How far its VisPortal is open
+ * @param open How far its cover is open
  * @return How far it counts as open
  */
 static float box_portal_index_open(
@@ -73,13 +81,13 @@ static float box_portal_index_open(
     return sectors[p->front].closed || sectors[p->back].closed ? 0.0f : open;
 }
 
-/** Find the sector on one side of a portal: the sector its VisPortal names, else the sector that
+/** Find the sector on one side of a portal: the sector its PortalSides names, else the sector that
  * holds the point BOX_PORTAL_PROBE from its center toward that side.
  *
  * @param world The world
  * @param index The index
  * @param p The portal
- * @param named Sector the VisPortal names for the side, 0 for none
+ * @param named Sector the PortalSides names for the side, 0 for none
  * @param side -1 for the front, 1 for the back
  * @return Index of the sector, 0 for the outdoors
  */
@@ -108,7 +116,7 @@ static int32_t box_portal_index_side(
     return result;
 }
 
-/** Check whether a VisPortal of the world links to a portal.
+/** Check whether a PortalLink of the world links to a portal.
  *
  * @param world The world
  * @param index The index
@@ -124,11 +132,11 @@ static bool box_portal_index_link_target(
     bool result = false;
 
     while (ecs_query_next(&it)) {
-        const VisPortal *portals = ecs_field(&it, VisPortal, 0);
+        const PortalLink *links = ecs_field(&it, PortalLink, 3);
         int32_t i;
 
         for (i = 0; i < it.count && !result; i ++) {
-            result = portals[i].link == portal;
+            result = links[i].portal == portal;
         }
     }
 
@@ -173,7 +181,7 @@ static void box_portal_index_bad_link(
     ecs_os_free(path);
 }
 
-/** Pair the ends of the warps (VisPortal.link): an end whose link is not set links back to the
+/** Pair the ends of the warps (PortalLink): an end whose link is not set links back to the
  * portal that links to it. The back of a warp becomes the front of its link, the sector it leads
  * to, so the warp is shut while that sector is not Loaded.
  *
@@ -188,7 +196,7 @@ static void box_portal_index_pair(
     int32_t i, count = ecs_vec_count(&index->portals);
 
     for (i = 0; i < count; i ++) {
-        ecs_entity_t named = portals[i].source.link;
+        ecs_entity_t named = portals[i].other;
         int32_t j = named ? box_portal_index_find(index, named) : -1;
 
         if (!named) {
@@ -196,7 +204,7 @@ static void box_portal_index_pair(
         } else if (j < 0 || j == i || portals[j].scene != portals[i].scene) {
             box_portal_index_bad_link(world, portals[i].entity,
                 "links to no other portal of its scene");
-        } else if (portals[j].source.link && portals[j].source.link != portals[i].entity) {
+        } else if (portals[j].other && portals[j].other != portals[i].entity) {
             box_portal_index_bad_link(world, portals[i].entity,
                 "links to a portal that links to another");
         } else {
@@ -210,7 +218,7 @@ static void box_portal_index_pair(
 
         if (p->link >= 0) {
             p->back = portals[p->link].front;
-            p->open = box_portal_index_open(index, p, p->source.open);
+            p->open = box_portal_index_open(index, p, p->cover);
         }
     }
 }
@@ -232,11 +240,16 @@ static void box_portal_index_portals(
     ecs_iter_t it = ecs_query_iter(world, index->portal_query);
 
     while (ecs_query_next(&it)) {
-        const VisPortal *portals = ecs_field(&it, VisPortal, 0);
+        const AreaRect *rects = ecs_field(&it, AreaRect, 1);
+        const PortalSides *sides = ecs_field(&it, PortalSides, 2);
+        const PortalLink *links = ecs_field(&it, PortalLink, 3);
+        const PortalCover *covers = ecs_field(&it, PortalCover, 4);
+        bool pass_through = ecs_table_has_id(world, it.table, PortalPassThrough);
+        bool sky_only = ecs_table_has_id(world, it.table, PortalSkyOnly);
         int32_t i, k;
 
         for (i = 0; i < it.count; i ++) {
-            const VisPortal *src = &portals[i];
+            const AreaRect *src = &rects[i];
             box_portal_portal_t p;
             vec3 x_axis = {1, 0, 0}, y_axis = {0, 1, 0};
             mat4 frame;
@@ -252,13 +265,13 @@ static void box_portal_index_portals(
 
             if (glm_vec3_norm(p.normal) < 1e-6f || src->size[0] <= 0 || src->size[1] <= 0) {
                 glm_vec3_zero(p.normal);
-                p.front = box_portal_index_side(world, index, &p, src->front, -1.0f);
+                p.front = box_portal_index_side(world, index, &p, sides[i].front, -1.0f);
                 *ecs_vec_append_t(NULL, &index->skipped, box_portal_portal_t) = p;
                 continue;
             }
 
             glm_vec3_normalize(p.normal);
-            if (fabsf(p.normal[1]) > 0.9f) {
+            if (fabsf(p.normal[1]) > BOX_PORTAL_LEVEL) {
                 glm_mat4_mulv3(frame, x_axis, 0.0f, p.right);
                 glm_vec3_normalize(p.right);
                 glm_vec3_cross(p.normal, p.right, p.up);
@@ -273,12 +286,13 @@ static void box_portal_index_portals(
             p.d = -glm_vec3_dot(p.normal, p.center);
             p.width = src->size[0];
             p.height = src->size[1];
-            p.open = src->open;
-            p.slide = src->slide;
-            p.source = *src;
-            p.pass_through = src->pass_through;
-            p.double_side = src->double_side;
-            p.sky_only = src->sky_only;
+            p.slide = covers[i].slide;
+            p.rect = *src;
+            p.sides = sides[i];
+            p.other = links[i].portal;
+            p.cover = covers[i].open;
+            p.pass_through = pass_through;
+            p.sky_only = sky_only;
             glm_vec3_fill(p.min, FLT_MAX);
             glm_vec3_fill(p.max, -FLT_MAX);
 
@@ -297,15 +311,15 @@ static void box_portal_index_portals(
                 box_portal_mover_portal(ECS_CONST_CAST(vec4*, m->delta), &rest, &p);
             }
 
-            p.front = box_portal_index_side(world, index, &p, src->front, -1.0f);
-            p.back = box_portal_index_side(world, index, &p, src->back, 1.0f);
-            p.open = box_portal_index_open(index, &p, src->open);
+            p.front = box_portal_index_side(world, index, &p, sides[i].front, -1.0f);
+            p.back = box_portal_index_side(world, index, &p, sides[i].back, 1.0f);
+            p.open = box_portal_index_open(index, &p, p.cover);
             p.link = -1;
 
-            if (p.front == p.back && !src->link &&
+            if (p.front == p.back && !p.other &&
                 !box_portal_index_link_target(world, index, p.entity))
             {
-                if (!src->back) {
+                if (!p.sides.back) {
                     char *path = ecs_get_path(world, p.entity);
                     ecs_warn("portal '%s' has the same sector on both sides, skipped", path);
                     ecs_os_free(path);
@@ -388,11 +402,12 @@ static void box_portal_index_occluders(
     ecs_iter_t it = ecs_query_iter(world, index->occluder_query);
 
     while (ecs_query_next(&it)) {
-        const VisOccluder *occluders = ecs_field(&it, VisOccluder, 0);
+        const AreaRect *rects = ecs_field(&it, AreaRect, 1);
+        bool face_viewer = ecs_table_has_id(world, it.table, OccluderFaceViewer);
         int32_t i;
 
         for (i = 0; i < it.count; i ++) {
-            const VisOccluder *src = &occluders[i];
+            const AreaRect *src = &rects[i];
             box_portal_occluder_t o;
             mat4 frame;
 
@@ -410,7 +425,7 @@ static void box_portal_index_occluders(
             o.mover = box_sector_mover_slot(world, index->sector, it.entities[i]);
             glm_vec3_copy(frame[3], o.center);
             glm_vec2_copy(ECS_CONST_CAST(float*, src->size), o.size);
-            o.auto_orient_y = src->auto_orient_y;
+            o.face_viewer = face_viewer;
             o.sector = box_portal_sector_owned(world, index, it.entities[i], o.center);
 
             if (o.sector < 0) {
@@ -464,7 +479,7 @@ static void box_portal_index_reopen(
     int32_t i, count = ecs_vec_count(&index->portals);
 
     for (i = 0; i < count; i ++) {
-        portals[i].open = box_portal_index_open(index, &portals[i], portals[i].source.open);
+        portals[i].open = box_portal_index_open(index, &portals[i], portals[i].cover);
     }
 }
 const box_portal_index_t* box_portal_index(
@@ -628,58 +643,70 @@ static void BoxPortalIndexChanged(
     ref->index->dirty = true;
 }
 
-/** Check whether two values of a VisPortal place the same opening: whether they differ at most
- * in their open state, which the index updates in place.
- *
- * @param a A value
- * @param b The other value
- * @return Whether they place the same opening
- */
-static bool box_portal_same_opening(
-    const VisPortal *a,
-    const VisPortal *b)
-{
-    return a->kind == b->kind &&
-        a->size[0] == b->size[0] &&
-        a->size[1] == b->size[1] &&
-        a->normal[0] == b->normal[0] &&
-        a->normal[1] == b->normal[1] &&
-        a->normal[2] == b->normal[2] &&
-        a->pass_through == b->pass_through &&
-        a->double_side == b->double_side &&
-        a->sky_only == b->sky_only &&
-        a->front == b->front &&
-        a->back == b->back &&
-        a->link == b->link;
-}
-
-/** Update the open state of the portals of the index when a VisPortal is set, and mark the
- * index changed when one was removed or now places a different opening.
+/** Mark the index changed when the rectangle, the sides or the link of a portal or an occluder was
+ * removed or now differs from what the index was built from.
  *
  * @param it The observer iterator
  */
-static void BoxPortalIndexPortalChanged(
+static void BoxPortalIndexOpeningChanged(
     ecs_iter_t *it)
 {
     box_portal_index_ref_t *ref = it->ctx;
     box_portal_index_t *index = ref->index;
-    const VisPortal *portals = ecs_field(it, VisPortal, 0);
+    bool portal = ecs_table_has_id(it->world, it->table, Portal);
+    size_t size = ecs_field_size(it, 0);
+    const char *values = ecs_field_w_size(it, size, 0);
+    int32_t i;
+
+    if (!portal && !ecs_table_has_id(it->world, it->table, Occluder)) {
+        goto done;
+    }
+
+    for (i = 0; i < it->count && !index->dirty; i ++) {
+        ecs_entity_t e = it->entities[i];
+        int32_t at = portal && it->event == EcsOnSet ? box_portal_index_portal(index, e) : -1;
+        const box_portal_portal_t *p = at >= 0
+            ? ecs_vec_get_t(&index->portals, box_portal_portal_t, at)
+            : NULL;
+        const void *was = NULL;
+
+        if (p && ecs_field_id(it, 0) == ecs_id(AreaRect)) {
+            was = &p->rect;
+        } else if (p && ecs_field_id(it, 0) == ecs_id(PortalSides)) {
+            was = &p->sides;
+        } else if (p) {
+            was = &p->other;
+        }
+
+        if (!was || ecs_os_memcmp(was, values + size * (size_t)i, size)) {
+            index->dirty = true;
+        }
+    }
+
+done:
+    return;
+}
+
+/** Open or shut a portal of the index as far as its cover, open when that was removed.
+ *
+ * @param it The observer iterator
+ */
+static void BoxPortalIndexCoverChanged(
+    ecs_iter_t *it)
+{
+    box_portal_index_ref_t *ref = it->ctx;
+    box_portal_index_t *index = ref->index;
+    const PortalCover *covers = ecs_field(it, PortalCover, 0);
     int32_t i;
 
     for (i = 0; i < it->count && !index->dirty; i ++) {
-        int32_t at = it->event == EcsOnSet
-            ? box_portal_index_portal(index, it->entities[i])
-            : -1;
-        box_portal_portal_t *p = at >= 0
-            ? ecs_vec_get_t(&index->portals, box_portal_portal_t, at)
-            : NULL;
+        int32_t at = box_portal_index_portal(index, it->entities[i]);
 
-        if (p && box_portal_same_opening(&p->source, &portals[i])) {
-            p->open = box_portal_index_open(index, p, portals[i].open);
-            p->slide = portals[i].slide;
-            p->source = portals[i];
-        } else {
-            index->dirty = true;
+        if (at >= 0) {
+            box_portal_portal_t *p = ecs_vec_get_t(&index->portals, box_portal_portal_t, at);
+            p->cover = it->event == EcsOnSet ? covers[i].open : 1.0f;
+            p->slide = covers[i].slide;
+            p->open = box_portal_index_open(index, p, p->cover);
         }
     }
 }
@@ -731,7 +758,7 @@ static void box_portal_index_moved(
         if (ecs_map_get(&index->frames, e)) {
             index->dirty = true;
         } else if (ecs_is_alive(world, e) &&
-            (ecs_has(world, e, VisPortal) || ecs_has(world, e, VisOccluder)))
+            (ecs_has_id(world, e, Portal) || ecs_has_id(world, e, Occluder)))
         {
             index->dirty = true;
         }
@@ -743,9 +770,18 @@ void box_portal_index_import(
 {
     box_portal_index_t *index = ecs_os_calloc_t(box_portal_index_t);
     box_portal_index_ref_t *ref = ecs_os_calloc_t(box_portal_index_ref_t);
-    const char *names[2] = { "PortalChanged", "OccluderChanged" };
-    ecs_id_t ids[2];
-    int32_t i;
+    const box_portal_watched_t watched[] = {
+        { "PortalChanged", Portal, BoxPortalIndexChanged, EcsOnAdd },
+        { "PassThroughChanged", PortalPassThrough, BoxPortalIndexChanged, EcsOnAdd },
+        { "SkyOnlyChanged", PortalSkyOnly, BoxPortalIndexChanged, EcsOnAdd },
+        { "OccluderChanged", Occluder, BoxPortalIndexChanged, EcsOnAdd },
+        { "FaceViewerChanged", OccluderFaceViewer, BoxPortalIndexChanged, EcsOnAdd },
+        { "RectChanged", ecs_id(AreaRect), BoxPortalIndexOpeningChanged, EcsOnSet },
+        { "SidesChanged", ecs_id(PortalSides), BoxPortalIndexOpeningChanged, EcsOnSet },
+        { "LinkChanged", ecs_id(PortalLink), BoxPortalIndexOpeningChanged, EcsOnSet },
+        { "CoverChanged", ecs_id(PortalCover), BoxPortalIndexCoverChanged, EcsOnSet }
+    };
+    int32_t i, count = (int32_t)(sizeof(watched) / sizeof(watched[0]));
 
     ecs_vec_init_t(NULL, &index->portals, box_portal_portal_t, 0);
     ecs_vec_init_t(NULL, &index->skipped, box_portal_portal_t, 0);
@@ -759,9 +795,6 @@ void box_portal_index_import(
     ecs_vec_init_t(NULL, &index->sector_links, box_portal_links_t, 0);
     index->dirty = true;
     ref->index = index;
-    ref->refs = 3;
-    ids[0] = ecs_id(VisPortal);
-    ids[1] = ecs_id(VisOccluder);
 
     ECS_COMPONENT_DEFINE(world, PortalIndex);
     ecs_set_hooks(world, PortalIndex, { .ctor = flecs_default_ctor });
@@ -769,21 +802,29 @@ void box_portal_index_import(
 
     index->portal_query = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "Portals" }),
-        .terms = {{ .id = ecs_id(VisPortal), .inout = EcsIn }}
+        .terms = {
+            { .id = Portal },
+            { .id = ecs_id(AreaRect), .inout = EcsIn },
+            { .id = ecs_id(PortalSides), .inout = EcsIn },
+            { .id = ecs_id(PortalLink), .inout = EcsIn },
+            { .id = ecs_id(PortalCover), .inout = EcsIn }
+        }
     });
     index->occluder_query = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "Occluders" }),
-        .terms = {{ .id = ecs_id(VisOccluder), .inout = EcsIn }}
+        .terms = {
+            { .id = Occluder },
+            { .id = ecs_id(AreaRect), .inout = EcsIn }
+        }
     });
 
-    for (i = 0; i < 2; i ++) {
+    ref->refs = count + 1;
+    for (i = 0; i < count; i ++) {
         ecs_observer(world, {
-            .entity = ecs_entity(world, { .name = names[i] }),
-            .query.terms = {{ .id = ids[i] }},
-            .events = { EcsOnSet, EcsOnRemove },
-            .callback = ids[i] == ecs_id(VisPortal)
-                ? BoxPortalIndexPortalChanged
-                : BoxPortalIndexChanged,
+            .entity = ecs_entity(world, { .name = watched[i].name }),
+            .query.terms = {{ .id = watched[i].id }},
+            .events = { watched[i].event, EcsOnRemove },
+            .callback = watched[i].callback,
             .ctx = ref,
             .ctx_free = box_portal_index_release
         });

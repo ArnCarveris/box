@@ -15,7 +15,7 @@
 // stays lit. The screens (portal/power_screen.flecs, portal/generator_screen.flecs) read and write
 // these components; so may game code.
 //
-//   hall { Sector: {...}; PortalBreaker: {demand: 20} }
+//   hall { Sector; AreaVolume: {...}; PortalBreaker: {demand: 20} }
 //   g1 { PortalGenerator: {running: true, rpm: 1500, fuel: 0.8, coolant: 78, capacity: 60} }
 //   PortalGrid grid(sectors: [hall], units: [g1])
 //   lamp { Position: {0, 3, 5}; Rgb: {255, 204, 140}; PortalLamp: {sector: hall, range: 6} }

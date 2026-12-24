@@ -57,16 +57,19 @@ static const char *iso_scene =
     "using box.light\n"
     "twin {\n"
     "  a {\n"
-    "    Sector: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3,\n"
-    "      ambient: {0.02, 0.02, 0.02}}\n"
+    "    Sector\n"
+    "    AreaVolume: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3}\n"
+    "    AmbientLight: {sky: {255, 255, 255}, ground: {170, 170, 170}, intensity: 0.02}\n"
     "  }\n"
     "  b {\n"
-    "    Sector: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3,\n"
-    "      ambient: {0.02, 0.02, 0.02}}\n"
+    "    Sector\n"
+    "    AreaVolume: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3}\n"
+    "    AmbientLight: {sky: {255, 255, 255}, ground: {170, 170, 170}, intensity: 0.02}\n"
     "  }\n"
     "  gate {\n"
     "    Position: {3, 1.2, 1}\n"
-    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {1, 0, 0}}\n"
+    "    Portal\n"
+    "    AreaRect: {size: {2, 2.4}, normal: {1, 0, 0}}\n"
     "  }\n"
     "  floor_a { Position: {0, -0.1, 5}; Box: {10, 0.2, 10}; Rgb: {200, 200, 200}; (InSector, a) }\n"
     "  floor_b { Position: {0, -0.1, 5}; Box: {10, 0.2, 10}; Rgb: {200, 200, 200}; (InSector, b) }\n"
@@ -112,10 +115,10 @@ static ecs_world_t* iso_world(
     test_int(ecs_script_run(world, "isolation", iso_scene, NULL), 0);
 
     ecs_entity_t gate = ecs_lookup(world, "twin.gate");
-    VisPortal *portal = ecs_ensure(world, gate, VisPortal);
+    PortalSides *portal = ecs_ensure(world, gate, PortalSides);
     portal->front = ecs_lookup(world, "twin.a");
     portal->back = ecs_lookup(world, "twin.b");
-    ecs_modified(world, gate, VisPortal);
+    ecs_modified(world, gate, PortalSides);
 
     ecs_entity_t c = ecs_new(world);
     if (camera == ISO_GATE) {
@@ -293,12 +296,9 @@ void SectorIsolation_apart_sun_stays(void) {
         iso_camera_t camera = i ? ISO_B : ISO_A;
         ecs_world_t *world = iso_world(camera);
         ecs_entity_t b = ecs_lookup(world, "twin.b");
-        Sector *sector = ecs_get_mut(world, b, Sector);
-        sector->apart = true;
-        sector->sun = 1;
-        ecs_modified(world, b, Sector);
-        ecs_get_mut(world, ecs_lookup(world, "twin.a"), Sector)->sun = 1;
-        ecs_modified(world, ecs_lookup(world, "twin.a"), Sector);
+        ecs_add_id(world, b, SectorApart);
+        ecs_set(world, b, SectorLight, {1});
+        ecs_set(world, ecs_lookup(world, "twin.a"), SectorLight, {1});
 
         ecs_entity_t sun = ecs_new(world);
         ecs_set(world, sun, DirectionalLight, {.intensity = 1});
@@ -339,10 +339,8 @@ static float iso_floor(
     float result = 0;
     int32_t i;
     for (i = 0; i < 2; i ++) {
-        Sector *sector = ecs_get_mut(world, rooms[i], Sector);
-        sector->apart = true;
-        sector->sun = 1;
-        ecs_modified(world, rooms[i], Sector);
+        ecs_add_id(world, rooms[i], SectorApart);
+        ecs_set(world, rooms[i], SectorLight, {1});
     }
 
     ecs_entity_t ground = ecs_new(world);

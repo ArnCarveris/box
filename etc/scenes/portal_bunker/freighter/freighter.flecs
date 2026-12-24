@@ -31,7 +31,7 @@ using box.light
 // what is its own or handed in. Each room is a Construction (kit/construction): its interior, a
 // Sector that owns what it holds, and beside it its exterior (its exterior faces, roofs and
 // openings), which the outdoors owns; a room whose screens show the ship gets it and its route.
-// Each opening is a VisPortal, with a PortalDoor (portal/door.flecs) on the doors. Its Vessel
+// Each opening is a Portal, with a PortalDoor (portal/door.flecs) on the doors. Its Vessel
 // sails it on the voyage of voyage.flecs.
 template Freighter {
   Rotation: {0, 0, 0}
@@ -89,7 +89,6 @@ template Freighter {
     height: 2.9,
     storeys: 2,
     shaft: {name: "stair", min: {-1.9, -2.26}, max: {0.3, 2.26}},
-    no_terrain: true,
     footing: [{name: "hold", min: {-5, -31}, max: {5, 12}}],   // The roof of the cargo hold
     stair_floor: BunkerMat_steel,
     furniture: [DeckhouseLower, DeckhouseUpper],

@@ -13,6 +13,8 @@
 #define BOX_SCENE_IMPL
 #include "sector.h"
 
+ECS_TAG_DECLARE(Sector);
+ECS_TAG_DECLARE(SectorApart);
 ECS_TAG_DECLARE(InSector);
 ECS_TAG_DECLARE(PortalActor);
 ECS_TAG_DECLARE(SectorOwner);
@@ -87,15 +89,21 @@ void box_view_scenes_init(
 void box_view_sectors_init(
     ecs_world_t *world)
 {
-    ECS_META_COMPONENT(world, Sector);
-    box_owned_hooks(world, Sector, BOX_OWNED_VEC(Sector, shape, vec2));
+    ECS_META_COMPONENT(world, AreaRect);
+    ECS_META_COMPONENT(world, AreaVolume);
+    box_owned_hooks(world, AreaVolume, BOX_OWNED_VEC(AreaVolume, shape, vec2));
+    ECS_META_COMPONENT(world, SectorLight);
+    ECS_META_COMPONENT(world, SectorFog);
 
+    ECS_TAG_DEFINE(world, Sector);
+    ECS_TAG_DEFINE(world, SectorApart);
     ECS_TAG_DEFINE(world, InSector);
     ecs_add_id(world, InSector, EcsRelationship);
     ecs_add_id(world, InSector, EcsExclusive);
     ECS_TAG_DEFINE(world, PortalActor);
     ECS_TAG_DEFINE(world, SectorOwner);
-    ecs_add_pair(world, ecs_id(Sector), EcsWith, SectorOwner);
+    ecs_add_pair(world, Sector, EcsWith, SectorOwner);
+    ecs_add_pair(world, Sector, EcsWith, ecs_id(AreaVolume));
 
     box_sector_index_import(world);
 }

@@ -41,7 +41,7 @@ typedef struct box_sector_t {
     int32_t mover;          /**< Slot of the mover that carries it in the movers of the index, -1
                              *   when it does not move */
     bool closed;            /**< It is not Loaded (StreamingStatus): its portals are shut */
-    bool apart;             /**< Sector.apart: the point lookup skips it, and an actor in it
+    bool apart;             /**< SectorApart: the point lookup skips it, and an actor in it
                              *   stays in it wherever it stands */
 } box_sector_t;
 
@@ -72,6 +72,7 @@ typedef struct box_sector_mover_t {
     mat4 inverse;           /**< From where it is to the rest: the inverse of delta */
     bool moved;             /**< It is away from its rest */
     bool level;             /**< delta keeps the axes of the world: boxes stay exact */
+    bool unplaced;          /**< It had no computed world transform when the index was built */
 } box_sector_mover_t;
 
 /** The sectors of a world, in world space, and the movers that carry them */
@@ -205,7 +206,8 @@ void box_sector_movers_rest(
     box_sector_index_t *index);
 
 /** Place the sectors' height range and box and the boxes of every mover that moved since it was
- * last placed, and count a placement when one did.
+ * last placed, and count a placement when one did. Marks the index changed when a mover it was built
+ * without a transform for has one now.
  *
  * @param world The world
  * @param index The index
@@ -230,7 +232,7 @@ bool box_sector_index_has(
  * @param scene The scene, 0 for the default scene
  * @param p The point, in world space
  * @return Index of the sector that holds it, the lowest when several do, 0 for the outdoors;
- *   never an apart sector (Sector.apart)
+ *   never an apart sector (SectorApart)
  */
 int32_t box_sector_index_at(
     const box_sector_index_t *index,
@@ -268,7 +270,7 @@ int32_t box_sector_index_of(
 
 /** Find the owner of an entity: the target of the InSector of the entity or of its nearest
  * ancestor that has one, or its nearest ancestor (or itself) with SectorOwner (every Sector,
- * and VisPortal) when that comes first.
+ * and Portal) when that comes first.
  *
  * @param world The world
  * @param e The entity
@@ -278,7 +280,7 @@ ecs_entity_t box_sector_owner(
     const ecs_world_t *world,
     ecs_entity_t e);
 
-/** Find the place whose sun and sky an entity is part of: the apart sector (Sector.apart) that owns
+/** Find the place whose sun and sky an entity is part of: the apart sector (SectorApart) that owns
  * it, else its scene. What a place owns of them counts only there, and stands in for that of the
  * scene.
  *

@@ -13,11 +13,9 @@ using box.light
 template ShipBridgeInterior : ConstructionPart {
   Position: {0, 8, 0}
 
-  Sector: {
-    ambient: {0.03, 0.035, 0.04},
-    no_terrain: true,
-    no_nav: true
-  }
+  Sector
+  AreaVolume: {}
+  AmbientLight: {sky: {225, 240, 255}, ground: {149, 160, 170}, intensity: 0.04}
 
   // Walls, floor and ceiling, facing into the room
   wall_1 : BunkerMat_shipwall { Position: {55, 1.5, -3.9}; Quad: {6, 3} }
@@ -76,7 +74,7 @@ template ShipBridgeInterior : ConstructionPart {
 }
 
 // The bridge's outside: the exterior faces of its walls and its roof, which the outdoors owns,
-// and its door and windows, VisPortals that own themselves. The room holds it beside its interior,
+// and its door and windows, Portals that own themselves. The room holds it beside its interior,
 // not in it
 template ShipBridgeExterior : ConstructionPart {
   ship_bridge_ext_1_top : BunkerMat_shipwhite { Position: {55, 11.2, -4.05}; Rotation: {-1.5708, 0, 0}; Quad: {6, 0.1} }
@@ -148,7 +146,8 @@ template ShipBridgeExterior : ConstructionPart {
   // Openings, with their frames and panes as children in the opening's space
   p_ship_bridge_door {
     Position: {58, 9.1, -2}
-    VisPortal: {kind: Door, size: {1, 2}, normal: {1, 0, 0}}
+    Portal
+    AreaRect: {size: {1, 2}, normal: {1, 0, 0}}
     PortalDoor: {auto_open: true, style: "Ship", material: BunkerMat_shipdoor}
 
     p_ship_bridge_door_frame_1 : BunkerMat_frame { Position: {0, 0, -0.555}; Box: {0.3, 2, 0.13} }
@@ -158,13 +157,9 @@ template ShipBridgeExterior : ConstructionPart {
 
   p_bridge_win_1 {
     Position: {53.5, 9.7, 3}
-    VisPortal: {
-      kind: Window,
-      size: {1.3, 0.9},
-      normal: {0, 0, 1},
-      glass: true,
-      glass_tint: {0.4, 0.55, 0.6, 0.12}
-    }
+    Portal
+    AreaRect: {size: {1.3, 0.9}, normal: {0, 0, 1}}
+    PortalGlass: {tint: {0.4, 0.55, 0.6, 0.12}}
 
     p_bridge_win_1_frame_1 : BunkerMat_frame { Position: {-0.705, 0, 0}; Box: {0.13, 0.9, 0.3} }
     p_bridge_win_1_frame_2 : BunkerMat_frame { Position: {0.705, 0, 0}; Box: {0.13, 0.9, 0.3} }
@@ -175,13 +170,9 @@ template ShipBridgeExterior : ConstructionPart {
 
   p_bridge_win_2 {
     Position: {55, 9.7, 3}
-    VisPortal: {
-      kind: Window,
-      size: {1.3, 0.9},
-      normal: {0, 0, 1},
-      glass: true,
-      glass_tint: {0.4, 0.55, 0.6, 0.12}
-    }
+    Portal
+    AreaRect: {size: {1.3, 0.9}, normal: {0, 0, 1}}
+    PortalGlass: {tint: {0.4, 0.55, 0.6, 0.12}}
 
     p_bridge_win_2_frame_1 : BunkerMat_frame { Position: {-0.705, 0, 0}; Box: {0.13, 0.9, 0.3} }
     p_bridge_win_2_frame_2 : BunkerMat_frame { Position: {0.705, 0, 0}; Box: {0.13, 0.9, 0.3} }
@@ -192,13 +183,9 @@ template ShipBridgeExterior : ConstructionPart {
 
   p_bridge_win_3 {
     Position: {56.5, 9.7, 3}
-    VisPortal: {
-      kind: Window,
-      size: {1.3, 0.9},
-      normal: {0, 0, 1},
-      glass: true,
-      glass_tint: {0.4, 0.55, 0.6, 0.12}
-    }
+    Portal
+    AreaRect: {size: {1.3, 0.9}, normal: {0, 0, 1}}
+    PortalGlass: {tint: {0.4, 0.55, 0.6, 0.12}}
 
     p_bridge_win_3_frame_1 : BunkerMat_frame { Position: {-0.705, 0, 0}; Box: {0.13, 0.9, 0.3} }
     p_bridge_win_3_frame_2 : BunkerMat_frame { Position: {0.705, 0, 0}; Box: {0.13, 0.9, 0.3} }
@@ -209,13 +196,9 @@ template ShipBridgeExterior : ConstructionPart {
 
   p_bridge_win_p {
     Position: {52, 9.7, 0.5}
-    VisPortal: {
-      kind: Window,
-      size: {2, 0.9},
-      normal: {-1, 0, 0},
-      glass: true,
-      glass_tint: {0.4, 0.55, 0.6, 0.12}
-    }
+    Portal
+    AreaRect: {size: {2, 0.9}, normal: {-1, 0, 0}}
+    PortalGlass: {tint: {0.4, 0.55, 0.6, 0.12}}
 
     p_bridge_win_p_frame_1 : BunkerMat_frame { Position: {0, 0, -1.055}; Box: {0.3, 0.9, 0.13} }
     p_bridge_win_p_frame_2 : BunkerMat_frame { Position: {0, 0, 1.055}; Box: {0.3, 0.9, 0.13} }
@@ -226,13 +209,9 @@ template ShipBridgeExterior : ConstructionPart {
 
   p_bridge_win_s {
     Position: {58, 9.7, 1.3}
-    VisPortal: {
-      kind: Window,
-      size: {1.2, 0.9},
-      normal: {1, 0, 0},
-      glass: true,
-      glass_tint: {0.4, 0.55, 0.6, 0.12}
-    }
+    Portal
+    AreaRect: {size: {1.2, 0.9}, normal: {1, 0, 0}}
+    PortalGlass: {tint: {0.4, 0.55, 0.6, 0.12}}
 
     p_bridge_win_s_frame_1 : BunkerMat_frame { Position: {0, 0, -0.655}; Box: {0.3, 0.9, 0.13} }
     p_bridge_win_s_frame_2 : BunkerMat_frame { Position: {0, 0, 0.655}; Box: {0.3, 0.9, 0.13} }

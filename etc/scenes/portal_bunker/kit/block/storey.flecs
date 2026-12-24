@@ -27,7 +27,6 @@ template BlockStorey {
   prop height: f32 = 3.2
   prop power: entity = 0                  // Breaker of the lamps, 0 for plain lights
   prop materials: BlockMaterials = {}
-  prop no_terrain: bool = false
   prop footing: BlockPlanRoom[] = []      // Sectors under the block that it stands on
 
   const exterior: entity = materials.exterior
@@ -41,7 +40,7 @@ template BlockStorey {
     "{r.name}" {
       BlockRoom: {
         min: r.min, max: r.max, height: height, holes: holes, reveals: r.reveals, lamp: !r.unlit,
-        power: power, materials: materials, no_terrain: no_terrain
+        power: power, materials: materials
       }
     }
   }

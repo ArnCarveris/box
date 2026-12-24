@@ -41,9 +41,8 @@ ecs_entity_t box_sector_place(
     ecs_entity_t scene)
 {
     ecs_entity_t owner = box_sector_owner(world, e);
-    const Sector *sector = owner ? ecs_get(world, owner, Sector) : NULL;
 
-    return sector && sector->apart ? owner : scene;
+    return owner && ecs_has_id(world, owner, SectorApart) ? owner : scene;
 }
 
 uint32_t box_sector_owner_code(
@@ -112,7 +111,7 @@ ecs_entity_t box_view_sector_of(
 
     owner = box_sector_owner(world, e);
 
-    if (!owner || ecs_has(world, owner, Sector)) {
+    if (!owner || ecs_has_id(world, owner, Sector)) {
         result = owner;
         goto done;
     }

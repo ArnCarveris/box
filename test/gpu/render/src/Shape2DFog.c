@@ -130,8 +130,9 @@ static ecs_world_t* s2f_world(
         "using box.portal\n"
         "room {\n"
         "  Position: {0, -5, 0}\n"
-        "  Sector: {shape: [{%f, %f}, {%f, %f}, {%f, %f}, {%f, %f}], height: 10,\n"
-        "    ambient: {0, 0, 0}, fog: {%f, %f, %f, %f}}\n"
+        "  Sector\n"
+        "  AreaVolume: {shape: [{%f, %f}, {%f, %f}, {%f, %f}, {%f, %f}], height: 10}\n"
+        "  SectorFog: {color: {%f, %f, %f}, density: %f}\n"
         "}\n",
         (double)(x - 10), (double)(z - 12), (double)(x + 10), (double)(z - 12),
         (double)(x + 10), (double)(z + 4), (double)(x - 10), (double)(z + 4),

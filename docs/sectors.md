@@ -17,13 +17,14 @@ Scripts that use these components need `using box.view`.
 ## What owns an entity
 
 An entity belongs to the target of its own `(InSector, sector)`, or else of its nearest ancestor
-that has one. An entity under a `Sector` (or an opening, `VisPortal`) with no `InSector` closer
+that has one. An entity under a `Sector` (or an opening, `Portal`) with no `InSector` closer
 belongs to that sector (or to both sides of the opening). Anything else belongs to the outdoors,
 wherever it stands.
 
 ```
 hall {
-  Sector: {shape: [{-6, 0}, {6, 0}, {6, 10}, {-6, 10}], height: 5}
+  Sector
+  AreaVolume: {shape: [{-6, 0}, {6, 0}, {6, 10}, {-6, 10}], height: 5}
   lamp { Position: {0, 4, 5} }         // the hall owns it: it is under the hall
 }
 desk : Desk { Position: {3.5, 0, 2.5}; (InSector, hall) }

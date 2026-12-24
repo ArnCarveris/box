@@ -37,10 +37,10 @@ static const ecs_vec_t* shape_test_of(
     ecs_entity_t e = ecs_lookup(world, name);
     test_assert(e != 0);
 
-    const Sector *sector = ecs_get(world, e, Sector);
-    test_assert(sector != NULL);
+    const AreaVolume *volume = ecs_get(world, e, AreaVolume);
+    test_assert(volume != NULL);
 
-    return &sector->shape;
+    return &volume->shape;
 }
 
 /** Test that the shape of a sector is an outline, from any of its corners and in either winding.
@@ -156,7 +156,8 @@ void PortalShape_split_floor(void) {
         "using box.view\n"
         "using box.portal\n"
         "split {\n"
-        "  Sector: {height: 3}\n"
+        "  Sector\n"
+        "  AreaVolume: {height: 3}\n"
         "  floor_1 { Position: {0, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {2, 2} }\n"
         "  floor_2 { Position: {10, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {2, 2} }\n"
         "}\n", NULL), 0);
@@ -195,7 +196,8 @@ void PortalShape_follows_script_update(void) {
             "using box.view\n"
             "using box.portal\n"
             "room {\n"
-            "  Sector: {height: 3}\n"
+            "  Sector\n"
+            "  AreaVolume: {height: 3}\n"
             "  floor { Position: {0, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {4, 2} }\n"
             "}\n"
     });
@@ -212,7 +214,8 @@ void PortalShape_follows_script_update(void) {
         "using box.view\n"
         "using box.portal\n"
         "room {\n"
-        "  Sector: {height: 3}\n"
+        "  Sector\n"
+        "  AreaVolume: {height: 3}\n"
         "  floor { Position: {0, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {6, 2} }\n"
         "}\n"), 0);
     ecs_progress(world, 0.1f);
@@ -234,19 +237,22 @@ void PortalShape_follows_script_reload(void) {
         "using box.portal\n"
         "template Room {\n"
         "  prop w: f32 = 4\n"
-        "  Sector: {height: 3}\n"
+        "  Sector\n"
+        "  AreaVolume: {height: 3}\n"
         "  floor { Position: {0, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {w, 2} }\n"
         "}\n";
     char *first = flecs_asprintf("%s%s", head,
         "Room room(w: 4)\n"
         "plain {\n"
-        "  Sector: {height: 3}\n"
+        "  Sector\n"
+        "  AreaVolume: {height: 3}\n"
         "  floor { Position: {20, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {2, 2} }\n"
         "}\n");
     char *second = flecs_asprintf("%s%s", head,
         "Room room(w: 6)\n"
         "plain {\n"
-        "  Sector: {height: 3}\n"
+        "  Sector\n"
+        "  AreaVolume: {height: 3}\n"
         "  floor { Position: {20, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {4, 2} }\n"
         "}\n");
     const vec2 room_before[] = { {-2, -1}, {2, -1}, {2, 1}, {-2, 1} };

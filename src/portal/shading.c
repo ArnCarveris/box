@@ -3,9 +3,9 @@
  * @brief Packs the shading block of a view: the boxes of the sectors, a record per sector, the
  * entries the sectors are seen through with their fog chains, and the lights through portals.
  *
- * Header: boxes, records, offset of the records, 1 plus the sector of the eye. Box: min, sector,
- * max and mover slot + 1, at the rest of the mover; its three world to rest rows follow the boxes.
- * Record: ambient (below 0 the scene's) and sun (below 0 shadowed), fog, entries and lights.
+ * Header: boxes, records, offset of the records, 1 + sector of the eye. Box: min, sector, max,
+ * mover slot + 1, at rest; the 3 world to rest rows of the movers follow. Record: sky (below 0 the
+ * scene's) and sun (below 0 shadowed), fog, entries and lights, ground.
  *
  * Entry: planes and links, the planes, then plane and fog of each link, nearest first. Light: index
  * (-1 the sun), openings and size; pass; the openings. After the records: the open portals of the
@@ -69,6 +69,54 @@ static void box_portal_shade_facings(
     }
 
     out[0][0] = (float)count;
+}
+
+/** Get the fog of a sector.
+ *
+ * @param world The world
+ * @param index The index
+ * @param sector Index of the sector
+ * @param out Receives the fog color and density, zero for the outdoors
+ */
+static void box_portal_shade_fog(
+    const ecs_world_t *world,
+    const box_portal_index_t *index,
+    int32_t sector,
+    float *out)
+{
+    const box_sector_t *a = ecs_vec_get_t(&index->sector->sectors, box_sector_t, sector);
+    const SectorFog *fog = a->entity && ecs_is_alive(world, a->entity)
+        ? ecs_get(world, a->entity, SectorFog)
+        : NULL;
+
+    glm_vec4_zero(out);
+    if (fog) {
+        glm_vec4(ECS_CONST_CAST(float*, fog->color), fog->density, out);
+    }
+}
+
+void box_portal_shade_ambient(
+    const ecs_world_t *world,
+    ecs_entity_t sector,
+    vec3 sky,
+    vec3 ground)
+{
+    const AmbientLight *a = ecs_get(world, sector, AmbientLight);
+
+    glm_vec3_zero(sky);
+    glm_vec3_zero(ground);
+
+    if (a) {
+        const uint8_t above[3] = { a->sky.r, a->sky.g, a->sky.b };
+        const uint8_t below[3] = { a->ground.r, a->ground.g, a->ground.b };
+        float intensity = glm_max(a->intensity, 0.0f);
+        int32_t c;
+
+        for (c = 0; c < 3; c ++) {
+            sky[c] = box_srgb_to_linear((float)above[c] / 255.0f) * intensity;
+            ground[c] = box_srgb_to_linear((float)below[c] / 255.0f) * intensity;
+        }
+    }
 }
 
 /** Write the header, the boxes of the sectors, their records and the openings between the
@@ -144,22 +192,23 @@ static bool box_portal_shade_sectors(
 
         for (i = 0; i < sector_count; i ++) {
             const box_sector_t *a = ecs_vec_get_t(&index->sector->sectors, box_sector_t, i);
-            const Sector *sector = a->entity && ecs_is_alive(world, a->entity)
-                ? ecs_get(world, a->entity, Sector)
-                : NULL;
+            bool sector = a->entity && ecs_is_alive(world, a->entity);
+            const SectorLight *light = sector ? ecs_get(world, a->entity, SectorLight) : NULL;
+            float sun = light ? glm_max(light->sun, 0) : 0;
             float *ambient = *ecs_vec_get_t(out, vec4, at + i * BOX_PORTAL_SHADE_RECORD);
             float *fog = *ecs_vec_get_t(out, vec4, at + i * BOX_PORTAL_SHADE_RECORD + 1);
 
             glm_vec4_copy((vec4){ BOX_PORTAL_SHADE_SCENE_AMBIENT, 0, 0, 0 }, ambient);
             if (sector) {
-                glm_vec3_copy(ECS_CONST_CAST(float*, sector->ambient), ambient);
-                if (sector->apart) {
+                box_portal_shade_ambient(world, a->entity, ambient,
+                    *ecs_vec_get_t(out, vec4, at + i * BOX_PORTAL_SHADE_RECORD + 3));
+                if (a->apart) {
                     ambient[0] = BOX_PORTAL_SHADE_SCENE_AMBIENT;
                 }
 
-                ambient[3] = glm_max(sector->sun, 0) * (desc->own == i ? -1.0f : 1.0f);
-                glm_vec4_copy(ECS_CONST_CAST(float*, sector->fog), fog);
-                if (desc->sunlit && sector->sun > 0) {
+                ambient[3] = sun * (desc->own == i ? -1.0f : 1.0f);
+                box_portal_shade_fog(world, index, i, fog);
+                if (desc->sunlit && sun > 0) {
                     desc->sunlit[i] = true;
                 }
             }
@@ -170,30 +219,6 @@ static bool box_portal_shade_sectors(
     }
 
     return result;
-}
-
-/** Get the fog of a sector.
- *
- * @param world The world
- * @param index The index
- * @param sector Index of the sector
- * @param out Receives the fog color and density, zero for the outdoors
- */
-static void box_portal_shade_fog(
-    const ecs_world_t *world,
-    const box_portal_index_t *index,
-    int32_t sector,
-    float *out)
-{
-    const box_sector_t *a = ecs_vec_get_t(&index->sector->sectors, box_sector_t, sector);
-    const Sector *v = a->entity && ecs_is_alive(world, a->entity)
-        ? ecs_get(world, a->entity, Sector)
-        : NULL;
-
-    glm_vec4_zero(out);
-    if (v) {
-        glm_vec4_copy(ECS_CONST_CAST(float*, v->fog), out);
-    }
 }
 
 /** Append an entry: its planes and the chain of portals it is seen through, nearest first,

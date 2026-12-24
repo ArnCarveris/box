@@ -23,14 +23,16 @@ static const char *sector_api_test_sectors =
     "using box.portal\n"
     "twin {\n"
     "  a {\n"
-    "    Sector: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3}\n"
+    "    Sector\n"
+    "    AreaVolume: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3}\n"
     "    desk { Position: {-3, 0.5, 2} }\n"
     "  }\n"
-    "  b { Sector: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
-    "  far { Sector: {shape: [{100, 0}, {110, 0}, {110, 10}, {100, 10}], height: 3} }\n"
+    "  b { Sector; AreaVolume: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
+    "  far { Sector; AreaVolume: {shape: [{100, 0}, {110, 0}, {110, 10}, {100, 10}], height: 3} }\n"
     "  gate {\n"
     "    Position: {0, 1.2, 5}\n"
-    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {1, 0, 0}}\n"
+    "    Portal\n"
+    "    AreaRect: {size: {2, 2.4}, normal: {1, 0, 0}}\n"
     "    frame { Position: {0, 1.2, 0} }\n"
     "  }\n"
     "  crate { Position: {0, 0.5, 2} }\n"
@@ -49,10 +51,10 @@ static ecs_world_t* sector_api_test_world(void)
     test_int(ecs_script_run(world, "sector_api", sector_api_test_sectors, NULL), 0);
 
     ecs_entity_t gate = ecs_lookup(world, "twin.gate");
-    VisPortal *portal = ecs_ensure(world, gate, VisPortal);
+    PortalSides *portal = ecs_ensure(world, gate, PortalSides);
     portal->front = ecs_lookup(world, "twin.a");
     portal->back = ecs_lookup(world, "twin.b");
-    ecs_modified(world, gate, VisPortal);
+    ecs_modified(world, gate, PortalSides);
     ecs_progress(world, 0.1f);
 
     return world;
@@ -109,6 +111,39 @@ void SectorApi_admits_coincident(void) {
     ecs_fini(world);
 }
 
+void SectorApi_volume_alone_is_no_sector(void) {
+    ecs_world_t *world = sector_api_test_world();
+    int32_t builds = box_sector_index(world)->builds;
+
+    // Its floor is a sector's to take an outline from, not that of any other volume
+    test_int(ecs_script_run(world, "zone",
+        "using box.transform\n"
+        "using box.geometry\n"
+        "using box.view\n"
+        "zone {\n"
+        "  AreaVolume: {shape: [{200, 0}, {210, 0}, {210, 10}, {200, 10}], height: 3}\n"
+        "}\n"
+        "bare {\n"
+        "  AreaVolume: {height: 3}\n"
+        "  floor { Rotation: {-1.5708, 0, 0}; Quad: {4, 4} }\n"
+        "}\n", NULL), 0);
+    ecs_progress(world, 0.1f);
+
+    ecs_entity_t zone = ecs_lookup(world, "zone");
+    const AreaVolume *bare = ecs_get(world, ecs_lookup(world, "bare"), AreaVolume);
+    test_int(ecs_vec_count(&bare->shape), 0);
+    test_int(box_sector_index(world)->builds, builds);
+    test_assert(box_view_sector_at(world, 0, (vec3){205, 1, 5}) == 0);
+
+    ecs_add_id(world, zone, Sector);
+    test_assert(box_view_sector_at(world, 0, (vec3){205, 1, 5}) == zone);
+
+    ecs_remove_id(world, zone, Sector);
+    test_assert(box_view_sector_at(world, 0, (vec3){205, 1, 5}) == 0);
+
+    ecs_fini(world);
+}
+
 void SectorApi_admits_after_sector_build(void) {
     ecs_world_t *world = sector_api_test_world();
     ecs_entity_t b = ecs_lookup(world, "twin.b");
@@ -116,13 +151,14 @@ void SectorApi_admits_after_sector_build(void) {
     ecs_entity_t frame = ecs_lookup(world, "twin.gate.frame");
     ecs_entity_t annex = ecs_new(world);
     vec2 corners[4] = {{200, 0}, {210, 0}, {210, 10}, {200, 10}};
-    Sector *sector = ecs_ensure(world, annex, Sector);
+    ecs_add_id(world, annex, Sector);
+    AreaVolume *volume = ecs_get_mut(world, annex, AreaVolume);
 
     // A new sector builds the sector index again before the portal index is asked for
-    ecs_vec_init_t(NULL, &sector->shape, vec2, 4);
-    ecs_os_memcpy_n(ecs_vec_grow_t(NULL, &sector->shape, vec2, 4), corners, vec2, 4);
-    sector->height = 3;
-    ecs_modified(world, annex, Sector);
+    ecs_vec_init_t(NULL, &volume->shape, vec2, 4);
+    ecs_os_memcpy_n(ecs_vec_grow_t(NULL, &volume->shape, vec2, 4), corners, vec2, 4);
+    volume->height = 3;
+    ecs_modified(world, annex, AreaVolume);
 
     // The frame keeps the code of its opening meanwhile
     test_bool(box_view_sector_admits(world, far, frame), false);
@@ -263,25 +299,30 @@ static const char *sector_api_test_apart =
     "using box.streaming\n"
     "prefab ApartContent { tree { Position: {0, 0, 20} } }\n"
     "apart_test {\n"
-    "  room { Sector: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
+    "  room { Sector; AreaVolume: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
     "  world {\n"
-    "    Sector: {shape: [{-50, -50}, {50, -50}, {50, 50}, {-50, 50}], height: 20,\n"
-    "      apart: true}\n"
+    "    Sector\n"
+    "    AreaVolume: {shape: [{-50, -50}, {50, -50}, {50, 50}, {-50, 50}], height: 20}\n"
+    "    SectorApart\n"
     "    StreamingSource: {prefab: ApartContent}\n"
     "    end {\n"
     "      Position: {0, 1.2, 30}\n"
-    "      VisPortal: {size: {2, 2}, normal: {0, 0, 1}, front: world, back: world}\n"
+    "      Portal\n"
+    "      AreaRect: {size: {2, 2}, normal: {0, 0, 1}}\n"
+    "      PortalSides: {front: world, back: world}\n"
     "      screen { Position: {0, 0, 0.2} }\n"
     "    }\n"
     "  }\n"
     "  hatch {\n"
     "    Position: {0, 1.2, 40}\n"
-    "    VisPortal: {size: {2, 2}, normal: {0, 1, 0}}\n"
+    "    Portal\n"
+    "    AreaRect: {size: {2, 2}, normal: {0, 1, 0}}\n"
     "    cover { Position: {0, 0, 0} }\n"
     "  }\n"
     "  sizeless {\n"
     "    Position: {0, 1.2, 40}\n"
-    "    VisPortal: {size: {0, 0}, normal: {0, 1, 0}}\n"
+    "    Portal\n"
+    "    AreaRect: {size: {0, 0}, normal: {0, 1, 0}}\n"
     "    cover { Position: {0, 0, 0} }\n"
     "  }\n"
     "}\n";

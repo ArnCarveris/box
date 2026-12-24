@@ -16,7 +16,7 @@ using box.light
 // The tank top is 11 m wide; hopper sides slope out from it to the full 20 m 4.7 m up, in the hull.
 template CargoShipHold {
   BlockRoom: {
-    min: {-10, -13.5}, max: {10, 27.5}, height: 9, lamp: false, no_terrain: true,
+    min: {-10, -13.5}, max: {10, 27.5}, height: 9, lamp: false,
     own_ceiling: true,
     holes: [
       {at: {4, 1.1, -13.5}, size: {1.1, 2.2}, normal: {0, 0, 1}}
@@ -162,7 +162,7 @@ template CargoShipEngineRoom {
   prop ship: entity = 0                  // The ship whose engine its console shows
 
   BlockRoom: {
-    min: {-6.5, -40}, max: {6.5, -13.5}, height: 11.9, lamp: false, no_terrain: true,
+    min: {-6.5, -40}, max: {6.5, -13.5}, height: 11.9, lamp: false,
     shape: [
       {-6.5, -40}, {6.5, -40}, {6.5, -23.2}, {3.1, -23.2}, {3.1, -24.4}, {0.7, -24.4},
       {0.7, -22}, {3.1, -22}, {3.1, -23.2}, {6.5, -23.2}, {6.5, -13.5}, {-6.5, -13.5}
@@ -494,7 +494,7 @@ template CargoShipEngineRoom {
 // and paint
 template CargoShipStore {
   BlockRoom: {
-    min: {-10, -26}, max: {-6.6, -13.5}, height: 2.9, no_terrain: true,
+    min: {-10, -26}, max: {-6.6, -13.5}, height: 2.9,
     holes: [
       {at: {-9, 1.075, -13.5}, size: {1.1, 2.15}, normal: {0, 0, 1}}
     ],
@@ -517,7 +517,7 @@ template CargoShipStore {
 // well deck's height, entered by its door in the poop's face. A bench, a desk, lockers and parts
 template CargoShipWorkshop {
   BlockRoom: {
-    min: {6.6, -26}, max: {10, -13.5}, height: 2.9, no_terrain: true,
+    min: {6.6, -26}, max: {10, -13.5}, height: 2.9,
     holes: [
       {at: {9, 1.075, -13.5}, size: {1.1, 2.15}, normal: {0, 0, 1}}
     ],
@@ -546,7 +546,6 @@ template CargoShipTechRoom {
 
   BlockRoom: {
     min: {side > 0 ? 6.5 : -9.35, -38.5}, max: {side > 0 ? 9.35 : -6.5, -22.5}, height: 2.6,
-    no_terrain: true,
     holes: [
       {at: {side * 6.5, 1.1, -36.5}, size: {1.1, 2.2}, normal: {1, 0, 0}},
       {at: {side * 6.5, 1.45, -33.5}, size: {1.4, 0.9}, normal: {1, 0, 0}},

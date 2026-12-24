@@ -84,8 +84,9 @@ static ecs_world_t* s2d_world(
             "using box.portal\n"
             "room {\n"
             "  Position: {0, -5, 0}\n"
-            "  Sector: {shape: [{-10, -12}, {10, -12}, {10, 4}, {-10, 4}],\n"
-            "    height: 10, ambient: {0, 0, 0}, fog: {%f, %f, %f, %f}}\n"
+            "  Sector\n"
+            "  AreaVolume: {shape: [{-10, -12}, {10, -12}, {10, 4}, {-10, 4}], height: 10}\n"
+            "  SectorFog: {color: {%f, %f, %f}, density: %f}\n"
             "}\n",
             (double)S2D_FOG_COLOR, (double)S2D_FOG_COLOR, (double)S2D_FOG_COLOR,
             (double)S2D_FOG_DENSITY);

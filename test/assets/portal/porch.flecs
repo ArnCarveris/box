@@ -17,16 +17,19 @@ using box.material
 
 porch {
   room {
-    Sector: {shape: [{-5, 0}, {5, 0}, {5, 6}, {-5, 6}], height: 3}
+    Sector
+    AreaVolume: {shape: [{-5, 0}, {5, 0}, {5, 6}, {-5, 6}], height: 3}
   }
 
   door {
     Position: {0, 1.2, 0}
-    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, -1}}
+    Portal
+    AreaRect: {size: {2, 2.4}, normal: {0, 0, -1}}
   }
   window {
     Position: {0, 1.5, 6}
-    VisPortal: {kind: Window, size: {2, 1.2}, normal: {0, 0, 1}}
+    Portal
+    AreaRect: {size: {2, 1.2}, normal: {0, 0, 1}}
   }
 
   back_wall {

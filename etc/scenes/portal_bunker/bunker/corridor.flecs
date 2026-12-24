@@ -3,14 +3,14 @@ using box.view
 using box.portal
 using box.geometry
 using box.material
+using box.light
 
 // The L-corridor, from the hall north and then east to the storage and the atrium.
 // Positions are in the bunker's space; the interior's contents are its children, which it owns.
 template BunkerCorridorInterior : ConstructionPart {
-  Sector: {
-    ambient: {0.012, 0.014, 0.018},
-    hub: {0, 1.8, 20.5}
-  }
+  Sector
+  AreaVolume: {}
+  AmbientLight: {sky: {213, 228, 255}, ground: {141, 151, 170}, intensity: 0.018}
 
   // Walls, floor and ceiling, facing into the room
   wall_1 : BunkerMat_panel { Position: {0, 2.8, 10.1}; Quad: {3, 0.4} }

@@ -304,12 +304,12 @@ fn sector_ambient_of(dir: vec3f, sector: i32) -> vec3f {
         return scene;
     }
 
-    let record = sector_block[u32(header.z) + SECTOR_RECORD * u32(sector)];
-    if (record.x < 0.0) {
+    let record = u32(header.z) + SECTOR_RECORD * u32(sector);
+    if (sector_block[record].x < 0.0) {
         return scene;
     }
 
-    return record.rgb * (0.7 + 0.3 * dir.y);
+    return mix(sector_block[record + 3u].rgb, sector_block[record].rgb, dir.y * 0.5 + 0.5);
 }
 
 #ifdef BOX_REFLECTIONS

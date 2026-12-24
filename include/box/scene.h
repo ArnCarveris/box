@@ -66,50 +66,77 @@ ECS_STRUCT(Scene, {
     TerrainShaderFeatures terrain; /**< Material features of the terrain shader */
 });
 
-/** A room: the outline in the sector's own frame, extruded from its origin up by height.
+/** A volume of space: an outline in the entity's own frame, extruded from its origin up by height.
+ *
+ * It says only where the volume is; what it is for is up to the other components of the entity,
+ * such as Sector.
+ */
+ECS_STRUCT(AreaVolume, {
+    ecs_vec(vec2) shape;        /**< Outline corners in x and z, in either winding */
+    float height;               /**< Distance from the floor to the ceiling */
+});
+
+/** A flat rectangle in space, centered on the entity and in the space of its parent.
+ *
+ * It extends size.x along the horizontal axis of its plane (along x when the plane is level) and
+ * size.y along the other. It says only where the rectangle is; what it is for is up to the other
+ * components of the entity, such as Portal and Occluder (portal.h).
+ */
+ECS_STRUCT(AreaRect, {
+    vec2 size;                  /**< Width and height */
+    vec3 normal;                /**< Normal of the plane, unit */
+});
+
+/** Marks a room, whose space is its AreaVolume, which it always has.
  *
  * Portals connect sectors; every portal with a sector on one side only opens to the outdoors.
+ *
+ * With its shape left empty, a sector gets the outline of the floor quads among its children; with
+ * its height left 0, the highest top of the upright quads among its descendants. Such a room says
+ * AreaVolume: {} in a script, so that both are found again when the script runs again.
  *
  * @par A room with a door to the outside:
  * @code
  * hall {
- *   Sector: {shape: [{-6, 0}, {6, 0}, {6, 10}, {-6, 10}], height: 5,
- *     ambient: {0.018, 0.018, 0.022}, hub: {0, 1.8, 5}}
+ *   Sector
+ *   AreaVolume: {shape: [{-6, 0}, {6, 0}, {6, 10}, {-6, 10}], height: 5}
+ *   AmbientLight: {sky: {232, 232, 255}, ground: {153, 153, 170}, intensity: 0.022}
  * }
  * @endcode
  *
+ * Its ambient is its AmbientLight (light.h), black without one, and lights nothing outside it.
+ *
  * A sector may have a LightSettings of its own (view.h): it replaces View.lighting in every view
  * whose eye is in the sector and that culls by portals, a warp's feed included. It is meant for a
- * world apart (apart) with another sky than the scene's: the environment of its own Atmosphere, or
- * one for a background and no atmosphere. It chooses for a whole view, so a sector seen from
- * another through a plain portal is lit as the eye's sector asks.
+ * world apart (SectorApart) with another sky than the scene's: the environment of its own
+ * Atmosphere, or one for a background and no atmosphere. It chooses for a whole view, so a sector
+ * seen from another through a plain portal is lit as the eye's sector asks.
  *
  * A DirectionalLight, Atmosphere, CloudLayer or TimeOfDay an apart sector owns (InSector) counts
  * only for the views whose eye is in it, in place of those of the scene. One it owns none of is
  * the scene's; the clouds are those of the Atmosphere the view shows.
  */
-ECS_STRUCT(Sector, {
-    ecs_vec(vec2) shape;        /**< Outline corners in x and z, in either winding; left empty,
-                                 *   the outline of the floor quads among its children */
-    float height;               /**< Distance from the floor to the ceiling; left 0, the
-                                 *   highest top of the upright quads among its descendants */
-    vec3 ambient;               /**< Ambient light of the sector, linear */
-    float sun;                  /**< Unshadowed sun on top of the sun through portals, for
-                                 *   roofless sectors, default 0 */
-    vec4 fog;                   /**< Fog color in x, y, z and density in w, density 0 for none */
-    vec3 hub;                   /**< Point of the sector that routes between sectors */
-    bool no_terrain;            /**< Marks a sector the terrain does not reach; the engine does
-                                 *   not read it: a Terrain belongs to the outdoors, or to the
-                                 *   sector its InSector names, for collision and picking alike */
-    bool no_nav;                /**< Routes do not pass through the sector */
-    bool apart;                 /**< A world apart, open to the sky: entered and left only
-                                 *   through its portals and warps, never found where it stands
-                                 *   (box_view_sector_at), so it may share its position with the
-                                 *   outdoors; the sky shows over it and gives it its
-                                 *   ambient; under a sun of its own what it owns casts shadows
-                                 *   on it alone, under that of the scene none and its sun (sun)
-                                 *   is unshadowed */
+extern ECS_TAG_DECLARE(Sector);
+
+/** Sun that lights a roofless Sector on top of the sun through its portals */
+ECS_STRUCT(SectorLight, {
+    float sun;                  /**< Part of the sun that lights it, unshadowed, default 0 */
 });
+
+/** Fog that fills a Sector */
+ECS_STRUCT(SectorFog, {
+    vec3 color;                 /**< Color, linear */
+    float density;              /**< Density, 0 for none */
+});
+
+/** Marks a Sector as a world apart, open to the sky: entered and left only through its portals and
+ * warps, never found where it stands (box_view_sector_at), so it may share its position with the
+ * outdoors. The sky shows over it and gives it its ambient in place of an AmbientLight.
+ *
+ * Under a sun of its own what it owns casts shadows on it alone, under that of the scene none and
+ * its sun (SectorLight.sun) is unshadowed.
+ */
+extern ECS_TAG_DECLARE(SectorApart);
 
 /** An entity sensors notice when it comes near, a camera or a character. The sector it is in
  * owns it: its (InSector, sector) is found from its position when it appears, kept while that
@@ -120,11 +147,11 @@ ECS_STRUCT(Sector, {
 extern ECS_TAG_DECLARE(PortalActor);
 
 /** Relationship to the sector that owns an entity: (InSector, sector), the target an entity with
- * Sector, or an entity with VisPortal for what stands in an opening, such as its frame, which
+ * Sector, or an entity with Portal for what stands in an opening, such as its frame, which
  * both sectors of the opening then own.
  *
  * An entity is owned by the target of its own InSector or of its nearest ChildOf ancestor that
- * has one; an entity under a Sector or a VisPortal without one closer is owned by that sector or
+ * has one; an entity under a Sector or a Portal without one closer is owned by that sector or
  * portal, so the panels of a door belong to both its sectors. A view that culls by portals draws an
  * owned shape only when it sees its sector through a portal and lights an owned light only then; an
  * unowned shape or light is outdoors.
@@ -139,7 +166,7 @@ extern ECS_TAG_DECLARE(InSector);
 
 /** Marks an entity that owns what is under it unless something closer has an InSector: the
  * owner walk stops at it. Every Sector has it; a module whose component owns what stands in
- * it adds it with an (EcsWith, SectorOwner) on that component, as box.portal does for VisPortal.
+ * it adds it with an (EcsWith, SectorOwner) on that component, as box.portal does for Portal.
  */
 extern ECS_TAG_DECLARE(SectorOwner);
 

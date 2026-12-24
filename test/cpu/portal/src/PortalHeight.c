@@ -37,10 +37,10 @@ static float height_test_of(
     ecs_entity_t e = ecs_lookup(world, name);
     test_assert(e != 0);
 
-    const Sector *sector = ecs_get(world, e, Sector);
-    test_assert(sector != NULL);
+    const AreaVolume *volume = ecs_get(world, e, AreaVolume);
+    test_assert(volume != NULL);
 
-    return sector->height;
+    return volume->height;
 }
 
 void PortalHeight_top_of_walls(void) {
@@ -136,7 +136,8 @@ void PortalHeight_follows_script_update(void) {
             "using box.view\n"
             "using box.portal\n"
             "room {\n"
-            "  Sector: {}\n"
+            "  Sector\n"
+            "  AreaVolume: {}\n"
             "  floor { Position: {0, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {4, 2} }\n"
             "  wall { Position: {0, 1.5, -1}; Quad: {4, 3} }\n"
             "}\n"
@@ -152,7 +153,8 @@ void PortalHeight_follows_script_update(void) {
         "using box.view\n"
         "using box.portal\n"
         "room {\n"
-        "  Sector: {}\n"
+        "  Sector\n"
+        "  AreaVolume: {}\n"
         "  floor { Position: {0, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {4, 2} }\n"
         "  wall { Position: {0, 2, -1}; Quad: {4, 4} }\n"
         "}\n"), 0);

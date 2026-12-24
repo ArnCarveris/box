@@ -100,7 +100,6 @@ template BlockRoom {
   prop power: entity = 0
   prop lamp: bool = true
   prop materials: BlockMaterials = {}
-  prop no_terrain: bool = false
   prop own_ceiling: bool = false         // The room builds its own ceiling, round openings in it
   prop shape: box.types.vec2[] = []      // Outline of its sector when not the floor's (Sector)
 
@@ -113,9 +112,9 @@ template BlockRoom {
   const ceiling_material: entity = materials.ceiling
   const wall: entity = materials.wall
 
-  Sector: {
-    shape: shape, ambient: {0.008, 0.008, 0.01}, no_terrain: no_terrain
-  }
+  Sector
+  AreaVolume: {shape: shape}
+  AmbientLight: {sky: {231, 231, 255}, ground: {153, 153, 170}, intensity: 0.01}
 
   floor {
     (IsA, floor_material)

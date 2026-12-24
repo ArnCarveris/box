@@ -141,7 +141,7 @@ void Streaming_entity_loads_on_request(void)
     test_assert(streaming_until(world, crate, StreamingStateLoaded) > 0);
     test_int(streaming_instances(world, crate), 3);
     test_assert(ecs_lookup(world, "crate.content.b") != 0);
-    test_assert(!ecs_has_id(world, crate, ecs_id(Sector)));
+    test_assert(!ecs_has_id(world, crate, Sector));
 
     ecs_fini(world);
 }

@@ -150,7 +150,8 @@ ECS_STRUCT(SpotLight, {
                          *   a light shrinks below it when the atlas is full */
 });
 
-/** Hemisphere ambient light of the scene the entity is in, blended by the surface normal.
+/** Hemisphere ambient light of the scene the entity is in, blended by the surface normal. On a
+ * Sector (scene.h) it is the ambient of that sector alone.
  *
  * The colors are irradiance over pi, so a white surface reflects them at its base color: sky
  * times intensity is the ambient a surface facing up gets, as from a uniform sky of that color.
@@ -189,7 +190,7 @@ ECS_STRUCT(ShadowAtlas, {
  * turns: only the shapes and the point and spot lights the mover carries are baked into it.
  *
  * Light that comes in through the portals of such a sector, the sun and the sky among it, is not
- * baked: it stays dynamic (Sector.sun and the lights through portals), and the grid blends
+ * baked: it stays dynamic (SectorLight.sun and the lights through portals), and the grid blends
  * with the light beyond each portal over a probe spacing across it.
  *
  * A bake is bounces + 1 passes. A change of static shapes or lights rebakes the probes it can

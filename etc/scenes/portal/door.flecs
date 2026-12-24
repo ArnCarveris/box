@@ -1,16 +1,16 @@
-// PortalDoor: a door made of data, a template added to the entity that holds the VisPortal it
+// PortalDoor: a door made of data, a template added to the entity that holds the Portal it
 // fills (see include/box/portal.h).
 //
 // The door takes its size and plane from the portal. It builds a frame turned into the plane of
 // the portal, with the panel in it, and plays one Animator clip that slides the panel and writes
-// VisPortal.open, so visibility and light through the opening follow the panel. The clip plays
+// PortalCover.open, so visibility and light through the opening follow the panel. The clip plays
 // forward while the door is wanted open and backward while not: wanted while open is set, or with
-// auto_open while a PortalActor is within radius (PortalSensor), and never while the portal is
-// locked (VisPortal.locked) or a sector on one of its sides is not Loaded (StreamingStatus of the
+// auto_open while a PortalActor is within radius (PortalSensor), and never while the door is
+// locked (locked) or a sector on one of its sides is not Loaded (StreamingStatus of the
 // portal, the state of its least loaded side): a door into a sector that streams stays shut until
 // the sector is ready. It stays shut too, its lamp red, in a dormant warp end (link 0 and its back
 // its front, docs/portal.md "Warps"), which leads nowhere: a gate that is closed. The door does
-// not write VisPortal.locked, which stays the lock of scripts such as the doors screen. With
+// not write locked, which stays the lock of scripts such as the doors screen. With
 // status_lamp a lamp over the door shows the state: red unloaded or failed, amber loading or
 // unloading, green loaded.
 //
@@ -21,7 +21,8 @@
 //
 //   p_entry {
 //     Position: {0, 1.4, 0}
-//     VisPortal: {kind: Door, size: {2.2, 2.8}, normal: {0, 0, 1}}
+//     Portal
+//     AreaRect: {size: {2.2, 2.8}, normal: {0, 0, 1}}
 //     PortalDoor: {auto_open: true, material: DoorMaterial}
 //   }
 
@@ -249,6 +250,7 @@ template PortalDoor {
                                       // "Iris", the turning blades of a round door
   prop slide: PortalSlide = Side      // Where the panel slides to, along the plane
   prop open: bool = false             // The door is asked to be open
+  prop locked: bool = false           // It stays shut, whatever asks it to open
   prop auto_open: bool = false        // It opens for actors (PortalActor) that come near
   prop radius: f32 = 1.8              // Distance from the portal center at which an actor opens it
   prop lift: f32 = 0                  // Distance the panel lifts off the plane as it starts to open
@@ -258,10 +260,10 @@ template PortalDoor {
   prop gear_material: entity = 0      // Material prefab of the gears of an iris
   prop status_lamp: bool = false      // A lamp over the door shows the portal's StreamingStatus
 
-  const portal = this[VisPortal]
-  const width: f32 = portal.size.x
-  const height: f32 = portal.size.y
-  const normal = portal.normal
+  const rect = this[AreaRect]
+  const width: f32 = rect.size.x
+  const height: f32 = rect.size.y
+  const normal = rect.normal
 
   // The frame turns +z onto the normal and +x onto the width of the portal, the axes the portal
   // index uses: about y for a wall, about x for a hatch in a floor or ceiling
@@ -284,14 +286,14 @@ template PortalDoor {
   const travel: f32 = (sideways * width + (1 - sideways) * height) * 0.97
   const axis = sideways > 0 ? "x" : "y"
 
-  VisPortal = {slide: slide}
+  PortalCover = {slide: slide}
   PortalSensor: {radius: auto_open ? radius : 0}
 
   motion {
     Clip: {duration: duration}
 
     opening {
-      Track: {component: VisPortal, member: "open", curve: {
+      Track: {component: PortalCover, member: "open", curve: {
         kind: CurveBezier, keys: [{0, 0, 0, 0}, {duration, 1, 0, 0}]
       }}
     }
@@ -372,7 +374,8 @@ template PortalDoor {
     Loaded: 1
     _: 0
   }
-  const dormant = portal.link == 0 && portal.back != 0 && portal.back == portal.front
+  const sides = this[PortalSides]
+  const dormant = this[PortalLink].portal == 0 && sides.back != 0 && sides.back == sides.front
   const ready: f32 = dormant ? 0 : loaded
   const waiting: f32 = match sector.state {
     Loading, Unloading: 1
@@ -396,6 +399,6 @@ template PortalDoor {
   }
 
   const sensed = this[PortalSensor].near
-  const wanted = !portal.locked && ready > 0 && (open || sensed)
+  const wanted = !locked && ready > 0 && (open || sensed)
   Animator = {speed: wanted ? 1 : -1}
 }

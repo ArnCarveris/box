@@ -68,8 +68,8 @@
 static const char *warp_rooms =
     WARP_USING
     "rooms {\n"
-    "  a { Sector: {shape: [{-5, 0}, {5, 0}, {5, 11}, {-5, 11}], height: 3} }\n"
-    "  b { Sector: {shape: [{91, -9}, {109, -9}, {109, 19}, {91, 19}], height: 3} }\n"
+    "  a { Sector; AreaVolume: {shape: [{-5, 0}, {5, 0}, {5, 11}, {-5, 11}], height: 3} }\n"
+    "  b { Sector; AreaVolume: {shape: [{91, -9}, {109, -9}, {109, 19}, {91, 19}], height: 3} }\n"
     "  red {\n"
     "    Position: {0, 1.5, 0.5}; Box: {10, 3, 0.2}; Rgb: {255, 0, 0}\n"
     "    Emissive: {strength: 1, color: {255, 0, 0}}; (InSector, a)\n"
@@ -90,11 +90,16 @@ static const char *warp_ends =
     "rooms {\n"
     "  ga {\n"
     "    Position: {0, 1.2, 2}\n"
-    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, -1}, front: rooms.a}\n"
+    "    Portal\n"
+    "    AreaRect: {size: {2, 2.4}, normal: {0, 0, -1}}\n"
+    "    PortalSides: {front: rooms.a}\n"
     "  }\n"
     "  gb {\n"
     "    Position: {100, 1.2, 5}\n"
-    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, 1}, front: rooms.b, link: ga}\n"
+    "    Portal\n"
+    "    AreaRect: {size: {2, 2.4}, normal: {0, 0, 1}}\n"
+    "    PortalSides: {front: rooms.b}\n"
+    "    PortalLink: {portal: ga}\n"
     "  }\n"
     "}\n";
 
@@ -359,7 +364,7 @@ static unsigned char* warp_water(
 {
     const char *rooms = WARP_USING
         "rooms {\n"
-        "  a { Sector: {shape: [{-5, 0}, {5, 0}, {5, 11}, {-5, 11}], height: 3} }\n"
+        "  a { Sector; AreaVolume: {shape: [{-5, 0}, {5, 0}, {5, 11}, {-5, 11}], height: 3} }\n"
         "  wall { Position: {100, 1.5, 0.5}; Box: {18, 6, 0.2}; Rgb: {40, 200, 60} }\n"
         "  lamp { Position: {102, 2.4, 4}; PointLight: {intensity: 60, range: 20} }\n"
         "  solids { MeshShader: {surfaces: true} }\n"
@@ -369,11 +374,15 @@ static unsigned char* warp_water(
         "rooms {\n"
         "  ga {\n"
         "    Position: {0, 1.2, 2}\n"
-        "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, -1}, front: rooms.a}\n"
+        "    Portal\n"
+        "    AreaRect: {size: {2, 2.4}, normal: {0, 0, -1}}\n"
+        "    PortalSides: {front: rooms.a}\n"
         "  }\n"
         "  gb {\n"
         "    Position: {100, 1.2, 5}\n"
-        "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, 1}, link: ga}\n"
+        "    Portal\n"
+        "    AreaRect: {size: {2, 2.4}, normal: {0, 0, 1}}\n"
+        "    PortalLink: {portal: ga}\n"
         "  }\n"
         "}\n";
     const char *water = WARP_USING
@@ -422,8 +431,9 @@ void Warp_fogged_sector_matches(void) {
     /* The fog of b starts at the far end for neither eye: both are 11 along z in it */
     warp_matches(WARP_USING
         "rooms { b {\n"
-        "  Sector: {shape: [{91, -9}, {109, -9}, {109, 19}, {91, 19}], height: 3,\n"
-        "    fog: {0.3, 0.4, 0.9, 0.1}}\n"
+        "  Sector\n"
+        "  AreaVolume: {shape: [{91, -9}, {109, -9}, {109, 19}, {91, 19}], height: 3}\n"
+        "  SectorFog: {color: {0.3, 0.4, 0.9}, density: 0.1}\n"
         "} }\n");
 }
 
@@ -433,8 +443,7 @@ void Warp_background_around(void) {
     ecs_world_t *world = warp_world("warp_background.png", "rooms.a", 0, 8);
     test_int(ecs_script_run(world, "ends", warp_ends, NULL), 0);
     test_int(ecs_script_run(world, "more", WARP_USING
-        "rooms { a { Sector: {shape: [{-5, 0}, {5, 0}, {5, 11}, {-5, 11}], height: 3,\n"
-        "  sun: 1, apart: true} } }\n", NULL), 0);
+        "rooms { a { SectorLight: {sun: 1}; SectorApart } }\n", NULL), 0);
     ecs_delete(world, ecs_lookup(world, "rooms.red"));
     ecs_entity_t sky = ecs_new(world), view = 0;
     ecs_singleton_set(world, Scene, {.environment = true});
@@ -553,12 +562,16 @@ void Warp_same_sector_twice(void) {
         "rooms {\n"
         "  here {\n"
         "    Position: {95, 1.2, 2}\n"
-        "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, -1}, front: rooms.b}\n"
+        "    Portal\n"
+        "    AreaRect: {size: {2, 2.4}, normal: {0, 0, -1}}\n"
+        "    PortalSides: {front: rooms.b}\n"
         "  }\n"
         "  there {\n"
         "    Position: {105, 1.2, 5}\n"
-        "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, 1}, front: rooms.b,\n"
-        "      link: here}\n"
+        "    Portal\n"
+        "    AreaRect: {size: {2, 2.4}, normal: {0, 0, 1}}\n"
+        "    PortalSides: {front: rooms.b}\n"
+        "    PortalLink: {portal: here}\n"
         "  }\n"
         "  box { Position: {105, 1.2, 3}; Box: {0.8, 0.8, 0.8}; Rgb: {0, 0, 0}\n"
         "    Emissive: {strength: 1, color: {0, 0, 255}}; (InSector, rooms.b) }\n"
@@ -578,16 +591,24 @@ void Warp_two_overlap(void) {
     test_int(ecs_script_run(world, "ends", warp_ends, NULL), 0);
     test_int(ecs_script_run(world, "two", WARP_USING
         "rooms {\n"
-        "  c { Sector: {shape: [{195, 0}, {205, 0}, {205, 10}, {195, 10}], height: 3} }\n"
+        "  c {\n"
+        "    Sector\n"
+        "    AreaVolume: {shape: [{195, 0}, {205, 0}, {205, 10}, {195, 10}], height: 3}\n"
+        "  }\n"
         "  blue { Position: {200, 1.5, 0.5}; Box: {10, 6, 0.2}; Rgb: {0, 0, 0}\n"
         "    Emissive: {strength: 1, color: {0, 0, 255}}; (InSector, c) }\n"
         "  gc {\n"
         "    Position: {1, 1.2, 3}\n"
-        "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, -1}, front: rooms.a}\n"
+        "    Portal\n"
+        "    AreaRect: {size: {2, 2.4}, normal: {0, 0, -1}}\n"
+        "    PortalSides: {front: rooms.a}\n"
         "  }\n"
         "  gd {\n"
         "    Position: {200, 1.2, 5}\n"
-        "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, 1}, front: c, link: gc}\n"
+        "    Portal\n"
+        "    AreaRect: {size: {2, 2.4}, normal: {0, 0, 1}}\n"
+        "    PortalSides: {front: c}\n"
+        "    PortalLink: {portal: gc}\n"
         "  }\n"
         "}\n", NULL), 0);
     unsigned char *image = warp_frame(world, "warp_two.png");
@@ -604,27 +625,37 @@ void Warp_two_overlap(void) {
 static const char *warp_row =
     WARP_USING
     "rooms {\n"
-    "  c { Sector: {shape: [{191, -9}, {209, -9}, {209, 19}, {191, 19}], height: 3} }\n"
-    "  d { Sector: {shape: [{291, -9}, {309, -9}, {309, 19}, {291, 19}], height: 3} }\n"
+    "  c { Sector; AreaVolume: {shape: [{191, -9}, {209, -9}, {209, 19}, {191, 19}], height: 3} }\n"
+    "  d { Sector; AreaVolume: {shape: [{291, -9}, {309, -9}, {309, 19}, {291, 19}], height: 3} }\n"
     "  blue { Position: {200, 1.5, 0.5}; Box: {18, 6, 0.2}; Rgb: {0, 0, 0}\n"
     "    Emissive: {strength: 1, color: {0, 0, 255}}; (InSector, c) }\n"
     "  yellow { Position: {300, 1.5, 0.5}; Box: {18, 6, 0.2}; Rgb: {0, 0, 0}\n"
     "    Emissive: {strength: 1, color: {255, 255, 0}}; (InSector, d) }\n"
     "  b1 {\n"
     "    Position: {100, 1.2, 2}\n"
-    "    VisPortal: {kind: Door, size: {1.6, 2}, normal: {0, 0, -1}, front: rooms.b}\n"
+    "    Portal\n"
+    "    AreaRect: {size: {1.6, 2}, normal: {0, 0, -1}}\n"
+    "    PortalSides: {front: rooms.b}\n"
     "  }\n"
     "  c1 {\n"
     "    Position: {200, 1.2, 5}\n"
-    "    VisPortal: {kind: Door, size: {1.6, 2}, normal: {0, 0, 1}, front: c, link: b1}\n"
+    "    Portal\n"
+    "    AreaRect: {size: {1.6, 2}, normal: {0, 0, 1}}\n"
+    "    PortalSides: {front: c}\n"
+    "    PortalLink: {portal: b1}\n"
     "  }\n"
     "  c2 {\n"
     "    Position: {200, 1.2, 2}\n"
-    "    VisPortal: {kind: Door, size: {1.6, 2}, normal: {0, 0, -1}, front: c}\n"
+    "    Portal\n"
+    "    AreaRect: {size: {1.6, 2}, normal: {0, 0, -1}}\n"
+    "    PortalSides: {front: c}\n"
     "  }\n"
     "  d1 {\n"
     "    Position: {300, 1.2, 5}\n"
-    "    VisPortal: {kind: Door, size: {1.6, 2}, normal: {0, 0, 1}, front: d, link: c2}\n"
+    "    Portal\n"
+    "    AreaRect: {size: {1.6, 2}, normal: {0, 0, 1}}\n"
+    "    PortalSides: {front: d}\n"
+    "    PortalLink: {portal: c2}\n"
     "  }\n"
     "}\n";
 
@@ -691,11 +722,13 @@ void Warp_capture_without_view(void) {
 static const char *warp_lit_hall =
     WARP_USING
     "rooms {\n"
-    "  hall { Sector: {shape: [{-5, 2}, {5, 2}, {5, 8}, {-5, 8}], height: 3} }\n"
-    "  closet { Sector: {shape: [{-5, 8}, {5, 8}, {5, 16}, {-5, 16}], height: 3} }\n"
+    "  hall { Sector; AreaVolume: {shape: [{-5, 2}, {5, 2}, {5, 8}, {-5, 8}], height: 3} }\n"
+    "  closet { Sector; AreaVolume: {shape: [{-5, 8}, {5, 8}, {5, 16}, {-5, 16}], height: 3} }\n"
     "  door {\n"
     "    Position: {0, 1.2, 8}\n"
-    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, 1}, front: hall, back: closet}\n"
+    "    Portal\n"
+    "    AreaRect: {size: {2, 2.4}, normal: {0, 0, 1}}\n"
+    "    PortalSides: {front: hall, back: closet}\n"
     "  }\n"
     "}\n";
 
@@ -709,10 +742,12 @@ static const char *warp_lit_hall =
 /** The opening as a plain portal, its front to be written into it */
 static const char *warp_lit_near =
     "rooms {\n"
-    "  lit { Sector: {shape: [{-5, -10}, {5, -10}, {5, 2}, {-5, 2}], height: 3} }\n"
+    "  lit { Sector; AreaVolume: {shape: [{-5, -10}, {5, -10}, {5, 2}, {-5, 2}], height: 3} }\n"
     "  opening {\n"
     "    Position: {0, 1.2, 2}\n"
-    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, -1}, %s back: lit}\n"
+    "    Portal\n"
+    "    AreaRect: {size: {2, 2.4}, normal: {0, 0, -1}}\n"
+    "    PortalSides: {back: lit%s}\n"
     "  }\n"
     "  place {\n"
     WARP_LIT_THINGS
@@ -722,19 +757,23 @@ static const char *warp_lit_near =
 /** The opening as a warp, its front to be written into it */
 static const char *warp_lit_far =
     "rooms {\n"
-    "  lit { Sector: {shape: [{90, -5}, {102, -5}, {102, 5}, {90, 5}], height: 3} }\n"
+    "  lit { Sector; AreaVolume: {shape: [{90, -5}, {102, -5}, {102, 5}, {90, 5}], height: 3} }\n"
     "  place {\n"
     "    Position: {100, 0, 0}; Rotation: {0, 1.5707963, 0}\n"
     WARP_LIT_THINGS
     "    end {\n"
     "      Position: {0, 1.2, 2}\n"
-    "      VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, 1}, front: rooms.lit}\n"
+    "      Portal\n"
+    "      AreaRect: {size: {2, 2.4}, normal: {0, 0, 1}}\n"
+    "      PortalSides: {front: rooms.lit}\n"
     "    }\n"
     "  }\n"
     "  opening {\n"
     "    Position: {0, 1.2, 2}\n"
-    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, -1}, %s\n"
-    "      link: place.end}\n"
+    "    Portal\n"
+    "    AreaRect: {size: {2, 2.4}, normal: {0, 0, -1}}\n"
+    "    PortalSides: {%s}\n"
+    "    PortalLink: {portal: place.end}\n"
     "  }\n"
     "}\n";
 
@@ -756,7 +795,7 @@ static unsigned char* warp_lit_from(
 {
     ecs_os_init();
     char *rooms = flecs_asprintf(warp ? warp_lit_far : warp_lit_near,
-        outdoors ? "" : "front: hall,");
+        outdoors ? "" : warp ? "front: hall" : ", front: hall");
     char *all = flecs_asprintf("%s%s", outdoors ? WARP_USING : warp_lit_hall, rooms);
     ecs_world_t *world = warp ? warp_world_of(file, all, "rooms.lit", (vec3){101, 2.2f, 0}, -0.3f,
         1.5707963f) : warp_world_of(file, all, "rooms.lit", (vec3){0, 2.2f, 1}, -0.3f, 0);
@@ -880,8 +919,13 @@ void Warp_lamp_shut(void) {
         "rooms {\n"
         "  lamp { Position: {0.6, 2, 4.5}; PointLight: {intensity: 60, range: 20}\n"
         "    (InSector, rooms.hall) }\n"
-        "  opening { VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, -1},\n"
-        "    front: rooms.hall, link: rooms.place.end, open: 0} }\n"
+        "  opening {\n"
+        "    Portal\n"
+        "    AreaRect: {size: {2, 2.4}, normal: {0, 0, -1}}\n"
+        "    PortalSides: {front: rooms.hall}\n"
+        "    PortalLink: {portal: rooms.place.end}\n"
+        "    PortalCover: {open: 0}\n"
+        "  }\n"
         "}\n", NULL);
     test_int(warp_lit_differ(dark, shut, 0), 0);
     stbi_image_free(dark);
@@ -969,8 +1013,12 @@ static const char *warp_lit_outdoors =
 #define WARP_LIT_PLACE(sun) \
     WARP_USING \
     "rooms {\n" \
-    "  hall { Sector: {shape: [{-5, 2}, {5, 2}, {5, 8}, {-5, 8}], height: 3,\n" \
-    "    apart: true, sun: " sun "} }\n" \
+    "  hall {\n" \
+    "    Sector\n" \
+    "    AreaVolume: {shape: [{-5, 2}, {5, 2}, {5, 8}, {-5, 8}], height: 3}\n" \
+    "    SectorLight: {sun: " sun "}\n" \
+    "    SectorApart\n" \
+    "  }\n" \
     WARP_LIT_SUN \
     "    (InSector, rooms.hall)\n" \
     "  }\n" \

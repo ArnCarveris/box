@@ -9,6 +9,7 @@ using box.view
 using box.portal
 using box.input
 using box.picking
+using box.light
 using cargo_ship_hatches
 
 // The cargo ship's cargo hatches on the well deck (cargo_ship.flecs): a coaming round an opening
@@ -124,23 +125,28 @@ template CargoShipHatch {
   // The well under the shut covers, a sector lit like the hold, so that the coaming and the
   // undersides of the covers the hold sees are not lit as the outdoors
   well {
-    Sector: {
+    Sector
+    AreaVolume: {
       shape: [{-half_width, -half_length}, {half_width, -half_length},
         {half_width, half_length}, {-half_width, half_length}],
-      height: 1.1, ambient: {0.008, 0.008, 0.01}, no_terrain: true, no_nav: true
+      height: 1.1
     }
+    AmbientLight: {sky: {231, 231, 255}, ground: {153, 153, 170}, intensity: 0.01}
   }
 
   // The opening in the deck between the hold and the well, always open
   deck_opening {
-    VisPortal: {kind: Hatch, size: {width, length}, normal: {0, 1, 0}}
+    Portal
+    AreaRect: {size: {width, length}, normal: {0, 1, 0}}
   }
 
   // The opening on the coaming and what is round it and over it, which the portal owns, so that
   // the well and the hold see them too while the covers are shut
   opening {
     Position: {0, 1.1, 0}
-    VisPortal: {kind: Hatch, size: {width, length}, normal: {0, 1, 0}, open: seen ? 1.0 : 0.0}
+    Portal
+    AreaRect: {size: {width, length}, normal: {0, 1, 0}}
+    PortalCover: {open: seen ? 1.0 : 0.0}
 
     coaming_port : CargoShipMat_hull {
       Position: {-side, -0.55, 0}

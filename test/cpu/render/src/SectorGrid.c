@@ -45,11 +45,13 @@ static ecs_world_t* ag_world(
         "  Position: {100, 0, 50}\n"
         "  Rotation: {0, 0.4, 0}\n"
         "  room {\n"
-        "    Sector: {shape: [{-3, -2}, {3, -2}, {3, 2}, {-3, 2}], height: 3}\n"
+        "    Sector\n"
+        "    AreaVolume: {shape: [{-3, -2}, {3, -2}, {3, 2}, {-3, 2}], height: 3}\n"
         "  }\n"
         "  door {\n"
         "    Position: {0, 1.2, 2}\n"
-        "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, 1}}\n"
+        "    Portal\n"
+        "    AreaRect: {size: {2, 2.4}, normal: {0, 0, 1}}\n"
         "  }\n"
         "}\n", NULL), 0);
     *ship = ecs_lookup(world, "ship");
@@ -254,7 +256,8 @@ void SectorGrid_sector_edit_regrids(void) {
         "using box.portal\n"
         "ship {\n"
         "  room {\n"
-        "    Sector: {shape: [{-4, -2}, {4, -2}, {4, 2}, {-4, 2}], height: 3}\n"
+        "    Sector\n"
+        "    AreaVolume: {shape: [{-4, -2}, {4, -2}, {4, 2}, {-4, 2}], height: 3}\n"
         "  }\n"
         "}\n", NULL), 0);
     ag_frame(world);

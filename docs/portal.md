@@ -1,9 +1,13 @@
 # Portal
 
 `box.portal` (`BoxPortal`, `include/box/portal.h`) holds the openings between sectors
-(`VisPortal`), occluders and sensors. A view with `CullSettings.portals` draws only what its
+(`Portal`), occluders and sensors. A view with `CullSettings.portals` draws only what its
 camera sees through open portals. The components and their fields are documented in the header;
 this page covers streaming and warps.
+
+`Portal` and `Occluder` are tags over an `AreaRect {size, normal}` (`box.view`), as `Sector` is one
+over an `AreaVolume`. A portal always has `PortalSides`, `PortalLink` and `PortalCover` too;
+`PortalGlass`, `PortalPassThrough` and `PortalSkyOnly` are added to the portals that need them.
 
 The sectors themselves are in `box.view` (`include/box/scene.h`, `src/view`): `Sector`, what owns an
 entity (`InSector`, `SectorOwner`), `PortalActor`, and the sector index (slots, owner codes, the
@@ -24,7 +28,8 @@ the index, the traversal and doors still know the sector.
 ```
 prefab VaultContent { desk : Desk { Position: {20, 0, 5} } }
 vault {
-  Sector: {shape: [{15, 0}, {25, 0}, {25, 10}, {15, 10}], height: 3}
+  Sector
+  AreaVolume: {shape: [{15, 0}, {25, 0}, {25, 10}, {15, 10}], height: 3}
   StreamingSource: {prefab: VaultContent, budget: 32, unload_after: 20}
 }
 ```
@@ -32,12 +37,12 @@ vault {
 The fields are in [streaming.md](streaming.md); a prefab that is not alive makes the sector
 `Failed`. With the `Auto` request it loads and unloads as below.
 
-Give a streamed sector its `shape` and `height`: derived from its floors and walls they vanish when
-those are content, and with them the sector's owner code.
+Give the `AreaVolume` of a streamed sector its `shape` and `height`: derived from its floors and
+walls they vanish when those are content, and with them the sector's owner code.
 
 ### Status
 
-`StreamingStatus {state, progress}` is on every `Sector` and `VisPortal`, read only (RuntimeState).
+`StreamingStatus {state, progress}` is on every `Sector` and `Portal`, read only (RuntimeState).
 States: `Unloaded`, `Loading`, `Loaded`, `Unloading`, `Failed`. A sector without a source is
 `Loaded`. On a portal it is the status of its least loaded side. It changes with an OnSet, so a
 script that reads `this[StreamingStatus]` runs again then (templates react to `this[...]` only, which
@@ -71,7 +76,7 @@ evaluation cannot be resumed, so a file could not honor a per-frame entity budge
 
 ### Portals into a sector that is not Loaded
 
-The index counts such a portal shut whatever `VisPortal.open` says: the traversal does not look
+The index counts such a portal shut whatever `PortalCover.open` says: the traversal does not look
 through it, picking rays and light do not cross it, and an actor crossing its plane does not
 follow it. A door shows its shut panel. A bare opening has no fill: nothing is drawn behind it
 until the sector loads (in the demo, the view's clear color shows through).
@@ -86,20 +91,31 @@ rest on the shell, not on the content.
 ### Doors
 
 `PortalDoor` (`etc/scenes/portal/door.flecs`) does not open while `this[StreamingStatus]` is not
-`Loaded`, as if locked. It does not write `VisPortal.locked`, which stays the lock that scripts
+`Loaded`, as if locked. It does not write its `locked`, which stays the lock that scripts
 such as the doors screen set. `status_lamp: true` adds a lamp over the door: red unloaded or
 failed, amber loading or unloading, green loaded. `test/assets/portal/stream.flecs` shows one.
 
 ## Warps
 
-A warp is two portals linked as one doorway, anywhere in the world: `VisPortal.link` names the
+A warp is two portals linked as one doorway, anywhere in the world: `PortalLink` names the
 other end on one of them, and the other end links back (a conflicting link, a link to itself or
 into another scene is warned about and ignored). In a script, put the link on the end declared
 second: a name declared later does not resolve yet.
 
 ```
-ga { Position: {0, 1.2, 2}; VisPortal: {size: {2, 2.4}, normal: {0, 0, -1}, front: hall} }
-gb { Position: {200, 1.2, 5}; VisPortal: {size: {2, 2.4}, normal: {0, 0, 1}, front: far, link: ga} }
+ga {
+  Position: {0, 1.2, 2}
+  Portal
+  AreaRect: {size: {2, 2.4}, normal: {0, 0, -1}}
+  PortalSides: {front: hall}
+}
+gb {
+  Position: {200, 1.2, 5}
+  Portal
+  AreaRect: {size: {2, 2.4}, normal: {0, 0, 1}}
+  PortalSides: {front: far}
+  PortalLink: {portal: ga}
+}
 ```
 
 ### Sides
@@ -116,16 +132,27 @@ is a demo.
 A portal with the same sector on both sides is no opening: the index skips it, and warns unless
 its `back` is set. What stands in it still belongs to that sector alone. An end that names its own
 front as its back is a dormant warp end, skipped without a warning, and it becomes a warp once a
-portal links to it. Several dormant ends and one gate that names one of them in `link` make a
-dial: setting the gate's `VisPortal.link` at run time rebuilds the index, the end it named before
+portal links to it. Several dormant ends and one gate that names one of them in `PortalLink` make a
+dial: setting the gate's `PortalLink` at run time rebuilds the index, the end it named before
 goes dormant again.
-Give the gate the same `back` as its front, so it is dormant too while its `link` is 0.
+Give the gate the same `back` as its front, so it is dormant too while its link is 0.
 
 ```
-bay_a { VisPortal: {size: {1.1, 2.1}, normal: {0, 0, -1}, front: bay_a_sector, back: bay_a_sector} }
-bay_b { VisPortal: {size: {1.1, 2.1}, normal: {0, 0, -1}, front: bay_b_sector, back: bay_b_sector} }
+bay_a {
+  Portal
+  AreaRect: {size: {1.1, 2.1}, normal: {0, 0, -1}}
+  PortalSides: {front: bay_a_sector, back: bay_a_sector}
+}
+bay_b {
+  Portal
+  AreaRect: {size: {1.1, 2.1}, normal: {0, 0, -1}}
+  PortalSides: {front: bay_b_sector, back: bay_b_sector}
+}
 gate {
-  VisPortal: {size: {1.1, 2.1}, normal: {0, 0, 1}, front: hall, back: hall, link: bay_a}
+  Portal
+  AreaRect: {size: {1.1, 2.1}, normal: {0, 0, 1}}
+  PortalSides: {front: hall, back: hall}
+  PortalLink: {portal: bay_a}
   PortalDoor: {auto_open: true, status_lamp: true}
 }
 ```
@@ -138,42 +165,47 @@ coincident bays of the freighter's container (`portal_bunker/freighter/container
 cargo ship's wheelhouse (`portal_bunker/cargo_ship/deckhouse`), a room that is not streamed, and
 into a town and an orbital dock, worlds apart (below).
 
-To close the gate set its `link` to 0 (in a script, from an `entity` prop that holds 0, as a number
-does not convert): it is dormant again, so a `PortalDoor` on it shuts, its lamp red, and its screen
-goes dark. The far sector then unloads after its `unload_after`; `request: Release`
-([streaming.md](streaming.md)) unloads it as soon as nothing wants it, never under an actor in it or
+To close the gate set its `PortalLink.portal` to 0 (in a script, from an `entity` prop that holds 0,
+as a number does not convert): it is dormant again, so a `PortalDoor` on it shuts, its lamp
+red, and its screen goes dark. The far sector then unloads after its `unload_after`;
+`request: Release` ([streaming.md](streaming.md)) unloads it as soon as nothing wants it, never under an actor in it or
 while another opening shows it. The dial screen's CLOSE does both, and its DIAL takes a release back.
-Both first hold the door shut with `VisPortal.locked` and wait until `open` is 0, so the gate never
+Both first hold the door shut with `PortalDoor.locked` and wait until `open` is 0, so the gate never
 switches or unloads its far sector in sight.
 
 Coincident destinations can share one door out of them: a plain portal whose `back` is the room
 outside and whose `front` follows the dial. The dial screen takes a door per destination
-(`doors`, 0 for none) and sets that portal's `VisPortal.front` to the dialed sector, which rebuilds
-the index like a new `link`. The bays leave by one `PortalDoor` into the freighter's hold, so there
+(`doors`, 0 for none) and sets that portal's `PortalSides.front` to the dialed sector, which rebuilds
+the index like a new link. The bays leave by one `PortalDoor` into the freighter's hold, so there
 is one panel, not one per bay; the wheelhouse has none, and dialing it leaves the door as it was.
 
 ### A world apart
 
-A destination may be a world of its own where another already stands: a sector with `Sector.apart`.
+A destination may be a world of its own where another already stands: a sector with `SectorApart`.
 The point lookup (`box_view_sector_at`, and the sector found where an actor, a view, a light or a
 picking ray stands) never finds it, so nothing walks, falls or flies into it, and an actor in it
 stays in it wherever it goes, past its outline too: it is entered and left only through its portals
 and warps, and for streaming an actor in it occupies only it.
 
 The sky shows over it as over the outdoors and the scene's ambient lights it. Under the scene's sun
-its `sun` is unshadowed, and what it owns casts no sun shadow in any view of the outdoors, so it
-never shades the place it shares. To give it a sun and a sky of its own, see below. Particles, like
-shapes, draw only in the views that see the sector of their emitter, and the water and ladders a
-walker finds are, like what it collides with, those its sector admits.
+its `SectorLight.sun` is unshadowed, and what it owns casts no sun shadow in any view of the
+outdoors, so it never shades the place it shares. To give it a sun and a sky of its own, see below.
+Particles, like shapes, draw only in the views that see the sector of their emitter, and the water
+and ladders a walker finds are, like what it collides with, those its sector admits.
 
 ```
 town_world {
-  Sector: {shape: [{-60, -60}, {60, -60}, {60, 60}, {-60, 60}], height: 60, sun: 1, apart: true}
+  Sector
+  AreaVolume: {shape: [{-60, -60}, {60, -60}, {60, 60}, {-60, 60}], height: 60}
+  SectorLight: {sun: 1}
+  SectorApart
   StreamingSource: {file: "etc/scenes/portal_bunker/worlds/town_content.flecs", unload_after: 10}
   meadow { Position: {0, 0.74, 0}; Box: {120, 0.4, 120} }
   warp {
     Position: {0, 2.09, 24}
-    VisPortal: {size: {2.2, 2.2}, normal: {0, 0, 1}, front: town_world, back: town_world}
+    Portal
+    AreaRect: {size: {2.2, 2.2}, normal: {0, 0, 1}}
+    PortalSides: {front: town_world, back: town_world}
   }
 }
 ```
@@ -208,7 +240,10 @@ its fields start at 0: set `enabled` and `depth_prepass`.
 ```
 cosmos_stars { EnvironmentImage: {path: "etc/scenes/spaceship/assets/starfield.hdr"} }
 cosmos {
-  Sector: {shape: [{-150, -140}, {150, -140}, {150, 150}, {-150, 150}], height: 90, sun: 1, apart: true}
+  Sector
+  AreaVolume: {shape: [{-150, -140}, {150, -140}, {150, 150}, {-150, 150}], height: 90}
+  SectorLight: {sun: 1}
+  SectorApart
   LightSettings: {
     enabled: true, depth_prepass: true,
     environment: {source: cosmos_stars, intensity: 0.035, background: true}
@@ -267,8 +302,8 @@ the floor `box.spatial.Ignore`, or the walker bumps into them.
 A `PointLight` or `SpotLight` that reaches the front of an open warp, from its own sector or through
 one open portal of it, shines out of the other end: it lights there what the opening lets through,
 from where `T` takes it. So does the sun of the place a warp leads from: the `DirectionalLight` the
-apart sector owns, else the outdoors' sun, and none where the `sun` of an apart sector is 0. As
-between plain portals, light passes two openings in a row at most, the warp counted.
+apart sector owns, else the outdoors' sun, and none where the `SectorLight.sun` of an apart
+sector is 0. As between plain portals, light passes two openings in a row at most, the warp counted.
 
 With `ShadowSettings.enabled` and `Scene.punctual_shadows` what comes through casts shadows, of what
 stands on either side: a lamp when it has `shadows`, the sun always. Such a light takes two of the 64

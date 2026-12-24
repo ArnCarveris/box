@@ -16,12 +16,14 @@ using box.world
 terrain_sector_window {
   room {
     Position: {0, -4, 0}
-    Sector: {shape: [{-2, -2}, {2, -2}, {2, 2}, {-2, 2}], height: 6}
+    Sector
+    AreaVolume: {shape: [{-2, -2}, {2, -2}, {2, 2}, {-2, 2}], height: 6}
   }
 
   window {
     Position: {0, 1, 2}
-    VisPortal: {kind: Window, size: {3, 1.6}, normal: {0, 0, 1}}
+    Portal
+    AreaRect: {size: {3, 1.6}, normal: {0, 0, 1}}
   }
 
   block {

@@ -299,15 +299,17 @@ static const char *portal_mover_test_ship =
     "  Position: {0, 0, 0}\n"
     "  Rotation: {0, 0, 0}\n"
     "  DynamicTransform\n"
-    "  hold { Sector: {shape: [{-5, 0}, {5, 0}, {5, 40}, {-5, 40}], height: 7} }\n"
+    "  hold { Sector; AreaVolume: {shape: [{-5, 0}, {5, 0}, {5, 40}, {-5, 40}], height: 7} }\n"
     "  hatch {\n"
     "    Position: {0, 7, 15}\n"
-    "    VisPortal: {kind: Hatch, size: {6, 14}, normal: {0, 1, 0}}\n"
+    "    Portal\n"
+    "    AreaRect: {size: {6, 14}, normal: {0, 1, 0}}\n"
     "    cover { Position: {0, 0, 0} }\n"
     "  }\n"
     "  door {\n"
     "    Position: {5, 1.2, 38}\n"
-    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {1, 0, 0}}\n"
+    "    Portal\n"
+    "    AreaRect: {size: {2, 2.4}, normal: {1, 0, 0}}\n"
     "  }\n"
     "}\n";
 
@@ -377,7 +379,7 @@ void PortalMover_built_leaning(void) {
         ecs_progress(world, 0.1f);
 
         if (i < 4) {
-            ecs_modified(world, hold, Sector);
+            ecs_modified(world, hold, AreaVolume);
         }
 
         const box_portal_index_t *index = box_portal_index(world);

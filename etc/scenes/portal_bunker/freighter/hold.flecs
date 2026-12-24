@@ -11,11 +11,9 @@ using box.light
 template ShipHoldInterior : ConstructionPart {
   Position: {0, -2, 0}
 
-  Sector: {
-    ambient: {0.01, 0.011, 0.012},
-    no_terrain: true,
-    no_nav: true
-  }
+  Sector
+  AreaVolume: {}
+  AmbientLight: {sky: {235, 245, 255}, ground: {156, 163, 170}, intensity: 0.012}
 
   // Walls, floor and ceiling, facing into the room
   wall_1 : BunkerMat_hullpaint { Position: {55, 4.7, 7.1}; Quad: {10, 4.6} }
@@ -50,7 +48,7 @@ template ShipHoldInterior : ConstructionPart {
 }
 
 // The cargo hold's outside: the deck over it round the cargo hatch, which the outdoors owns,
-// and the hatch, a VisPortal that owns itself. The room holds it beside its interior, not in it
+// and the hatch, a Portal that owns itself. The room holds it beside its interior, not in it
 template ShipHoldExterior : ConstructionPart {
   ship_hold_roof_1_xp : BunkerMat_shipdeck { Position: {60, 5.1, 11}; Rotation: {0, 1.5708, 0}; Quad: {8, 0.2} }
   ship_hold_roof_1_xn : BunkerMat_shipdeck { Position: {50, 5.1, 11}; Rotation: {0, -1.5708, 0}; Quad: {8, 0.2} }
@@ -75,7 +73,8 @@ template ShipHoldExterior : ConstructionPart {
   // The opening, with its frames as children in its space
   p_cargo_hatch {
     Position: {55, 5, 22}
-    VisPortal: {kind: Hatch, size: {6, 14}, normal: {0, 1, 0}}
+    Portal
+    AreaRect: {size: {6, 14}, normal: {0, 1, 0}}
     PortalDoor: {
       auto_open: true,
       slide: Down,

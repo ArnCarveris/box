@@ -760,14 +760,21 @@ void Effect_skip_unseen_through_warp(void) {
         "using box.transform\n"
         "using box.view\n"
         "using box.portal\n"
-        "near { Sector: {shape: [{-9, -9}, {9, -9}, {9, 19}, {-9, 19}], height: 9}\n"
+        "near { Sector; AreaVolume: {shape: [{-9, -9}, {9, -9}, {9, 19}, {-9, 19}], height: 9}\n"
         "  Position: {0, -4, 0} }\n"
-        "far { Sector: {shape: [{991, -9}, {1009, -9}, {1009, 19}, {991, 19}], height: 9}\n"
+        "far {\n"
+        "  Sector\n"
+        "  AreaVolume: {shape: [{991, -9}, {1009, -9}, {1009, 19}, {991, 19}], height: 9}\n"
         "  Position: {0, -4, 0} }\n"
         "here { Position: {0, 0, 5}\n"
-        "  VisPortal: {kind: Door, size: {4, 4}, normal: {0, 0, -1}, front: near} }\n"
+        "  Portal\n"
+        "  AreaRect: {size: {4, 4}, normal: {0, 0, -1}}\n"
+        "  PortalSides: {front: near} }\n"
         "there { Position: {1000, 0, 5}\n"
-        "  VisPortal: {kind: Door, size: {4, 4}, normal: {0, 0, 1}, front: far, link: here} }\n",
+        "  Portal\n"
+        "  AreaRect: {size: {4, 4}, normal: {0, 0, 1}}\n"
+        "  PortalSides: {front: far}\n"
+        "  PortalLink: {portal: here} }\n",
         NULL), 0);
     settings_set(world, (ParticleSettings){
         .effect_max = 1, .effect_overflow = EffectSkip });

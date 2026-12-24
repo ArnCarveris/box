@@ -4,6 +4,7 @@ using box.view
 using box.portal
 using box.geometry
 using box.material
+using box.light
 
 // The generator room off the basement hall: the two units of the island's power (the bunker's grid)
 // with their screens (BunkerGeneratorScreens below). Positions are in the bunker's space, moved to
@@ -11,10 +12,9 @@ using box.material
 template BunkerGeneratorInterior : ConstructionPart {
   Position: {0, -4, 0}
 
-  Sector: {
-    ambient: {0.012, 0.008, 0.006},
-    hub: {-8, 1.8, 7}
-  }
+  Sector
+  AreaVolume: {}
+  AmbientLight: {sky: {255, 213, 188}, ground: {170, 141, 124}, intensity: 0.012}
 
   // Walls, floor and ceiling, facing into the room
   wall_1 : BunkerMat_panel { Position: {-8, 1.75, 6.1}; Quad: {12, 3.5} }

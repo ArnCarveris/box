@@ -16,7 +16,7 @@
 const SECTOR_BLOCK: u32 = 4096u;
 
 // vec4 of the record of a sector, BOX_PORTAL_SHADE_RECORD.
-const SECTOR_RECORD: u32 = 3u;
+const SECTOR_RECORD: u32 = 4u;
 
 // vec4 of a light through portals, BOX_PORTAL_SHADE_THROUGH.
 const SECTOR_THROUGH: u32 = 8u;
@@ -170,7 +170,8 @@ fn ambient_sector(dir: vec3f, scene: vec3f) -> vec3f {
         return scene;
     }
 
-    return sector_block[fragment_record].rgb * (0.7 + 0.3 * dir.y);
+    return mix(sector_block[fragment_record + 3u].rgb, sector_block[fragment_record].rgb,
+        dir.y * 0.5 + 0.5);
 }
 
 // Whether a point or spot light of the clusters lights the fragment directly: a light outside

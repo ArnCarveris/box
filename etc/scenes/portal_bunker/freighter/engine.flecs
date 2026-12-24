@@ -12,12 +12,10 @@ using box.light
 template ShipEngineInterior : ConstructionPart {
   Position: {0, -2, 0}
 
-  Sector: {
-    ambient: {0.012, 0.01, 0.008},
-    fog: {0.05, 0.04, 0.03, 0.03},
-    no_terrain: true,
-    no_nav: true
-  }
+  Sector
+  AreaVolume: {}
+  AmbientLight: {sky: {255, 235, 213}, ground: {170, 156, 141}, intensity: 0.012}
+  SectorFog: {color: {0.05, 0.04, 0.03}, density: 0.03}
 
   // Walls, floor and ceiling, facing into the room
   wall_1 : BunkerMat_steel { Position: {55, 3.5, -5.9}; Quad: {10, 7} }
@@ -57,7 +55,7 @@ template ShipEngineInterior : ConstructionPart {
 }
 
 // The engine room's outside: the deck over it round the crew deck, which the outdoors owns
-// (no room above it), and the bulkhead door to the hold, a VisPortal that owns itself. The
+// (no room above it), and the bulkhead door to the hold, a Portal that owns itself. The
 // room holds it beside its interior, not in it
 template ShipEngineExterior : ConstructionPart {
   ship_engine_roof_1_xp : BunkerMat_shipdeck { Position: {60, 5, -5.5}; Rotation: {0, 1.5708, 0}; Quad: {1, 0.02} }
@@ -83,7 +81,8 @@ template ShipEngineExterior : ConstructionPart {
   // The opening, with its frames as children in its space
   p_ship_bulkhead {
     Position: {55, -0.8, 7}
-    VisPortal: {kind: Door, size: {1.6, 2.4}, normal: {0, 0, 1}}
+    Portal
+    AreaRect: {size: {1.6, 2.4}, normal: {0, 0, 1}}
     PortalDoor: {auto_open: true, style: "Ship", material: BunkerMat_shipdoor}
 
     p_ship_bulkhead_frame_1 : BunkerMat_frame { Position: {-0.855, 0, 0}; Box: {0.13, 2.4, 0.3} }

@@ -1,7 +1,7 @@
 /**
  * @file PortalDoor.c
  * @brief Doors of a portal world: the PortalDoor template of test/assets/portal/door.flecs shuts
- * its portal (VisPortal.open 0) while shut, opens when asked or for an actor near it, slides its
+ * its portal (PortalCover.open 0) while shut, opens when asked or for an actor near it, slides its
  * panel along the plane of the portal and writes the open state of the portal as it moves.
  *
  * The door is the one of test/assets/portal/rooms.flecs, on the portal between the store and the
@@ -30,13 +30,13 @@ static void portal_door_run(
  *
  * @param world The world
  * @param portal The portal
- * @return VisPortal.open
+ * @return PortalCover.open
  */
 static float portal_door_open(
     ecs_world_t *world,
     ecs_entity_t portal)
 {
-    return ecs_get(world, portal, VisPortal)->open;
+    return ecs_get(world, portal, PortalCover)->open;
 }
 
 void PortalDoor_starts_shut(void) {
@@ -158,8 +158,8 @@ void PortalDoor_open_state_without_door(void) {
     portal_test_traverse(world, &vis, 0, 1.5f, 5, PORTAL_TEST_EAST);
     test_assert(portal_test_entries(&vis, store) > 0);
 
-    ecs_get_mut(world, portal, VisPortal)->open = 0;
-    ecs_modified(world, portal, VisPortal);
+    ecs_get_mut(world, portal, PortalCover)->open = 0;
+    ecs_modified(world, portal, PortalCover);
     portal_test_traverse(world, &vis, 0, 1.5f, 5, PORTAL_TEST_EAST);
     test_int(portal_test_entries(&vis, store), 0);
 
@@ -214,14 +214,12 @@ void PortalDoor_locked_stays_shut(void) {
     ecs_world_t *world = portal_test_world();
     ecs_entity_t portal = ecs_lookup(world, "rooms.store_vault");
 
-    ecs_get_mut(world, portal, VisPortal)->locked = true;
-    ecs_modified(world, portal, VisPortal);
+    portal_test_door_set(world, portal, "locked", 1);
     portal_test_door_set(world, portal, "open", 1);
     portal_door_run(world, 12);
     test_flt(portal_door_open(world, portal), 0);
 
-    ecs_get_mut(world, portal, VisPortal)->locked = false;
-    ecs_modified(world, portal, VisPortal);
+    portal_test_door_set(world, portal, "locked", 0);
     portal_door_run(world, 12);
     test_flt(portal_door_open(world, portal), 1);
 
@@ -239,7 +237,7 @@ void PortalDoor_slides_down_with_lift(void) {
     portal_test_door_set(world, portal, "open", 1);
     portal_door_run(world, 12);
 
-    test_int(ecs_get(world, portal, VisPortal)->slide, PortalSlideDown);
+    test_int(ecs_get(world, portal, PortalCover)->slide, PortalSlideDown);
     p = ecs_get(world, panel, Position);
     test_flt(p->x, 0);
     test_flt(p->y, -2.4f * 0.97f);

@@ -16,7 +16,7 @@
 #include "lights.h"
 #include "packet_light.h"
 #include "packet_probe.h"
-#include "../portal/portal.h"
+#include "../portal/shading.h"
 #include <float.h>
 #include <math.h>
 #include <string.h>
@@ -56,8 +56,8 @@ struct box_bake_sector_t {
     ecs_vec_t lights;       /**< box_bake_sector_light_t of this frame */
     ecs_vec_t known;        /**< box_bake_sector_light_t the probes were baked with */
     bool known_set;         /**< known holds the lights of a frame */
-    float ambient[3];       /**< Sector.ambient of this frame */
-    float known_ambient[3]; /**< Sector.ambient the probes were baked with */
+    vec3 ambient[2];        /**< AmbientLight of the sector of this frame: sky, ground */
+    vec3 known_ambient[2];  /**< The ambient the probes were baked with */
     ecs_vec_t outline;      /**< vec2, corners of the outline in x and z of the grid frame */
     float floor;            /**< Lowest y of the sector in the grid frame */
     float top;              /**< Highest y of the sector in the grid frame */
@@ -288,9 +288,9 @@ static bool box_bake_sector_outline(
     vec3 out_max)
 {
     box_bake_sector_t *a = v->sector_data;
-    const Sector *sector = ecs_get(world, v->sector, Sector);
-    int32_t i, count = sector ? ecs_vec_count(&sector->shape) : 0;
-    const vec2 *shape = sector ? ecs_vec_first_t(&sector->shape, vec2) : NULL;
+    const AreaVolume *volume = ecs_get(world, v->sector, AreaVolume);
+    int32_t i, count = volume ? ecs_vec_count(&volume->shape) : 0;
+    const vec2 *shape = volume ? ecs_vec_first_t(&volume->shape, vec2) : NULL;
     float floor = FLT_MAX, top = -FLT_MAX;
     bool result = count != ecs_vec_count(&a->outline);
     mat4 rel;
@@ -309,7 +309,7 @@ static bool box_bake_sector_outline(
     for (i = 0; i < count; i ++) {
         vec3 low, high;
         glm_mat4_mulv3(rel, (vec3){ shape[i][0], 0, shape[i][1] }, 1.0f, low);
-        glm_mat4_mulv3(rel, (vec3){ shape[i][0], sector->height, shape[i][1] }, 1.0f, high);
+        glm_mat4_mulv3(rel, (vec3){ shape[i][0], volume->height, shape[i][1] }, 1.0f, high);
         result |= pts[i][0] != low[0] || pts[i][1] != low[2];
         pts[i][0] = low[0];
         pts[i][1] = low[2];
@@ -512,7 +512,7 @@ static void box_bake_sector_grid_point(
 }
 
 /** Collect the lights a sector grid is captured with from the capture lights of its scene: the
- * point and spot lights its mover carries, and the ambient of the sector as an even sky.
+ * point and spot lights its mover carries, and the ambient of the sector.
  *
  * @param world The world
  * @param b The state
@@ -529,7 +529,6 @@ static void box_bake_sector_capture_lights(
 {
     box_bake_sector_t *a = v->sector_data;
     box_render_lights_t *l = ECS_CONST_CAST(box_render_lights_t*, b->lights_state);
-    const Sector *sector = ecs_get(world, v->sector, Sector);
     box_bake_lights_t scene;
     box_render_view_lights_t first, later;
     int32_t i, k;
@@ -575,15 +574,11 @@ static void box_bake_sector_capture_lights(
         }
     }
 
-    glm_vec3_zero(a->ambient);
-    if (sector) {
-        glm_vec3_copy(ECS_CONST_CAST(float*, sector->ambient), a->ambient);
-    }
-
+    box_portal_shade_ambient(world, v->sector, a->ambient[0], a->ambient[1]);
     ecs_os_memset_t(&first, 0, box_render_view_lights_t);
     first.enabled = true;
-    glm_vec3_copy(a->ambient, first.ambient_sky);
-    glm_vec3_copy(a->ambient, first.ambient_ground);
+    glm_vec3_copy(a->ambient[0], first.ambient_sky);
+    glm_vec3_copy(a->ambient[1], first.ambient_ground);
     later = first;
     box_lights_list_view(&a->lists[BOX_BAKE_SECTOR_FIRST], &first);
     box_lights_list_view(&a->lists[BOX_BAKE_SECTOR_LATER], &later);
@@ -771,7 +766,7 @@ void box_bake_sector_lights(
             box_bake_sector_light_t, count);
     }
 
-    glm_vec3_copy(a->ambient, a->known_ambient);
+    ecs_os_memcpy(a->known_ambient, a->ambient, ECS_SIZEOF(a->ambient));
     a->known_set = true;
 done:
     return;

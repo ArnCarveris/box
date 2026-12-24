@@ -21,37 +21,47 @@ using box.portal
 
 lit {
   hall {
-    Sector: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3,
-      ambient: {0.02, 0.03, 0.04}, fog: {0.3, 0.4, 0.5, 0.05}}
+    Sector
+    AreaVolume: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3}
+    AmbientLight: {sky: {188, 225, 255}, ground: {124, 149, 170}, intensity: 0.04}
+    SectorFog: {color: {0.3, 0.4, 0.5}, density: 0.05}
   }
   store {
-    Sector: {shape: [{5, 0}, {15, 0}, {15, 10}, {5, 10}], height: 3,
-      ambient: {0.01, 0.01, 0.01}, sun: 0.25}
+    Sector
+    AreaVolume: {shape: [{5, 0}, {15, 0}, {15, 10}, {5, 10}], height: 3}
+    AmbientLight: {sky: {255, 255, 255}, ground: {170, 170, 170}, intensity: 0.01}
+    SectorLight: {sun: 0.25}
   }
   vault {
-    Sector: {shape: [{15, 0}, {25, 0}, {25, 10}, {15, 10}], height: 3,
-      fog: {0.1, 0.1, 0.1, 0.2}}
+    Sector
+    AreaVolume: {shape: [{15, 0}, {25, 0}, {25, 10}, {15, 10}], height: 3}
+    SectorFog: {color: {0.1, 0.1, 0.1}, density: 0.2}
   }
   side {
-    Sector: {shape: [{-5, 10}, {5, 10}, {5, 20}, {-5, 20}], height: 3}
+    Sector
+    AreaVolume: {shape: [{-5, 10}, {5, 10}, {5, 20}, {-5, 20}], height: 3}
   }
 
   entry {
     Position: {0, 1.2, 0}
-    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, -1}}
+    Portal
+    AreaRect: {size: {2, 2.4}, normal: {0, 0, -1}}
   }
   hall_store {
     Position: {5, 1.2, 5}
-    VisPortal: {kind: Door, size: {2, 2.4}, normal: {1, 0, 0}}
+    Portal
+    AreaRect: {size: {2, 2.4}, normal: {1, 0, 0}}
   }
   hall_side {
     Position: {0, 1.5, 10}
-    VisPortal: {kind: Window, size: {2, 1}, normal: {0, 0, 1}, glass: true,
-      glass_tint: {1, 0, 0, 0.5}}
+    Portal
+    AreaRect: {size: {2, 1}, normal: {0, 0, 1}}
+    PortalGlass: {tint: {1, 0, 0, 0.5}}
   }
   store_vault {
     Position: {15, 1.2, 5}
-    VisPortal: {kind: Door, size: {2, 2.4}, normal: {1, 0, 0}}
+    Portal
+    AreaRect: {size: {2, 2.4}, normal: {1, 0, 0}}
     PortalDoor: {style: "Ship"}
   }
 

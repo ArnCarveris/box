@@ -1,6 +1,6 @@
 /**
  * @file PortalWarp.c
- * @brief Tests of warps: two portals linked as one doorway (VisPortal.link), the transform of the
+ * @brief Tests of warps: two portals linked as one doorway (PortalLink), the transform of the
  * pair, actors and bodies that pass it, a far end that is not loaded and an end that moves.
  *
  * Seen from above, x to the right and z up. The gate stands in the north wall of near, its
@@ -25,9 +25,10 @@ static const char *warp_test_rooms =
     "using box.streaming\n"
     "warping {\n"
     "  prefab FarContent { bench { Position: {1005, 0.5, 5} } }\n"
-    "  near { Sector: {shape: [{0, 0}, {10, 0}, {10, 10}, {0, 10}], height: 3} }\n"
+    "  near { Sector; AreaVolume: {shape: [{0, 0}, {10, 0}, {10, 10}, {0, 10}], height: 3} }\n"
     "  far {\n"
-    "    Sector: {shape: [{1000, 0}, {1010, 0}, {1010, 10}, {1000, 10}], height: 3}\n"
+    "    Sector\n"
+    "    AreaVolume: {shape: [{1000, 0}, {1010, 0}, {1010, 10}, {1000, 10}], height: 3}\n"
     "    StreamingSource: {prefab: FarContent, request: Load}\n"
     "  }\n"
     "  ship {\n"
@@ -35,12 +36,17 @@ static const char *warp_test_rooms =
     "    DynamicTransform\n"
     "    exit {\n"
     "      Position: {0, 1.2, 0}\n"
-    "      VisPortal: {kind: Door, size: {2, 2.4}, normal: {1, 0, 0}, front: far}\n"
+    "      Portal\n"
+    "      AreaRect: {size: {2, 2.4}, normal: {1, 0, 0}}\n"
+    "      PortalSides: {front: far}\n"
     "    }\n"
     "  }\n"
     "  gate {\n"
     "    Position: {5, 1.2, 10}\n"
-    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, 1}, front: near, link: ship.exit}\n"
+    "    Portal\n"
+    "    AreaRect: {size: {2, 2.4}, normal: {0, 0, 1}}\n"
+    "    PortalSides: {front: near}\n"
+    "    PortalLink: {portal: ship.exit}\n"
     "  }\n"
     "}\n";
 
@@ -70,7 +76,7 @@ static ecs_world_t* warp_test_world(void)
 /** Get the portal of the index of an entity.
  *
  * @param world The world
- * @param path Path of the entity with the VisPortal
+ * @param path Path of the entity with the Portal
  * @return The portal
  */
 static const box_portal_portal_t* warp_test_portal(
@@ -182,7 +188,7 @@ void PortalWarp_link_inferred(void) {
     int32_t far = portal_test_sector(world, "warping.far");
 
     // Only the gate names its link: the exit links back
-    test_int(ecs_get(world, ecs_lookup(world, "warping.ship.exit"), VisPortal)->link, 0);
+    test_int(ecs_get(world, ecs_lookup(world, "warping.ship.exit"), PortalLink)->portal, 0);
     test_int(gate->link, box_portal_index_portal(index, exit->entity));
     test_int(exit->link, box_portal_index_portal(index, gate->entity));
 
@@ -385,12 +391,14 @@ void PortalWarp_dormant_end(void) {
     // An end in far that names far as its back too: dormant, skipped, no warning
     test_int(ecs_script_run(world, "spare",
         "using box.transform\n"
+        "using box.view\n"
         "using box.portal\n"
         "warping {\n"
         "  spare {\n"
         "    Position: {1000, 1.2, 5}\n"
-        "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {-1, 0, 0}, front: warping.far,\n"
-        "      back: warping.far}\n"
+        "    Portal\n"
+        "    AreaRect: {size: {2, 2.4}, normal: {-1, 0, 0}}\n"
+        "    PortalSides: {front: warping.far, back: warping.far}\n"
         "  }\n"
         "}\n", NULL), 0);
     spare = ecs_lookup(world, "warping.spare");
@@ -399,8 +407,8 @@ void PortalWarp_dormant_end(void) {
     test_assert(box_portal_index_portal(index, spare) < 0);
 
     // Dialed: the gate links to it, it links back and the exit is no warp
-    ecs_ensure(world, gate, VisPortal)->link = spare;
-    ecs_modified(world, gate, VisPortal);
+    ecs_ensure(world, gate, PortalLink)->portal = spare;
+    ecs_modified(world, gate, PortalLink);
     ecs_progress(world, 0.1f);
     index = box_portal_index(world);
     test_int(warp_test_portal(world, "warping.spare")->link,
@@ -411,8 +419,8 @@ void PortalWarp_dormant_end(void) {
         warp_test_portal(world, "warping.ship.exit")->link < 0);
 
     // Dialed back to the exit: the spare end is dormant again
-    ecs_ensure(world, gate, VisPortal)->link = exit;
-    ecs_modified(world, gate, VisPortal);
+    ecs_ensure(world, gate, PortalLink)->portal = exit;
+    ecs_modified(world, gate, PortalLink);
     ecs_progress(world, 0.1f);
     index = box_portal_index(world);
     test_assert(box_portal_index_portal(index, spare) < 0);
@@ -429,40 +437,49 @@ static const char *walk_test_rooms =
     "using box.view\n"
     "using box.portal\n"
     "row {\n"
-    "  near { Sector: {shape: [{0, 0}, {10, 0}, {10, 10}, {0, 10}], height: 3} }\n"
-    "  far { Sector: {shape: [{0, 10}, {10, 10}, {10, 20}, {0, 20}], height: 3} }\n"
-    "  deep { Sector: {shape: [{0, 20}, {10, 20}, {10, 30}, {0, 30}], height: 3} }\n"
+    "  near { Sector; AreaVolume: {shape: [{0, 0}, {10, 0}, {10, 10}, {0, 10}], height: 3} }\n"
+    "  far { Sector; AreaVolume: {shape: [{0, 10}, {10, 10}, {10, 20}, {0, 20}], height: 3} }\n"
+    "  deep { Sector; AreaVolume: {shape: [{0, 20}, {10, 20}, {10, 30}, {0, 30}], height: 3} }\n"
     "  door {\n"
     "    Position: {5, 1.2, 20}\n"
-    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, 1}, front: far, back: deep}\n"
+    "    Portal\n"
+    "    AreaRect: {size: {2, 2.4}, normal: {0, 0, 1}}\n"
+    "    PortalSides: {front: far, back: deep}\n"
     "  }\n"
     "}\n";
 
 /** The opening of the rooms as a warp whose ends stand at one place, face to face */
 static const char *walk_test_warp =
     "using box.transform\n"
+    "using box.view\n"
     "using box.portal\n"
     "row {\n"
     "  exit {\n"
     "    Position: {5, 1.2, 10}\n"
-    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, -1}, front: row.far}\n"
+    "    Portal\n"
+    "    AreaRect: {size: {2, 2.4}, normal: {0, 0, -1}}\n"
+    "    PortalSides: {front: row.far}\n"
     "  }\n"
     "  gate {\n"
     "    Position: {5, 1.2, 10}\n"
-    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, 1}, front: row.near,\n"
-    "      link: row.exit}\n"
+    "    Portal\n"
+    "    AreaRect: {size: {2, 2.4}, normal: {0, 0, 1}}\n"
+    "    PortalSides: {front: row.near}\n"
+    "    PortalLink: {portal: row.exit}\n"
     "  }\n"
     "}\n";
 
 /** The opening of the rooms as a plain portal */
 static const char *walk_test_plain =
     "using box.transform\n"
+    "using box.view\n"
     "using box.portal\n"
     "row {\n"
     "  gate {\n"
     "    Position: {5, 1.2, 10}\n"
-    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, 1}, front: row.near,\n"
-    "      back: row.far}\n"
+    "    Portal\n"
+    "    AreaRect: {size: {2, 2.4}, normal: {0, 0, 1}}\n"
+    "    PortalSides: {front: row.near, back: row.far}\n"
     "  }\n"
     "}\n";
 
@@ -661,7 +678,8 @@ void PortalWarp_walk_occluders_by_side(void) {
 
     // Where the door of far stands, but of near: it hides nothing beyond the warp
     ecs_set(world, wall, Position, {5, 1.5f, 17});
-    ecs_set(world, wall, VisOccluder, { .size = {8, 6}, .normal = {0, 0, 1} });
+    ecs_add_id(world, wall, Occluder);
+    ecs_set(world, wall, AreaRect, { .size = {8, 6}, .normal = {0, 0, 1} });
     ecs_add_pair(world, wall, InSector, ecs_lookup(world, "row.near"));
     ecs_progress(world, 0.1f);
     box_portal_traverse(box_portal_index(world), 0, &camera, &vis);
@@ -671,7 +689,7 @@ void PortalWarp_walk_occluders_by_side(void) {
 
     // Of far it hides the door
     ecs_add_pair(world, wall, InSector, ecs_lookup(world, "row.far"));
-    ecs_modified(world, wall, VisOccluder);
+    ecs_modified(world, wall, AreaRect);
     ecs_progress(world, 0.1f);
     box_portal_traverse(box_portal_index(world), 0, &camera, &vis);
     test_assert(box_portal_traverse_warp(box_portal_index(world), 0, &camera,
@@ -699,16 +717,21 @@ void PortalWarp_walk_limit(void) {
     // The far wall of far leads back into near, so the rooms repeat without end
     test_int(ecs_script_run(world, "loop",
         "using box.transform\n"
+        "using box.view\n"
         "using box.portal\n"
         "row {\n"
         "  start {\n"
         "    Position: {2, 1.2, 0}\n"
-        "    VisPortal: {kind: Door, size: {3, 2.4}, normal: {0, 0, -1}, front: row.near}\n"
+        "    Portal\n"
+        "    AreaRect: {size: {3, 2.4}, normal: {0, 0, -1}}\n"
+        "    PortalSides: {front: row.near}\n"
         "  }\n"
         "  end {\n"
         "    Position: {2, 1.2, 20}\n"
-        "    VisPortal: {kind: Door, size: {3, 2.4}, normal: {0, 0, 1}, front: row.far,\n"
-        "      link: row.start}\n"
+        "    Portal\n"
+        "    AreaRect: {size: {3, 2.4}, normal: {0, 0, 1}}\n"
+        "    PortalSides: {front: row.far}\n"
+        "    PortalLink: {portal: row.start}\n"
         "  }\n"
         "}\n", NULL), 0);
     ecs_progress(world, 0.1f);

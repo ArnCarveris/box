@@ -203,7 +203,7 @@ static void box_portal_shape_walls(
             ecs_entity_t e = it.entities[i];
             mat4 local, child;
 
-            if (ecs_has(world, e, Sector)) {
+            if (ecs_has_id(world, e, Sector)) {
                 continue;
             }
 
@@ -595,13 +595,13 @@ static void box_portal_shape_warn(
  *
  * @param world The world
  * @param e The sector
- * @param sector Its Sector
+ * @param volume Its AreaVolume
  * @return Whether it got a height
  */
 static bool box_portal_shape_height(
     const ecs_world_t *world,
     ecs_entity_t e,
-    Sector *sector)
+    AreaVolume *volume)
 {
     float top = 0;
     mat4 m = GLM_MAT4_IDENTITY_INIT;
@@ -609,7 +609,7 @@ static bool box_portal_shape_height(
     box_portal_shape_walls(world, e, m, &top);
 
     if (top > 0) {
-        sector->height = top;
+        volume->height = top;
     }
 
     return top > 0;
@@ -624,22 +624,22 @@ static void BoxPortalSectorShapes(
     ecs_iter_t *it)
 {
     box_portal_shapes_t *shapes = it->ctx;
-    Sector *sectors = ecs_field(it, Sector, 0);
+    AreaVolume *volumes = ecs_field(it, AreaVolume, 0);
     ecs_vec_t rects;
     int32_t i, k;
 
     ecs_vec_init_t(NULL, &rects, box_portal_rect_t, 0);
 
     for (i = 0; i < it->count; i ++) {
-        Sector *sector = &sectors[i];
+        AreaVolume *volume = &volumes[i];
         ecs_entity_t e = it->entities[i];
         bool straight = true;
 
-        if (sector->height <= 0 && box_portal_shape_height(it->world, e, sector)) {
-            ecs_modified(it->world, e, Sector);
+        if (volume->height <= 0 && box_portal_shape_height(it->world, e, volume)) {
+            ecs_modified(it->world, e, AreaVolume);
         }
 
-        if (ecs_vec_count(&sector->shape)) {
+        if (ecs_vec_count(&volume->shape)) {
             continue;
         }
 
@@ -659,10 +659,10 @@ static void BoxPortalSectorShapes(
 
         if (!straight) {
             box_portal_shape_warn(it->world, shapes, e, "has quads not along x and z");
-        } else if (!box_portal_shape_outline(r, count, &sector->shape)) {
+        } else if (!box_portal_shape_outline(r, count, &volume->shape)) {
             box_portal_shape_warn(it->world, shapes, e, "is in parts that do not join");
         } else {
-            ecs_modified(it->world, e, Sector);
+            ecs_modified(it->world, e, AreaVolume);
         }
     }
 
@@ -692,7 +692,8 @@ void box_portal_shapes_import(
         .entity = ecs_entity(world, { .name = "SectorShapes" }),
         .phase = EcsPostLoad,
         .query.terms = {
-            { .id = ecs_id(Sector), .inout = EcsInOut }
+            { .id = ecs_id(AreaVolume), .inout = EcsInOut },
+            { .id = Sector }
         },
         .callback = BoxPortalSectorShapes,
         .ctx = shapes,

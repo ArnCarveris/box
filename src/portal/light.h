@@ -91,9 +91,9 @@ typedef struct box_portal_through_t {
 /** Get the opening of every portal of an index as light sees it.
  *
  * A shut portal passes nothing. A partly open portal passes light through the part its cover
- * left clear (VisPortal.open and slide), and a glazed one the color of its pane.
+ * left clear (PortalCover), and a glazed one the color of its pane.
  *
- * @param world The world, which holds the VisPortal of each portal
+ * @param world The world, which holds the PortalGlass of each portal
  * @param index The index
  * @param out Receives one box_portal_aperture_t per portal of the index, cleared first
  */

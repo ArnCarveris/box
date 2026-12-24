@@ -4,15 +4,15 @@ using box.view
 using box.portal
 using box.geometry
 using box.material
+using box.light
 
 // The control room west of the corridor: the consoles with the access control, facility,
 // power, harbour and CCTV screens (BunkerControlScreens below), and the hatch up to the loft.
 // Positions are in the bunker's space; the interior's contents are its children, which it owns.
 template BunkerControlInterior : ConstructionPart {
-  Sector: {
-    ambient: {0.01, 0.015, 0.02},
-    hub: {-6, 1.8, 17.5}
-  }
+  Sector
+  AreaVolume: {}
+  AmbientLight: {sky: {188, 225, 255}, ground: {124, 149, 170}, intensity: 0.02}
 
   // Walls, floor and ceiling, facing into the room
   wall_1 : BunkerMat_panel { Position: {-6.75, 1.75, 13.1}; Quad: {10.5, 3.5} }

@@ -31,7 +31,7 @@ using box.material
 // what is its own or handed in. Each room is a Construction (kit/construction) with its breaker:
 // its interior, a Sector that owns what it holds, and beside it its exterior (its exterior faces
 // and roof), which the outdoors owns, as it owns the yard and the occluders. Each opening is a
-// VisPortal, with a PortalDoor (portal/door.flecs) on the doors.
+// Portal, with a PortalDoor (portal/door.flecs) on the doors.
 template Bunker {
   prop ship: entity = 0               // The ship the harbour screen shows
   prop route: PortalWaypoint[] = []   // The marks of its route round the island
@@ -143,7 +143,7 @@ template Bunker {
     Position: {-42, 0, 38}
   }
 
-  // Openings: a VisPortal per door, window and hatch, which both rooms it joins own. Their frames
+  // Openings: a Portal per door, window and hatch, which both rooms it joins own. Their frames
   // and panes are their children, the door panels made by PortalDoor; the parts are in the
   // opening's space
   BunkerDoor p_entry(size: {2.2, 2.8}, normal: {0, 0, 1}) {
@@ -234,13 +234,12 @@ template Bunker {
 
   warp_gate {
     Position: {4, 1.15, 21.55}
-    VisPortal: {
-      kind: Door, size: {2.2, 2.2}, normal: {0, 0, 1},
-      front: corridor.interior, back: corridor.interior
-    }
+    Portal
+    AreaRect: {size: {2.2, 2.2}, normal: {0, 0, 1}}
+    PortalSides: {front: corridor.interior, back: corridor.interior}
 
     if gates.count() > 0 {
-      VisPortal = {link: gates[0]}
+      PortalLink = {portal: gates[0]}
     }
 
     PortalDoor: {
@@ -285,29 +284,29 @@ template Bunker {
   BunkerYard yard
 
   // Occluders: only the first 16 count, so they stay in this order
-  occ_barrier { Position: {-20, 2.4, -5}; VisOccluder: {size: {29.6, 4.6}, normal: {1, 0, 0}} }
-  occ_pillar { Position: {9, 3.95, 30.5}; VisOccluder: {size: {1.5, 7.7}, normal: {0, 0, 1}, auto_orient_y: true} }
+  occ_barrier { Position: {-20, 2.4, -5}; Occluder; AreaRect: {size: {29.6, 4.6}, normal: {1, 0, 0}} }
+  occ_pillar { Position: {9, 3.95, 30.5}; Occluder; AreaRect: {size: {1.5, 7.7}, normal: {0, 0, 1}}; OccluderFaceViewer }
 
   // Solid parts of the exterior walls (the _ext_ faces without openings), largest first
-  occ_atrium_w { Position: {3.9, 4.1, 28.05}; VisOccluder: {size: {12.1, 8.2}, normal: {1, 0, 0}} }
-  occ_atrium_e { Position: {14.1, 4.1, 28.05}; VisOccluder: {size: {12.1, 8.2}, normal: {1, 0, 0}} }
-  occ_atrium_n { Position: {9, 4.1, 34.1}; VisOccluder: {size: {10.2, 8.2}, normal: {0, 0, 1}} }
-  occ_atrium_s { Position: {9, 5.6, 21.9}; VisOccluder: {size: {10, 5.2}, normal: {0, 0, 1}} }
-  occ_ctrl_n { Position: {-6.75, 1.85, 22.1}; VisOccluder: {size: {10.7, 3.7}, normal: {0, 0, 1}} }
-  occ_ctrl_s { Position: {-6.8, 1.85, 12.9}; VisOccluder: {size: {10.6, 3.7}, normal: {0, 0, 1}} }
-  occ_storage_s { Position: {9, 1.6, 10.9}; VisOccluder: {size: {10.2, 3.2}, normal: {0, 0, 1}} }
-  occ_shed_e { Position: {28.1, 1.85, -6}; VisOccluder: {size: {8.2, 3.7}, normal: {1, 0, 0}} }
-  occ_shed_s { Position: {24, 1.85, -10.1}; VisOccluder: {size: {8.2, 3.7}, normal: {0, 0, 1}} }
-  occ_hall_s { Position: {0, 4, -0.1}; VisOccluder: {size: {12.2, 2.4}, normal: {0, 0, 1}} }
-  occ_corridor_e { Position: {1.6, 1.6, 14.5}; VisOccluder: {size: {9, 3.2}, normal: {1, 0, 0}} }
-  occ_hall_n { Position: {0, 4.1, 10.1}; VisOccluder: {size: {12.2, 2.2}, normal: {0, 0, 1}} }
-  occ_hall_w { Position: {-6.1, 2.6, 7.55}; VisOccluder: {size: {5.1, 5.2}, normal: {1, 0, 0}} }
-  occ_stairs_n { Position: {-10.05, 1.6, 5.1}; VisOccluder: {size: {8.1, 3.2}, normal: {0, 0, 1}} }
-  occ_loft_s { Position: {-7, 5.1, 13.9}; VisOccluder: {size: {8.2, 3.2}, normal: {0, 0, 1}} }
-  occ_loft_n { Position: {-7, 5.1, 21.1}; VisOccluder: {size: {8.2, 3.2}, normal: {0, 0, 1}} }
-  occ_storage_w { Position: {3.9, 1.6, 14.95}; VisOccluder: {size: {8.1, 3.2}, normal: {1, 0, 0}} }
-  occ_loft_e { Position: {-2.9, 5.1, 17.5}; VisOccluder: {size: {7.2, 3.2}, normal: {1, 0, 0}} }
-  occ_hall_e { Position: {6.1, 4.1, 5}; VisOccluder: {size: {10.2, 2.2}, normal: {1, 0, 0}} }
+  occ_atrium_w { Position: {3.9, 4.1, 28.05}; Occluder; AreaRect: {size: {12.1, 8.2}, normal: {1, 0, 0}} }
+  occ_atrium_e { Position: {14.1, 4.1, 28.05}; Occluder; AreaRect: {size: {12.1, 8.2}, normal: {1, 0, 0}} }
+  occ_atrium_n { Position: {9, 4.1, 34.1}; Occluder; AreaRect: {size: {10.2, 8.2}, normal: {0, 0, 1}} }
+  occ_atrium_s { Position: {9, 5.6, 21.9}; Occluder; AreaRect: {size: {10, 5.2}, normal: {0, 0, 1}} }
+  occ_ctrl_n { Position: {-6.75, 1.85, 22.1}; Occluder; AreaRect: {size: {10.7, 3.7}, normal: {0, 0, 1}} }
+  occ_ctrl_s { Position: {-6.8, 1.85, 12.9}; Occluder; AreaRect: {size: {10.6, 3.7}, normal: {0, 0, 1}} }
+  occ_storage_s { Position: {9, 1.6, 10.9}; Occluder; AreaRect: {size: {10.2, 3.2}, normal: {0, 0, 1}} }
+  occ_shed_e { Position: {28.1, 1.85, -6}; Occluder; AreaRect: {size: {8.2, 3.7}, normal: {1, 0, 0}} }
+  occ_shed_s { Position: {24, 1.85, -10.1}; Occluder; AreaRect: {size: {8.2, 3.7}, normal: {0, 0, 1}} }
+  occ_hall_s { Position: {0, 4, -0.1}; Occluder; AreaRect: {size: {12.2, 2.4}, normal: {0, 0, 1}} }
+  occ_corridor_e { Position: {1.6, 1.6, 14.5}; Occluder; AreaRect: {size: {9, 3.2}, normal: {1, 0, 0}} }
+  occ_hall_n { Position: {0, 4.1, 10.1}; Occluder; AreaRect: {size: {12.2, 2.2}, normal: {0, 0, 1}} }
+  occ_hall_w { Position: {-6.1, 2.6, 7.55}; Occluder; AreaRect: {size: {5.1, 5.2}, normal: {1, 0, 0}} }
+  occ_stairs_n { Position: {-10.05, 1.6, 5.1}; Occluder; AreaRect: {size: {8.1, 3.2}, normal: {0, 0, 1}} }
+  occ_loft_s { Position: {-7, 5.1, 13.9}; Occluder; AreaRect: {size: {8.2, 3.2}, normal: {0, 0, 1}} }
+  occ_loft_n { Position: {-7, 5.1, 21.1}; Occluder; AreaRect: {size: {8.2, 3.2}, normal: {0, 0, 1}} }
+  occ_storage_w { Position: {3.9, 1.6, 14.95}; Occluder; AreaRect: {size: {8.1, 3.2}, normal: {1, 0, 0}} }
+  occ_loft_e { Position: {-2.9, 5.1, 17.5}; Occluder; AreaRect: {size: {7.2, 3.2}, normal: {1, 0, 0}} }
+  occ_hall_e { Position: {6.1, 4.1, 5}; Occluder; AreaRect: {size: {10.2, 2.2}, normal: {1, 0, 0}} }
 
   // Power: two generator units in the generator room and a breaker per sector, the eleven sectors
   // of the bunker and the barracks as one. The ship has its own power, not modelled here: its

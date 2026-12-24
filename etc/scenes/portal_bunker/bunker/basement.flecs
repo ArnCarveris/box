@@ -3,6 +3,7 @@ using box.view
 using box.portal
 using box.geometry
 using box.material
+using box.light
 
 // The basement hall, below ground: the way to the generator room and the vault. Positions are in
 // the bunker's space, moved to the floor by the interior's Position; the interior's contents are
@@ -10,11 +11,10 @@ using box.material
 template BunkerBasementInterior : ConstructionPart {
   Position: {0, -4, 0}
 
-  Sector: {
-    ambient: {0.008, 0.009, 0.011},
-    fog: {0.02, 0.025, 0.03, 0.035},
-    hub: {-19, 1.8, 3}
-  }
+  Sector
+  AreaVolume: {}
+  AmbientLight: {sky: {222, 233, 255}, ground: {147, 155, 170}, intensity: 0.011}
+  SectorFog: {color: {0.02, 0.025, 0.03}, density: 0.035}
 
   // Walls, floor and ceiling, facing into the room
   wall_1 : BunkerMat_concrete { Position: {-19, 2.95, -5.9}; Quad: {10, 1.1} }

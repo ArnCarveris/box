@@ -15,12 +15,14 @@ using box.world
 terrain_sector_lamp {
   room {
     Position: {0, -1, 0}
-    Sector: {shape: [{-2, -2}, {2, -2}, {2, 2}, {-2, 2}], height: 4}
+    Sector
+    AreaVolume: {shape: [{-2, -2}, {2, -2}, {2, 2}, {-2, 2}], height: 4}
   }
 
   window {
     Position: {0, 2, -2}
-    VisPortal: {kind: Window, size: {1, 1}, normal: {0, 0, -1}}
+    Portal
+    AreaRect: {size: {1, 1}, normal: {0, 0, -1}}
   }
 
   lamp {

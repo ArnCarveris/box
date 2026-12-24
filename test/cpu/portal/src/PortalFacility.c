@@ -5,6 +5,7 @@
  * the viewer is in, and follows a locked door, a dark sector and a viewer that walks on.
  */
 
+#include "portal_test.h"
 #include "screen_test.h"
 
 /** A hall and a vault side by side, sectors of 10 by 10 m (the map shows the vault 8 m wide), a
@@ -16,21 +17,25 @@
     "using box.portal\n" \
     "hall {\n" \
     "  PortalBreaker: {demand: 20}\n" \
-    "  Sector: {shape: [{0, 0}, {10, 0}, {10, 10}, {0, 10}], height: 3}\n" \
+    "  Sector\n" \
+    "  AreaVolume: {shape: [{0, 0}, {10, 0}, {10, 10}, {0, 10}], height: 3}\n" \
     "}\n" \
     "vault {\n" \
     "  PortalBreaker: {demand: 30}\n" \
-    "  Sector: {shape: [{10, 0}, {20, 0}, {20, 10}, {10, 10}], height: 3}\n" \
+    "  Sector\n" \
+    "  AreaVolume: {shape: [{10, 0}, {20, 0}, {20, 10}, {10, 10}], height: 3}\n" \
     "}\n" \
     "doors {\n" \
     "  a {\n" \
     "    Position: {10, 1.2, 5}\n" \
-    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {1, 0, 0}}\n" \
+    "    Portal\n" \
+    "    AreaRect: {size: {2, 2.4}, normal: {1, 0, 0}}\n" \
     "    PortalDoor: {open: true}\n" \
     "  }\n" \
     "  b {\n" \
     "    Position: {20, 1.2, 5}\n" \
-    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {1, 0, 0}}\n" \
+    "    Portal\n" \
+    "    AreaRect: {size: {2, 2.4}, normal: {1, 0, 0}}\n" \
     "    PortalDoor: {}\n" \
     "  }\n" \
     "}\n" \
@@ -116,10 +121,7 @@ void PortalFacility_follows_doors_and_power(void) {
     ecs_world_t *world = facility_world();
 
     /* A locked door shuts, the dark vault is not powered */
-    VisPortal *portal = ecs_get_mut(world, screen_e(world, "doors.a"), VisPortal);
-    test_assert(portal != NULL);
-    portal->locked = true;
-    ecs_modified(world, screen_e(world, "doors.a"), VisPortal);
+    portal_test_door_set(world, screen_e(world, "doors.a"), "locked", 1);
     screen_set(world, "vault", "PortalBreaker", "dark", true);
     screen_run(world, 20);
 

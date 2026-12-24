@@ -1,5 +1,5 @@
 // PortalDoorsScreen: the access control screen, a PortalScreen (portal/screen.flecs) that lists
-// doors and locks them. Locking sets VisPortal.locked of the door's portal, so a PortalDoor
+// doors and locks them. Locking sets PortalDoor.locked of the door, so a PortalDoor
 // (portal/door.flecs) shuts and stays shut until it is unlocked.
 //
 // Each door is a PortalDoorRow: its name, its state (OPEN, MOVING, CLOSED, LOCKED, or SEALING
@@ -26,7 +26,7 @@ using box.widgets
 // One door of a PortalDoorsScreen: a stripe and the background in the color of its state, the
 // name, the state, a bar of how far it is open, and the button that locks or unlocks it.
 template PortalDoorRow {
-  prop door: entity = 0               // Entity with the VisPortal of the door
+  prop door: entity = 0               // Entity with the Portal and the PortalDoor
   prop name: string = ""              // Name shown for the door
 
   Layout: {direction: Row, spacing: 10, padding: {0, 0, 0, 8}, v: Middle}
@@ -34,9 +34,8 @@ template PortalDoorRow {
   Rect: {1, 1}
 
   if door != 0 {
-    const portal = door[VisPortal]
-    const locked = portal.locked
-    const open: f32 = portal.open
+    const locked = door[PortalDoor].locked
+    const open: f32 = door[PortalCover].open
     const free = open > 0.98 ? "OPEN" : open > 0.02 ? "MOVING" : "CLOSED"
     const shut = open > 0.02 ? "SEALING" : "LOCKED"
     const state = locked ? shut : free
@@ -117,13 +116,13 @@ template PortalDoorRow {
     while true {
       await on.change(this)
       if door != 0 {
-        door[VisPortal].locked = !door[VisPortal].locked
+        door[PortalDoor].locked = !door[PortalDoor].locked
       }
     }
   }
 }
 
-// The access control screen. doors are the entities with the VisPortal of each door, names the
+// The access control screen. doors are the entities with the PortalDoor of each door, names the
 // names shown for them, in the same order.
 template PortalDoorsScreen : PortalScreen {
   prop title: string = "ACCESS CONTROL"
@@ -132,7 +131,7 @@ template PortalDoorsScreen : PortalScreen {
 
   const count: i32 = doors.count()
   const rows: i32 = (count + 1) / 2
-  const locked: i32 = doors.filter((door) -> { door[VisPortal].locked }).count()
+  const locked: i32 = doors.filter((door) -> { door[PortalDoor].locked }).count()
   const alert = count > 0 && locked == count
 
   Border: {width: 2, color: {alert ? 255 : 110, alert ? 70 : 220, alert ? 55 : 255, 115}}
@@ -195,7 +194,7 @@ template PortalDoorsScreen : PortalScreen {
       if w.has(Button) && (name == "lockdown" || name == "release") {
         for i in 0..doors.count() {
           const door = doors[i]
-          door[VisPortal].locked = name == "lockdown"
+          door[PortalDoor].locked = name == "lockdown"
         }
       }
     }

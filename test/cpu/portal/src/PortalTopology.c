@@ -22,12 +22,13 @@ static const char *topology_test_rooms =
     "using box.view\n"
     "using box.portal\n"
     "twin {\n"
-    "  a { Sector: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
-    "  b { Sector: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
-    "  far { Sector: {shape: [{100, 0}, {110, 0}, {110, 10}, {100, 10}], height: 3} }\n"
+    "  a { Sector; AreaVolume: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
+    "  b { Sector; AreaVolume: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
+    "  far { Sector; AreaVolume: {shape: [{100, 0}, {110, 0}, {110, 10}, {100, 10}], height: 3} }\n"
     "  gate {\n"
     "    Position: {0, 1.2, 5}\n"
-    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {1, 0, 0}}\n"
+    "    Portal\n"
+    "    AreaRect: {size: {2, 2.4}, normal: {1, 0, 0}}\n"
     "  }\n"
     "}\n";
 
@@ -43,10 +44,10 @@ static ecs_world_t* topology_test_world(void)
     test_int(ecs_script_run(world, "topology", topology_test_rooms, NULL), 0);
 
     ecs_entity_t gate = ecs_lookup(world, "twin.gate");
-    VisPortal *portal = ecs_ensure(world, gate, VisPortal);
+    PortalSides *portal = ecs_ensure(world, gate, PortalSides);
     portal->front = ecs_lookup(world, "twin.a");
     portal->back = ecs_lookup(world, "twin.b");
-    ecs_modified(world, gate, VisPortal);
+    ecs_modified(world, gate, PortalSides);
     ecs_progress(world, 0.1f);
 
     return world;
@@ -206,7 +207,10 @@ void PortalTopology_codes_stay(void) {
         "using box.view\n"
         "using box.portal\n"
         "twin {\n"
-        "  c { Sector: {shape: [{200, 0}, {210, 0}, {210, 10}, {200, 10}], height: 3} }\n"
+        "  c {\n"
+        "    Sector\n"
+        "    AreaVolume: {shape: [{200, 0}, {210, 0}, {210, 10}, {200, 10}], height: 3}\n"
+        "  }\n"
         "}\n",
         NULL), 0);
     ecs_entity_t c = ecs_lookup(world, "twin.c");

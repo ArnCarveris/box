@@ -28,7 +28,7 @@ else under it stays while the content is unloaded.
 ## Status
 
 `StreamingStatus {state, progress}` is set on the entity, read only (RuntimeState). Every `Sector`
-and `VisPortal` has one too, `Loaded` where nothing streams. States:
+and `Portal` has one too, `Loaded` where nothing streams. States:
 `Unloaded`, `Loading`, `Loaded`, `Unloading`, `Failed`. An entity that gets a `StreamingSource`
 starts `Unloaded`. The status changes with an OnSet, so scripts that read it run again then.
 

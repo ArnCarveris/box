@@ -260,11 +260,12 @@ static void box_sector_index_sectors(
 
     ecs_iter_t it = ecs_query_iter(world, index->sector_query);
     while (ecs_query_next(&it)) {
-        const Sector *sectors = ecs_field(&it, Sector, 0);
+        const AreaVolume *volumes = ecs_field(&it, AreaVolume, 1);
+        bool apart = ecs_table_has_id(world, it.table, SectorApart);
         int32_t i, k;
 
         for (i = 0; i < it.count; i ++) {
-            const Sector *src = &sectors[i];
+            const AreaVolume *src = &volumes[i];
             int32_t count = ecs_vec_count(&src->shape);
             const vec2 *shape = ecs_vec_first_t(&src->shape, vec2);
             mat4 frame;
@@ -282,7 +283,7 @@ static void box_sector_index_sectors(
                 ? ecs_get(world, it.entities[i], StreamingStatus)
                 : NULL;
             a->closed = status && status->state != StreamingStateLoaded;
-            a->apart = src->apart;
+            a->apart = apart;
             a->entity = it.entities[i];
             a->scene = box_view_scene_of(world, it.entities[i]);
             a->mover = box_sector_mover_slot(world, index, it.entities[i]);
@@ -613,18 +614,18 @@ box_sector_index_t* box_sector_index(
         : NULL;
     box_sector_index_t *result = singleton ? singleton->index : NULL;
 
-    if (result && result->dirty) {
-        box_sector_index_build(world, result);
-    }
-
     if (result && ecs_vec_count(&result->movers)) {
         box_sector_movers_place(world, result);
+    }
+
+    if (result && result->dirty) {
+        box_sector_index_build(world, result);
     }
 
     return result;
 }
 
-/** Mark the index changed when a sector is set or removed.
+/** Mark the index changed when a sector, its volume or its SectorApart is set or removed.
  *
  * @param it The observer iterator
  */
@@ -684,7 +685,7 @@ static void box_sector_index_moved(
 
         if (ecs_map_get(&index->frames, e)) {
             index->dirty = true;
-        } else if (ecs_is_alive(world, e) && ecs_has(world, e, Sector)) {
+        } else if (ecs_is_alive(world, e) && ecs_has_id(world, e, Sector)) {
             index->dirty = true;
         }
     }
@@ -711,7 +712,7 @@ void box_sector_index_import(
     index->slot_count = 1;
     index->dirty = true;
     ref->index = index;
-    ref->refs = 2;
+    ref->refs = 4;
 
     ECS_COMPONENT_DEFINE(world, SectorIndex);
     ecs_set_hooks(world, SectorIndex, { .ctor = flecs_default_ctor });
@@ -719,13 +720,37 @@ void box_sector_index_import(
 
     index->sector_query = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "Sectors" }),
-        .terms = {{ .id = ecs_id(Sector), .inout = EcsIn }}
+        .terms = {
+            { .id = Sector },
+            { .id = ecs_id(AreaVolume), .inout = EcsIn }
+        }
     });
 
     ecs_observer(world, {
         .entity = ecs_entity(world, { .name = "SectorChanged" }),
-        .query.terms = {{ .id = ecs_id(Sector) }},
+        .query.terms = {{ .id = Sector }},
+        .events = { EcsOnAdd, EcsOnRemove },
+        .callback = BoxSectorIndexChanged,
+        .ctx = ref,
+        .ctx_free = box_sector_index_release
+    });
+
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "SectorVolumeChanged" }),
+        .query.terms = {
+            { .id = ecs_id(AreaVolume) },
+            { .id = Sector, .inout = EcsInOutFilter }
+        },
         .events = { EcsOnSet, EcsOnRemove },
+        .callback = BoxSectorIndexChanged,
+        .ctx = ref,
+        .ctx_free = box_sector_index_release
+    });
+
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "SectorApartChanged" }),
+        .query.terms = {{ .id = SectorApart }},
+        .events = { EcsOnAdd, EcsOnRemove },
         .callback = BoxSectorIndexChanged,
         .ctx = ref,
         .ctx_free = box_sector_index_release
@@ -737,13 +762,13 @@ void box_sector_index_import(
 void box_sector_index_streaming_import(
     ecs_world_t *world)
 {
-    ecs_add_pair(world, ecs_id(Sector), EcsWith, ecs_id(StreamingStatus));
+    ecs_add_pair(world, Sector, EcsWith, ecs_id(StreamingStatus));
 
     ecs_observer(world, {
         .entity = ecs_entity(world, { .name = "SectorStatusChanged" }),
         .query.terms = {
             { .id = ecs_id(StreamingStatus), .inout = EcsIn },
-            { .id = ecs_id(Sector), .inout = EcsInOutFilter }
+            { .id = Sector, .inout = EcsInOutFilter }
         },
         .events = { EcsOnSet },
         .callback = BoxSectorIndexStatusChanged

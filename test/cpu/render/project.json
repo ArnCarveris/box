@@ -560,6 +560,7 @@
             {
                 "id": "SectorIsolation",
                 "testcases": [
+                    "ambient_of_sector",
                     "pick_own_sector",
                     "pick_through_portal",
                     "walk_own_sector",

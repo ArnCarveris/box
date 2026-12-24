@@ -3,14 +3,14 @@ using box.view
 using box.portal
 using box.geometry
 using box.material
+using box.light
 
 // The brick shed east of the bunker, a room of the compound on its own.
 // Positions are in the bunker's space; the interior's contents are its children, which it owns.
 template BunkerShedInterior : ConstructionPart {
-  Sector: {
-    ambient: {0.016, 0.013, 0.01},
-    hub: {24, 1.8, -6}
-  }
+  Sector
+  AreaVolume: {}
+  AmbientLight: {sky: {255, 233, 207}, ground: {170, 154, 137}, intensity: 0.016}
 
   // Walls, floor and ceiling, facing into the room
   wall_1 : BunkerMat_bricks { Position: {24, 1.75, -9.9}; Quad: {8, 3.5} }

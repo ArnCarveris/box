@@ -15,9 +15,9 @@
     "using box.geometry\n" \
     "using box.view\n" \
     "using box.portal\n" \
-    "west { Sector: {shape: [{-4, -4}, {0, -4}, {0, 4}, {-4, 4}], height: 3} }\n" \
-    "east { Sector: {shape: [{0, -4}, {4, -4}, {4, 4}, {0, 4}], height: 3} }\n" \
-    "door { Position: {0, 1.2, 0}; VisPortal: {kind: Door, size: {1.8, 2.4}, normal: {1, 0, 0}} }\n"
+    "west { Sector; AreaVolume: {shape: [{-4, -4}, {0, -4}, {0, 4}, {-4, 4}], height: 3} }\n" \
+    "east { Sector; AreaVolume: {shape: [{0, -4}, {4, -4}, {4, 4}, {0, 4}], height: 3} }\n" \
+    "door { Position: {0, 1.2, 0}; Portal; AreaRect: {size: {1.8, 2.4}, normal: {1, 0, 0}} }\n"
 
 /** Run a script and frames of 0.1 s.
  *

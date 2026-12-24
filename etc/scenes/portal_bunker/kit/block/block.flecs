@@ -40,7 +40,6 @@ template Block {
   }
 
   prop stair_floor: entity = BunkerMat_concrete
-  prop no_terrain: bool = false               // The terrain does not cut into the rooms
   prop footing: BlockPlanRoom[] = []          // Sectors under the block whose roof it stands on
   prop furniture: value(BlockFurniture)[] = []   // A template per storey, from the ground up
   prop fittings: value(BlockFurniture)           // The stairwell's flights, model, lamps and sills
@@ -70,7 +69,7 @@ template Block {
       BlockStorey: {
         rooms: rooms, openings: openings, below: below, above: above,
         beside: [shaft], half: half, height: height, power: power,
-        materials: materials, no_terrain: no_terrain, footing: footing
+        materials: materials, footing: footing
       }
 
       if i < furniture.count() {
@@ -85,7 +84,7 @@ template Block {
     BlockRoom: {
       min: shaft.min, max: shaft.max, height: storeys * height, lamp: false,
       holes: block_stack(block_holes(none, core.openings, half), storeys, height),
-      materials: stair_materials, no_terrain: no_terrain, power: power
+      materials: stair_materials, power: power
     }
 
     fittings

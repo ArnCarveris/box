@@ -56,13 +56,9 @@ prefab ShipCargoArchive {
 template ShipBayInterior : ConstructionPart {
   Position: {57.5, -2, 12}
 
-  Sector: {
-    shape: [{-1.15, -3}, {1.15, -3}, {1.15, 3}, {-1.15, 3}],
-    height: 2.6,
-    ambient: {0.012, 0.011, 0.008},
-    no_terrain: true,
-    no_nav: true
-  }
+  Sector
+  AreaVolume: {shape: [{-1.15, -3}, {1.15, -3}, {1.15, 3}, {-1.15, 3}], height: 2.6}
+  AmbientLight: {sky: {255, 245, 213}, ground: {170, 163, 141}, intensity: 0.012}
 
   // Walls, floor and ceiling, facing into the bay
   floor : BunkerMat_steel { Position: {0, 0.1, 0}; Rotation: {-1.5708, 0, 0}; Quad: {2.2, 5.8} }
@@ -98,7 +94,9 @@ template ShipBayInterior : ConstructionPart {
   // bulkhead. The same size and height over the floor as the gate's
   warp {
     Position: {0, 1.25, -2.4}
-    VisPortal: {kind: Door, size: {2.2, 2.2}, normal: {0, 0, -1}, front: this, back: this}
+    Portal
+    AreaRect: {size: {2.2, 2.2}, normal: {0, 0, -1}}
+    PortalSides: {front: this, back: this}
 
     warp_screen {
       Position: {0, 0, -0.2}                     // Faces the bay
@@ -177,9 +175,9 @@ template ShipContainer {
   // slides into the wall beside it. Its front is the bay the gate dials, bay 1 to begin with
   door {
     Position: {57, -0.85, 14.965}
-    VisPortal: {
-      kind: Door, size: {1, 2.1}, normal: {0, 0, 1}, front: bay_crates.interior, back: hold
-    }
+    Portal
+    AreaRect: {size: {1, 2.1}, normal: {0, 0, 1}}
+    PortalSides: {front: bay_crates.interior, back: hold}
     // Out to 2.5: at walking pace it is open when the walker reaches it, and stays open for one
     // who stops just through it
     PortalDoor: {auto_open: true, radius: 2.5, thickness: 0.04, material: BunkerMat_steel}

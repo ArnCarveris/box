@@ -359,8 +359,8 @@ bool box_render_portal_lights_place(
 
     *place = 0;
     if (result && sector->apart) {
-        const Sector *value = ecs_get(world, sector->entity, Sector);
-        result = value && value->sun > 0;
+        const SectorLight *light = ecs_get(world, sector->entity, SectorLight);
+        result = light && light->sun > 0;
         *place = sector->entity;
     }
 
@@ -518,7 +518,7 @@ static void box_render_portal_lights_fill(
  * when the view may see the outdoors and the index has no apart sector, else a hash of its sunlit
  * flags.
  *
- * An apart sector (Sector.apart) shares its position with others, so what it owns casts in no
+ * An apart sector (SectorApart) shares its position with others, so what it owns casts in no
  * cascade: its flag is cleared, and a view that may see the outdoors flags every other. Only the
  * cascades of a view in one that has its own sun render its casters, and no others.
  *

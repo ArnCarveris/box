@@ -1,7 +1,7 @@
 /**
  * @file PortalScreen.c
  * @brief The access control screen of test/assets/portal/doors_screen.flecs on two doors: it
- * lists them, locks and unlocks them through VisPortal.locked with clicks aimed like a walker's
+ * lists them, locks and unlocks them through PortalDoor.locked with clicks aimed like a walker's
  * crosshair at the middle of the view, and takes no clicks from beyond its range.
  */
 
@@ -21,17 +21,20 @@
     "using box.surface\n" \
     "window { Surface: {width: 1280, height: 720} }\n" \
     "back {\n" \
-    "  Sector: {shape: [{-15, -20}, {15, -20}, {15, -10}, {-15, -10}], height: 3}\n" \
+    "  Sector\n" \
+    "  AreaVolume: {shape: [{-15, -20}, {15, -20}, {15, -10}, {-15, -10}], height: 3}\n" \
     "}\n" \
     "doors {\n" \
     "  a {\n" \
     "    Position: {-10, 1.2, -10}\n" \
-    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, 1}}\n" \
+    "    Portal\n" \
+    "    AreaRect: {size: {2, 2.4}, normal: {0, 0, 1}}\n" \
     "    PortalDoor: {open: true}\n" \
     "  }\n" \
     "  b {\n" \
     "    Position: {10, 1.2, -10}\n" \
-    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, 1}}\n" \
+    "    Portal\n" \
+    "    AreaRect: {size: {2, 2.4}, normal: {0, 0, 1}}\n" \
     "    PortalDoor: {}\n" \
     "  }\n" \
     "}\n" \
@@ -80,13 +83,13 @@ static ecs_world_t* screen_world(void)
  *
  * @param world The world
  * @param path Path of the door
- * @return VisPortal.locked
+ * @return PortalDoor.locked
  */
 static bool screen_locked(
     ecs_world_t *world,
     const char *path)
 {
-    return ecs_get(world, screen_e(world, path), VisPortal)->locked;
+    return screen_get(world, path, "PortalDoor", "locked") != 0;
 }
 
 void PortalScreen_lists_doors(void) {
@@ -106,7 +109,7 @@ void PortalScreen_lists_doors(void) {
 void PortalScreen_lock_shuts_door(void) {
     ecs_world_t *world = screen_world();
     ecs_entity_t a = screen_e(world, "doors.a");
-    test_assert(ecs_get(world, a, VisPortal)->open > 0.98f);
+    test_assert(ecs_get(world, a, PortalCover)->open > 0.98f);
 
     screen_click(world, SCREEN_ROW_A ".lock", 2);
     test_bool(screen_locked(world, "doors.a"), true);
@@ -114,7 +117,7 @@ void PortalScreen_lock_shuts_door(void) {
 
     /* The door is asked to be open, but a locked door shuts and stays shut */
     screen_run(world, 20);
-    test_assert(ecs_get(world, a, VisPortal)->open < 0.02f);
+    test_assert(ecs_get(world, a, PortalCover)->open < 0.02f);
     test_str(screen_text(world, SCREEN_ROW_A ".about.status.word"), "LOCKED");
     test_str(screen_text(world, SCREEN_ROW_A ".lock.caption"), "UNLOCK");
     test_str(screen_text(world, "console.screen.header.band.state"), "1/2 LOCKED");
@@ -128,12 +131,12 @@ void PortalScreen_unlock_opens_again(void) {
 
     screen_click(world, SCREEN_ROW_A ".lock", 2);
     screen_run(world, 20);
-    test_assert(ecs_get(world, a, VisPortal)->open < 0.02f);
+    test_assert(ecs_get(world, a, PortalCover)->open < 0.02f);
 
     screen_click(world, SCREEN_ROW_A ".lock", 2);
     test_bool(screen_locked(world, "doors.a"), false);
     screen_run(world, 20);
-    test_assert(ecs_get(world, a, VisPortal)->open > 0.98f);
+    test_assert(ecs_get(world, a, PortalCover)->open > 0.98f);
     test_str(screen_text(world, SCREEN_ROW_A ".lock.caption"), "LOCK");
 
     ecs_fini(world);

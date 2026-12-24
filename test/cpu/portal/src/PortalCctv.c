@@ -243,11 +243,14 @@ void PortalCctv_offline_feed_renders_nothing(void) {
     "using box.surface\n" \
     "window { Surface: {width: 1280, height: 720} }\n" \
     "room {\n" \
-    "  Sector: {shape: [{-5, -20}, {5, -20}, {5, -10}, {-5, -10}], height: 3}\n" \
+    "  Sector\n" \
+    "  AreaVolume: {shape: [{-5, -20}, {5, -20}, {5, -10}, {-5, -10}], height: 3}\n" \
     "}\n" \
     "door {\n" \
     "  Position: {0, 1.2, -10}\n" \
-    "  VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, 1}, open: 1}\n" \
+    "  Portal\n" \
+    "  AreaRect: {size: {2, 2.4}, normal: {0, 0, 1}}\n" \
+    "  PortalCover: {open: 1}\n" \
     "}\n" \
     "state { PortalCctvState: {selected: 0} }\n" \
     "cameras {\n" \
@@ -280,16 +283,16 @@ void PortalCctv_closed_door_hides_screen(void) {
 
     test_assert(ecs_get(world, feed, SurfaceScheduleStatus)->seen);
 
-    ecs_get_mut(world, door, VisPortal)->open = 0;
-    ecs_modified(world, door, VisPortal);
+    ecs_get_mut(world, door, PortalCover)->open = 0;
+    ecs_modified(world, door, PortalCover);
     screen_run(world, 2);
     test_assert(!ecs_get(world, feed, SurfaceScheduleStatus)->seen);
     before = cctv_renders(world);
     screen_run(world, 10);
     test_int(cctv_renders(world), before);
 
-    ecs_get_mut(world, door, VisPortal)->open = 1;
-    ecs_modified(world, door, VisPortal);
+    ecs_get_mut(world, door, PortalCover)->open = 1;
+    ecs_modified(world, door, PortalCover);
     screen_run(world, 2);
     test_assert(ecs_get(world, feed, SurfaceScheduleStatus)->seen);
 

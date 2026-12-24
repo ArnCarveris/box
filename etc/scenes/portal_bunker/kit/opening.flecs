@@ -3,17 +3,18 @@ using box.transform
 using box.geometry
 using box.material
 using box.portal
+using box.view
 
 // The bunker's openings. Opening is what every opening has, a size (width and height) and the
 // normal of its plane, so that a template can take any opening as a value(Opening) prop.
 //
-// BunkerDoor, BunkerWindow and BunkerHatch each add the VisPortal and build the frame around it:
+// BunkerDoor, BunkerWindow and BunkerHatch each add the Portal and build the frame around it:
 // bars of BunkerMat_frame 0.13 m thick and as deep as the walls (0.3 m) that reach 1 cm into the
 // opening, and a pane of BunkerMat_glass 2 cm thick in a glazed one.
 
 // The door and a hatch with a door add a PortalDoor (portal/door.flecs), which slides the panel.
 // Parts are in the opening's space; a wall opening's normal is along x or z. BunkerPass is a bare
-// doorway, a VisPortal only:
+// doorway, a Portal only:
 //
 //   template Bunker { BunkerDoor p_entry(size: {2.2, 2.8}, normal: {0, 0, 1}) { Position: {0, 1.4, 0} } }
 struct Opening(size: box.types.vec2, normal: box.types.vec3)
@@ -82,7 +83,8 @@ template BunkerDoor : BunkerWallOpening {
   prop radius: f32 = 1.8                       // Distance at which it opens
   prop material: entity = BunkerMat_autodoor   // Material of the panel
 
-  VisPortal: {kind: Door, size: size, normal: normal}
+  Portal
+  AreaRect: {size: size, normal: normal}
   PortalDoor: {auto_open: true, radius: radius, material: material}
 }
 
@@ -91,7 +93,9 @@ template BunkerPass : Opening {
   prop size: box.types.vec2 = {1, 2}
   prop normal: box.types.vec3 = {0, 0, 1}
 
-  VisPortal: {kind: Door, size: size, normal: normal, pass_through: true}
+  Portal
+  AreaRect: {size: size, normal: normal}
+  PortalPassThrough
 }
 
 // A gap: a hole cut in a wall for an opening that something else fills, such as the door of a
@@ -112,7 +116,12 @@ template BunkerWindow : BunkerWallOpening {
 
   const along_z: bool = math.abs(normal.x) > 0.5
 
-  VisPortal: {kind: Window, size: size, normal: normal, glass: glass, glass_tint: tint}
+  Portal
+  AreaRect: {size: size, normal: normal}
+
+  if glass {
+    PortalGlass: {tint: tint}
+  }
 
   if glass {
     BunkerPane pane(
@@ -140,13 +149,15 @@ template BunkerHatch : Opening {
   const end: f32 = size.y / 2 + 0.055
   const span: f32 = size.x + 0.24
 
-  VisPortal: {
-    kind: Hatch,
-    size: size,
-    normal: normal,
-    glass: glass,
-    glass_tint: tint,
-    sky_only: sky_only
+  Portal
+  AreaRect: {size: size, normal: normal}
+
+  if glass {
+    PortalGlass: {tint: tint}
+  }
+
+  if sky_only {
+    PortalSkyOnly
   }
 
   if door {

@@ -33,7 +33,7 @@ static ecs_world_t* portal_light_world(void)
 /** Find the index of a portal of an entity.
  *
  * @param world The world
- * @param path Path of the entity with the VisPortal
+ * @param path Path of the entity with the Portal
  * @return Index of the portal
  */
 static int32_t portal_light_portal(
@@ -414,11 +414,14 @@ void PortalLight_shade_sectors(void) {
     const float *rec = b[(int32_t)b[0][2] + BOX_PORTAL_SHADE_RECORD * hall];
     const float *store_rec = b[(int32_t)b[0][2] + BOX_PORTAL_SHADE_RECORD * store];
     test_flt(outdoors[0], -1);
-    test_flt(rec[0], 0.02f);
+    test_flt(rec[0], box_srgb_to_linear(188 / 255.0f) * 0.04f);
     test_flt(rec[2], 0.04f);
+    test_flt(rec[14], box_srgb_to_linear(170 / 255.0f) * 0.04f);
     test_flt(rec[3], 0);
     test_flt(rec[4], 0.3f);
     test_flt(rec[7], 0.05f);
+    test_flt(store_rec[0], 0.01f);
+    test_flt(b[(int32_t)b[0][2] + BOX_PORTAL_SHADE_RECORD * vault][0], 0); /* no AmbientLight */
     test_flt(store_rec[3], 0.25f);
     test_flt(store_rec[7], 0);
 

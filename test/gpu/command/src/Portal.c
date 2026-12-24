@@ -555,9 +555,9 @@ void Portal_freeze_ignores_doors(void) {
 
     ecs_entity_t door = ecs_lookup(t.world, "rooms.hall_side");
     test_assert(door != 0);
-    VisPortal *portal = ecs_get_mut(t.world, door, VisPortal);
+    PortalCover *portal = ecs_get_mut(t.world, door, PortalCover);
     portal->open = 0;
-    ecs_modified(t.world, door, VisPortal);
+    ecs_modified(t.world, door, PortalCover);
     portal_gpu_frames(&t);
 
     status = ecs_get(t.world, t.view, PortalStatus);
@@ -961,7 +961,8 @@ void Portal_sectors_and_occluders_are_drawn(void) {
 
     ecs_entity_t screen = ecs_entity(t.world, { .name = "rooms.screen" });
     ecs_set(t.world, screen, Position, {0, 1.5f, 6});
-    ecs_set(t.world, screen, VisOccluder, {.size = {1, 1}, .normal = {0, 0, -1}});
+    ecs_add_id(t.world, screen, Occluder);
+    ecs_set(t.world, screen, AreaRect, {.size = {1, 1}, .normal = {0, 0, -1}});
     portal_gpu_frames(&t);
     int32_t base = portal_gpu_count(&t);
 

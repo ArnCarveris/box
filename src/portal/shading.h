@@ -20,8 +20,9 @@ extern "C" {
 /** vec4 of a shading block at most, the size the mesh shaders bind */
 #define BOX_PORTAL_SHADE_MAX (4096)
 
-/** vec4 of the record of a sector: ambient and sun, fog, where its entries and lights are */
-#define BOX_PORTAL_SHADE_RECORD (3)
+/** vec4 of the record of a sector: ambient from above and sun, fog, where its entries and lights
+ * are, ambient from below */
+#define BOX_PORTAL_SHADE_RECORD (4)
 
 /** vec4 of a light that shines into a sector: light, pass, and three per opening */
 #define BOX_PORTAL_SHADE_THROUGH (2 + 3 * BOX_PORTAL_LIGHT_DEPTH)
@@ -63,9 +64,22 @@ typedef struct box_portal_shade_desc_t {
     const float *eye;                    /**< World position of the eye */
     bool *sunlit;                        /**< Receives per sector of the index whether the sun
                                           *   lights it, through its portals or on the way
-                                          *   through them to another, or by Sector.sun;
+                                          *   through them to another, or by SectorLight.sun;
                                           *   NULL for none, cleared by the caller */
 } box_portal_shade_desc_t;
+
+/** Get the ambient light of a sector: its AmbientLight, black without one.
+ *
+ * @param world The world
+ * @param sector Entity with the Sector
+ * @param sky Receives the linear light from above
+ * @param ground Receives the linear light from below
+ */
+void box_portal_shade_ambient(
+    const ecs_world_t *world,
+    ecs_entity_t sector,
+    vec3 sky,
+    vec3 ground);
 
 /** Pack the shading block of a view.
  *

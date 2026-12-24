@@ -191,7 +191,7 @@ int32_t box_sector_mover_slot(
 
         ecs_os_memset_t(m, 0, box_sector_mover_t);
         m->entity = mover;
-        box_sector_mover_pose(world, mover, pose);
+        m->unplaced = !box_sector_mover_pose(world, mover, pose);
         box_sector_mover_rest(pose, m->rest);
         box_sector_mover_put(m, pose);
         result = count;
@@ -351,11 +351,12 @@ void box_sector_movers_place(
         }
 
         if (!box_sector_mover_pose(world, m->entity, pose) ||
-            box_sector_mover_same(pose, m->placed))
+            (!m->unplaced && box_sector_mover_same(pose, m->placed)))
         {
             continue;
         }
 
+        index->dirty |= m->unplaced;
         box_sector_mover_put(m, pose);
         changed[i] = true;
         any = true;

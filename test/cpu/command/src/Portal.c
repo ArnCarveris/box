@@ -273,9 +273,10 @@ void Portal_tree_prints_entries(void) {
     ecs_entity_t hatch = ecs_entity(world, { .name = "entry" });
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
 
-    ecs_set(world, door, VisPortal, {.kind = PortalKindDoor});
-    ecs_set(world, window, VisPortal, {.kind = PortalKindWindow});
-    ecs_set(world, hatch, VisPortal, {.kind = PortalKindHatch});
+    ecs_set(world, door, AreaRect, {.normal = {0, 0, 1}});
+    ecs_set(world, window, AreaRect, {.normal = {0, 0, 1}});
+    ecs_add(world, window, PortalGlass);
+    ecs_set(world, hatch, AreaRect, {.normal = {0, 1, 0}});
 
     PortalTree tree;
     ecs_os_memset_t(&tree, 0, PortalTree);

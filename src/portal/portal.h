@@ -61,7 +61,7 @@ typedef struct box_portal_warp_t {
 
 /** An opening of the index: a rectangle in world space between two sectors */
 typedef struct box_portal_portal_t {
-    ecs_entity_t entity;    /**< Entity with the VisPortal */
+    ecs_entity_t entity;    /**< Entity with the Portal */
     ecs_entity_t scene;     /**< Scene of the entity, 0 for the default scene */
     vec3 verts[4];          /**< Corners, in order around the rectangle */
     vec3 center;            /**< Center */
@@ -77,9 +77,11 @@ typedef struct box_portal_portal_t {
     int32_t back;           /**< Sector the normal points into, 0 for the outdoors */
     float open;             /**< How far it is open, 0 shut to 1 open */
     PortalSlide slide;      /**< Way its cover slid when it is partly open */
-    VisPortal source;       /**< Its component when the index was built or last updated */
+    AreaRect rect;          /**< Its rectangle when the index was built */
+    PortalSides sides;      /**< Its sides when the index was built */
+    ecs_entity_t other;     /**< Its PortalLink when the index was built */
+    float cover;            /**< PortalCover.open, before a side that is not Loaded shuts it */
     bool pass_through;      /**< It does not narrow the frustum */
-    bool double_side;       /**< It leads both ways whichever side the eye is on */
     bool sky_only;          /**< It lets the sky through, not what stands outdoors */
     int32_t mover;          /**< Slot of the mover that carries it, -1 when it does not move */
     dvec3 origin;           /**< Center in f64 world space */
@@ -91,14 +93,14 @@ typedef struct box_portal_portal_t {
 
 /** A flat blocker of the index */
 typedef struct box_portal_occluder_t {
-    ecs_entity_t entity;    /**< Entity with the VisOccluder */
+    ecs_entity_t entity;    /**< Entity with the Occluder */
     ecs_entity_t scene;     /**< Scene of the entity, 0 for the default scene */
     int32_t sector;         /**< Sector that owns it (box_portal_sector_owned), else the one that
                              *   holds its center, 0 for the outdoors */
     vec3 center;            /**< Center */
     vec3 normal;            /**< Unit normal */
     vec2 size;              /**< Width and height */
-    bool auto_orient_y;     /**< It turns about y to face the eye */
+    bool face_viewer;       /**< It turns about y to face the eye */
     int32_t mover;          /**< Slot of the mover that carries it, -1 when it does not move */
 } box_portal_occluder_t;
 
@@ -123,8 +125,8 @@ typedef struct box_portal_index_t {
                                *   movers */
     ecs_map_t frames;       /**< Entities whose world transform placed a portal or an occluder;
                              *   the index is rebuilt when one of them moves */
-    ecs_query_t *portal_query;   /**< Entities with VisPortal */
-    ecs_query_t *occluder_query; /**< Entities with VisOccluder */
+    ecs_query_t *portal_query;   /**< Entities with Portal */
+    ecs_query_t *occluder_query; /**< Entities with Occluder */
     ecs_map_t frozen;       /**< box_portal_frozen_t of the views that keep a frozen traversal,
                              *   keyed by the view entity */
     ecs_map_t seen;         /**< Sector entities a view saw, or saw a portal into, since the
@@ -260,7 +262,7 @@ int32_t box_portal_index_sector_follow(
 /** Find the portal of an entity.
  *
  * @param index The index
- * @param portal Entity with the VisPortal
+ * @param portal Entity with the Portal
  * @return Index of the portal, -1 when the index has none for it
  */
 int32_t box_portal_index_portal(
@@ -269,6 +271,10 @@ int32_t box_portal_index_portal(
 
 /** How far open a portal counts as shut, so nothing is seen through it */
 #define BOX_PORTAL_SHUT (0.02f)
+
+/** Vertical part of the normal above which a portal or an occluder counts as level, such as a
+ * hatch */
+#define BOX_PORTAL_LEVEL (0.9f)
 
 /** Set the eye and the frustum planes of a camera from its matrices.
  *
@@ -468,7 +474,7 @@ void box_portal_freeze_fini(
 /** Write the corners of an occluder as an eye sees it and the box around them.
  *
  * @param o The occluder
- * @param eye The eye, which an occluder with auto_orient_y turns to
+ * @param eye The eye, which an occluder with face_viewer turns to
  * @param normal Receives the normal it has for the eye
  * @param verts Receives the four corners
  * @param min Receives the smallest corner of the box around them

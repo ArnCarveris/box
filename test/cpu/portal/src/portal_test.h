@@ -50,7 +50,7 @@ static ecs_world_t* portal_test_world(void)
  * back with portal_test_door_commit.
  *
  * @param world The world
- * @param e The entity with the VisPortal and the door
+ * @param e The entity with the Portal and the door
  * @param member Name of the prop
  * @param cur Receives the cursor, at the prop
  * @return The copy
@@ -99,7 +99,7 @@ static void portal_test_door_commit(
 /** Set a number or bool prop of the PortalDoor template instance of an entity, as script would.
  *
  * @param world The world
- * @param e The entity with the VisPortal and the door
+ * @param e The entity with the Portal and the door
  * @param member Name of the prop
  * @param value Its value
  */
@@ -119,7 +119,7 @@ static void portal_test_door_set(
 /** Set a string prop of the PortalDoor template instance of an entity, as script would.
  *
  * @param world The world
- * @param e The entity with the VisPortal and the door
+ * @param e The entity with the Portal and the door
  * @param member Name of the prop
  * @param value Its value
  */
@@ -139,7 +139,7 @@ static void portal_test_door_set_string(
 /** Open or close a portal by writing its open state, as game code would.
  *
  * @param world The world
- * @param portal The entity with the VisPortal
+ * @param portal The entity with the Portal
  * @param open How far it is open, 0 shut to 1 open
  */
 static void portal_test_open(
@@ -147,11 +147,11 @@ static void portal_test_open(
     ecs_entity_t portal,
     float open)
 {
-    VisPortal *p = ecs_get_mut(world, portal, VisPortal);
+    PortalCover *p = ecs_get_mut(world, portal, PortalCover);
 
     test_assert(p != NULL);
     p->open = open;
-    ecs_modified(world, portal, VisPortal);
+    ecs_modified(world, portal, PortalCover);
 }
 
 /** Set a camera with a vertical field of view of 60 degrees on a 16 by 9 surface.

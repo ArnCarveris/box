@@ -12,11 +12,9 @@ using box.light
 template ShipMessInterior : ConstructionPart {
   Position: {0, 5, 0}
 
-  Sector: {
-    ambient: {0.02, 0.018, 0.016},
-    no_terrain: true,
-    no_nav: true
-  }
+  Sector
+  AreaVolume: {}
+  AmbientLight: {sky: {255, 243, 231}, ground: {170, 162, 153}, intensity: 0.02}
 
   // Walls, floor and ceiling, facing into the room
   wall_1 : BunkerMat_shipwall { Position: {55, 1.5, -4.9}; Quad: {8, 3} }
@@ -61,7 +59,7 @@ template ShipMessInterior : ConstructionPart {
 }
 
 // The crew deck's outside: the exterior faces of its walls and its roof, which the outdoors
-// owns, and its openings, VisPortals that own themselves. The room holds it beside its interior,
+// owns, and its openings, Portals that own themselves. The room holds it beside its interior,
 // not in it
 template ShipMessExterior : ConstructionPart {
   ship_mess_ext_1_top : BunkerMat_shipwhite { Position: {55, 8.2, -5.05}; Rotation: {-1.5708, 0, 0}; Quad: {8, 0.1} }
@@ -155,7 +153,8 @@ template ShipMessExterior : ConstructionPart {
   // Openings, with their frames and panes as children in the opening's space
   p_ship_port {
     Position: {51, 6.1, 0.5}
-    VisPortal: {kind: Door, size: {1, 2}, normal: {-1, 0, 0}}
+    Portal
+    AreaRect: {size: {1, 2}, normal: {-1, 0, 0}}
     PortalDoor: {auto_open: true, style: "Ship", material: BunkerMat_shipdoor}
 
     p_ship_port_frame_1 : BunkerMat_frame { Position: {0, 0, -0.555}; Box: {0.3, 2, 0.13} }
@@ -165,7 +164,8 @@ template ShipMessExterior : ConstructionPart {
 
   p_ship_stbd {
     Position: {59, 6.1, 0.5}
-    VisPortal: {kind: Door, size: {1, 2}, normal: {1, 0, 0}}
+    Portal
+    AreaRect: {size: {1, 2}, normal: {1, 0, 0}}
     PortalDoor: {auto_open: true, style: "Ship", material: BunkerMat_shipdoor}
 
     p_ship_stbd_frame_1 : BunkerMat_frame { Position: {0, 0, -0.555}; Box: {0.3, 2, 0.13} }
@@ -175,7 +175,8 @@ template ShipMessExterior : ConstructionPart {
 
   p_ship_fwd {
     Position: {55, 6.1, 5}
-    VisPortal: {kind: Door, size: {1, 2}, normal: {0, 0, 1}}
+    Portal
+    AreaRect: {size: {1, 2}, normal: {0, 0, 1}}
     PortalDoor: {auto_open: true, style: "Ship", material: BunkerMat_shipdoor}
 
     p_ship_fwd_frame_1 : BunkerMat_frame { Position: {-0.555, 0, 0}; Box: {0.13, 2, 0.3} }
@@ -185,13 +186,9 @@ template ShipMessExterior : ConstructionPart {
 
   p_ship_porthole_p {
     Position: {51, 6.8, -3}
-    VisPortal: {
-      kind: Window,
-      size: {0.6, 0.6},
-      normal: {-1, 0, 0},
-      glass: true,
-      glass_tint: {0.5, 0.6, 0.6, 0.18}
-    }
+    Portal
+    AreaRect: {size: {0.6, 0.6}, normal: {-1, 0, 0}}
+    PortalGlass: {tint: {0.5, 0.6, 0.6, 0.18}}
 
     p_ship_porthole_p_frame_1 : BunkerMat_frame { Position: {0, 0, -0.355}; Box: {0.3, 0.6, 0.13} }
     p_ship_porthole_p_frame_2 : BunkerMat_frame { Position: {0, 0, 0.355}; Box: {0.3, 0.6, 0.13} }
@@ -202,13 +199,9 @@ template ShipMessExterior : ConstructionPart {
 
   p_ship_porthole_s {
     Position: {59, 6.8, -3}
-    VisPortal: {
-      kind: Window,
-      size: {0.6, 0.6},
-      normal: {1, 0, 0},
-      glass: true,
-      glass_tint: {0.5, 0.6, 0.6, 0.18}
-    }
+    Portal
+    AreaRect: {size: {0.6, 0.6}, normal: {1, 0, 0}}
+    PortalGlass: {tint: {0.5, 0.6, 0.6, 0.18}}
 
     p_ship_porthole_s_frame_1 : BunkerMat_frame { Position: {0, 0, -0.355}; Box: {0.3, 0.6, 0.13} }
     p_ship_porthole_s_frame_2 : BunkerMat_frame { Position: {0, 0, 0.355}; Box: {0.3, 0.6, 0.13} }
@@ -219,7 +212,8 @@ template ShipMessExterior : ConstructionPart {
 
   p_ship_hatch_up {
     Position: {56.5, 8, -2.5}
-    VisPortal: {kind: Hatch, size: {1, 1}, normal: {0, 1, 0}}
+    Portal
+    AreaRect: {size: {1, 1}, normal: {0, 1, 0}}
     PortalDoor: {
       auto_open: true,
       style: "Ship",
@@ -236,7 +230,8 @@ template ShipMessExterior : ConstructionPart {
 
   p_ship_hatch_down {
     Position: {53, 5, -3}
-    VisPortal: {kind: Hatch, size: {1, 1}, normal: {0, 1, 0}}
+    Portal
+    AreaRect: {size: {1, 1}, normal: {0, 1, 0}}
     PortalDoor: {
       auto_open: true,
       style: "Ship",

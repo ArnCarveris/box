@@ -26,13 +26,6 @@
 extern "C" {
 #endif
 
-/** What an opening is */
-ECS_ENUM(PortalKind, {
-    PortalKindDoor,   /**< Opening in a wall, a door */
-    PortalKindWindow, /**< Opening in a wall, glazed */
-    PortalKindHatch   /**< Opening in a floor or ceiling */
-});
-
 /** The way the cover of a partly open portal slid: the opening is clear on the other side */
 ECS_ENUM(PortalSlide, {
     PortalSlideSide, /**< Along the width, toward its right */
@@ -40,53 +33,63 @@ ECS_ENUM(PortalSlide, {
     PortalSlideUp    /**< Along the height, up */
 });
 
-/** A planar opening between two sectors, centered on the entity.
+/** Marks a planar opening between two sectors, whose rectangle is its AreaRect (scene.h).
  *
- * The plane has the normal and extends size.x along the horizontal axis of the plane (for a
- * hatch, along x) and size.y along the other. The sectors on the two sides are front and back
- * when set, else found by probing along the normal. When one side holds no sector it is the
- * outdoors. Sectors that share a position need front and back.
+ * It always has an AreaRect, PortalSides, PortalLink and PortalCover. PortalGlass glazes it,
+ * PortalPassThrough and PortalSkyOnly change what a view sees through it.
  *
  * @par A door in the hall's north wall:
  * @code
  * hall_corridor {
  *   Position: {0, 1.3, 10}
- *   VisPortal: {kind: Door, size: {2.4, 2.6}, normal: {0, 0, 1}}
+ *   Portal
+ *   AreaRect: {size: {2.4, 2.6}, normal: {0, 0, 1}}
  * }
  * @endcode
  */
-ECS_STRUCT(VisPortal, {
-    PortalKind kind;     /**< What the opening is */
-    vec2 size;           /**< Width and height of the opening */
-    vec3 normal;         /**< Normal of the plane, unit */
-    bool glass;          /**< A pane fills the opening */
-    vec4 glass_tint;     /**< Tint in x, y, z and opacity in w of the pane, 0 for the default
-                          *   pane */
-    float open;          /**< How far it is open, 0 shut to 1 open, 1 when not set: a door
-                          *   writes it as it moves, scripts and game code may too */
-    PortalSlide slide;   /**< Way its cover slid when it is partly open: light passes the part
-                          *   it left clear */
-    bool locked;         /**< A door cannot open it */
-    bool pass_through;   /**< Actors walk through it without a door */
-    bool double_side;    /**< It leads both ways whichever side the viewer is on */
-    bool sky_only;       /**< It lets the sky through, not the sector behind it */
-    ecs_entity_t front;  /**< Sector behind the normal, 0 to find it by probing */
-    ecs_entity_t back;   /**< Sector the normal points into, 0 to find it by probing */
-    ecs_entity_t link;   /**< Portal at the other end of a warp, 0 for none: what passes its
-                          *   front comes out of the front of the link, turned to face out of
-                          *   it. Set on one end, the other links back. A warp leads from its
-                          *   front only; back means nothing for it */
+extern ECS_TAG_DECLARE(Portal);
+
+/** The sectors on the two sides of a Portal. A side left 0 is found by probing along the normal;
+ * when it holds no sector it is the outdoors. Sectors that share a position need both named.
+ */
+ECS_STRUCT(PortalSides, {
+    ecs_entity_t front;     /**< Sector behind the normal, 0 to find it by probing */
+    ecs_entity_t back;      /**< Sector the normal points into, 0 to find it by probing */
 });
 
-/** A flat blocker, centered on the entity, that hides what is behind it from the viewer.
- *
- * With auto_orient_y the plane turns about the vertical axis to face the viewer.
+/** Makes a Portal one end of a warp: what passes its front comes out of the front of the portal it
+ * links to, turned to face out of it. Set on one end, the other links back. A warp leads from its
+ * front only; PortalSides.back means nothing for it.
  */
-ECS_STRUCT(VisOccluder, {
-    vec2 size;           /**< Width and height */
-    vec3 normal;         /**< Normal of the plane, unit */
-    bool auto_orient_y;  /**< The plane turns about y to face the viewer */
+ECS_STRUCT(PortalLink, {
+    ecs_entity_t portal;    /**< Portal at the other end, 0 for no warp */
 });
+
+/** What covers a Portal, such as the panel of a door, which writes it as it moves; scripts and
+ * game code may too */
+ECS_STRUCT(PortalCover, {
+    float open;             /**< How far it is open, 0 shut to 1 open, default 1 */
+    PortalSlide slide;      /**< Way it slid when it is partly open: light passes the part it left
+                             *   clear */
+});
+
+/** A pane that fills a Portal and colors the light through it */
+ECS_STRUCT(PortalGlass, {
+    vec4 tint;              /**< Tint in x, y, z and opacity in w, 0 for the default pane */
+});
+
+/** Marks a Portal that does not narrow what is seen through it, where a room goes on in the next */
+extern ECS_TAG_DECLARE(PortalPassThrough);
+
+/** Marks a Portal that lets the sky through, not what stands outdoors behind it */
+extern ECS_TAG_DECLARE(PortalSkyOnly);
+
+/** Marks a flat blocker that hides what is behind it from the viewer, whose rectangle is its
+ * AreaRect (scene.h), which it always has */
+extern ECS_TAG_DECLARE(Occluder);
+
+/** Marks an Occluder whose plane turns about the vertical axis to face the viewer */
+extern ECS_TAG_DECLARE(OccluderFaceViewer);
 
 /** Notices actors (PortalActor) of its scene that come near: near holds while one is within
  * radius of the entity. near changes with an OnSet, so a script that reads it runs again then.
@@ -95,7 +98,8 @@ ECS_STRUCT(VisOccluder, {
  * @code
  * p_entry {
  *   Position: {0, 1.4, 0}
- *   VisPortal: {kind: Door, size: {2.2, 2.8}, normal: {0, 0, 1}}
+ *   Portal
+ *   AreaRect: {size: {2.2, 2.8}, normal: {0, 0, 1}}
  *   PortalDoor: {auto_open: true}
  * }
  * @endcode

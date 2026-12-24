@@ -36,7 +36,7 @@ ECS_ENUM(StreamingState, {
 /** How far the content of an entity with a StreamingSource is loaded, read only. It changes
  * with an OnSet: scripts that read it rerun.
  *
- * Every Sector and VisPortal has it too. A sector without a StreamingSource is Loaded; on a
+ * Every Sector and Portal has it too. A sector without a StreamingSource is Loaded; on a
  * portal it is the status of its least loaded side, so a door reads this[StreamingStatus].
  *
  * A portal with a side that is not Loaded is shut: views do not look through it, an actor that
@@ -91,7 +91,8 @@ ECS_ENUM(StreamingRequest, {
  * @code
  * prefab VaultContent { desk : Desk { Position: {20, 0, 5} } }
  * vault {
- *   Sector: {shape: [{15, 0}, {25, 0}, {25, 10}, {15, 10}], height: 3}
+ *   Sector
+ *   AreaVolume: {shape: [{15, 0}, {25, 0}, {25, 10}, {15, 10}], height: 3}
  *   StreamingSource: {prefab: VaultContent}
  * }
  * @endcode

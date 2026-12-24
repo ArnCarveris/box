@@ -19,22 +19,27 @@ using box.portal
 
 annex_world {
   room {
-    Sector: {shape: [{-5, 0}, {5, 0}, {5, 15}, {-5, 15}], height: 3}
+    Sector
+    AreaVolume: {shape: [{-5, 0}, {5, 0}, {5, 15}, {-5, 15}], height: 3}
   }
   annex {
-    Sector: {shape: [{5, 5}, {15, 5}, {15, 15}, {5, 15}], height: 3}
+    Sector
+    AreaVolume: {shape: [{5, 5}, {15, 5}, {15, 15}, {5, 15}], height: 3}
   }
 
   door {
     Position: {5, 1.2, 2}
-    VisPortal: {kind: Door, size: {2, 2.4}, normal: {1, 0, 0}}
+    Portal
+    AreaRect: {size: {2, 2.4}, normal: {1, 0, 0}}
   }
   inner {
     Position: {5, 1.2, 8}
-    VisPortal: {kind: Door, size: {2, 2.4}, normal: {1, 0, 0}}
+    Portal
+    AreaRect: {size: {2, 2.4}, normal: {1, 0, 0}}
   }
   window {
     Position: {15, 1.2, 11}
-    VisPortal: {kind: Window, size: {2, 2.4}, normal: {1, 0, 0}}
+    Portal
+    AreaRect: {size: {2, 2.4}, normal: {1, 0, 0}}
   }
 }

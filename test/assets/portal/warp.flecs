@@ -68,17 +68,22 @@ template WarpFrame {
 }
 
 warping {
-  hall { Sector: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }
-  far { Sector: {shape: [{195, 0}, {205, 0}, {205, 10}, {195, 10}], height: 3} }
+  hall { Sector; AreaVolume: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }
+  far { Sector; AreaVolume: {shape: [{195, 0}, {205, 0}, {205, 10}, {195, 10}], height: 3} }
 
   ga {
     Position: {0, 1.2, 2}
-    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, -1}, front: hall}
+    Portal
+    AreaRect: {size: {2, 2.4}, normal: {0, 0, -1}}
+    PortalSides: {front: hall}
   }
 
   gb {
     Position: {200, 1.2, 5}
-    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, 1}, front: far, link: ga}
+    Portal
+    AreaRect: {size: {2, 2.4}, normal: {0, 0, 1}}
+    PortalSides: {front: far}
+    PortalLink: {portal: ga}
   }
 
   hall_room {
