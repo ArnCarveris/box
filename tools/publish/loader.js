@@ -94,13 +94,14 @@
       if (!adapter) {
         throw new Error('No WebGPU adapter.');
       }
-      var features = ['timestamp-query', 'texture-compression-bc', 'texture-compression-astc']
-        .filter(function(f) { return adapter.features.has(f); });
+      var features = ['timestamp-query', 'texture-compression-bc', 'texture-compression-astc',
+        'depth32float-stencil8'].filter(function(f) { return adapter.features.has(f); });
       return adapter.requestDevice({
         requiredFeatures: features,
         requiredLimits: {
           maxTextureArrayLayers: adapter.limits.maxTextureArrayLayers,
-          maxSampledTexturesPerShaderStage: adapter.limits.maxSampledTexturesPerShaderStage
+          maxSampledTexturesPerShaderStage: adapter.limits.maxSampledTexturesPerShaderStage,
+          maxStorageBuffersPerShaderStage: adapter.limits.maxStorageBuffersPerShaderStage
         }
       });
     });

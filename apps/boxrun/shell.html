@@ -64,7 +64,8 @@
       requiredFeatures: features,
       requiredLimits: {
         maxTextureArrayLayers: adapter.limits.maxTextureArrayLayers,
-        maxSampledTexturesPerShaderStage: adapter.limits.maxSampledTexturesPerShaderStage
+        maxSampledTexturesPerShaderStage: adapter.limits.maxSampledTexturesPerShaderStage,
+        maxStorageBuffersPerShaderStage: adapter.limits.maxStorageBuffersPerShaderStage
       }
     });
   }).then(function (device) {

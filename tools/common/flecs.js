@@ -1163,13 +1163,16 @@ const flecs = {
               }
 
               const features = ["timestamp-query", "texture-compression-bc",
-                "texture-compression-astc"].filter((f) => adapter.features.has(f));
+                "texture-compression-astc", "depth32float-stencil8"
+              ].filter((f) => adapter.features.has(f));
               return adapter.requestDevice({
                 requiredFeatures: features,
                 requiredLimits: {
                   maxTextureArrayLayers: adapter.limits.maxTextureArrayLayers,
                   maxSampledTexturesPerShaderStage:
-                    adapter.limits.maxSampledTexturesPerShaderStage
+                    adapter.limits.maxSampledTexturesPerShaderStage,
+                  maxStorageBuffersPerShaderStage:
+                    adapter.limits.maxStorageBuffersPerShaderStage
                 }
               });
             }).then(function(device) {

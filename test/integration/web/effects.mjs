@@ -64,7 +64,7 @@ async function main(opts) {
         GPUAdapter.prototype.requestDevice = function (desc) {
           window.__boxFeatures.push(...((desc && desc.requiredFeatures) || []));
           window.__boxDevices++;
-          return request.call(this, { ...(desc || {}), requiredFeatures: [] });
+          return request.call(this, { ...(desc || {}), requiredFeatures: ['depth32float-stencil8'] });
         };
       }` });
     const port = server.address().port;
