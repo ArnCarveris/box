@@ -227,7 +227,7 @@ fn impostor_lit(f: ImpostorOut, c: ImpostorSurface) -> vec4f {
 
 // The depth prepass of the cards writes the depth of their plane where they cover.
 @fragment fn fs_impostor_depth(f: ImpostorOut) {
-    if (view_cut(f.pos) || impostor_dropped(f, impostor_coverage(f))) {
+    if (impostor_dropped(f, impostor_coverage(f)) || view_cut(f.pos)) {
         discard;
     }
 }

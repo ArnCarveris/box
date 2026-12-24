@@ -481,7 +481,7 @@ static bool box_gpu_target_window(
     box_gpu_t *gpu,
     box_gpu_target_t *t)
 {
-    bool result = !gpu->canvas && box_gpu_canvas_exists();
+    bool result = !t->desc.texture && !gpu->canvas && box_gpu_canvas_exists();
     if (result) {
         box_gpu_canvas_surface(gpu, t);
     }
