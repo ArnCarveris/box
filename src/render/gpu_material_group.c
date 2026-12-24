@@ -38,7 +38,7 @@ static void box_gpu_layer_layouts(
 {
     WGPUBindGroupLayoutEntry plain[BOX_GPU_LAYER_ENTRIES];
     WGPUBindGroupLayoutEntry blend[BOX_GPU_BLEND_LAYER_ENTRIES];
-    int32_t i, n, b;
+    int32_t n, b;
     if (gpu->layer_layout) {
         goto done;
     }
@@ -47,11 +47,8 @@ static void box_gpu_layer_layouts(
     plain[n ++] = box_gpu_entry_texture(BOX_GPU_LAYER_MAPS_BINDING, WGPUShaderStage_Fragment,
         WGPUTextureSampleType_Float, WGPUTextureViewDimension_2DArray);
     b = box_gpu_blend_layout_entries(blend);
-    for (i = 0; i < BOX_RENDER_LAYERS; i ++) {
-        plain[n ++] = blend[b ++] = box_gpu_entry_uniform(
-            BOX_GPU_LAYER_UNIFORMS_BINDING + (uint32_t)i, WGPUShaderStage_Fragment,
-            sizeof(box_render_texture_layer_t));
-    }
+    plain[n ++] = blend[b ++] = box_gpu_entry_uniform(BOX_GPU_LAYER_UNIFORMS_BINDING,
+        WGPUShaderStage_Fragment, sizeof(((box_render_texture_layers_t*)0)->values));
 
     ecs_assert(n == BOX_GPU_LAYER_ENTRIES, ECS_INTERNAL_ERROR, NULL);
     ecs_assert(b == BOX_GPU_BLEND_LAYER_ENTRIES, ECS_INTERNAL_ERROR, NULL);
@@ -71,12 +68,6 @@ static void box_gpu_layer_layouts(
     gpu->layer_mesh_layout = box_gpu_layout_get(gpu, groups, 4);
     groups[1] = gpu->blend_layer_layout;
     gpu->blend_layer_mesh_layout = box_gpu_layout_get(gpu, groups, 4);
-    box_render_texture_layer_t none = {0};
-    gpu->blends->layer_none = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-        .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
-        .size = sizeof(box_render_texture_layer_t)
-    });
-    box_gpu_queue_write_buffer(gpu->queue, gpu->blends->layer_none, 0, &none, sizeof(none));
 done:
     return;
 }
@@ -97,67 +88,44 @@ bool box_gpu_layered(
         b->water);
 }
 
-/** Hold the uniform buffers of the layer entities of a TextureLayers, created on first use, and
- * write their values when they changed since the last write: every binding with the layer
- * shares its buffer, so one write animates all of them.
+/** Write the values of the layers a binding is about to have to its uniform buffer, created on
+ * first use, when they differ from those it has.
  *
  * @param gpu The backend
- * @param l The TextureLayers
+ * @param e The binding, desc still what it had
+ * @param values The BOX_RENDER_LAYERS values, NULL to release the buffer
  */
-static void box_gpu_layer_buffers_hold(
+static void box_gpu_layer_values_write(
     box_gpu_t *gpu,
-    const box_render_texture_layers_t *l)
+    box_gpu_binding_t *e,
+    const box_render_texture_layer_t *values)
 {
+    const box_render_texture_layer_t *was = e->desc.texture_layers ? e->desc.layers.values : NULL;
+    ecs_size_t size = ECS_SIZEOF(e->desc.layers.values);
     int32_t k;
     for (k = 0; k < BOX_RENDER_LAYERS; k ++) {
-        const box_render_texture_layer_t *values = &l->values[k];
-        box_gpu_layer_buffer_t *b;
-        if (!l->entities[k]) {
-            continue;
-        }
-
-        b = ecs_map_get_deref(&gpu->blends->layer_buffers, box_gpu_layer_buffer_t, l->entities[k]);
-        if (!b) {
-            b = ecs_os_calloc_t(box_gpu_layer_buffer_t);
-            b->buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-                .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
-                .size = sizeof(box_render_texture_layer_t)
-            });
-            box_gpu_queue_write_buffer(gpu->queue, b->buffer, 0, values, sizeof(*values));
-            box_gpu_ground_layers(gpu, NULL, values);
-            b->values = *values;
-            ecs_map_insert_ptr(&gpu->blends->layer_buffers, l->entities[k], b);
-        } else if (ecs_os_memcmp(&b->values, values, ECS_SIZEOF(*values))) {
-            box_gpu_queue_write_buffer(gpu->queue, b->buffer, 0, values, sizeof(*values));
-            box_gpu_ground_layers(gpu, &b->values, values);
-            b->values = *values;
-        }
-
-        b->refs ++;
+        box_gpu_ground_layers(gpu, was ? &was[k] : NULL, values ? &values[k] : NULL);
     }
-}
 
-/** Let go of the uniform buffers of the layer entities of a TextureLayers, releasing those no
- * binding holds any more.
- *
- * @param gpu The backend
- * @param l The TextureLayers
- */
-static void box_gpu_layer_buffers_release(
-    box_gpu_t *gpu,
-    const box_render_texture_layers_t *l)
-{
-    int32_t k;
-    for (k = 0; k < BOX_RENDER_LAYERS; k ++) {
-        box_gpu_layer_buffer_t *b = l->entities[k] ? ecs_map_get_deref(
-            &gpu->blends->layer_buffers, box_gpu_layer_buffer_t, l->entities[k]) : NULL;
-        if (b && -- b->refs <= 0) {
-            box_gpu_ground_layers(gpu, &b->values, NULL);
-            wgpuBufferRelease(b->buffer);
-            ecs_map_remove(&gpu->blends->layer_buffers, l->entities[k]);
-            ecs_os_free(b);
-        }
+    if (!values) {
+        BOX_GPU_RELEASE(e->layer_values, wgpuBufferRelease);
+        goto done;
     }
+
+    if (!e->layer_values) {
+        e->layer_values = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+            .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
+            .size = (uint64_t)size
+        });
+        was = NULL;
+    }
+
+    if (!was || ecs_os_memcmp(was, values, size)) {
+        box_gpu_queue_write_buffer(gpu->queue, e->layer_values, 0, values, (size_t)size);
+    }
+
+done:
+    return;
 }
 
 /** Release the bind group of a layers group and its reference to its array.
@@ -207,14 +175,12 @@ static void box_gpu_layer_group_bind(
         }
     }
 
-    for (i = 0; i < BOX_RENDER_LAYERS; i ++) {
-        entries[n ++] = (WGPUBindGroupEntry){
-            .binding = BOX_GPU_LAYER_UNIFORMS_BINDING + (uint32_t)i,
-            .buffer = g->buffers[i],
-            .offset = 0,
-            .size = sizeof(box_render_texture_layer_t)
-        };
-    }
+    entries[n ++] = (WGPUBindGroupEntry){
+        .binding = BOX_GPU_LAYER_UNIFORMS_BINDING,
+        .buffer = e->layer_values,
+        .offset = 0,
+        .size = sizeof(e->desc.layers.values)
+    };
 
     g->version = g->array->version;
     g->base = bg ? bg->bound : 0;
@@ -333,7 +299,6 @@ WGPUBindGroup box_gpu_layer_group(
     box_gpu_layer_group_t *g = box_gpu_layer_group_of(gpu, e, b);
     uint32_t sources[BOX_GPU_ARRAY_SLICES] = {0};
     uint32_t textures[BOX_GPU_MATERIAL_TEXTURES] = {0};
-    WGPUBuffer buffers[BOX_RENDER_LAYERS];
     box_gpu_blend_group_t *bg = NULL;
     uint32_t base = 0, count, k, m, layers;
     uint64_t flat = 0;
@@ -359,14 +324,7 @@ WGPUBindGroup box_gpu_layer_group(
     }
 
     g->checked = gpu->blends->frame;
-    for (k = 0; k < BOX_RENDER_LAYERS; k ++) {
-        box_gpu_layer_buffer_t *lb = l->entities[k] ? ecs_map_get_deref(
-            &gpu->blends->layer_buffers, box_gpu_layer_buffer_t, l->entities[k]) : NULL;
-        buffers[k] = lb ? lb->buffer : gpu->blends->layer_none;
-    }
-
-    same &= g->anisotropy == packet->anisotropy &&
-        !ecs_os_memcmp(buffers, g->buffers, ECS_SIZEOF(buffers));
+    same &= g->anisotropy == packet->anisotropy;
     if (same && g->seen_textures == gpu->texture_generation) {
         goto done;
     }
@@ -400,7 +358,6 @@ WGPUBindGroup box_gpu_layer_group(
 
     g->seen_textures = gpu->blends->retry ? 0 : gpu->texture_generation;
     if (stale) {
-        ecs_os_memcpy(g->buffers, buffers, ECS_SIZEOF(buffers));
         ecs_os_memcpy(g->textures, textures, ECS_SIZEOF(textures));
         g->anisotropy = packet->anisotropy;
         box_gpu_layer_group_bind(gpu, e, g, bg);
@@ -459,8 +416,7 @@ static void box_gpu_blend_group_free(
     box_gpu_t *gpu,
     box_gpu_blend_group_t *g);
 
-/** Release a binding: its bind groups, its references to arrays and to the buffers of its
- * layer entities.
+/** Release a binding: its bind groups, its references to arrays and the values of its layers.
  *
  * @param gpu The backend
  * @param e The binding
@@ -473,10 +429,7 @@ static void box_gpu_binding_free(
     box_gpu_blend_group_free(gpu, &e->blend);
     box_gpu_layer_group_free(gpu, &e->layers);
     box_gpu_layer_group_free(gpu, &e->self_layers);
-    if (e->desc.texture_layers) {
-        box_gpu_layer_buffers_release(gpu, &e->desc.layers);
-    }
-
+    box_gpu_layer_values_write(gpu, e, NULL);
     ecs_os_free(e);
 }
 
@@ -519,14 +472,7 @@ void box_gpu_binding_apply(
         box_gpu_binding_release(gpu, e);
     }
 
-    if (desc->texture_layers) {
-        box_gpu_layer_buffers_hold(gpu, &desc->layers);
-    }
-
-    if (e->desc.texture_layers) {
-        box_gpu_layer_buffers_release(gpu, &e->desc.layers);
-    }
-
+    box_gpu_layer_values_write(gpu, e, desc->texture_layers ? desc->layers.values : NULL);
     if (!desc->texture_blend) {
         box_gpu_blend_group_free(gpu, &e->blend);
     }
@@ -1202,7 +1148,6 @@ void box_gpu_blends_init(
     gpu->blends = ecs_os_calloc_t(box_gpu_blends_t);
     ecs_vec_init_t(NULL, &gpu->blends->arrays, box_gpu_blend_array_t*, 0);
     ecs_map_init(&gpu->blends->array_lookup, NULL);
-    ecs_map_init(&gpu->blends->layer_buffers, NULL);
 }
 
 void box_gpu_blends_fini(
@@ -1214,8 +1159,6 @@ void box_gpu_blends_fini(
 
     box_gpu_blend_arrays_fini(gpu);
 
-    BOX_GPU_RELEASE(gpu->blends->layer_none, wgpuBufferRelease);
-    ecs_map_fini(&gpu->blends->layer_buffers);
     ecs_os_free(gpu->blends);
     gpu->blends = NULL;
 done:

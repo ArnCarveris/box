@@ -268,7 +268,7 @@ typedef struct box_render_texture_blend_t {
 } box_render_texture_blend_t;
 
 /** The values of one TextureLayer as the mesh shaders read them (TextureLayer of
- * mesh_layers.wgsl), the uniform buffer of its layer entity. 144 bytes. */
+ * mesh_layers.wgsl). 144 bytes. */
 typedef struct box_render_texture_layer_t {
     float color[4];         /**< Linear albedo constant (Rgb), then the amount clamped to 0..1;
                              *   0 does nothing */
@@ -296,12 +296,12 @@ typedef struct box_render_texture_layer_t {
 /** The layers of a TextureLayers as a batch draws them, in the binding of a batch with
  * texture_layers.
  *
- * The backend keeps a uniform buffer per layer entity, written when its values change, which
- * every batch with the layer binds, and blits the maps of the layers into one texture array:
- * slice BOX_RENDER_LAYER_MAPS * layer + map, after the heights of a TextureBlend. */
+ * The backend keeps their values in a uniform buffer per binding, written when they change, and
+ * blits the maps of the layers into one texture array: slice BOX_RENDER_LAYER_MAPS * layer + map,
+ * after the heights of a TextureBlend. */
 typedef struct box_render_texture_layers_t {
-    ecs_entity_t entities[BOX_RENDER_LAYERS]; /**< Layer entity of each slot, which keys its
-                             *   buffer, 0 for a slot that does nothing */
+    ecs_entity_t entities[BOX_RENDER_LAYERS]; /**< Layer entity of each slot, 0 for a slot
+                             *   that does nothing */
     box_render_texture_layer_t values[BOX_RENDER_LAYERS]; /**< Values of each slot, zero for a
                              *   slot without an entity */
     uint32_t maps[BOX_RENDER_LAYERS][BOX_RENDER_LAYER_MAPS]; /**< Texture handles of the albedo,

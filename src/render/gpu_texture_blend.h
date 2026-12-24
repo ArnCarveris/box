@@ -18,15 +18,11 @@
 /** Layers below this one sample color: albedo and emissive, decoded from sRGB */
 #define BOX_GPU_COLOR_LAYERS (2)
 
-/** The texture arrays and layer buffers of the TextureBlend and TextureLayers bindings, kept
- * across packets */
+/** The texture arrays of the TextureBlend and TextureLayers bindings, kept across packets */
 typedef struct box_gpu_blends_t {
     ecs_vec_t arrays;               /**< box_gpu_blend_array_t*, texture arrays of the blend and
                                      *   layers groups */
     ecs_map_t array_lookup;         /**< Hash of a key to the first array with it */
-    ecs_map_t layer_buffers;        /**< Layer entity to its box_gpu_layer_buffer_t */
-    WGPUBuffer layer_none;          /**< Zero TextureLayer of the slots without a layer, made
-                                     *   with the layouts of the layers variants */
     uint32_t serial;                /**< texture_serial when the arrays last compared the images
                                      *   of their sources */
     int64_t frame;                  /**< Packets the caches have seen */
@@ -112,20 +108,20 @@ typedef struct box_gpu_blend_uniforms_t {
  * heights of its layers */
 #define BOX_GPU_LAYER_MAPS_BINDING (13)
 
-/** Binding of the uniform buffer of the first layer, the others follow */
+/** Binding of the uniform buffer of the values of the four layers */
 #define BOX_GPU_LAYER_UNIFORMS_BINDING (14)
 
 /** Entries of the material group that box_gpu_texture_init makes material_layout of: the
  * texture slots, the sampler, the draw kind, the foam and the height map */
 #define BOX_GPU_MATERIAL_ENTRIES (BOX_RENDER_TEXTURE_SLOTS + 4)
 
-/** Entries of the layers group of the plain variant: the material group, the array and the four
- * layer buffers */
-#define BOX_GPU_LAYER_ENTRIES (BOX_GPU_MATERIAL_ENTRIES + 1 + BOX_RENDER_LAYERS)
+/** Entries of the layers group of the plain variant: the material group, the array and the
+ * values of the layers */
+#define BOX_GPU_LAYER_ENTRIES (BOX_GPU_MATERIAL_ENTRIES + 2)
 
-/** Entries of the layers group of the blend variant: the blend group and the four layer
- * buffers */
-#define BOX_GPU_BLEND_LAYER_ENTRIES (BOX_GPU_BLEND_ENTRIES + BOX_RENDER_LAYERS)
+/** Entries of the layers group of the blend variant: the blend group and the values of
+ * the layers */
+#define BOX_GPU_BLEND_LAYER_ENTRIES (BOX_GPU_BLEND_ENTRIES + 1)
 
 /** Describe the bindings of the material group.
  *

@@ -69,8 +69,8 @@
  * what the adapter offers */
 #define BOX_GPU_SAMPLED_TEXTURES (16u)
 
-/** Uniform buffers per shader stage of the WebGPU default limits, which the device raises to
- * what the adapter offers: the fragment stage of the texture layer pipelines binds 13 */
+/** Uniform buffers per shader stage of the WebGPU default limits, all that some browsers
+ * offer: box_gpu_pipeline_layout_create checks every layout against it */
 #define BOX_GPU_UNIFORM_BUFFERS (12u)
 
 /** Storage buffers per shader stage of the WebGPU default limits, which the device raises to
@@ -591,17 +591,8 @@ typedef struct box_gpu_blend_group_t {
     uint32_t seen_meshes;           /**< Mesh serial of the backend at that check */
 } box_gpu_blend_group_t;
 
-/** Uniform buffer of the values of one TextureLayer entity (TextureLayer of mesh_layers.wgsl),
- * shared by every binding with the entity, written when its values change */
-typedef struct box_gpu_layer_buffer_t {
-    box_render_texture_layer_t values; /**< Values last written */
-    WGPUBuffer buffer;              /**< The uniform buffer */
-    int32_t refs;                   /**< Bindings with the entity */
-} box_gpu_layer_buffer_t;
-
 /** Bind group of the layers variant of the mesh pipelines of a binding: the entries of its
- * material or blend group, the texture array of the layer maps and the uniform buffer of each
- * layer */
+ * material or blend group, the texture array of the layer maps and the values of the layers */
 typedef struct box_gpu_layer_group_t {
     uint32_t textures[BOX_GPU_MATERIAL_TEXTURES]; /**< Texture handles of the plain variant it
                                      *   was bound with, those of the target it was bound
@@ -615,7 +606,6 @@ typedef struct box_gpu_layer_group_t {
                                      *   variant */
     uint32_t generations[BOX_GPU_MATERIAL_TEXTURES]; /**< Generations of the textures of the
                                      *   plain variant it binds */
-    WGPUBuffer buffers[BOX_RENDER_LAYERS]; /**< Layer buffers it binds */
     WGPUBindGroup group;            /**< The bind group, NULL until made */
     int64_t checked;                /**< Frame it was last checked */
     uint32_t seen_textures;         /**< Texture generation of the backend when its array and
@@ -637,6 +627,8 @@ typedef struct box_gpu_binding_t {
     int64_t sampled;                /**< Frame of the last packet that marked its texture graphs
                                      *   sampled */
     box_gpu_blend_group_t blend;    /**< Blend group of a binding with texture_blend */
+    WGPUBuffer layer_values;        /**< Uniform buffer of desc.layers.values, NULL without
+                                     *   texture_layers */
     box_gpu_layer_group_t layers;   /**< Layers group of a binding with texture_layers */
     box_gpu_layer_group_t self_layers; /**< Layer bindings with defaults for any layer that
                                  *   samples the current target */

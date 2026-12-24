@@ -299,6 +299,31 @@ void TextureLayers_amount_animates(void) {
     ecs_fini(world);
 }
 
+/** Writing a layer that two sets of layers share, in another slot of each, changes both */
+void TextureLayers_shared_animates(void) {
+    ecs_world_t *world = world_new("layers_shared.png");
+    ecs_entity_t layer = layer_new(world, LayerMix, LayerKeep);
+    ecs_set(world, layer, Rgb, {200, 40, 30});
+    ecs_entity_t left = quad_new(world, -3.46f, (Rgb){40, 90, 220}, 0, 1);
+    ecs_set(world, left, TextureLayers, {.layers = {layer}});
+    ecs_entity_t right = quad_new(world, 3.46f, (Rgb){40, 90, 220}, 0, 1);
+    ecs_set(world, right, TextureLayers, {.layers = {0, 0, 0, layer}});
+
+    box_render_gpu_stats_t stats;
+    int32_t covered;
+    for (covered = 1; covered >= 0; covered --) {
+        ecs_get_mut(world, layer, TextureLayer)->amount = (float)covered;
+        ecs_modified(world, layer, TextureLayer);
+        unsigned char *img = render(world, "layers_shared.png", &stats);
+        unsigned char *l = &img[(16 * 64 + 16) * 4], *r = &img[(16 * 64 + 48) * 4];
+        test_bool(l[0] > l[2], covered == 1);
+        test_bool(r[0] > r[2], covered == 1);
+        stbi_image_free(img);
+    }
+
+    ecs_fini(world);
+}
+
 /** A layer with a negative altitude_fade covers a quad wholly below its altitude */
 void TextureLayers_altitude_below(void) {
     // materials/texture_layers

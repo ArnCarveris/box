@@ -23,6 +23,7 @@ typedef struct box_gpu_layout_entries_t {
     uint64_t textures;              /**< Bit per binding of a sampled texture */
     uint32_t sampled[3];            /**< Sampled textures visible to the vertex, fragment and
                                      *   compute stage */
+    uint32_t uniforms[3];           /**< Uniform buffers visible to those stages */
     bool reducible;                 /**< Pipelines bind only the textures their shader uses */
 } box_gpu_layout_entries_t;
 
@@ -184,6 +185,12 @@ static WGPUBindGroupLayout box_gpu_bind_layout_new(
         const WGPUBindGroupLayoutEntry *entry = &e->entries[i];
         ecs_assert(entry->binding < 64, ECS_INVALID_PARAMETER, NULL);
         e->bindings |= 1ull << entry->binding;
+        if (entry->buffer.type == WGPUBufferBindingType_Uniform) {
+            e->uniforms[0] += (entry->visibility & WGPUShaderStage_Vertex) != 0;
+            e->uniforms[1] += (entry->visibility & WGPUShaderStage_Fragment) != 0;
+            e->uniforms[2] += (entry->visibility & WGPUShaderStage_Compute) != 0;
+        }
+
         if (!box_gpu_layout_sampled(entry)) {
             continue;
         }
@@ -218,7 +225,7 @@ WGPUPipelineLayout box_gpu_pipeline_layout_create(
 {
     static const char *stages[3] = { "vertex", "fragment", "compute" };
     box_gpu_layouts_t *l = box_gpu_layouts_get(gpu);
-    uint32_t sampled[3] = {0};
+    uint32_t sampled[3] = {0}, uniforms[3] = {0};
     size_t g;
     int32_t s;
     for (g = 0; g < desc->bindGroupLayoutCount; g ++) {
@@ -228,6 +235,7 @@ WGPUPipelineLayout box_gpu_pipeline_layout_create(
             "bind group layout not made with box_gpu_bind_layout_create");
         for (s = 0; e && s < 3; s ++) {
             sampled[s] += e->sampled[s];
+            uniforms[s] += e->uniforms[s];
         }
     }
 
@@ -235,6 +243,9 @@ WGPUPipelineLayout box_gpu_pipeline_layout_create(
         ecs_assert(sampled[s] <= BOX_GPU_SAMPLED_TEXTURES, ECS_INVALID_OPERATION,
             "pipeline layout has %u sampled textures in the %s stage, above %u",
             sampled[s], stages[s], BOX_GPU_SAMPLED_TEXTURES);
+        ecs_assert(uniforms[s] <= BOX_GPU_UNIFORM_BUFFERS, ECS_INVALID_OPERATION,
+            "pipeline layout has %u uniform buffers in the %s stage, above %u",
+            uniforms[s], stages[s], BOX_GPU_UNIFORM_BUFFERS);
     }
 
     (void)stages;

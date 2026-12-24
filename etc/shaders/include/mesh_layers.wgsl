@@ -44,33 +44,14 @@ const LAYER_MAPS: u32 = 4u;
 
 // Group 1 of the plain layers entry points besides the material group: the maps of the layers
 // as slices of one array; the blend entry points find them in blend_heights after the heights.
-// The uniforms of the four layers, a zero TextureLayer for an unused slot.
+// The values of the four layers, a zero TextureLayer for an unused slot, in one buffer: the
+// fragment stage has 12 uniform buffers at most.
 @group(1) @binding(13) var layer_maps: texture_2d_array<f32>;
-@group(1) @binding(14) var<uniform> texture_layer0: TextureLayer;
-@group(1) @binding(15) var<uniform> texture_layer1: TextureLayer;
-@group(1) @binding(16) var<uniform> texture_layer2: TextureLayer;
-@group(1) @binding(17) var<uniform> texture_layer3: TextureLayer;
+@group(1) @binding(14) var<uniform> texture_layers: array<TextureLayer, 4>;
 
 // Local heights of the ground of the scene of the view around the render origin, a texel per
 // view.ground.z meters from the texel at view.ground.xy (gpu_ground.c)
 @group(0) @binding(30) var ground_map: texture_2d<f32>;
-
-fn texture_layer(k: u32) -> TextureLayer {
-    switch k {
-        case 0u: {
-            return texture_layer0;
-        }
-        case 1u: {
-            return texture_layer1;
-        }
-        case 2u: {
-            return texture_layer2;
-        }
-        default: {
-            return texture_layer3;
-        }
-    }
-}
 
 // The properties of the resolved surface that the layers change, in linear light. normal is
 // the shading normal, geometric the vertex normal (bent by a WindSway), low how low the surface
@@ -306,8 +287,8 @@ fn layer_ground(world: vec3f) -> f32 {
 // Local height of the ground under a fragment when a layer measures its altitude above the
 // ground (LAYER_GROUND), else 0, read without the layers
 fn layers_ground(world: vec3f) -> f32 {
-    let flags = texture_layer0.flags.x | texture_layer1.flags.x | texture_layer2.flags.x |
-        texture_layer3.flags.x;
+    let flags = texture_layers[0].flags.x | texture_layers[1].flags.x | texture_layers[2].flags.x |
+        texture_layers[3].flags.x;
     if ((flags & LAYER_GROUND) == 0u) {
         return 0.0;
     }
@@ -343,10 +324,10 @@ fn layer_reaches(color: vec4f, flags: vec4u, y: f32, ground: f32) -> bool {
 // Whether any layer can cover a fragment at a local world height over a ground, read without the
 // layers.
 fn layers_reach(y: f32, ground: f32) -> bool {
-    return layer_reaches(texture_layer0.color, texture_layer0.flags, y, ground) ||
-        layer_reaches(texture_layer1.color, texture_layer1.flags, y, ground) ||
-        layer_reaches(texture_layer2.color, texture_layer2.flags, y, ground) ||
-        layer_reaches(texture_layer3.color, texture_layer3.flags, y, ground);
+    return layer_reaches(texture_layers[0].color, texture_layers[0].flags, y, ground) ||
+        layer_reaches(texture_layers[1].color, texture_layers[1].flags, y, ground) ||
+        layer_reaches(texture_layers[2].color, texture_layers[2].flags, y, ground) ||
+        layer_reaches(texture_layers[3].color, texture_layers[3].flags, y, ground);
 }
 
 // How much of a fragment a layer covers. The score is how well the normal faces the direction
@@ -444,7 +425,7 @@ fn apply_layers_at(maps: texture_2d_array<f32>, first: u32, world: vec3f, uv: ve
         return s;
     }
     for (var k = 0u; k < 4u; k++) {
-        let l = texture_layer(k);
+        let l = texture_layers[k];
         if (l.color.a <= 0.0) {
             continue;
         }
