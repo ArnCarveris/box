@@ -8,7 +8,7 @@
 struct HeightFog {
     // rgb: linear fog color, a: density
     color: vec4f,
-    // falloff, base height, max opacity, 1 when lit
+    // falloff, or for a Water the time of its water line, base height, max opacity, 1 when lit
     params: vec4f,
     // xyz: direction toward the sun, w: 1 when the scene has one
     sun: vec4f,
@@ -18,7 +18,9 @@ struct HeightFog {
     ambient: vec4f,
     // 1 when the color comes from the atmosphere, phase g, sun and ambient inscatter
     atmos: vec4f,
-    // x: the fragments that fog themselves (HEIGHT_FOG_ALL, HEIGHT_FOG_BLENDED), 0 without a fog
+    // x: the fragments that fog themselves (HEIGHT_FOG_ALL, HEIGHT_FOG_BLENDED), 0 without a fog,
+    // y: 1 for the body of the Water the near plane reaches under, of one density up to the base
+    // height, z: 1 for an eye in a sector, which sees that body through its windows
     mode: vec4u,
     // The ambient (xy) and the glow toward the main light (zw) of the sky a fog colored by the
     // atmosphere takes, the RGBA16F texels of its fog color, copied in by the view

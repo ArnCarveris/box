@@ -9,6 +9,11 @@
 // the reference, Henyey-Greenstein with g the Mie anisotropy clamped to 0.92 or a broad lobe,
 // whichever is larger.
 //
+// Under a Water (mode.y) the fog is its body: of one density from the eye to the surface at the
+// base height, so what is above it fades by the water in between only, and lit as the surface
+// lights the body from above. An eye in a sector (mode.z) is not in the water: the body starts
+// where the ray leaves the sectors, at the window it is seen through (height_fog_entry).
+//
 // The forward pass applies the fog of the view (view.height_fog): each fragment fogs itself at
 // its own depth (height_fog_medium) and the background draw (height_fog.wgsl) fogs the sky. In a
 // view with fog volumes the apply draw of the volumes (fog_volume.wgsl) fogs the opaque image and
@@ -18,6 +23,10 @@
 
 #include "view.wgsl"
 #include "math.wgsl"
+#include "sectors.wgsl"
+#ifndef BOX_NO_ENVIRONMENT
+#include "ambient.wgsl"
+#endif
 
 // view.height_fog.mode.x: every fragment fogs itself, and the background draw fogs the sky
 const HEIGHT_FOG_ALL: u32 = 1u;
@@ -54,12 +63,104 @@ fn height_fog_optical_depth(hf: HeightFog, origin: vec3f, dir: vec3f, dist: f32,
     return base * (1.0 - exp(clamp(-k * dist, -80.0, 80.0))) / k;
 }
 
+// Color of the body of the Water the eye is under, in the diffuse light on its surface.
+fn height_fog_water() -> vec3f {
+    let hf = view.height_fog;
+    let sun = hf.sun_color.rgb * (max(hf.sun.y, 0.0) * hf.sun.w);
+    var sky = view.ambient_sky.rgb;
+#ifndef BOX_NO_ENVIRONMENT
+    sky = ambient(vec3f(0.0, 1.0, 0.0));
+#endif
+    return hf.color.rgb * (sky + sun);
+}
+
+// The water line of a camera half in the water, in shares of the height of the near plane, which is
+// the lens: its thickness, and the reach of its three waves together, which lift the line only, so
+// a point above it is above the surface too.
+const WATER_LINE_WIDTH: f32 = 0.035;
+const WATER_LINE_WAVES: vec3f = vec3f(0.045, 0.016, 0.005);
+
+// The world height that stands for that of the near plane on the pane of a window.
+const WATER_LINE_WINDOW: f32 = 0.35;
+
+// Distance at which the ray to the sky is taken to leave the sectors, past every portal.
+const HEIGHT_FOG_ENTRY_FAR: f32 = 1000.0;
+
+// Height of a point of the near plane, or of the window a sector sees the water through, over the
+// water line, in shares of its height. The line climbs it in slow waves, whose phases repeat with
+// the time of the view (params.x).
+fn height_fog_water_line(origin: vec3f) -> f32 {
+    let hf = view.height_fog;
+    let left = view_world(vec2f(0.0, 0.5), 1.0);
+    let right = view_world(vec2f(1.0, 0.5), 1.0);
+    var height = distance(view_world(vec2f(0.5, 0.0), 1.0), view_world(vec2f(0.5, 1.0), 1.0));
+    var x = dot(origin - left, normalize(right - left)) / height;
+    if (hf.mode.z != 0u) {
+        height = WATER_LINE_WINDOW;
+        x = (origin.x + origin.z) / height;
+    }
+
+    let t = hf.params.x * TAU / 60.0;
+    let waves = 1.0 + sin(vec3f(2.6, 6.1, 14.3) * x + vec3f(8.0, -13.0, 21.0) * t +
+        vec3f(0.6, 2.0, 0.0));
+    return (origin.y - hf.params.y) / height - dot(WATER_LINE_WAVES, waves);
+}
+
+// The point at which the ray from a point of the near plane to world enters the outdoors: that
+// point itself, for an eye in a sector the point of the portal it looks out through.
+fn height_fog_entry(origin: vec3f, world: vec3f) -> vec3f {
+    if (view.height_fog.mode.z == 0u) {
+        return origin;
+    }
+
+    if (fragment_sector < 0) {
+        sector_outdoors();
+    }
+
+    return mix(view.camera.xyz, world, sector_entered(world));
+}
+
+// In scatter color (rgb) and share of the light it replaces (a) of the body of the Water the eye
+// is under, along a ray that leaves it at the surface. A ray from a point above the water line has
+// none, which splits the image of a camera half in the water: what such a ray sees in the water,
+// it sees through the surface (mesh.wgsl). Between the two the water that climbs the lens is a
+// dark band with a bright rim on its upper edge.
+fn height_fog_water_ray(origin: vec3f, dir: vec3f, dist: f32, sky: bool) -> vec4f {
+    let hf = view.height_fog;
+    if (hf.mode.z != 0u && dist < 1e-4) {
+        return vec4f(0.0);
+    }
+
+    let line = height_fog_water_line(origin);
+    let depth = hf.params.y - origin.y;
+    var inside = select(dist, 1e9, sky);
+    if (line > 0.0) {
+        inside = 0.0;
+    } else if (dir.y > 1e-6) {
+        inside = select(1e9, min(inside, depth / dir.y), depth > 0.0);
+    }
+
+    let body = height_fog_water();
+    let edge = line / WATER_LINE_WIDTH;
+    let band = smoothstep(-1.0, -0.35, edge) * (1.0 - smoothstep(0.0, 0.12, edge));
+    let rim = 0.5 * smoothstep(0.0, 0.12, edge) * (1.0 - smoothstep(0.12, 0.4, edge));
+    let share = max(band, rim);
+    let fog = 1.0 - exp(-hf.color.a * inside);
+    let lens = body * select(0.1, 3.0, rim > band);
+    let a = fog + (1.0 - fog) * share;
+    return vec4f(mix(body * fog, lens, share) / max(a, 1e-6), a);
+}
+
 // In scatter color (rgb) and share of the light it replaces (a) of the fog of the view along a
 // ray from a point of the near plane, past its end to the sky when sky.
 fn height_fog_ray(origin: vec3f, ray: vec3f, sky: bool) -> vec4f {
     let hf = view.height_fog;
     let dist = length(ray);
     let dir = ray / max(dist, 1e-6);
+    if (hf.mode.y != 0u) {
+        return height_fog_water_ray(origin, dir, dist, sky);
+    }
+
     let tau = height_fog_optical_depth(hf, origin, dir, dist, sky);
     let factor = min(hf.params.z, 1.0 - exp(-max(tau, 0.0)));
     var inscatter = hf.color.rgb;
@@ -85,8 +186,11 @@ fn height_fog_ray(origin: vec3f, ray: vec3f, sky: bool) -> vec4f {
 // In scatter color (rgb) and share of the light it replaces (a) of the fog of the view at a clip
 // depth of a uv of the image, no depth for the sky.
 fn height_fog(uv: vec2f, depth: f32) -> vec4f {
-    let origin = view_world(uv, 1.0);
-    return height_fog_ray(origin, view_world(uv, max(depth, 1e-7)) - origin, depth <= 0.0);
+    let near = view_world(uv, 1.0);
+    let world = view_world(uv, max(depth, 1e-7));
+    let origin = height_fog_entry(near, select(world,
+        near + normalize(world - near) * HEIGHT_FOG_ENTRY_FAR, depth <= 0.0));
+    return height_fog_ray(origin, world - origin, depth <= 0.0);
 }
 
 // The light scattered toward the camera (rgb) and the transmittance (a) of a medium between a
@@ -99,7 +203,7 @@ fn height_fog_medium(behind: vec4f, pos: vec4f, world: vec3f, opaque: bool) -> v
         return behind;
     }
 
-    let origin = view_world(pos.xy * view.viewport.zw, 1.0);
+    let origin = height_fog_entry(view_world(pos.xy * view.viewport.zw, 1.0), world);
     let f = height_fog_ray(origin, world - origin, false);
     return vec4f(behind.rgb * (1.0 - f.a) + f.rgb * f.a, behind.a * (1.0 - f.a));
 }

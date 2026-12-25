@@ -63,6 +63,8 @@ prefab BunkerMat_glass { Rgb: {158, 179, 199}; PbrMaterial: {metallic: 0, roughn
 prefab BunkerMat_antifouling { Rgb: {23, 23, 26}; PbrMaterial: {metallic: 0, roughness: 0.8}; PbrTextures: {albedo: BunkerTex_rust}; texture.Mapping: {mode: MappingFrame, size: 8} }
 
 // Sea: dark green-blue water around the island; the waves are a noise normal map drifting slowly.
+// It is a fog of one color, seen from above and, with its back faces, from below: everything
+// fades into that color with the way through the water.
 BunkerTex_wave_height {
   Gen: {width: 256, height: 256, seed: 47, layers: [
     {kind: GenNoise, frequency: 6, octaves: 4, amount: 1}
@@ -74,14 +76,14 @@ BunkerTex_wave_normal {
 }
 
 prefab BunkerMat_sea {
+  BackFaceMode: BackFacePlain
   Rgb: {255, 255, 255}
   PbrMaterial: {roughness: 0.05}
   Water: {
-    shallow_color: {40, 128, 120},
+    shallow_color: {13, 56, 61},
     deep_color: {13, 56, 61},
-    depth: 6,
-    visibility: 3,
-    refraction: 0.012,
+    visibility: 20,
+    refraction: 0.04,
     foam_color: {235, 242, 240},
     foam_width: 0.25,
     ripple_scale: 2,

@@ -156,11 +156,13 @@ $ {
 }
 
 // The mesh shaders of the scene: the opaque shapes (lofts among them), the window glass and
-// the tinted openings (blended, with a Fresnel), and the sea
+// the tinted openings (blended, with a Fresnel), and the sea, which mirrors
+// the ships and the island
 shaders {
   opaque { box.material.MeshShader: {surfaces: true} }
   blended { box.material.MeshShader: {blend: AlphaBlend, fresnel: true} }
-  water { box.material.MeshShader: {water: true, texture_scroll: true} }
+  water { box.material.MeshShader: {water: true, texture_scroll: true, planar_reflection: true,
+    double_sided: true} }
   // The cosmos world's hull and glass (spaceship/materials); a shape draws with the smallest shader
   // that has what it needs, so nothing else uses these
   hull {

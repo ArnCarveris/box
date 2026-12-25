@@ -296,23 +296,10 @@ fn sector_sun(p: vec3f, l: vec3f, shadow: f32) -> vec3f {
     return min(through, vec3f(1.0)) * shadow + vec3f(own);
 }
 
-// Fog of the air between the eye and world: in scattered light in rgb and transmittance in w.
-// The view ray is split at the portals of the entry the fragment is seen through, each stretch
-// fogged by the sector in front of its portal, the last by the sector of the fragment.
-fn sector_fog(relative: vec3f) -> vec4f {
-    return sector_fog_before(relative, sector_block[fragment_record + 1u]);
-}
-
-// The same with own as the fog of the last stretch.
-fn sector_fog_before(relative: vec3f, own: vec4f) -> vec4f {
-    let world = sector_world(relative);
-    if (fragment_sector < 0) {
-        return vec4f(0.0, 0.0, 0.0, 1.0);
-    }
-
+// First vec4 of the entry of the sector of the fragment that world is seen through, else of its
+// first, 0 for none.
+fn sector_entry_of(world: vec3f) -> u32 {
     let slot = sector_block[fragment_record + 2u];
-    let eye = sector_world(view.camera.xyz);
-    let dist = length(world - eye);
     let count = u32(slot.y);
     var at = u32(slot.x);
     var chosen = 0u;
@@ -337,9 +324,54 @@ fn sector_fog_before(relative: vec3f, own: vec4f) -> vec4f {
         at += 1u + planes + 2u * u32(head.y);
     }
 
+    return chosen;
+}
+
+// Share of the way from the eye to world at the plane pl of a portal, 1 for one not crossed.
+fn sector_crossing(eye: vec3f, world: vec3f, pl: vec4f) -> f32 {
+    let se = dot(pl.xyz, eye) + pl.w;
+    let sp = dot(pl.xyz, world) + pl.w;
+    return select(1.0, clamp(se / (se - sp), 0.0, 1.0), se * sp < 0.0);
+}
+
+// Share of the way from the eye to a point of the sector of the fragment at which the view ray
+// enters that sector, through the last portal of its entry: 0 in the sector of the eye.
+fn sector_entered(relative: vec3f) -> f32 {
+    let chosen = sector_entry_of(sector_world(relative));
+    if (fragment_sector < 0 || chosen == 0u) {
+        return 0.0;
+    }
+
+    let head = sector_block[chosen];
+    let links = min(u32(head.y), SECTOR_LINKS);
+    if (links == 0u) {
+        return 0.0;
+    }
+
+    return sector_crossing(sector_world(view.camera.xyz), sector_world(relative),
+        sector_block[chosen + 1u + u32(head.x) + 2u * (links - 1u)]);
+}
+
+// Fog of the air between the eye and world: in scattered light in rgb and transmittance in w.
+// The view ray is split at the portals of the entry the fragment is seen through, each stretch
+// fogged by the sector in front of its portal, the last by the sector of the fragment.
+fn sector_fog(relative: vec3f) -> vec4f {
+    return sector_fog_before(relative, sector_block[fragment_record + 1u]);
+}
+
+// The same with own as the fog of the last stretch.
+fn sector_fog_before(relative: vec3f, own: vec4f) -> vec4f {
+    let world = sector_world(relative);
+    if (fragment_sector < 0) {
+        return vec4f(0.0, 0.0, 0.0, 1.0);
+    }
+
+    let eye = sector_world(view.camera.xyz);
+    let dist = length(world - eye);
+    let chosen = sector_entry_of(world);
     var links = 0u;
     var chain = 0u;
-    if (count > 0u) {
+    if (chosen > 0u) {
         links = min(u32(sector_block[chosen].y), SECTOR_LINKS);
         chain = chosen + 1u + u32(sector_block[chosen].x);
     }

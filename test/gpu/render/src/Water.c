@@ -618,3 +618,224 @@ void Water_glass_in_front_draws_over(void) {
         test_assert(abs((int32_t)at_surface[c] - (int32_t)behind_eye[c]) <= 2);
     }
 }
+
+/** Blue of the middle column of the last water_dive, from the top */
+static unsigned char water_dive_column[WATER_SIZE];
+
+/** Render a body of blue green water with a visibility of 4 from an eye above or under its surface
+ * y = 0, under a sun straight above and a white ambient, with a red glow 3 above the surface.
+ *
+ * @param file Name of the PNG
+ * @param y Height of the eye
+ * @param pitch Pitch of the eye, straight down or straight up
+ * @param mode Whether the back faces of the water draw
+ * @param rooms Script of the rooms of the scene, NULL for none
+ * @param out Receives the pixel in the middle, RGBA
+ */
+static void water_dive(
+    const char *file,
+    float y,
+    float pitch,
+    BackFaceMode mode,
+    const char *rooms,
+    unsigned char *out)
+{
+    ecs_world_t *world = water_world((rgba){0, 0, 0, 255});
+    ecs_set(world, ecs_new(world), MeshShader, {.water = true, .double_sided = true});
+    ecs_iter_t it = ecs_each(world, Camera);
+    test_assert(ecs_each_next(&it));
+    ecs_entity_t camera = it.entities[0];
+    ecs_iter_fini(&it);
+    ecs_set(world, camera, Position, {0, y, 0});
+    ecs_set(world, camera, Rotation, {pitch, 0, 0});
+
+    ecs_entity_t sun = ecs_new(world);
+    ecs_set(world, sun, Rotation, {-GLM_PI_2f, 0, 0});
+    ecs_set(world, sun, DirectionalLight, {.intensity = 1});
+
+    Water w = water_default();
+    w.shallow_color = w.deep_color = (Rgb){40, 100, 120};
+    w.visibility = 4;
+    ecs_entity_t water = water_plane(world, &w);
+    ecs_set_id(world, water, ecs_id(BackFaceMode), sizeof(BackFaceMode), &mode);
+    if (pitch > 0) {
+        water_glow(world, 0, 3, 2, 255, 0, 0);
+    }
+
+    if (rooms) {
+        test_int(ecs_script_run(world, "rooms", rooms, NULL), 0);
+        it = ecs_each(world, View);
+        test_assert(ecs_each_next(&it));
+        View *view = ecs_get_mut(world, it.entities[0], View);
+        ecs_iter_fini(&it);
+        view->culling = (CullSettings){.enabled = true, .portals = true};
+    }
+
+    unsigned char *px = water_render(world, file);
+    ecs_os_memcpy_n(out, water_px(px, WATER_SIZE / 2), unsigned char, 4);
+    int32_t row;
+    for (row = 0; row < WATER_SIZE; row ++) {
+        water_dive_column[row] = px[(row * WATER_SIZE + WATER_SIZE / 2) * 4 + 2];
+    }
+
+    printf("%s: %d %d %d\n", file, out[0], out[1], out[2]);
+    stbi_image_free(px);
+    ecs_fini(world);
+}
+
+void Water_same_body_from_below(void) {
+    unsigned char above[4], below[4];
+    water_dive("water_from_above.png", 5, -GLM_PI_2f, BackFacePlain, NULL, above);
+    water_dive("water_from_below.png", -5, -GLM_PI_2f, BackFacePlain, NULL, below);
+
+    // From above the surface adds its reflection of the white ambient, 2% of it
+    int32_t c;
+    test_assert(below[2] > 60);
+    for (c = 0; c < 3; c ++) {
+        float added = powf((float)above[c] / 255.0f, 2.2f) - powf((float)below[c] / 255.0f, 2.2f);
+        test_assert(added > -0.005f && added < 0.03f);
+    }
+}
+
+void Water_above_shows_from_below(void) {
+    unsigned char shallow[4], deep[4];
+    water_dive("water_up_shallow.png", -1, GLM_PI_2f, BackFacePlain, NULL, shallow);
+    water_dive("water_up_deep.png", -20, GLM_PI_2f, BackFacePlain, NULL, deep);
+
+    // The glow fades into the body with the water between the eye and the surface
+    test_assert(shallow[0] > shallow[2] + 40);
+    test_assert(deep[2] > deep[0] + 20);
+}
+
+void Water_below_only_in_the_water(void) {
+    unsigned char culled[4], room[4];
+    water_dive("water_below_culled.png", -5, -GLM_PI_2f, BackFaceCull, NULL, culled);
+    water_dive("water_below_room.png", -5, -GLM_PI_2f, BackFacePlain,
+        "using box.transform\n"
+        "using box.view\n"
+        "room {\n"
+        "  Position: {0, -7, 0}\n"
+        "  Sector\n"
+        "  AreaVolume: {shape: [{-2, -2}, {2, -2}, {2, 2}, {-2, 2}], height: 4}\n"
+        "}\n", room);
+
+    int32_t c;
+    for (c = 0; c < 3; c ++) {
+        test_assert(culled[c] <= 2);
+        test_assert(room[c] <= 2);
+    }
+}
+
+void Water_splits_at_the_water_line(void) {
+    unsigned char up[4], down[4];
+    water_dive("water_line_up.png", 0, 0.3f, BackFacePlain, NULL, up);
+    water_dive("water_line_down.png", 0, -0.3f, BackFacePlain, NULL, down);
+
+    // The eye is on the surface: the near plane is above it in the one, under it in the other
+    int32_t c;
+    test_assert(down[2] > 60);
+    for (c = 0; c < 3; c ++) {
+        test_assert(up[c] <= 2);
+    }
+
+    // From the top: nothing, the bright rim, the dark band of the line, the body
+    int32_t y, rim = -1, band = -1, dark = 0;
+    water_dive("water_line_level.png", 0, 0, BackFacePlain, NULL, up);
+    for (y = 0; y < WATER_SIZE; y ++) {
+        int32_t blue = water_dive_column[y];
+        if (blue > 60 && rim < 0) {
+            rim = y;
+        }
+
+        if (rim >= 0 && blue < 60) {
+            band = band < 0 ? y : band;
+            dark ++;
+        }
+    }
+
+    printf("rim %d, band %d of %d rows\n", rim, band, dark);
+    test_assert(rim > WATER_SIZE / 4 && rim < WATER_SIZE / 2);
+    test_assert(band > rim);
+    test_assert(dark > 0 && dark * 10 < WATER_SIZE);
+}
+
+void Water_covers_rooms_from_below(void) {
+    // A room above the water on either side, seen where the surface mirrors the body
+    static const char *rooms =
+        "using box.portal\n"
+        "using box.geometry\n"
+        "using box.material\n"
+        "using box.transform\n"
+        "using box.view\n"
+        "for i in 0..2 {\n"
+        "  \"room_{i}\" {\n"
+        "    Position: {0, 0, i * 10 - 5}\n"
+        "    Sector\n"
+        "    AreaVolume: {shape: [{-2, -1}, {2, -1}, {2, 1}, {-2, 1}], height: 3}\n"
+        "  }\n"
+        "  \"window_{i}\" {\n"
+        "    Position: {0, 1, i * 8 - 4}\n"
+        "    Portal\n"
+        "    AreaRect: {size: {1.6, 1.6}, normal: {0, 0, 1}}\n"
+        "  }\n"
+        "  \"glow_{i}\" {\n"
+        "    Position: {0, 1.4, i * 10 - 5}; Box: {3, 2.6, 0.4}; Rgb: {0, 0, 0}\n"
+        "    Emissive: {strength: 1, color: {255, 0, 0}}\n"
+        "    (InSector, \"room_{i}\")\n"
+        "  }\n"
+        "}\n";
+    unsigned char lit[4], px[4];
+    water_dive("water_rooms_culled.png", -1, 0.464f, BackFaceCull, rooms, lit);
+    water_dive("water_rooms_below.png", -1, 0.464f, BackFacePlain, rooms, px);
+
+    int32_t c;
+    test_assert(lit[0] > 200);
+    test_assert(px[2] > 60);
+    for (c = 0; c < 3; c ++) {
+        test_assert(abs((int32_t)px[c] - (int32_t)(int32_t[]){40, 100, 120}[c]) <= 6);
+    }
+}
+
+void Water_shows_through_a_window(void) {
+    // A room in the water, y = -2 to 2, with a window half under the surface on either side
+    static const char *rooms =
+        "using box.portal\n"
+        "using box.geometry\n"
+        "using box.material\n"
+        "using box.transform\n"
+        "using box.view\n"
+        "room {\n"
+        "  Position: {0, -2, 0}\n"
+        "  Sector\n"
+        "  AreaVolume: {shape: [{-2, -2}, {2, -2}, {2, 2}, {-2, 2}], height: 4}\n"
+        "}\n"
+        "for i in 0..2 {\n"
+        "  \"window_{i}\" {\n"
+        "    Position: {0, 0, i * 4 - 2}\n"
+        "    Portal\n"
+        "    AreaRect: {size: {3, 3}, normal: {0, 0, 1}}\n"
+        "  }\n"
+        "}\n"
+        "floor {\n"
+        "  Position: {0, -1.9, 0}; Box: {4, 0.1, 4}; Rgb: {0, 0, 0}\n"
+        "  Emissive: {strength: 1, color: {255, 0, 0}}\n"
+        "  (InSector, room)\n"
+        "}\n";
+    unsigned char down[4], up[4], air[4], floor[4];
+    water_dive("water_window_down.png", 0.5f, -0.4f, BackFacePlain, rooms, down);
+    water_dive("water_window_up.png", -1, 0.2f, BackFacePlain, rooms, up);
+    water_dive("water_window_air.png", -1, 0.6f, BackFacePlain, rooms, air);
+    water_dive("water_window_floor.png", -1, -1.4f, BackFacePlain, rooms, floor);
+
+    int32_t c;
+    test_assert(down[2] > 60);
+    for (c = 0; c < 3; c ++) {
+        int32_t body = (int32_t[]){40, 100, 120}[c];
+        test_assert(abs((int32_t)down[c] - body) <= 6);
+        test_assert(abs((int32_t)up[c] - body) <= 6);
+        test_assert(air[c] <= 2);
+    }
+
+    // The room itself is dry, however low it lies
+    test_assert(floor[0] > 250 && floor[1] <= 2 && floor[2] <= 2);
+}

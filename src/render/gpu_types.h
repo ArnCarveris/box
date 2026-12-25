@@ -735,13 +735,16 @@ typedef enum box_gpu_height_fog_mode_t {
 /** Height fog of a view, matching HeightFog in etc/shaders/include/view.wgsl */
 typedef struct box_gpu_height_fog_t {
     float color[4];                 /**< Linear fog color, density */
-    float params[4];                /**< Falloff, base height, max opacity, 1 when lit */
+    float params[4];                /**< Falloff, the time of the water line for a Water,
+                                     *   base height, max opacity, 1 when lit */
     float sun[4];                   /**< Direction toward the sun, 1 when there is one */
     float sun_color[4];             /**< Sun radiance times its inscatter */
     float ambient[4];               /**< Ambient light times its inscatter */
     float atmos[4];                 /**< 1 for the color of the atmosphere, phase g, sun and
                                      *   ambient inscatter */
-    uint32_t mode[4];               /**< box_gpu_height_fog_mode_t, three unused */
+    uint32_t mode[4];               /**< box_gpu_height_fog_mode_t, 1 for the body of the Water
+                                     *   the near plane reaches under, 1 for one seen
+                                     *   out of a sector, one unused */
     uint32_t sky[4];                /**< The fog color of the atmosphere as the view copies it
                                      *   from its image: the ambient and the glow, RGBA16F */
 } box_gpu_height_fog_t;

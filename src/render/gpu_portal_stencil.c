@@ -556,6 +556,8 @@ box_gpu_portal_test_t* box_gpu_portal_stencil_tests(
     const box_gpu_cull_view_t *cv)
 {
     box_gpu_portal_test_t *result = NULL;
+    bool below = v->height_fog.water && v->sector <= 0 &&
+        v->camera_transform[3][1] < v->height_fog.settings.base_height;
     int32_t i;
 
     if ((!v->region_count && !v->outer) || !cv || !cv->draw_count) {
@@ -569,7 +571,8 @@ box_gpu_portal_test_t* box_gpu_portal_stencil_tests(
         const box_render_batch_t *b = ecs_vec_get_t(
             &packet->batches, box_render_batch_t, d->batch);
 
-        result[i] = box_gpu_portal_stencil_test(packet, v, b->sector);
+        result[i] = box_gpu_portal_stencil_test(packet, v,
+            b->water && below ? 0 : b->sector);
     }
 
 done:

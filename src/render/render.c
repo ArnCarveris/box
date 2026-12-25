@@ -753,6 +753,7 @@ void BoxRenderImport(
     });
 
     box_render_effects_init(world);
+    box_render_water_below_init(world);
     box_render_atmosphere_views_init(world);
     box_render_environment_init(world);
     box_render_environment_image_init(world);

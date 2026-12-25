@@ -326,7 +326,13 @@
                     "foam_texture_breaks_up",
                     "sky_counts_as_deep",
                     "above_not_leaked",
-                    "glass_in_front_draws_over"
+                    "glass_in_front_draws_over",
+                    "same_body_from_below",
+                    "above_shows_from_below",
+                    "below_only_in_the_water",
+                    "splits_at_the_water_line",
+                    "covers_rooms_from_below",
+                    "shows_through_a_window"
                 ]
             },
             {

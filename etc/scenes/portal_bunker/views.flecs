@@ -231,6 +231,12 @@ views {
     Camera: {fov: 70}
   }
 
+  waterline { // Half in the sea off the cargo ship, the water line across the lens
+    Position: {95, -1.18, -45}
+    Rotation: {0, 2.3, 0}
+    Camera: {fov: 70}
+  }
+
   freighter_bow { // On the freighter's bow deck, looking aft
     Position: {116.6, 7, 73}
     Rotation: {-0.12, 0.25, 0}

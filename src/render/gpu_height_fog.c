@@ -63,11 +63,13 @@ void box_gpu_height_fog_uniforms(
     u->mode[0] = view->fog_grid[3] > 0.0f
         ? BOX_GPU_HEIGHT_FOG_BLENDED
         : BOX_GPU_HEIGHT_FOG_ALL;
+    u->mode[1] = v->height_fog.water;
+    u->mode[2] = v->height_fog.water && v->sector > 0;
     u->color[0] = box_srgb8_to_linear(f->color.r);
     u->color[1] = box_srgb8_to_linear(f->color.g);
     u->color[2] = box_srgb8_to_linear(f->color.b);
     u->color[3] = f->density;
-    u->params[0] = f->falloff;
+    u->params[0] = v->height_fog.water ? v->height_fog.time : f->falloff;
     u->params[1] = f->base_height;
     u->params[2] = f->max_opacity;
     u->params[3] = l->enabled ? 1.0f : 0.0f;

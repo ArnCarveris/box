@@ -10,6 +10,7 @@
 // terrain is seen and walked from the stairwell and the rooms below it only through their portals.
 using box.transform
 using box.geometry
+using box.light
 using box.material
 using box.texture
 using box.terrain
@@ -86,16 +87,18 @@ island {
     NoShadow
   }
 
+  // The mirror plane goes through its Position, so that is on the surface
   sea : BunkerMat_sea {
-    Position: {0, 0, 0}
+    Position: {0, -1.2, 0}
     Mesh3: {
       vertices: [
-        {-420, -1.2, -420}, {520, -1.2, -420}, {520, -1.2, 520}, {-420, -1.2, 520}
+        {-420, 0, -420}, {520, 0, -420}, {520, 0, 520}, {-420, 0, 520}
       ],
       indices: [
         3, 1, 0, 1, 3, 2
       ]
     }
+    PlanarReflection: {distortion: 0.2}
     NoShadow
   }
 }

@@ -23,6 +23,14 @@
 void box_render_water_ripples_init(
     ecs_world_t *world);
 
+/** Register the system that gives a view whose eye is under a Water its body as the fog of the view
+ * (water_below.c), after the effects, whose height fog it replaces.
+ *
+ * @param world The world
+ */
+void box_render_water_below_init(
+    ecs_world_t *world);
+
 /** Get the cells per side of a field of WaterRipples: the nearest power of two (a tie rounds up)
  * in BOX_MATERIAL_RIPPLES_RESOLUTION_MIN..BOX_MATERIAL_RIPPLES_RESOLUTION_MAX.
  *

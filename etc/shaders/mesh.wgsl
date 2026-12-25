@@ -30,6 +30,7 @@
 
 // F0 of a Water surface, of an index of refraction of 1.33.
 const WATER_F0: f32 = 0.02;
+const WATER_IOR: f32 = 1.33;
 
 #ifdef BOX_WATER
 // One travelling Gerstner wave of the wave table (box_render_water_wave_t): its normalized
@@ -1526,6 +1527,40 @@ fn water_caustics(f: VertexOut, world: vec3f, d: f32, n: vec3f, transmitted: vec
     return max(vec3f(1.0) + gain * (pattern - vec3f(1.0)), vec3f(0.0));
 }
 
+// Screen point the scene behind a Water fragment shows at: its own moved by refraction times the
+// view space tilt of the normal map, a fraction of the image height on both axes.
+fn water_refracted_uv(f: VertexOut, s: Surface, refraction: f32) -> vec2f {
+    let tilt = (view.view * vec4f(s.normal - s.geometric, 0.0)).xy;
+    let aspect = view.viewport.y * view.viewport.z;
+    return clamp(f.pos.xy * view.viewport.zw + refraction * vec2f(tilt.x * aspect, -tilt.y),
+        vec2f(0.0), vec2f(1.0));
+}
+
+// Color of a Water fragment seen from below, by an eye in its body, which is the fog of the view
+// (height_fog_water). The scene above, the opaque snapshot at the refracted screen point, shows
+// through the Fresnel of a ray that leaves the water; past the critical angle the surface mirrors
+// the body. The snapshot already holds the water between the eye and the surface.
+fn water_lit_below(f: VertexOut, s: Surface) -> vec4f {
+    range_fragment(f);
+    planet_fragment(f);
+    let m = vo_water(f);
+    sector_fragment(f.world, s.geometric, f.planar >> 19u);
+    let v = normalize(view.camera.xyz - f.world);
+    let ap = surface_medium(f.pos, f.world, false);
+    var screen_uv = water_refracted_uv(f, s, m.water_refraction);
+    let behind = water_behind(screen_uv);
+    if (behind.found && dot(behind.world - f.world, s.geometric) > 0.0) {
+        screen_uv = f.pos.xy * view.viewport.zw;
+    }
+
+    let background = textureSampleLevel(opaque_snapshot, reflection_sampler, screen_uv, 0.0).rgb;
+    let ndv = saturate(dot(s.normal, v));
+    let leaving = 1.0 - WATER_IOR * WATER_IOR * (1.0 - ndv * ndv);
+    let mirrored = fresnel_schlick(sqrt(max(leaving, 0.0)), vec3f(WATER_F0)).x;
+    return vec4f(seen_through(height_fog_water() * mirrored, vec3f(1.0 - mirrored), background,
+        ap), 1.0);
+}
+
 // Color of a Water fragment seen from above. The scene behind, the opaque snapshot at the screen
 // point moved by refraction times the view space tilt of the normal map (back at the point
 // itself where the moved one shows something in front of the water), blurred by the roughness,
@@ -1556,13 +1591,8 @@ fn water_lit(f: VertexOut, shaded: Surface, height: f32) -> vec4f {
     let rooms = sector_fog(f.world);
     let ap = vec4f(rooms.rgb * air.a + air.rgb, rooms.w * air.a);
 
-    // The tilt of the normal map in view space moves the screen point, by a fraction of the
-    // image height on both axes.
     let pixel_uv = f.pos.xy * view.viewport.zw;
-    let tilt = (view.view * vec4f(s.normal - s.geometric, 0.0)).xy;
-    let aspect = view.viewport.y * view.viewport.z;
-    var screen_uv = clamp(pixel_uv + m.water_refraction * vec2f(tilt.x * aspect, -tilt.y),
-        vec2f(0.0), vec2f(1.0));
+    var screen_uv = water_refracted_uv(f, s, m.water_refraction);
     let max_mip = max(f32(textureNumLevels(opaque_snapshot)) - 1.0, 0.0);
     let lod = s.roughness * max_mip;
     var behind = water_behind(screen_uv);
@@ -1740,9 +1770,22 @@ fn water_clipped(f: VertexOut) -> bool {
 // The fragment of a Water. With TextureLayers the normals of the layers blend into the ripple
 // normal by their coverage before the waves bend it; the other channels of the layers do not
 // change Water. The coverage sees an unoccluded surface, so the cavity of a layer does nothing.
+// A back face draws only for an eye in the water, a front face not under the water line of a
+// camera half in it, or of the window a sector sees it through (height_fog_water_line).
 fn water_fragment(f: VertexOut, front: bool) -> vec4f {
-    if (water_clipped(f)) {
+    if (water_clipped(f) || (!front && view.height_fog.mode.y == 0u)) {
         discard;
+    }
+
+    if (view.height_fog.mode.y != 0u && abs(f.world.y - view.height_fog.params.y) < 1.0) {
+        sector_outdoors();
+        let origin = height_fog_entry(view_world(f.pos.xy * view.viewport.zw, 1.0), f.world);
+        let under = height_fog_water_line(origin) <= 0.0;
+        // The plane of the water runs on through the sector of the eye, in front of the window
+        let inside = view.height_fog.mode.z != 0u && sector_entered(f.world) >= 1.0;
+        if (front == under || inside) {
+            discard;
+        }
     }
 
     let geometric = normalize(f.normal);
@@ -1779,6 +1822,11 @@ fn water_fragment(f: VertexOut, front: bool) -> vec4f {
     }
     layers.normal = water_ripples_normal(f.world, layers.normal);
     var s = surface_of(f, front, geometric, layers);
+    if (!front) {
+        s.normal = -layers.normal;
+        return water_lit_below(f, s);
+    }
+
     s.roughness = water_roughness(s.roughness, variance);
     return water_lit(f, s, wave.height);
 }

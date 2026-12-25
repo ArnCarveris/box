@@ -690,6 +690,11 @@ typedef struct box_render_view_gtao_t {
 /** The height fog of a view, resolved from the first enabled HeightFog of its effects */
 typedef struct box_render_view_height_fog_t {
     bool enabled;           /**< The view lists a HeightFog */
+    bool water;             /**< It is the body of the Water the near plane reaches under, or that
+                             *   a view in a sector looks out into (water_below.c), of one
+                             *   density up to the base height */
+    float time;             /**< Render time in seconds the waves of its water line move with,
+                             *   wrapped to the minute they repeat in */
     HeightFog settings;     /**< Resolved settings, the base height relative to the origin */
 } box_render_view_height_fog_t;
 

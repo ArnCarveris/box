@@ -368,7 +368,7 @@ bool box_draws_screen_bounds(
  * @param b The batch of the instance, with local bounds
  * @param v The view
  * @param t The world transform of the instance
- * @return The view space z, smaller is farther
+ * @return The view space z, smaller is farther (0 for a Water the eye is under, drawn last)
  */
 float box_draws_far_depth(
     const box_render_draws_t *d,
