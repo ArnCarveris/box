@@ -139,6 +139,8 @@ These work by position too, so each asks which sector a thing is in:
   exceptions. Particles and fog that no sector owns are lit by the sector they stand in, and an
   unowned sound comes from that sector. A `Vessel` that a sector owns ignores unowned shapes.
 - The fog of a sector does not show through a door from another one at the same position.
+- A `SectorFog` lies before everything seen through the openings of its sector, the sky, the stars
+  and `Water` too. The light a transmissive glass reflects and the sky in a mirror take none.
 
 ## Entering and leaving
 

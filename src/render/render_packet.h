@@ -97,7 +97,8 @@
     X(PLANET_ATMOSPHERE, "planet_atmosphere", "planet_atmosphere", NULL) \
     /** The engine shader that draws the stars of the StarFields of a view */ \
     X(STAR_FIELD, "star_field", "star_field", NULL) \
-    /** The engine shader that fogs the background of a view with its height fog */ \
+    /** The engine shader that fogs the background of a view with the fog of the sectors \
+     * it is seen through and with its height fog */ \
     X(HEIGHT_FOG, "height_fog", "height_fog", NULL) \
     /** The engine shader that draws the infinite grid of the debug pass of a view */ \
     X(DEBUG_GRID, "debug_grid", "debug_grid", NULL) \
@@ -859,6 +860,8 @@ typedef struct box_render_view_t {
     int32_t sector_first;       /**< Index of the first vec4 of the shading block of the sectors of
                                  *   its scene (box_portal_shade_pack) in the packet's sectors */
     int32_t sector_count;       /**< vec4 of that block, 0 for a view whose scene has no sectors */
+    bool sector_fog;            /**< The world has a SectorFog, which the background of a view with
+                                 *   that block takes too */
     int32_t sector;             /**< Sector its eye is in, 0 for the outdoors, -1 for a view that
                                  *   does not cull by sectors */
     int32_t sunlit_first;       /**< Index of its first flag in the sunlit sectors of the packet */

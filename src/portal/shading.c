@@ -281,8 +281,9 @@ static bool box_portal_shade_entry(
     return result;
 }
 
-/** Append the entries of a sector and write where they are into its record. A sector the
- * traversal does not see fogs nothing: its fog is cleared.
+/** Append the entries of a sector and write where they are into its record, those that show only
+ * the sky last, as a point in none takes the first. A sector the traversal does not see fogs
+ * nothing: its fog is cleared.
  *
  * @param world The world
  * @param desc What the view sees
@@ -302,12 +303,13 @@ static void box_portal_shade_entries(
     int32_t end)
 {
     const box_portal_entry_t *entries = ecs_vec_first_t(&desc->vis->entries, box_portal_entry_t);
-    int32_t i, count = ecs_vec_count(&desc->vis->entries), kept = 0, start = ecs_vec_count(out);
+    int32_t i, k, count = ecs_vec_count(&desc->vis->entries), kept = 0, start = ecs_vec_count(out);
     int32_t max = sector ? BOX_PORTAL_SHADE_SECTOR_ENTRIES : BOX_PORTAL_SHADE_OUTDOOR_ENTRIES;
     bool fits = true, seen = false;
 
-    for (i = 0; i < count; i ++) {
-        if (entries[i].sector == sector && !entries[i].sky_only) {
+    for (k = 0; k < 2 * count; k ++) {
+        i = k % count;
+        if (entries[i].sector == sector && entries[i].sky_only == (k >= count)) {
             seen = true;
 
             if (kept < max && fits) {

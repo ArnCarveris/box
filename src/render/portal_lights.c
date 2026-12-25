@@ -573,6 +573,7 @@ void box_render_portal_lights_view(
 
     v->sector_first = ecs_vec_count(&p->sectors);
     v->sector_count = 0;
+    v->sector_fog = false;
     v->sector = -1;
     v->sunlit_first = ecs_vec_count(&p->sunlit);
     v->sunlit_count = 0;
@@ -607,6 +608,11 @@ void box_render_portal_lights_view(
 
         if (box_portal_shade_pack(world, &desc, &p->sectors, BOX_PORTAL_SHADE_MAX)) {
             v->sector_count = ecs_vec_count(&p->sectors) - v->sector_first;
+            v->sector_fog = ecs_count(world, SectorFog) > 0;
+            if (v->sector_fog) {
+                box_render_packet_use(p, BOX_RENDER_SHADER_HEIGHT_FOG);
+            }
+
             v->sunlit_count = sectors;
             v->sunlit_key = box_render_portal_sunlit_key(v, s->index->sector, sunlit, sectors,
                 own);

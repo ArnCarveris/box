@@ -242,6 +242,26 @@ bool box_gpu_height_fog_draw(
     const box_render_view_t *v,
     int32_t slot);
 
+/** Fog the background of a view with the air of the sectors its sky is seen through, as the
+ * surfaces outdoors take it: one fullscreen triangle per region that sees a sky, after the sky and
+ * the stars, before the height fog.
+ *
+ * Replaces the pipeline and the stencil reference, keeps the bind group of the view at 0.
+ *
+ * @param gpu The backend
+ * @param pass The render pass of the view, with the bind group of the view at 0
+ * @param format The format of the color target
+ * @param packet The packet
+ * @param v The view
+ * @return Whether the background was fogged
+ */
+bool box_gpu_sector_fog_draw(
+    box_gpu_t *gpu,
+    WGPURenderPassEncoder pass,
+    WGPUTextureFormat format,
+    const box_render_packet_t *packet,
+    const box_render_view_t *v);
+
 #endif
 
 #endif

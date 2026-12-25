@@ -458,6 +458,7 @@ void box_render_portal_marks(
 
             if ((m.entries[i].sector == 0 || a->apart) && m.seen[i]) {
                 v->outdoor_regions |= 1ull << m.region[i];
+                regions[m.entries[i].sector].sky |= 1ull << m.region[i];
             }
         }
     }

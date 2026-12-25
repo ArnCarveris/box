@@ -1,14 +1,15 @@
 /**
  * @file render/gpu_height_fog.c
  * @brief The height fog of the views of the webgpu backend, which their forward passes apply: in
- * the view uniforms, which every fragment that fogs itself reads, and the draw that fogs the
- * background.
+ * the view uniforms, which every fragment that fogs itself reads, and the draws that fog the
+ * background, with it and with the fog of the sectors.
  */
 
 #include "gpu.h"
 #include "gpu_atmosphere.h"
 #include "gpu_fog_volume.h"
 #include "gpu_layout.h"
+#include "gpu_portal_stencil.h"
 #include <stddef.h>
 
 #ifdef BOX_RENDER_WGPU
@@ -22,6 +23,7 @@
 struct box_gpu_height_fogs_t {
     const box_gpu_layout_t *layout; /**< The view group alone */
     box_gpu_pipeline_set_t pipelines; /**< Background pipeline per color format */
+    box_gpu_pipeline_set_t sectors; /**< Background pipeline of the sectors per color format */
 };
 
 void box_gpu_height_fog_init(
@@ -38,6 +40,7 @@ void box_gpu_height_fog_fini(
     box_gpu_height_fogs_t *h = gpu->height_fog;
     if (h) {
         box_gpu_pipeline_set_fini(&h->pipelines);
+        box_gpu_pipeline_set_fini(&h->sectors);
         ecs_os_free(h);
         gpu->height_fog = NULL;
     }
@@ -197,6 +200,64 @@ bool box_gpu_height_fog_draw(
     if (result) {
         box_gpu_pass_bind_pipeline(pass, pipeline);
         box_gpu_pass_draw(pass, 3, 1, 0, 0);
+    }
+
+    return result;
+}
+
+/** Find the sector whose sky the pixels of a region of a view show.
+ *
+ * @param packet The packet
+ * @param v The view
+ * @param region The region
+ * @return Index of the sector, 0 for the outdoors
+ */
+static int32_t box_gpu_sector_fog_sky(
+    const box_render_packet_t *packet,
+    const box_render_view_t *v,
+    int32_t region)
+{
+    int32_t i, result = 0;
+    for (i = 0; i < v->region_count; i ++) {
+        const box_render_portal_region_t *r = ecs_vec_get_t(
+            &packet->portal_regions, box_render_portal_region_t, v->region_first + i);
+        if (r->sky & (1ull << region)) {
+            result = i;
+            break;
+        }
+    }
+
+    return result;
+}
+
+bool box_gpu_sector_fog_draw(
+    box_gpu_t *gpu,
+    WGPURenderPassEncoder pass,
+    WGPUTextureFormat format,
+    const box_render_packet_t *packet,
+    const box_render_view_t *v)
+{
+    box_gpu_height_fogs_t *h = gpu->height_fog;
+    WGPURenderPipeline pipeline = h && v->sector_fog
+        ? box_gpu_pipeline_set_get(gpu, &h->sectors, 0, &(box_gpu_pass_desc_t){
+            .shader = BOX_RENDER_SHADER_HEIGHT_FOG,
+            .groups = h->layout,
+            .vertex = "sector_vs",
+            .fragment = "sector_fs",
+            .format = format,
+            .blend = &box_gpu_blend_over,
+            .depth = WGPUCompareFunction_GreaterEqual,
+            .portal = true
+        })
+        : NULL;
+    bool result = false;
+    int32_t region = -1;
+
+    while (pipeline && box_gpu_portal_stencil_next(pass, v, &region)) {
+        box_gpu_pass_bind_pipeline(pass, pipeline);
+        box_gpu_pass_draw(pass, 3, 1, 0,
+            (uint32_t)box_gpu_sector_fog_sky(packet, v, region));
+        result = true;
     }
 
     return result;

@@ -55,6 +55,8 @@ typedef struct box_render_portal_region_t {
                              *   untested, once, in the nearest of its levels */
     uint16_t levels;        /**< Bit per level its batches draw in, 0 when the view does not
                              *   see it */
+    uint64_t sky;           /**< Bit per region of the view whose pixels see the sky of the
+                             *   sector: the outdoors or a sector apart */
 } box_render_portal_region_t;
 
 #endif

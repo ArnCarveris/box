@@ -609,6 +609,100 @@ void SectorIsolation_lamp_lights_sea_through_window(void) {
     ecs_fini(world);
 }
 
+/** A room full of fog with a window at x = 2 and a hatch in its ceiling, without a light: outside
+ * the window a black block under the black sky and the sea, behind it also a world apart. What
+ * shows through an opening is the light the fog scatters in alone */
+static const char *iso_haze =
+    "using box.transform\n"
+    "using box.geometry\n"
+    "using box.view\n"
+    "using box.camera\n"
+    "using box.portal\n"
+    "using box.material\n"
+    "using box.light\n"
+    "opaque { MeshShader: {} }\n"
+    "water { MeshShader: {water: true} }\n"
+    "$ { AmbientLight: {intensity: 0} }\n"
+    "room {\n"
+    "  Sector\n"
+    "  AreaVolume: {shape: [{-2, -2}, {2, -2}, {2, 2}, {-2, 2}], height: 3}\n"
+    "  SectorFog: {color: {0.5, 0.5, 0.5}, density: 0.3}\n"
+    "}\n"
+    "beyond {\n"
+    "  Sector\n"
+    "  SectorApart\n"
+    "  AreaVolume: {shape: [{2, -9}, {20, -9}, {20, 9}, {2, 9}], height: 9}\n"
+    "}\n"
+    "window {\n"
+    "  Position: {2, 1.2, 0}\n"
+    "  Portal\n"
+    "  AreaRect: {size: {1.6, 1.6}, normal: {1, 0, 0}}\n"
+    "  PortalSides: {front: room}\n"
+    "}\n"
+    "hatch {\n"
+    "  Position: {0, 3, 0}\n"
+    "  Portal\n"
+    "  PortalSkyOnly\n"
+    "  AreaRect: {size: {2, 2}, normal: {0, 1, 0}}\n"
+    "  PortalSides: {front: room}\n"
+    "}\n"
+    "block {\n"
+    "  Position: {6, 2.2, 1}; Box: {0.2, 2, 1.6}; Rgb: {0, 0, 0}\n"
+    "  PbrMaterial: {metallic: 0, roughness: 1}\n"
+    "}\n"
+    "sea {\n"
+    "  Position: {32.5, 0, 0}; Rotation: {-1.5708, 0, 0}; Quad: {60, 60}\n"
+    "  PbrMaterial: {metallic: 0, roughness: 0.5}\n"
+    "  Water: {visibility: 0.001}\n"
+    "}\n"
+    "camera { Position: {-1.5, 1.2, 0}; Rotation: {0, -1.5708, 0}; Camera: {fov: 60} }\n"
+    "view {\n"
+    "  View: {\n"
+    "    camera: camera, clear: {enabled: true, color: {0, 0, 0, 255}},\n"
+    "    lighting: {enabled: true}, culling: {enabled: true, portals: true}\n"
+    "  }\n"
+    "}\n";
+
+void SectorIsolation_fog_covers_sky_and_sea(void) {
+    // portals/sector_isolation
+    /* The fog of a room lies as thick before the sky and the sea seen from it as before a block
+     * beside them, before the sky of a world apart and before the sky in a hatch that shows the sky
+     * alone. */
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    test_int(ecs_script_run(world, "haze", iso_haze, NULL), 0);
+    unsigned char *image = iso_frame(world, "sector_iso_haze.png");
+    int32_t block = image[(26 * ISO_WIDTH + 54) * 4];
+    int32_t sky = image[(26 * ISO_WIDTH + 42) * 4];
+    int32_t sea = image[(40 * ISO_WIDTH + 42) * 4];
+    stbi_image_free(image);
+
+    ecs_set(world, ecs_lookup(world, "window"), PortalSides, {
+        .front = ecs_lookup(world, "room"), .back = ecs_lookup(world, "beyond") });
+    image = iso_frame(world, "sector_iso_haze.png");
+    int32_t apart = image[(26 * ISO_WIDTH + 42) * 4];
+    stbi_image_free(image);
+
+    ecs_entity_t camera = ecs_lookup(world, "camera");
+    ecs_set(world, camera, Position, {0, 0.5f, 0});
+    ecs_set(world, camera, Rotation, {1.5f, 0, 0});
+    image = iso_frame(world, "sector_iso_haze.png");
+    int32_t hatch = image[(32 * ISO_WIDTH + 48) * 4];
+    stbi_image_free(image);
+
+    printf("block %d, sky %d, sea %d, apart %d, hatch %d\n", block, sky, sea, apart, hatch);
+    test_assert(block >= 100);
+    test_assert(abs(sky - block) <= ISO_SAME);
+    test_assert(abs(sea - block) <= ISO_SAME);
+    test_assert(abs(apart - sky) <= ISO_SAME);
+    test_assert(hatch >= 100);
+    ecs_fini(world);
+}
+
 void SectorIsolation_fog_stays_in_sector(void) {
     // portals/sector_isolation
     /* The fog of b, where that of a is, does not show in a. The lamps of b, more than a cell keeps,

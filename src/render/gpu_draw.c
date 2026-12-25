@@ -1072,11 +1072,13 @@ static void box_gpu_draw_levels(
     }
 }
 
-/** Record the height fog of the background of a view, once per region of a view through a warp.
+/** Record the fogs of the background of a view, in the order a surface takes them: that of the
+ * sectors it is seen through, then the height fog, once per region of a view through a warp.
  *
  * @param gpu The backend
  * @param pass The render pass of the view
  * @param format The format of the color target
+ * @param packet The packet
  * @param v The view
  * @param slot Slot of the view in the view buffer
  * @return Whether the background was fogged, which replaced the pipeline
@@ -1085,10 +1087,11 @@ static bool box_gpu_draw_background_fog(
     box_gpu_t *gpu,
     WGPURenderPassEncoder pass,
     WGPUTextureFormat format,
+    const box_render_packet_t *packet,
     const box_render_view_t *v,
     int32_t slot)
 {
-    bool result = false;
+    bool result = box_gpu_sector_fog_draw(gpu, pass, format, packet, v);
     int32_t own = -1;
     while (box_gpu_portal_stencil_own(pass, v, &own)) {
         result = box_gpu_height_fog_draw(gpu, pass, format, v, slot) || result;
@@ -1288,7 +1291,7 @@ static void box_gpu_draw_batches(
 
         if (!background && !mesh) {
             background = true;
-            if (box_gpu_draw_background_fog(gpu, vp->pass, format, v, slot)) {
+            if (box_gpu_draw_background_fog(gpu, vp->pass, format, packet, v, slot)) {
                 box_gpu_draw_state_reset(&state);
             }
         }
@@ -1357,7 +1360,7 @@ static void box_gpu_draw_batches(
     }
 
     if (!background) {
-        box_gpu_draw_background_fog(gpu, vp->pass, format, v, slot);
+        box_gpu_draw_background_fog(gpu, vp->pass, format, packet, v, slot);
     }
 
     if (!particles) {

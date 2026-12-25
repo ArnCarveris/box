@@ -300,12 +300,16 @@ fn sector_sun(p: vec3f, l: vec3f, shadow: f32) -> vec3f {
 // The view ray is split at the portals of the entry the fragment is seen through, each stretch
 // fogged by the sector in front of its portal, the last by the sector of the fragment.
 fn sector_fog(relative: vec3f) -> vec4f {
+    return sector_fog_before(relative, sector_block[fragment_record + 1u]);
+}
+
+// The same with own as the fog of the last stretch.
+fn sector_fog_before(relative: vec3f, own: vec4f) -> vec4f {
     let world = sector_world(relative);
     if (fragment_sector < 0) {
         return vec4f(0.0, 0.0, 0.0, 1.0);
     }
 
-    let own = sector_block[fragment_record + 1u];
     let slot = sector_block[fragment_record + 2u];
     let eye = sector_world(view.camera.xyz);
     let dist = length(world - eye);

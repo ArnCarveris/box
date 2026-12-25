@@ -1550,7 +1550,11 @@ fn water_lit(f: VertexOut, shaded: Surface, height: f32) -> vec4f {
     s.albedo = vec3f(1.0);
     let v = normalize(view.camera.xyz - f.world);
     let reflected = shade_split(s, v, f.world, planar_lookup(f));
-    let ap = surface_medium(f.pos, f.world, false);
+
+    // The scene behind already holds the fog of the sectors, so it is part of the medium
+    let air = surface_medium(f.pos, f.world, false);
+    let rooms = sector_fog(f.world);
+    let ap = vec4f(rooms.rgb * air.a + air.rgb, rooms.w * air.a);
 
     // The tilt of the normal map in view space moves the screen point, by a fraction of the
     // image height on both axes.
