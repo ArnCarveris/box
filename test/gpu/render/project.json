@@ -332,6 +332,7 @@
                     "below_only_in_the_water",
                     "splits_at_the_water_line",
                     "covers_rooms_from_below",
+                    "covers_panes_from_below",
                     "shows_through_a_window"
                 ]
             },

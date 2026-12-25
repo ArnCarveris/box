@@ -397,6 +397,27 @@ static void box_render_portal_marks_water_clip(
     }
 }
 
+/** Get whether an entry is the first outdoors its chain of portals reaches, from an eye in a
+ * sector: past it the chain may lead on through the rooms of another ship.
+ *
+ * @param m The marks
+ * @param at Index of the entry, which shows the outdoors
+ * @return Whether it is
+ */
+static bool box_render_portal_marks_window(
+    const box_render_portal_marks_t *m,
+    int32_t at)
+{
+    int32_t i = m->entries[at].parent;
+    bool result = i >= 0;
+
+    for (; i >= 0 && result; i = m->entries[i].parent) {
+        result = m->entries[i].sector != 0;
+    }
+
+    return result;
+}
+
 /** Get the view z of the farthest corner of the portal an entry was reached through.
  *
  * @param m The marks
@@ -492,7 +513,7 @@ void box_render_portal_marks(
             if ((m.entries[i].sector == 0 || a->apart) && m.seen[i]) {
                 v->outdoor_regions |= 1ull << m.region[i];
                 regions[m.entries[i].sector].sky |= 1ull << m.region[i];
-                if (m.own[i] && m.entries[m.entries[i].parent].sector != 0) {
+                if (box_render_portal_marks_window(&m, i)) {
                     v->window_depth = glm_min(v->window_depth,
                         box_render_portal_marks_depth(&m, i, v) - BOX_RENDER_WINDOW_PAST);
                 }

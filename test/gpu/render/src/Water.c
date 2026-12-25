@@ -796,6 +796,44 @@ void Water_covers_rooms_from_below(void) {
     }
 }
 
+void Water_covers_panes_from_below(void) {
+    // Over the water a room with a glowing pane in its near opening, and one out on its far side
+    static const char *rooms =
+        "using box.portal\n"
+        "using box.geometry\n"
+        "using box.material\n"
+        "using box.transform\n"
+        "using box.view\n"
+        "far {\n"
+        "  Position: {0, 3.4, -10}\n"
+        "  Sector\n"
+        "  AreaVolume: {shape: [{-2, -2}, {2, -2}, {2, 2}, {-2, 2}], height: 6}\n"
+        "}\n"
+        "for i in 0..2 {\n"
+        "  \"window_{i}\" {\n"
+        "    Position: {0, 7.2 - i * 2.8, i * 4 - 12}\n"
+        "    Portal\n"
+        "    AreaRect: {size: {3, 1.8}, normal: {0, 0, 1}}\n"
+        "  }\n"
+        "}\n"
+        "blended { MeshShader: {blend: AlphaBlend} }\n"
+        "pane {\n"
+        "  Position: {0, 4.4, -8}; Box: {3, 1.8, 0.02}; Rgb: {0, 0, 0}\n"
+        "  Opacity: {0.5}; Emissive: {strength: 1, color: {255, 0, 0}}\n"
+        "}\n";
+    unsigned char over[4], bare[4], pane[4];
+    water_dive("water_pane_over.png", 1, 0.477f, BackFacePlain, rooms, over);
+    water_dive("water_pane_none.png", -1, 0.6f, BackFacePlain, NULL, bare);
+    water_dive("water_pane_covered.png", -1, 0.6f, BackFacePlain, rooms, pane);
+
+    int32_t c;
+    test_assert(over[0] > over[2] + 60 && over[0] < 240);
+    test_assert(bare[2] > 60);
+    for (c = 0; c < 3; c ++) {
+        test_assert(abs((int32_t)pane[c] - (int32_t)bare[c]) <= 6);
+    }
+}
+
 void Water_shows_through_a_window(void) {
     // A room in the water, y = -2 to 2, with a window half under the surface on either side, and
     // over the water a lit room with an opening, which from under the surface is past its mirror

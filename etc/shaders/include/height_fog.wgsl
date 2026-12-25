@@ -83,6 +83,10 @@ const WATER_LINE_WAVES: vec3f = vec3f(0.045, 0.016, 0.005);
 // The world height that stands for that of the near plane on the pane of a window.
 const WATER_LINE_WINDOW: f32 = 0.35;
 
+// How far a ray looks through the water that clings to the lens and to the pane of a window: one
+// that leaves the water nearer sees none of the air, as the surface is not drawn that near.
+const WATER_LINE_FILM: vec2f = vec2f(0.002, 0.03);
+
 // Distance at which the ray to the sky is taken to leave the sectors, past every portal.
 const HEIGHT_FOG_ENTRY_FAR: f32 = 1000.0;
 
@@ -138,7 +142,8 @@ fn height_fog_water_ray(origin: vec3f, dir: vec3f, dist: f32, sky: bool) -> vec4
     if (line > 0.0) {
         inside = 0.0;
     } else if (dir.y > 1e-6) {
-        inside = select(1e9, min(inside, depth / dir.y), depth > 0.0);
+        let film = select(WATER_LINE_FILM.x, WATER_LINE_FILM.y, hf.mode.z != 0u);
+        inside = select(1e9, min(inside, depth / dir.y), depth > film * dir.y);
     }
 
     let body = height_fog_water();
