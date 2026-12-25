@@ -71,6 +71,20 @@ static const VesselStatus* vessel_status(
     return s;
 }
 
+/** Get the controls of the vessel.
+ *
+ * @param world The world
+ * @return The controls
+ */
+static const VesselControls* vessel_controls(
+    ecs_world_t *world)
+{
+    const VesselControls *c = ecs_get(world, vessel_ship(world), VesselControls);
+    test_assert(c != NULL);
+
+    return c;
+}
+
 /** Run frames for a number of seconds.
  *
  * @param world The world
@@ -144,7 +158,7 @@ static ecs_entity_t vessel_take(
 
     const VesselStatus *s = vessel_status(world);
     test_assert(s->pilot == fp);
-    test_int(s->mode, VesselManual);
+    test_int(s->mode, VesselSteered);
     test_bool(ecs_get(world, fp, FirstPersonController)->flying, false);
 
     return fp;
@@ -180,7 +194,7 @@ void Vessel_cruises_and_docks(void) {
     ecs_progress(world, VESSEL_DT);
 
     const VesselStatus *s = vessel_status(world);
-    test_int(s->mode, VesselDocked);
+    test_int(s->mode, VesselStopped);
     test_assert(fabsf(s->x) < 1e-4f);
     test_assert(fabsf(s->z) < 1e-4f);
     test_assert(fabsf(s->heading) < 1e-3f);
@@ -191,18 +205,18 @@ void Vessel_cruises_and_docks(void) {
     s = vessel_status(world);
     test_assert(s->speed > 5.9f && s->speed <= 6.0001f);
     test_assert(s->distance > 30);
-    test_assert(s->to_dock > 0);
+    test_assert(s->to_stop > 0);
 
     float most = 0;
     int32_t frames = 0;
-    while (frames < 3000 && vessel_status(world)->mode != VesselDocked) {
+    while (frames < 3000 && vessel_status(world)->mode != VesselStopped) {
         ecs_progress(world, VESSEL_DT);
         most = fmaxf(most, vessel_status(world)->speed);
         frames ++;
     }
 
     s = vessel_status(world);
-    test_int(s->mode, VesselDocked);
+    test_int(s->mode, VesselStopped);
     test_assert(most <= 6.0001f);
     test_assert(fabsf(s->x) < 1e-3f);
     test_assert(fabsf(s->z) < 1e-3f);
@@ -242,49 +256,49 @@ void Vessel_heading_follows_route(void) {
     ecs_fini(world);
 }
 
-void Vessel_wheel_and_lever_follow(void) {
-    // controllers/helm
+void Vessel_linkages_follow(void) {
+    // controllers/seat
     ecs_world_t *world = vessel_world();
     test_bool(vessel_until(world, VesselCruising, 3), true);
     vessel_run(world, 20);
 
-    const VesselStatus *s = vessel_status(world);
     const Rotation *wheel = ecs_get(world, ecs_lookup(world, "ship.wheel"), Rotation);
     const Rotation *lever = ecs_get(world, ecs_lookup(world, "ship.lever"), Rotation);
-    test_assert(s->throttle > 0.5f);
-    test_assert(fabsf(wheel->z - s->rudder * 2.6f) < 1e-4f);
-    test_assert(fabsf(lever->x - s->throttle * 0.6f) < 1e-4f);
+    const VesselControls *controls = vessel_controls(world);
+    test_assert(controls->move[2] > 0.5f);
+    test_assert(fabsf(wheel->z + controls->turn[1] * 2.6f) < 1e-4f);
+    test_assert(fabsf(lever->x - controls->move[2] * 0.6f) < 1e-4f);
 
     ecs_fini(world);
 }
 
-void Vessel_helm_throttle_and_rudder(void) {
-    // controllers/helm, controllers/vessel
+void Vessel_pilot_moves_and_turns(void) {
+    // controllers/seat, controllers/vessel
     ecs_world_t *world = vessel_world();
     ecs_entity_t fp = vessel_take(world);
 
     const FirstPersonController *c = ecs_get(world, fp, FirstPersonController);
-    test_assert(c->actions == ecs_lookup(world, "box.controllers.helm"));
+    test_assert(c->actions == ecs_lookup(world, "box.controllers.vessel"));
 
     vessel_hold(world, KeyW, 4);
     const VesselStatus *s = vessel_status(world);
-    test_flt(s->throttle, 1);
+    test_flt(vessel_controls(world)->move[2], 1);
     test_assert(s->speed > 1);
 
     vessel_run(world, 6);
     float before = vessel_status(world)->heading;
     vessel_hold(world, KeyD, 3);
     s = vessel_status(world);
-    test_assert(s->rudder > 0.9f);
-    test_assert(s->yaw_rate < -0.01f);
+    test_assert(vessel_controls(world)->turn[1] < -0.9f);
+    test_assert(s->spin[1] < -0.01f);
     test_assert(s->heading < before - 0.02f);
 
     vessel_run(world, 3);
-    test_assert(vessel_status(world)->rudder < 0.01f);
+    test_assert(vessel_controls(world)->turn[1] > -0.01f);
 
     box_input_key_press(world, KeyX, 1);
     vessel_run(world, 0.3f);
-    test_flt(vessel_status(world)->throttle, 0);
+    test_flt(vessel_controls(world)->move[2], 0);
 
     const Position *p = ecs_get(world, fp, Position);
     WorldTransform buf;
@@ -300,20 +314,20 @@ void Vessel_helm_throttle_and_rudder(void) {
     ecs_fini(world);
 }
 
-void Vessel_rudder_reverses_astern(void) {
+void Vessel_steerage_reverses_backward(void) {
     // controllers/vessel
     ecs_world_t *world = vessel_world();
     vessel_take(world);
 
     vessel_hold(world, KeyS, 2);
-    test_flt(vessel_status(world)->throttle, -0.5f);
+    test_flt(vessel_controls(world)->move[2], -0.5f);
     vessel_run(world, 6);
     test_assert(vessel_status(world)->speed < -1);
 
     vessel_hold(world, KeyD, 3);
     const VesselStatus *s = vessel_status(world);
-    test_assert(s->rudder > 0.9f);
-    test_assert(s->yaw_rate > 0.005f);
+    test_assert(vessel_controls(world)->turn[1] < -0.9f);
+    test_assert(s->spin[1] > 0.005f);
 
     ecs_fini(world);
 }
@@ -353,7 +367,7 @@ void Vessel_turn_into_quay_goes_straight(void) {
     vessel_hold(world, KeyA, 4);
 
     const VesselStatus *s = vessel_status(world);
-    test_assert(s->rudder < -0.9f);
+    test_assert(vessel_controls(world)->turn[1] > 0.9f);
     test_assert(fabsf(s->heading - before) < 0.08f);
     test_assert(s->z > z + 3);
 
@@ -400,7 +414,7 @@ void Vessel_open_water_turns(void) {
 }
 
 void Vessel_autopilot_rejoins(void) {
-    // controllers/vessel, controllers/helm
+    // controllers/vessel, controllers/seat
     ecs_world_t *world = vessel_world();
     ecs_entity_t fp = vessel_take(world);
 
@@ -422,7 +436,7 @@ void Vessel_autopilot_rejoins(void) {
     test_assert(c->actions == ecs_lookup(world, "box.controllers.first_person"));
 
     test_bool(vessel_until(world, VesselCruising, 200), true);
-    test_bool(vessel_until(world, VesselDocked, 200), true);
+    test_bool(vessel_until(world, VesselStopped, 200), true);
 
     s = vessel_status(world);
     test_assert(fabsf(s->x) < 1e-3f);
@@ -491,7 +505,7 @@ static float vessel_feet(
 }
 
 void Vessel_pilot_view_turns_with_vessel(void) {
-    // controllers/helm, controllers/ride
+    // controllers/seat, controllers/ride
     ecs_world_t *world = vessel_world();
     ecs_entity_t ship = vessel_ship(world);
     ecs_entity_t fp = vessel_take(world);
@@ -521,7 +535,7 @@ void Vessel_pilot_view_turns_with_vessel(void) {
 }
 
 void Vessel_pilot_lets_go_holding_use(void) {
-    // controllers/helm, controllers/first_person
+    // controllers/seat, controllers/first_person
     ecs_world_t *world = vessel_world();
     ecs_entity_t ship = vessel_ship(world);
     ecs_entity_t fp = vessel_take(world);
@@ -549,7 +563,7 @@ void Vessel_pilot_lets_go_holding_use(void) {
 
     const VesselStatus *s = vessel_status(world);
     test_assert(s->pilot == 0);
-    test_assert(s->mode != VesselManual);
+    test_assert(s->mode != VesselSteered);
     test_int(flown, 0);
     test_int(off, 0);
     test_int(away, 0);
@@ -681,6 +695,410 @@ void Vessel_quay_of_other_sector_passes(void) {
     test_assert(vessel_status(world)->bumps > 0);
     test_assert(front > 55.0f);
     test_assert(front < 57.0f + 0.5f);
+
+    ecs_fini(world);
+}
+
+/** Add a vessel of another kind to the vessel scene, away from the ship of the scene.
+ *
+ * @param world The world
+ * @param parts Its components and children, as script
+ * @return The vessel
+ */
+static ecs_entity_t vessel_other(
+    ecs_world_t *world,
+    const char *parts)
+{
+    char *script = flecs_asprintf(
+        "using box.transform\n"
+        "using box.geometry\n"
+        "using box.controllers\n"
+        "slope {\n"
+        "  Path3D: {start: {300, 10, 0}, segments: [\n"
+        "    {kind: Line, end: {300, 30, 100}}, {kind: Line, end: {400, 30, 100}},\n"
+        "    {kind: Line, end: {400, 10, 0}}], closed: true}\n"
+        "}\n"
+        "other {\n"
+        "  Position: {60, 10, 30}\n"
+        "  Vessel\n"
+        "  %s\n"
+        "}\n", parts);
+    test_int(ecs_script_run(world, "other", script, NULL), 0);
+    ecs_os_free(script);
+
+    return ecs_lookup(world, "other");
+}
+
+/** Set the controls of a vessel, as a script or a game does, and run frames.
+ *
+ * @param world The world
+ * @param e The vessel
+ * @param controls The controls
+ * @param seconds The seconds
+ * @return Its state after them
+ */
+static const VesselStatus* vessel_steer(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    VesselControls controls,
+    float seconds)
+{
+    ecs_set_ptr(world, e, VesselControls, &controls);
+    vessel_run(world, seconds);
+
+    return ecs_get(world, e, VesselStatus);
+}
+
+void Vessel_parts_have_defaults(void) {
+    // controllers/vessel, controllers/autopilot, controllers/seat: the constructors
+    ecs_world_t *world = vessel_world();
+    ecs_entity_t e = ecs_new(world);
+    ecs_add(world, e, Vessel);
+    test_assert(ecs_has(world, e, VesselStatus));
+    test_assert(ecs_has(world, e, VesselControls));
+    test_assert(ecs_has(world, e, DynamicTransform));
+    test_assert(!ecs_has(world, e, VesselRoute));
+    test_assert(!ecs_has(world, e, VesselSway));
+    test_assert(!ecs_has(world, e, VesselHull));
+    test_assert(!ecs_has(world, e, VesselSeat));
+    ecs_add(world, e, VesselRoute);
+    ecs_add(world, e, VesselSeat);
+
+    const VesselDrive *drive = ecs_get(world, e, VesselDrive);
+    test_flt(drive->max_speed[2], 0);
+    test_flt(drive->max_turn[1], 0);
+    test_flt(drive->reverse, 1);
+    test_flt(drive->accel, 1);
+    test_flt(drive->turn_response, 1);
+    test_flt(drive->steerage, 0);
+
+    const VesselRoute *route = ecs_get(world, e, VesselRoute);
+    test_flt(route->yaw_response, 2.5f);
+    test_flt(route->lookahead, 10);
+
+    const VesselSeat *seat = ecs_get(world, e, VesselSeat);
+    test_flt(seat->reach, 1.4f);
+    test_flt(seat->move_rate[2], 1);
+    test_flt(seat->move_return[2], 1);
+    test_flt(seat->turn_rate[1], 1);
+    test_flt(seat->turn_return[1], 1);
+    test_assert(seat->actions == ecs_lookup(world, "box.controllers.vessel"));
+
+    ecs_fini(world);
+}
+
+void Vessel_without_route_stays_in_place(void) {
+    // controllers/vessel: it starts where it is put, tilt included, and a sway rocks it there
+    ecs_world_t *world = vessel_world();
+    ecs_entity_t e = vessel_other(world,
+        "Rotation: {0.1, 0.5, 0.2}\n VesselDrive: {pivot: {1, 0.5, 2}}");
+    vessel_run(world, 10);
+
+    const Position *p = ecs_get(world, e, Position);
+    const Rotation *r = ecs_get(world, e, Rotation);
+    test_int(ecs_get(world, e, VesselStatus)->mode, VesselSteered);
+    test_assert(fabs(p->x - 60) < 1e-3 && fabs(p->y - 10) < 1e-3 && fabs(p->z - 30) < 1e-3);
+    test_assert(fabsf(r->x - 0.1f) < 1e-4f);
+    test_assert(fabsf(r->y - 0.5f) < 1e-4f);
+    test_assert(fabsf(r->z - 0.2f) < 1e-4f);
+
+    ecs_set(world, e, VesselSway, { .pitch = 0.02f, .roll = 0.03f, .heave = 0.25f });
+    float heave = 0;
+    for (int32_t i = 0; i < 300; i ++) {
+        ecs_progress(world, VESSEL_DT);
+        heave = fmaxf(heave, fabsf((float)ecs_get(world, e, Position)->y - 10));
+    }
+
+    test_assert(heave > 0.03f && heave < 0.4f);
+
+    ecs_fini(world);
+}
+
+void Vessel_without_route_comes_to_rest(void) {
+    // controllers/seat, controllers/drive: a pilot drives off, and lets go
+    ecs_world_t *world = vessel_world();
+    ecs_entity_t e = vessel_other(world,
+        "VesselDrive: {max_speed: {0, 0, 8}, max_turn: {0, 0.5, 0}, steerage: 2}\n"
+        "  VesselSeat: {}\n"
+        "  floor { Position: {0, -0.5, 0}; Box: {4, 1, 4} }");
+    ecs_entity_t fp = ecs_new(world);
+    ecs_set(world, fp, Position, { 60, 11.7f, 30 });
+    ecs_add(world, fp, FirstPersonController);
+    vessel_run(world, 1);
+
+    box_input_key_press(world, KeyF, 1);
+    vessel_run(world, 0.3f);
+    test_assert(ecs_get(world, e, VesselStatus)->pilot == fp);
+    test_assert(vessel_status(world)->pilot == 0);
+
+    vessel_hold(world, KeyW, 6);
+    const VesselStatus *s = ecs_get(world, e, VesselStatus);
+    test_assert(s->speed > 2);
+    test_assert(s->z > 32);
+
+    box_input_key_press(world, KeyF, 1);
+    vessel_run(world, 20);
+    s = ecs_get(world, e, VesselStatus);
+    test_assert(s->pilot == 0);
+    test_int(s->mode, VesselSteered);
+    test_flt(s->speed, 0);
+    test_assert(ecs_get(world, fp, FirstPersonController)->actions ==
+        ecs_lookup(world, "box.controllers.first_person"));
+
+    ecs_fini(world);
+}
+
+void Vessel_losing_seat_frees_pilot(void) {
+    // controllers/seat
+    ecs_world_t *world = vessel_world();
+    ecs_entity_t fp = vessel_take(world);
+    ecs_remove(world, vessel_ship(world), VesselSeat);
+    vessel_run(world, 0.3f);
+
+    test_assert(vessel_status(world)->pilot == 0);
+    test_assert(vessel_status(world)->mode != VesselSteered);
+    test_assert(ecs_get(world, fp, FirstPersonController)->actions ==
+        ecs_lookup(world, "box.controllers.first_person"));
+
+    ecs_fini(world);
+}
+
+void Vessel_invalid_route_stays(void) {
+    // controllers/vessel: a route whose path is not there yet is not a vessel without a route
+    ecs_world_t *world = vessel_world();
+    ecs_entity_t e = vessel_other(world, "VesselRoute: {wait: 1}");
+    vessel_run(world, 3);
+    test_bool(ecs_get(world, e, VesselStatus)->placed, false);
+    test_assert(fabs(ecs_get(world, e, Position)->x - 60) < 1e-6);
+
+    ecs_get_mut(world, e, VesselRoute)->path = ecs_lookup(world, "route");
+    ecs_progress(world, VESSEL_DT);
+    const VesselStatus *s = ecs_get(world, e, VesselStatus);
+    test_int(s->mode, VesselStopped);
+    test_assert(fabsf(s->x) < 1e-4f);
+
+    ecs_fini(world);
+}
+
+void Vessel_hull_alone_stays_dry(void) {
+    // controllers/water, controllers/hull: a hull that is no vessel keeps the sea out too
+    ecs_world_t *world = vessel_load("test/assets/controller/hold.flecs");
+    ecs_entity_t ship = vessel_ship(world);
+    ecs_remove(world, ship, Vessel);
+    vessel_run(world, 0.3f);
+
+    ecs_entity_t fp = vessel_walker(world, 1, -0.3f, 4);
+    vessel_run(world, 1);
+    test_bool(ecs_get(world, fp, FirstPersonController)->swimming, false);
+    test_bool(ecs_get(world, fp, FirstPersonController)->grounded, true);
+
+    ecs_remove(world, ship, VesselHull);
+    vessel_run(world, 1);
+    test_bool(ecs_get(world, fp, FirstPersonController)->swimming, true);
+
+    ecs_fini(world);
+}
+
+void Vessel_bus_turns_only_rolling(void) {
+    // controllers/drive: steered by its controls alone, with the steerage of wheels
+    ecs_world_t *world = vessel_world();
+    ecs_entity_t e = vessel_other(world,
+        "VesselDrive: {max_speed: {0, 0, 14}, max_turn: {0, 0.6, 0}, accel: 2, steerage: 3}");
+    const VesselStatus *s = vessel_steer(world, e, (VesselControls){ .turn = { 0, 1, 0 } }, 3);
+    test_assert(fabsf(s->heading) < 1e-4f);
+
+    s = vessel_steer(world, e, (VesselControls){ { 0, 0, 0.5f }, { 0, 1, 0 } }, 3);
+    test_assert(s->heading > 0.3f);
+    test_assert(fabsf(s->speed - 7) < 1e-3f);
+    test_assert(fabsf(s->y - 10) < 1e-4f);
+
+    ecs_fini(world);
+}
+
+void Vessel_helicopter_flies_over_and_lands(void) {
+    // controllers/drive, controllers/hull
+    ecs_world_t *world = vessel_world();
+    vessel_quay(world, 60, 30, 0, (Box){ 60, 2, 60 });
+    vessel_quay(world, 60, 90, 0, (Box){ 60, 30, 20 });
+    ecs_entity_t e = vessel_other(world,
+        "VesselDrive: {max_speed: {6, 5, 20}, max_turn: {0, 1, 0}, accel: 4}\n"
+        "  VesselHull: {outline: hull_outline, bottom: -1, top: 2}");
+
+    /* Lands on the ground, whose top is at 1, without a bump */
+    const VesselStatus *s = vessel_steer(world, e, (VesselControls){ .move = { 0, -1, 0 } }, 15);
+    test_assert(s->y >= 2 - 1e-3f && s->y < 2.3f);
+    test_int(s->bumps, 0);
+
+    /* Rises straight up and turns on the spot, half a turn and back */
+    s = vessel_steer(world, e, (VesselControls){ { 0, 1, 0 }, { 0, 1, 0 } }, 4);
+    test_assert(s->y > 15);
+    test_assert(s->heading > 1);
+    test_assert(fabsf(s->x - 60) < 1e-3f && fabsf(s->z - 30) < 1e-3f);
+    s = vessel_steer(world, e, (VesselControls){ .turn = { 0, 0, 0 } }, 5);
+    ecs_get_mut(world, e, VesselStatus)->heading = 0;
+
+    /* Passes over the building, whose top is at 15, and slides sideways past it */
+    s = vessel_steer(world, e, (VesselControls){ .move = { 0, 0, 1 } }, 8);
+    test_assert(s->y > 16.3f);
+    test_assert(s->z > 110);
+    test_int(s->bumps, 0);
+    s = vessel_steer(world, e, (VesselControls){ .move = { 1, 0, 0 } }, 6);
+    test_assert(s->x > 70);
+
+    /* Rises to a roof whose underside is 5 above its top, and no further */
+    s = vessel_steer(world, e, (VesselControls){ .move = { 0, 0, 0 } }, 5);
+    float y = s->y;
+    ecs_entity_t roof = vessel_quay(world, s->x, s->z, 0, (Box){ 40, 2, 40 });
+    ecs_set(world, roof, Position, { s->x, y + 8, s->z });
+    s = vessel_steer(world, e, (VesselControls){ .move = { 0, 1, 0 } }, 5);
+    test_assert(s->y > y + 4.5f && s->y <= y + 5 + 1e-3f);
+    test_int(s->bumps, 0);
+
+    ecs_fini(world);
+}
+
+void Vessel_reverse_limits_controls(void) {
+    // controllers/drive, controllers/autopilot: whoever writes the controls
+    ecs_world_t *world = vessel_world();
+    ecs_entity_t e = vessel_other(world, "VesselDrive: {max_speed: {0, 0, 10}, reverse: 0}");
+    const VesselStatus *s = vessel_steer(world, e, (VesselControls){ .move = { 0, 0, -1 } }, 3);
+    test_flt(s->speed, 0);
+
+    ecs_get_mut(world, e, VesselDrive)->reverse = 0.2f;
+    s = vessel_steer(world, e, (VesselControls){ .move = { 0, 0, -1 } }, 5);
+    test_assert(fabsf(s->speed + 2) < 1e-3f);
+
+    ecs_fini(world);
+}
+
+void Vessel_pilot_moves_every_axis(void) {
+    // controllers/seat, controllers/autopilot: each action its axis and way, then back on a route
+    static const struct { Key key; int32_t axis; float way; } keys[] = {
+        { KeyZ, 0, 1 }, { KeyC, 0, -1 }, { KeyE, 1, 1 }, { KeyQ, 1, -1 }, { KeyW, 2, 1 },
+        { KeyS, 2, -1 }, { KeyI, 3, 1 }, { KeyK, 3, -1 }, { KeyA, 4, 1 }, { KeyD, 4, -1 },
+        { KeyL, 5, 1 }, { KeyJ, 5, -1 }
+    };
+    ecs_world_t *world = vessel_world();
+    ecs_entity_t e = vessel_other(world,
+        "VesselDrive: {max_speed: {5, 5, 20}, max_turn: {0.5, 1, 0.5}, cruise: 10, accel: 4}\n"
+        "  VesselRoute: {path: slope, wait: 100}\n"
+        "  VesselSeat: {}\n"
+        "  floor { Position: {0, -0.5, 0}; Box: {4, 1, 4} }");
+    ecs_entity_t fp = ecs_new(world);
+    vessel_run(world, 0.1f);
+    ecs_set(world, fp, Position, { 300, 11.7f, 0 });
+    ecs_add(world, fp, FirstPersonController);
+    vessel_run(world, 1);
+    box_input_key_press(world, KeyF, 1);
+    vessel_run(world, 0.3f);
+    test_assert(ecs_get(world, e, VesselStatus)->pilot == fp);
+
+    for (int32_t i = 0; i < 12; i ++) {
+        box_input_key(world, keys[i].key, true);
+        vessel_run(world, 0.3f);
+        const VesselControls *c = ecs_get(world, e, VesselControls);
+        for (int32_t k = 0; k < 6; k ++) {
+            float control = k < 3 ? c->move[k] : c->turn[k - 3];
+            test_assert(k == keys[i].axis ? control * keys[i].way > 0.2f : control == 0);
+        }
+
+        box_input_key(world, keys[i].key, false);
+        vessel_run(world, 0.5f);
+    }
+
+    /* Let go high above the route, it comes down to it: only within 3 of it does it cruise */
+    float y = ecs_get(world, e, VesselStatus)->y;
+    vessel_hold(world, KeyE, 5);
+    test_assert(ecs_get(world, e, VesselStatus)->y > y + 15);
+    box_input_key_press(world, KeyF, 1);
+    vessel_run(world, 0.3f);
+    test_int(ecs_get(world, e, VesselStatus)->mode, VesselRejoining);
+    for (int32_t i = 0; i < 60 * 60; i ++) {
+        ecs_progress(world, VESSEL_DT);
+        if (ecs_get(world, e, VesselStatus)->mode == VesselCruising) {
+            break;
+        }
+    }
+
+    const VesselStatus *s = ecs_get(world, e, VesselStatus);
+    test_int(s->mode, VesselCruising);
+    test_assert(s->y > 7 && s->y < 33);
+    test_assert(fabsf(s->tilt[0]) < 0.05f && fabsf(s->tilt[1]) < 0.05f);
+
+    ecs_fini(world);
+}
+
+void Vessel_submarine_dives_to_ground(void) {
+    // controllers/drive, controllers/hull, controllers/water: in the sea of the scene, whose
+    // surface is at 0, down to ground whose top is at -8
+    ecs_world_t *world = vessel_load("test/assets/controller/hold.flecs");
+    ecs_entity_t ground = vessel_quay(world, 60, 30, 0, (Box){ 60, 2, 60 });
+    ecs_set(world, ground, Position, { 60, -9, 30 });
+    ecs_entity_t e = vessel_other(world,
+        "VesselDrive: {max_speed: {0, 2, 6}, max_turn: {0, 0.2, 0}, steerage: 2}\n"
+        "  VesselHull: {outline: hull_outline, bottom: -1, top: 3}\n"
+        "  floor { Position: {0, -0.5, 0}; Box: {6, 1, 20} }");
+    ecs_entity_t fp = vessel_walker(world, 60, 11.7f, 30);
+    vessel_run(world, 1);
+    test_assert(ecs_get(world, fp, FirstPersonController)->carrier == e);
+
+    const VesselStatus *s = vessel_steer(world, e, (VesselControls){ .move = { 0, -1, 0 } }, 20);
+    test_assert(s->y >= -7 - 1e-3f && s->y < -6.8f);
+    test_int(s->bumps, 0);
+
+    const FirstPersonController *c = ecs_get(world, fp, FirstPersonController);
+    test_bool(c->swimming, false);
+    test_bool(c->grounded, true);
+    test_assert(c->carrier == e);
+
+    ecs_fini(world);
+}
+
+void Vessel_plane_climbs_and_banks(void) {
+    // controllers/drive, controllers/vessel: the nose up climbs, and a turn leans it inward
+    ecs_world_t *world = vessel_world();
+    ecs_entity_t e = vessel_other(world,
+        "VesselDrive: {max_speed: {0, 0, 60}, max_turn: {0.3, 0.3, 1}, cruise: 50, accel: 20,\n"
+        "    steerage: 40}\n"
+        "  VesselSway: {lean: 0.1, max_lean: 0.6}");
+    const VesselStatus *s = vessel_steer(world, e,
+        (VesselControls){ .move = { 0, 0, 1 }, .turn = { -1, 0, 0 } }, 4);
+    test_assert(s->tilt[0] > 0.3f);
+    test_assert(s->y > 20);
+    test_assert(ecs_get(world, e, Rotation)->x < -0.3f);
+
+    /* The nose to the left rolls it to the left, about the forward axis against the clock */
+    s = vessel_steer(world, e, (VesselControls){ { 0, 0, 1 }, { 0, 1, 0 } }, 4);
+    test_assert(s->heading > 0.3f);
+    test_assert(s->roll < -0.3f);
+
+    ecs_fini(world);
+}
+
+void Vessel_train_keeps_to_its_route(void) {
+    // controllers/autopilot: bound to a route up a slope, steered or not
+    ecs_world_t *world = vessel_world();
+    ecs_entity_t e = vessel_other(world,
+        "VesselDrive: {max_speed: {5, 5, 20}, max_turn: {0, 1, 0}, cruise: 10, accel: 2}\n"
+        "  VesselRoute: {path: slope, wait: 1}\n"
+        "  VesselRouteBound");
+    vessel_run(world, 8);
+    const VesselStatus *s = ecs_get(world, e, VesselStatus);
+    test_int(s->mode, VesselCruising);
+    test_assert(s->z > 20 && s->z < 100);
+    test_assert(fabsf(s->x - 300) < 1e-3f);
+    test_assert(fabsf(s->y - (10 + s->z * 0.2f)) < 1e-2f);
+    test_assert(fabsf(s->tilt[0] - atanf(0.2f)) < 1e-2f);
+
+    /* Steered, it moves along the route only, whatever it is asked for */
+    ecs_get_mut(world, e, VesselStatus)->mode = VesselSteered;
+    float z = s->z;
+    s = vessel_steer(world, e, (VesselControls){ { 1, 1, -0.2f }, { 0, 1, 0 } }, 9);
+    test_int(s->mode, VesselSteered);
+    test_assert(s->speed < 0);
+    test_assert(s->z < z + 25);
+    test_assert(fabsf(s->x - 300) < 1e-3f);
+    test_assert(fabsf(s->y - (10 + s->z * 0.2f)) < 1e-2f);
 
     ecs_fini(world);
 }

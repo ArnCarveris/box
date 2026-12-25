@@ -4,12 +4,11 @@
  * points it holds.
  *
  * The outline of the hull is sampled about every BOX_HULL_SPACING units along each of its
- * edges. A ray down from the deck at each sample finds the highest solid shape below it, the
+ * edges. A ray down from the top at each sample finds the highest solid shape below it, the
  * vessel's own shapes, Water and what the sector of the vessel does not own left out.
  *
- * Along the keel line (the outline moved inset toward its middle in x) a shape higher than the
- * keel blocks, the seabed or a reef; along the outline itself a shape higher than the water
- * blocks, a quay or a pier below the deck.
+ * Along the outline a shape blocks that is higher than the bottom and the level; along the
+ * outline moved inset toward its middle in x one that is higher than the bottom.
  */
 
 #include "controllers.h"
@@ -22,13 +21,10 @@
 /** Longest distance between two samples along an edge of the outline */
 #define BOX_HULL_SPACING (5.0f)
 
-/** Height above the keel or the water at which a shape blocks */
-#define BOX_HULL_CLEARANCE (0.3f)
-
 /** Most corners of an outline that count */
 #define BOX_HULL_CORNERS (64)
 
-/** A ray down from the deck of a vessel */
+/** A ray down from the top of a hull */
 typedef struct box_hull_ray_t {
     const ecs_world_t *world; /**< The world */
     ecs_entity_t vessel;      /**< The vessel, whose own shapes do not count */
@@ -131,15 +127,16 @@ static int32_t box_hull_corners(
 
 int32_t box_vessel_blocked(
     ecs_world_t *world,
-    ecs_entity_t e,
-    const Vessel *vessel,
-    float y,
-    float x,
-    float z,
-    float heading)
+    const box_vessel_t *v,
+    const vec3 at,
+    float heading,
+    float clearance)
 {
+    const VesselHull *hull = v->hull;
+    const float *pivot = v->drive->pivot;
+    ecs_entity_t e = v->entity;
     vec2 corners[BOX_HULL_CORNERS];
-    int32_t count = box_hull_corners(world, vessel->outline, corners);
+    int32_t count = box_hull_corners(world, hull->outline, corners);
     float middle_min = FLT_MAX;
     float middle_max = -FLT_MAX;
     for (int32_t i = 0; i < count; i ++) {
@@ -164,8 +161,9 @@ int32_t box_vessel_blocked(
 
     float c = cosf(heading);
     float s = sinf(heading);
-    float top = y + vessel->deck;
-    float depth = vessel->deck - vessel->keel + 1;
+    float top = at[1] + hull->top;
+    float bottom = at[1] + hull->bottom;
+    float depth = hull->top - hull->bottom + 1;
     int32_t blocked = 0;
 
     for (int32_t i = 0; count > 1 && i < count; i ++) {
@@ -182,17 +180,15 @@ int32_t box_vessel_blocked(
             float qx = a[0] + (b[0] - a[0]) * f;
             float qz = a[1] + (b[1] - a[1]) * f;
             float side = middle - qx;
-            float keel_x = qx + (side < 0 ? -1.0f : 1.0f) * fminf(vessel->inset, fabsf(side));
+            float inner = qx + (side < 0 ? -1.0f : 1.0f) * fminf(hull->inset, fabsf(side));
 
             for (int32_t line = 0; line < 2; line ++) {
-                float ox = (line ? keel_x : qx) - vessel->pivot[0];
-                float oz = qz - vessel->pivot[2];
-                vec3 point = { x + c * ox + s * oz, top, z - s * ox + c * oz };
+                float ox = (line ? inner : qx) - pivot[0];
+                float oz = qz - pivot[2];
+                vec3 point = { at[0] + c * ox + s * oz, top, at[2] - s * ox + c * oz };
                 float ground = box_hull_ground(&ray, scene, parent, point, depth);
-                float limit = line
-                    ? y + vessel->keel + BOX_HULL_CLEARANCE
-                    : vessel->water + BOX_HULL_CLEARANCE;
-                blocked += ground > limit ? 1 : 0;
+                float limit = line ? bottom : fmaxf(bottom, hull->level);
+                blocked += ground > limit + clearance ? 1 : 0;
             }
         }
     }
@@ -200,14 +196,14 @@ int32_t box_vessel_blocked(
     return blocked;
 }
 
-bool box_vessel_holds(
+bool box_hull_holds(
     const ecs_world_t *world,
     ecs_entity_t e,
-    const Vessel *vessel,
+    const VesselHull *hull,
     const vec3 point)
 {
     vec2 corners[BOX_HULL_CORNERS];
-    int32_t count = box_hull_corners(world, vessel->outline, corners);
+    int32_t count = box_hull_corners(world, hull->outline, corners);
     WorldTransform buf;
     const WorldTransform *w = count > 2 ? box_transform_world(world, e, &buf) : NULL;
     vec3 local = { 0, -FLT_MAX, 0 };
@@ -228,5 +224,5 @@ bool box_vessel_holds(
         }
     }
 
-    return inside && local[1] >= vessel->keel && local[1] <= vessel->deck;
+    return inside && local[1] >= hull->bottom && local[1] <= hull->top;
 }

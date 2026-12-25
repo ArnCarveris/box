@@ -37,16 +37,16 @@ static bool box_water_under(
     return result;
 }
 
-/** Test whether a Water shape lies outside the hull of a Vessel that holds the feet of a body.
+/** Test whether a Water shape lies outside a VesselHull that holds the feet of a body.
  *
- * The sea does not flood the hold of a ship whose floor the swell takes below its surface;
- * water of the vessel's own, as a pool aboard, still reaches the body.
+ * Water does not flood a hull whose floor lies below its surface, or is taken there;
+ * water below the entity of the hull, as a pool aboard, still reaches the body.
  *
  * @param world The world
  * @param body The body
  * @param e The Water shape
  * @param feet The bottom of the capsule
- * @return true when the hull of a vessel of the body's scene shuts the water out
+ * @return true when a hull of the body's scene shuts the water out
  */
 static bool box_water_shut_out(
     ecs_world_t *world,
@@ -56,14 +56,14 @@ static bool box_water_shut_out(
 {
     vec3 point = { feet->x, feet->y, feet->z };
     bool result = false;
-    ecs_iter_t it = ecs_each(world, Vessel);
+    ecs_iter_t it = ecs_each(world, VesselHull);
     while (ecs_each_next(&it)) {
-        const Vessel *vessel = ecs_field(&it, Vessel, 0);
+        const VesselHull *hull = ecs_field(&it, VesselHull, 0);
         for (int32_t i = 0; i < it.count; i ++) {
-            ecs_entity_t v = it.entities[i];
-            result = result || (!box_water_under(world, e, v) &&
-                box_view_scene_of(world, v) == body->scene &&
-                box_vessel_holds(world, v, &vessel[i], point));
+            ecs_entity_t h = it.entities[i];
+            result = result || (!box_water_under(world, e, h) &&
+                box_view_scene_of(world, h) == body->scene &&
+                box_hull_holds(world, h, &hull[i], point));
         }
     }
 

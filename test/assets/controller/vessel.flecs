@@ -41,18 +41,26 @@ ship {
 
   wheel {
     Position: {0, 3, -5}
-    Rotation: {0, 0, 0}
-    DynamicTransform
+    VesselLinkage: {axis: VesselTurnY, angle: {0, 0, -2.6}}
   }
 
   lever {
     Position: {0.5, 3, -5}
-    Rotation: {0, 0, 0}
-    DynamicTransform
+    VesselLinkage: {axis: VesselMoveZ, angle: {0.6, 0, 0}}
   }
 
-  Vessel: {
-    route: route, dock: 0, speed: 6, accel: 0.5, wait: 2, outline: hull_outline,
-    keel: -1, deck: 2, inset: 1, stand: {0, 2, -6}, reach: 1.5, wheel: wheel, lever: lever
+  Vessel
+  VesselDrive: {
+    max_speed: {0, 0, 9}, max_turn: {0, 0.12, 0}, cruise: 6, reverse: 0.5, accel: 0.5,
+    turn_response: 0.8, steerage: 4.5
+  }
+  VesselRoute: {path: route, stop: 0, wait: 2, lookahead: 45}
+  VesselSway: {
+    pitch: 0.021, roll: 0.035, heave: 0.25, stopped: 0.08, lean: 0.6, max_lean: 0.105
+  }
+  VesselHull: {outline: hull_outline, bottom: -1, top: 2, inset: 1}
+  VesselSeat: {
+    place: {0, 2, -6}, reach: 1.5, move_rate: {0, 0, 0.35}, move_return: {0, 0, 0},
+    turn_rate: {0, 0.9, 0}, turn_return: {0, 0.5, 0}
   }
 }

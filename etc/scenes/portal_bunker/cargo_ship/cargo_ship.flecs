@@ -162,7 +162,9 @@ template CargoShip {
     DynamicTransform
     texture.Frame
     box.picking.PickRange: {distance: 2.5}
-    box.picking.ActionTrigger: {action: box.controllers.helm.Use}
+    box.picking.ActionTrigger: {action: box.controllers.vessel.Use}
+    // The wheel follows the rudder, against the turn of the ship
+    VesselLinkage: {axis: VesselTurnY, angle: {0, 0, -2.6}}
     rim : BunkerMat_metal { Rotation: {1.5708, 0, 0}; Torus: {radius: 0.34, tube: 0.025} }
     spoke_across : BunkerMat_metal { Box: {0.66, 0.03, 0.03} }
     spoke_along : BunkerMat_metal { Box: {0.03, 0.66, 0.03} }
@@ -174,6 +176,7 @@ template CargoShip {
     Position: {0.55, 11.6, -17.8}
     Rotation: {0, 0, 0}
     DynamicTransform
+    VesselLinkage: {axis: VesselMoveZ, angle: {0.6, 0, 0}}
     texture.Frame
     stick : BunkerMat_steel { Position: {0, 0.2, 0}; Box: {0.04, 0.4, 0.04} }
     knob : BunkerMat_metal { Position: {0, 0.42, 0}; Box: {0.08, 0.08, 0.08} }
@@ -181,12 +184,19 @@ template CargoShip {
 
   // At the quay at the first waypoint of its route, then round the island; a big ship, it turns
   // and rolls slower than the freighter
-  Vessel: {
-    route: cargo_ship_voyage.route, pivot: {0, -1.2, 0}, dock: 0, speed: 6, accel: 0.25,
-    wait: 180, max_speed: 8, max_yaw_rate: 0.08, yaw_response: 2, steer_heel: 0.4,
-    max_heel: 0.07, waves: {0.012, 0.02, 0.2}, outline: cargo_ship_voyage.outline,
-    keel: -8.34, deck: 4, inset: 6, water: -1.2, stand: {0, 10.5, -19.2}, reach: 1.6,
-    wheel: helm_wheel, lever: helm_lever
+  Vessel
+  VesselDrive: {
+    pivot: {0, -1.2, 0}, max_speed: {0, 0, 8}, max_turn: {0, 0.08, 0}, cruise: 6,
+    reverse: 0.5, accel: 0.25, turn_response: 0.8, steerage: 4
+  }
+  VesselRoute: {path: cargo_ship_voyage.route, stop: 0, wait: 180, yaw_response: 2, lookahead: 45}
+  VesselSway: {
+    pitch: 0.012, roll: 0.02, heave: 0.2, stopped: 0.08, lean: 0.4, max_lean: 0.07
+  }
+  VesselHull: {outline: cargo_ship_voyage.outline, bottom: -8.34, top: 4, inset: 6, level: -1.2}
+  VesselSeat: {
+    place: {0, 10.5, -19.2}, reach: 1.6, move_rate: {0, 0, 0.35}, move_return: {0, 0, 0},
+    turn_rate: {0, 0.9, 0}, turn_return: {0, 0.5, 0}
   }
 
   // What the bridge's screens show (portal/ship_chart.flecs), written by its feed from the Vessel

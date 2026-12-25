@@ -1,12 +1,26 @@
 /**
  * @file controllers/route.c
- * @brief The arc length table of the closed route of a vessel, seen from above.
+ * @brief The arc length table of the closed route of a vessel.
  */
 
 #include "controllers.h"
 #include "../geometry/paths.h"
 #include <float.h>
 #include <math.h>
+
+/** Distance between two points, summed in f64.
+ *
+ * @param a One point
+ * @param b The other
+ * @return The distance
+ */
+static double box_route_step(
+    const vec3 a,
+    const vec3 b)
+{
+    return sqrt((double)(a[0] - b[0]) * (a[0] - b[0]) +
+        (double)(a[2] - b[2]) * (a[2] - b[2]) + (double)(a[1] - b[1]) * (a[1] - b[1]));
+}
 
 /** Fill the cubics and the arc length samples of a route from a valid closed path.
  *
@@ -30,7 +44,8 @@ static void box_route_fill(
     }
 
     double length = 0;
-    float last[2] = { route->cubics[0][0][0], route->cubics[0][0][2] };
+    vec3 last;
+    glm_vec3_copy(route->cubics[0][0], last);
     for (int32_t i = 0; i < count; i ++) {
         vec3 *c = route->cubics[i];
         for (int32_t j = 0; j < BOX_ROUTE_STEPS; j ++) {
@@ -38,10 +53,8 @@ static void box_route_fill(
             vec3 p;
             box_curve_cubic3(c[0], c[1], c[2], c[3], t, p);
 
-            length += sqrt((double)(p[0] - last[0]) * (p[0] - last[0]) +
-                (double)(p[2] - last[1]) * (p[2] - last[1]));
-            last[0] = p[0];
-            last[1] = p[2];
+            length += box_route_step(p, last);
+            glm_vec3_copy(p, last);
 
             int32_t k = i * BOX_ROUTE_STEPS + j;
             route->lengths[k] = (float)length;
@@ -49,9 +62,7 @@ static void box_route_fill(
         }
     }
 
-    vec3 *first = route->cubics[0];
-    length += sqrt((double)(first[0][0] - last[0]) * (first[0][0] - last[0]) +
-        (double)(first[0][2] - last[1]) * (first[0][2] - last[1]));
+    length += box_route_step(route->cubics[0][0], last);
     route->total = (float)length;
 }
 
@@ -101,9 +112,9 @@ float box_route_wrap(
 void box_route_at(
     const box_route_t *route,
     float distance,
-    float *x,
-    float *z,
-    float *heading)
+    vec3 at,
+    float *heading,
+    float *slope)
 {
     float d = box_route_wrap(route, distance);
     const float *lengths = route->lengths;
@@ -129,31 +140,29 @@ void box_route_at(
 
     float t = glm_clamp(param - (float)index, 0, 1);
     vec3 *c = route->cubics[index];
-    vec3 p;
-    box_curve_cubic3(c[0], c[1], c[2], c[3], t, p);
+    box_curve_cubic3(c[0], c[1], c[2], c[3], t, at);
 
     float u = 1 - t;
-    float tangent[2];
-    for (int32_t i = 0; i < 2; i ++) {
-        int32_t a = i * 2;
-        tangent[i] = 3 * u * u * (c[1][a] - c[0][a]) + 6 * u * t * (c[2][a] - c[1][a]) +
+    vec3 tangent;
+    for (int32_t a = 0; a < 3; a ++) {
+        tangent[a] = 3 * u * u * (c[1][a] - c[0][a]) + 6 * u * t * (c[2][a] - c[1][a]) +
             3 * t * t * (c[3][a] - c[2][a]);
     }
 
-    if (tangent[0] * tangent[0] + tangent[1] * tangent[1] <= 1e-12f) {
-        tangent[0] = c[3][0] - c[0][0];
-        tangent[1] = c[3][2] - c[0][2];
+    if (tangent[0] * tangent[0] + tangent[2] * tangent[2] <= 1e-12f) {
+        glm_vec3_sub(c[3], c[0], tangent);
     }
 
-    *x = p[0];
-    *z = p[2];
-    *heading = atan2f(tangent[0], tangent[1]);
+    *heading = atan2f(tangent[0], tangent[2]);
+    if (slope) {
+        *slope = atan2f(tangent[1],
+            sqrtf(tangent[0] * tangent[0] + tangent[2] * tangent[2]));
+    }
 }
 
 float box_route_nearest(
     const box_route_t *route,
-    float x,
-    float z)
+    const vec3 point)
 {
     float best = FLT_MAX;
     float distance = 0;
@@ -163,9 +172,10 @@ float box_route_nearest(
             vec3 p;
             box_curve_cubic3(c[0], c[1], c[2], c[3], (float)j / BOX_ROUTE_STEPS, p);
 
-            float dx = p[0] - x;
-            float dz = p[2] - z;
-            float d2 = dx * dx + dz * dz;
+            float dx = p[0] - point[0];
+            float dy = p[1] - point[1];
+            float dz = p[2] - point[2];
+            float d2 = dx * dx + dz * dz + dy * dy;
             if (d2 < best) {
                 best = d2;
                 distance = route->lengths[i * BOX_ROUTE_STEPS + j];
