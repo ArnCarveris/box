@@ -351,3 +351,223 @@ void WaterCaustics_move_over_time(void) {
     stbi_image_free(b);
     ecs_fini(world);
 }
+
+/** Render the floor under water with caustics in a room without openings, lit by a white lamp.
+ *
+ * @param file Name of the PNG
+ * @param y Height of the lamp, whose depth in the water is that of the floor when below 0
+ * @param strength Strength of the caustics
+ * @param color Color of the floor
+ * @return The pixels, freed with stbi_image_free
+ */
+static unsigned char* caustics_room_render(
+    const char *file,
+    float y,
+    float strength,
+    Rgb color)
+{
+    ecs_world_t *world = caustics_world(1, false);
+    ecs_entity_t plane = caustics_plane(world);
+    ecs_set(world, plane, WaterCaustics, {.strength = strength, .scale = 2, .speed = 0.5f,
+        .depth = 4});
+    test_int(ecs_script_run(world, "room",
+        "using box.portal\n"
+        "using box.transform\n"
+        "using box.light\n"
+        "using box.view\n"
+        "room {\n"
+        "  Position: {0, -3, 0}\n"
+        "  Sector\n"
+        "  AreaVolume: {shape: [{-20, -20}, {20, -20}, {20, 20}, {-20, 20}], height: 20}\n"
+        "  AmbientLight: {sky: {255, 255, 255}, ground: {255, 255, 255}, intensity: 0.05}\n"
+        "}\n", NULL), 0);
+    ecs_entity_t lamp = ecs_new(world);
+    ecs_set(world, lamp, Position, {-4, y, 0});
+    ecs_set(world, lamp, PointLight, {.intensity = 30, .range = 30});
+
+    ecs_entity_t room = ecs_lookup(world, "room");
+    ecs_iter_t it = ecs_each(world, Box);
+    test_assert(ecs_each_next(&it));
+    ecs_entity_t floor = it.entities[0];
+    ecs_iter_fini(&it);
+    ecs_set_ptr(world, floor, Rgb, &color);
+    ecs_add_pair(world, floor, InSector, room);
+    ecs_add_pair(world, plane, InSector, room);
+    ecs_add_pair(world, lamp, InSector, room);
+
+    unsigned char *px = caustics_render(world, file);
+    ecs_fini(world);
+
+    return px;
+}
+
+/** Get the brightness of a gray floor under water with caustics in a room (caustics_room_render).
+ *
+ * @param file Name of the PNG
+ * @param y Height of the lamp
+ * @param strength Strength of the caustics
+ * @return The brightness of the floor
+ */
+static caustics_stats_t caustics_room(
+    const char *file,
+    float y,
+    float strength)
+{
+    unsigned char *px = caustics_room_render(file, y, strength, (Rgb){150, 150, 150});
+    caustics_stats_t result = caustics_stats(px, CAUSTICS_LIT_LAST, CAUSTICS_SHADOW_FIRST);
+    printf("%s: mean %f spread %f\n", file, result.mean, result.spread);
+    stbi_image_free(px);
+
+    return result;
+}
+
+void WaterCaustics_lamps_in_a_room(void) {
+    caustics_stats_t plain = caustics_room("caustics_room_plain.png", 5, 0);
+    caustics_stats_t lit = caustics_room("caustics_room_lit.png", 5, 3);
+    test_assert(plain.mean > 60);
+    test_assert(lit.spread > plain.spread * 2);
+
+    /* A lamp in the water makes none at its surface */
+    plain = caustics_room("caustics_room_under_plain.png", -0.3f, 0);
+    lit = caustics_room("caustics_room_under.png", -0.3f, 3);
+    test_assert(plain.mean > 60);
+    test_assert(fabsf(lit.spread - plain.spread) < 2);
+}
+/** Render the floor, 8 units under the eye, through caustics under a sun straight above.
+ *
+ * @param file Name of the PNG
+ * @param y Height of the water over the eye, below 0 for an eye above the water
+ * @param strength Strength of the caustics
+ * @param dry Whether the floor is in a room under the water, open to it
+ * @return The pixels, freed with stbi_image_free
+ */
+static unsigned char* caustics_dive(
+    const char *file,
+    float y,
+    float strength,
+    bool dry)
+{
+    ecs_world_t *world = caustics_world(8, false);
+    ecs_entity_t mode = ecs_new(world);
+    ecs_set(world, mode, MeshShader, {.water = true, .double_sided = true});
+    ecs_iter_t it = ecs_each(world, Camera);
+    test_assert(ecs_each_next(&it));
+    ecs_entity_t camera = it.entities[0];
+    ecs_iter_fini(&it);
+    ecs_set(world, camera, Position, {0, 0, 0});
+    it = ecs_each(world, DirectionalLight);
+    test_assert(ecs_each_next(&it));
+    ecs_entity_t sun = it.entities[0];
+    ecs_iter_fini(&it);
+    ecs_set(world, sun, Rotation, {GLM_PI_2f, 0, 0});
+
+    ecs_entity_t plane = caustics_plane(world);
+    ecs_set(world, plane, Position, {0, y, 0});
+    ecs_set(world, plane, BackFaceMode, {BackFacePlain});
+    ecs_set(world, plane, WaterFlow, {.velocity = {3, 2}});
+    ecs_set(world, plane, WaterCaustics, {.strength = strength, .scale = 2, .speed = 0.5f,
+        .depth = 30});
+
+    if (dry) {
+        test_int(ecs_script_run(world, "room",
+            "using box.portal\n"
+            "using box.transform\n"
+            "using box.light\n"
+            "using box.view\n"
+            "room {\n"
+            "  Position: {0, -9, 0}\n"
+            "  Sector\n"
+            "  AreaVolume: {shape: [{-20, -20}, {20, -20}, {20, 20}, {-20, 20}], height: 2}\n"
+            "}\n"
+            "opening {\n"
+            "  Position: {0, -7, 0}\n"
+            "  Portal\n"
+            "  AreaRect: {size: {40, 40}, normal: {0, 1, 0}}\n"
+            "}\n", NULL), 0);
+        it = ecs_each(world, Box);
+        test_assert(ecs_each_next(&it));
+        ecs_entity_t floor = it.entities[0];
+        ecs_iter_fini(&it);
+        ecs_add_pair(world, floor, InSector, ecs_lookup(world, "room"));
+        it = ecs_each(world, View);
+        test_assert(ecs_each_next(&it));
+        View *view = ecs_get_mut(world, it.entities[0], View);
+        ecs_iter_fini(&it);
+        view->culling = (CullSettings){.enabled = true, .portals = true};
+    }
+
+    unsigned char *px = caustics_render(world, file);
+    ecs_fini(world);
+
+    return px;
+}
+
+/** Get the correlation of the green of two captures, 1 for the same pattern.
+ *
+ * @param a The first capture
+ * @param b The second capture
+ * @return The correlation, 0 for a capture of one color
+ */
+static float caustics_correlation(
+    const unsigned char *a,
+    const unsigned char *b)
+{
+    double sa = 0, sb = 0, aa = 0, bb = 0, ab = 0;
+    int32_t i, n = CAUSTICS_SIZE * CAUSTICS_SIZE;
+    for (i = 0; i < n; i ++) {
+        double p = a[i * 4 + 1], q = b[i * 4 + 1];
+        sa += p;
+        sb += q;
+        aa += p * p;
+        bb += q * q;
+        ab += p * q;
+    }
+
+    double scale = (aa - sa * sa / n) * (bb - sb * sb / n);
+
+    return scale > 1 ? (float)((ab - sa * sb / n) / sqrt(scale)) : 0.0f;
+}
+
+void WaterCaustics_same_from_below(void) {
+    unsigned char *above = caustics_dive("caustics_dive_above.png", -0.3f, 3, false);
+    unsigned char *below = caustics_dive("caustics_dive_below.png", 0.3f, 3, false);
+    caustics_stats_t from_above = caustics_stats(above, 0, CAUSTICS_SIZE - 1);
+    caustics_stats_t from_below = caustics_stats(below, 0, CAUSTICS_SIZE - 1);
+    float same = caustics_correlation(above, below);
+    printf("spread above %f below %f correlation %f\n", from_above.spread, from_below.spread, same);
+    test_assert(from_above.spread > 20);
+    test_assert(from_below.spread > from_above.spread * 0.7f);
+    test_assert(same > 0.9f);
+    stbi_image_free(above);
+    stbi_image_free(below);
+}
+
+void WaterCaustics_dry_room_from_below(void) {
+    unsigned char *plain = caustics_dive("caustics_dry_plain.png", 0.3f, 0, true);
+    unsigned char *lit = caustics_dive("caustics_dry_lit.png", 0.3f, 3, true);
+    caustics_stats_t stats = caustics_stats(plain, 0, CAUSTICS_SIZE - 1);
+    int32_t d = caustics_difference(plain, lit);
+    printf("mean %f difference %d\n", stats.mean, d);
+    test_assert(stats.mean > 60);
+    test_assert(d <= 1);
+    stbi_image_free(plain);
+    stbi_image_free(lit);
+}
+void WaterCaustics_color_of_the_lamp(void) {
+    Rgb blue = {30, 40, 120};
+    unsigned char *plain = caustics_room_render("caustics_blue_plain.png", 5, 0, blue);
+    unsigned char *lit = caustics_room_render("caustics_blue_lit.png", 5, 2, blue);
+    int32_t i, c, added[3] = { 0, 0, 0 };
+    for (i = 0; i < CAUSTICS_SIZE * CAUSTICS_SIZE; i ++) {
+        for (c = 0; c < 3 && lit[i * 4 + 2] > plain[i * 4 + 2]; c ++) {
+            added[c] += lit[i * 4 + c] - plain[i * 4 + c];
+        }
+    }
+
+    // The lines of a white lamp are white on a blue floor, so they add more red than blue to it
+    printf("added %d %d %d\n", added[0], added[1], added[2]);
+    test_assert(added[2] > CAUSTICS_SIZE * CAUSTICS_SIZE);
+    test_assert(added[0] > added[2]);
+    stbi_image_free(plain);
+    stbi_image_free(lit);
+}

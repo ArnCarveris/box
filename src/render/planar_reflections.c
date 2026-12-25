@@ -29,6 +29,7 @@ typedef struct box_planar_entry_t {
     float clip_offset;      /**< PlanarReflection.clip_offset */
     float resolution;       /**< PlanarReflection.resolution, clamped */
     float distortion;       /**< PlanarReflection.distortion, 0 when not finite */
+    bool double_sided;      /**< PlanarReflection.double_sided */
     vec3 at;                /**< World position of the entity */
 } box_planar_entry_t;
 
@@ -222,6 +223,7 @@ static void box_planar_collect(
             }
 
             e->distortion = isfinite(planars[i].distortion) ? planars[i].distortion : 0.0f;
+            e->double_sided = planars[i].double_sided;
         }
     }
 }
@@ -248,12 +250,36 @@ static bool box_planar_seen(
         box_sector_owner_code(index->sector, box_sector_owner(world, e->entity)), min, max);
 }
 
+/** Get the plane of a mirror as a view sees it: a double sided one faces its camera.
+ *
+ * @param v The view
+ * @param e The plane
+ * @param out Receives the plane
+ */
+static void box_planar_facing(
+    const box_render_view_t *v,
+    const box_planar_entry_t *e,
+    box_render_planar_plane_t *out)
+{
+    const float *eye = v->camera_transform[3];
+    *out = e->plane;
+    if (e->double_sided && glm_vec3_dot(out->plane, ECS_CONST_CAST(float*, eye)) +
+        out->plane[3] < 0)
+    {
+        glm_vec4_negate(out->plane);
+    }
+}
+
 /** Write the record of a plane a view renders.
+ *
+ * The clip offset is at most half the distance of the camera, whose mirror image has to stay
+ * behind the clip plane.
  *
  * @param world The world
  * @param p The packet, receives the sectors it shows
  * @param v The view
  * @param e The plane
+ * @param plane The plane as the view sees it (box_planar_facing)
  * @param slot Slot of the plane in the view
  * @param out Receives the record
  */
@@ -262,6 +288,7 @@ static void box_planar_record(
     box_render_packet_t *p,
     const box_render_view_t *v,
     const box_planar_entry_t *e,
+    const box_render_planar_plane_t *plane,
     int32_t slot,
     box_render_planar_t *out)
 {
@@ -269,9 +296,10 @@ static void box_planar_record(
     ecs_os_memset_t(out, 0, box_render_planar_t);
     out->entity = e->entity;
     out->slot = slot;
-    glm_vec4_copy(ECS_CONST_CAST(float*, e->plane.plane), out->plane);
+    glm_vec4_copy(ECS_CONST_CAST(float*, plane->plane), out->plane);
     glm_vec4_copy(out->plane, out->clip);
-    out->clip[3] += e->clip_offset;
+    out->clip[3] += glm_min(e->clip_offset, 0.5f * (out->plane[3] +
+        glm_vec3_dot(out->plane, ECS_CONST_CAST(float*, v->camera_transform[3]))));
     box_render_planar_matrix(out->plane, out->reflection);
     glm_mat4_mul(ECS_CONST_CAST(vec4*, v->view_matrix), out->reflection, out->view_matrix);
     glm_vec4_copy(ECS_CONST_CAST(float*, v->camera_transform[3]), eye);
@@ -322,8 +350,8 @@ static void BoxRenderExtractPlanar(
         ecs_vec_clear(&l->indices);
         for (j = 0; j < entry_count; j ++) {
             if (entries[j].scene == v->scene && box_planar_seen(world, p, v, &entries[j])) {
-                *ecs_vec_append_t(NULL, &l->planes, box_render_planar_plane_t) =
-                    entries[j].plane;
+                box_planar_facing(v, &entries[j],
+                    ecs_vec_append_t(NULL, &l->planes, box_render_planar_plane_t));
                 *ecs_vec_append_t(NULL, &l->indices, int32_t) = j;
             }
         }
@@ -333,7 +361,8 @@ static void BoxRenderExtractPlanar(
         for (j = 0; j < n; j ++) {
             int32_t entry = *ecs_vec_get_t(&l->indices, int32_t, picked[j]);
             box_render_packet_use(p, BOX_RENDER_SHADER_PLANAR);
-            box_planar_record(world, p, v, &entries[entry], j,
+            box_planar_record(world, p, v, &entries[entry],
+                ecs_vec_get_t(&l->planes, box_render_planar_plane_t, picked[j]), j,
                 ecs_vec_append_t(NULL, &p->planar_reflections, box_render_planar_t));
         }
 

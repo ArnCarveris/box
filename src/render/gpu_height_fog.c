@@ -46,6 +46,17 @@ void box_gpu_height_fog_fini(
     }
 }
 
+/** Get the index of the sector the Water whose body is the fog of a view is in.
+ *
+ * @param v The view
+ * @return The sector, 0 for the outdoors
+ */
+static int32_t box_gpu_height_fog_sector(
+    const box_render_view_t *v)
+{
+    return glm_max(0, (int32_t)(v->height_fog.owner % BOX_SECTOR_OWNER_SECOND) - 1);
+}
+
 void box_gpu_height_fog_uniforms(
     box_gpu_t *gpu,
     const box_render_view_t *v,
@@ -87,6 +98,13 @@ void box_gpu_height_fog_uniforms(
 
     if (u->mode[3]) {
         glm_vec3_copy(ECS_CONST_CAST(float*, v->height_fog.light), u->ambient);
+    }
+
+    if (v->height_fog.water) {
+        ecs_os_memcpy_n(u->caustics, v->height_fog.caustics, float, 4);
+        u->caustics_reach[0] = v->height_fog.caustics[4];
+        u->caustics_reach[1] = v->height_fog.caustics[5];
+        u->caustics_reach[2] = (float)box_gpu_height_fog_sector(v);
     }
 
     if (box_gpu_atmosphere_fogs(gpu, v)) {

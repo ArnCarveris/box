@@ -700,6 +700,9 @@ typedef struct box_render_view_height_fog_t {
     float light[3];         /**< Diffuse light of the room on the surface (box_render_lights_up) */
     float time;             /**< Render time in seconds the waves of its water line move with,
                              *   wrapped to the minute they repeat in */
+    float caustics[6];      /**< WaterCaustics of that Water: the offset of its water frame, 1 over
+                             *   its scale, its phase, strength and depth, as in
+                             *   box_render_material_t; a strength of 0 for none */
     HeightFog settings;     /**< Resolved settings, the base height relative to the origin */
 } box_render_view_height_fog_t;
 

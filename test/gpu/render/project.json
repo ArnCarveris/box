@@ -382,7 +382,11 @@
                     "none_in_shadow",
                     "strength_zero_unchanged",
                     "deep_floor_unchanged",
-                    "move_over_time"
+                    "move_over_time",
+                    "lamps_in_a_room",
+                    "color_of_the_lamp",
+                    "same_from_below",
+                    "dry_room_from_below"
                 ]
             },
             {

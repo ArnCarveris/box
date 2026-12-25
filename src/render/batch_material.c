@@ -526,20 +526,7 @@ done:
     return;
 }
 
-/** Pack a WaterCaustics into the caustics words of a Water record, which hold the Fresnel of a
- * record without Water: its strength when positive and finite, the inverse of its scale and its
- * depth (at least BOX_RENDER_CAUSTICS_MIN), its water frame and its phase at the time.
- *
- * Without one or without a strength the words are 0, which draws as without one.
- *
- * @param out The record
- * @param caustics The component, NULL for none
- * @param flow The WaterFlow of the Water its frame moves with, NULL for none
- * @param frame Offset of its water frame in cells, wrapped
- * @param origin Render origin, which the frame moves back by
- * @param time Total render time the phase is computed at
- */
-static void box_draws_water_caustics_pack(
+void box_draws_water_caustics_pack(
     box_render_material_t *out,
     const WaterCaustics *caustics,
     const WaterFlow *flow,

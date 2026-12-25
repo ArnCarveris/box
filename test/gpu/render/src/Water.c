@@ -914,10 +914,10 @@ void Water_shows_through_a_window(void) {
     "  (InSector, room)\n" \
     "}\n" \
     "pool {\n" \
-    "  Position: {0, -5, 0}; Rotation: {3.14159, 0, 0}\n" \
+    "  Position: {0, -5, 0}\n" \
     "  Mesh3: {\n" \
     "    vertices: [{-3, 0, -3}, {3, 0, -3}, {3, 0, 3}, {-3, 0, 3}],\n" \
-    "    indices: [0, 1, 3, 2, 3, 1]\n" \
+    "    indices: [3, 1, 0, 1, 3, 2]\n" \
     "  }\n" \
     "  PbrMaterial: {metallic: 0, roughness: 0.3}\n" \
     "  BackFaceMode: BackFacePlain\n" \
@@ -1023,7 +1023,8 @@ void Water_pool_hides_the_sea(void) {
 
 void Water_pool_mirrors_its_bottom(void) {
     unsigned char flat[4], mirrored[4], seen[4];
-    const char *mirror = WATER_POOL WATER_POOL_GLOW "pool { PlanarReflection }\n";
+    const char *mirror = WATER_POOL WATER_POOL_GLOW
+        "pool { PlanarReflection: {double_sided: true} }\n";
     water_dive("water_pool_flat.png", -6, 0.6f, BackFacePlain, WATER_POOL WATER_POOL_GLOW, flat);
     water_dive("water_pool_mirrored.png", -6, 0.6f, BackFacePlain, mirror, mirrored);
     water_dive("water_pool_glow.png", -6, -0.6f, BackFacePlain, mirror, seen);

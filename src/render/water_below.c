@@ -17,6 +17,8 @@
 #include "effects.h"
 #include "lights.h"
 #include "water.h"
+#include "draw_material.h"
+#include "draw_water.h"
 #include "packet_portal.h"
 #include "../geometry/mesh_cache.h"
 #include <math.h>
@@ -142,6 +144,37 @@ static void box_water_below_light(
     }
 }
 
+/** Give a view the WaterCaustics of the Water whose body is its fog, as its record holds them, so
+ * what lies in the water shows the same caustics from below as through the surface.
+ *
+ * @param world The world
+ * @param e The Water
+ * @param v The view
+ */
+static void box_water_below_caustics(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    box_render_view_t *v)
+{
+    const box_render_packet_t *p = box_render_packet(world);
+    const box_render_draws_t *d = box_draws_state(world);
+    const WaterCaustics *caustics = ecs_get(world, e, WaterCaustics);
+    const WaterFlow *flow = ecs_get(world, e, WaterFlow);
+    box_render_material_t record;
+    float frame[2] = { 0.0f, 0.0f };
+    if (caustics && d) {
+        box_draws_water_caustics_at(&d->materials, e, caustics, flow, p->time, frame);
+    }
+
+    box_draws_water_caustics_pack(&record, caustics, flow, frame, p->origin, p->time);
+    v->height_fog.caustics[0] = record.caustics_offset[0];
+    v->height_fog.caustics[1] = record.caustics_offset[1];
+    v->height_fog.caustics[2] = record.caustics_frequency;
+    v->height_fog.caustics[3] = record.caustics_phase;
+    v->height_fog.caustics[4] = record.caustics_strength;
+    v->height_fog.caustics[5] = record.caustics_depth;
+}
+
 /** Give the views whose near plane reaches under a Water in their sector its body as their fog,
  * and the views in a sector that look out under one of the outdoors (box_water_below_window),
  * however low the sector lies.
@@ -208,6 +241,7 @@ static void box_water_below_views(
             .ambient_inscatter = 1.0f
         };
         box_water_below_light(world, e, v);
+        box_water_below_caustics(world, e, v);
         box_render_packet_use(p, BOX_RENDER_SHADER_HEIGHT_FOG);
         if (outdoors && eye[1] < height) {
             box_water_below_wet(p, i);

@@ -26,6 +26,11 @@ struct HeightFog {
     // The ambient (xy) and the glow toward the main light (zw) of the sky a fog colored by the
     // atmosphere takes, the RGBA16F texels of its fog color, copied in by the view
     sky: vec4u,
+    // The WaterCaustics of the Water of mode.y: the offset of its water frame in cells (xy), 1 over
+    // its scale (z) and its phase (w)
+    caustics: vec4f,
+    // Their strength, 0 without any, their depth and the sector of the Water, 0 for the outdoors
+    caustics_reach: vec4f,
 };
 
 struct View {

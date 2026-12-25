@@ -533,17 +533,17 @@ ECS_STRUCT(WaterFlow, {
 /** Depth of a constructed WaterCaustics: water depth at which they are gone, world units */
 #define BOX_MATERIAL_WATER_CAUSTICS_DEPTH (2.0f)
 
-/** Caustics of a Water: the bright, moving web of sunlight that the waves focus onto the floor,
+/** Caustics of a Water: the bright, moving web of light that the waves focus onto the floor,
  * default a strength of 1, cells of 1 world unit, a speed of 0.5 and a depth of 2. Inherited by
  * instances like Water; a field a scene does not set keeps its default.
  *
  * They light the floor seen through the water where the refracted sunlight entered: the color is
  * multiplied by 1 + strength (c - 1) k, c the pattern and k the light of the first directional
- * light there (shadow, cookie, elevation). They fade out with depth and foam covers them.
+ * light there. In a Sector no sun reaches, the lamps over the water make them, in their color.
  *
- * The pattern drifts with the WaterFlow and changes with the render time times speed, packing the
- * record every frame. Needs Water and a MeshShader with water; a strength of 0 or
- * less draws as without one. Its fields have no transition.
+ * An eye in the water sees them too. They fade out with depth, under foam there are none. They
+ * drift with the WaterFlow and change with time times speed, packing the record every frame. Needs
+ * a MeshShader with water; a strength of 0 or less draws as without. Its fields do not transition.
  */
 ECS_STRUCT(WaterCaustics, {
     float strength;   /**< How strongly the pattern brightens and darkens the floor, 0 for none */

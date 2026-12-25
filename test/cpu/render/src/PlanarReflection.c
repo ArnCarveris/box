@@ -471,6 +471,44 @@ void PlanarReflection_extract_record(void) {
     box_render_null_free(null);
 }
 
+void PlanarReflection_extract_double_sided(void) {
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
+    ecs_entity_t view = view_new(world, 0, true);
+    ecs_entity_t mirror = ecs_new(world);
+    ecs_set(world, mirror, Position, {0, 3, 0});
+    ecs_set(world, mirror, Box, {20, 0.1f, 20});
+    ecs_set(world, mirror, PlanarReflection, {.resolution = 1, .clip_offset = 0.25f});
+    frame(world);
+    frame(world);
+
+    // The camera at (0, 1, 10) is behind the plane
+    test_int(packet_view(null, view)->planar_count, 0);
+
+    ecs_set(world, mirror, PlanarReflection, {.resolution = 1, .clip_offset = 0.25f,
+        .double_sided = true});
+    frame(world);
+    frame(world);
+
+    const box_render_view_t *v = packet_view(null, view);
+    test_int(v->planar_count, 1);
+    const box_render_planar_t *r = record_of(null, v, 0);
+    test_flt(r->plane[1], -1);
+    test_flt(r->plane[3], 3);
+    test_flt(r->clip[3], 3.25f);
+    test_flt(r->camera[1], 5);
+
+    // Nearer than the clip offset, the mirrored camera stays behind the clip plane
+    ecs_set(world, mirror, Position, {0, 1.1f, 0});
+    frame(world);
+    frame(world);
+    r = record_of(null, packet_view(null, view), 0);
+    test_assert(fabsf(r->clip[3] - 1.15f) < 1e-5f);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
 void PlanarReflection_extract_rotated_wall(void) {
     box_render_null_t *null;
     ecs_world_t *world = world_new(&null);

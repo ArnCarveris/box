@@ -109,6 +109,32 @@ done:
     return;
 }
 
+void box_draws_water_caustics_at(
+    const box_draw_materials_t *m,
+    ecs_entity_t owner,
+    const WaterCaustics *caustics,
+    const WaterFlow *flow,
+    double time,
+    float *out)
+{
+    double frame[2] = { 0.0, 0.0 };
+    double since = time;
+    int32_t i;
+    const box_draw_water_caustics_state_t *s = ecs_map_is_init(&m->caustics)
+        ? ecs_map_get_deref(&m->caustics, box_draw_water_caustics_state_t, owner)
+        : NULL;
+    if (s && flow) {
+        frame[0] = s->frame[0];
+        frame[1] = s->frame[1];
+        since = time - s->time;
+    }
+
+    box_draws_water_caustics_step(frame, caustics, flow, since);
+    for (i = 0; i < 2; i ++) {
+        out[i] = box_wrapf(frame[i], BOX_RENDER_CAUSTICS_PERIOD);
+    }
+}
+
 bool box_draws_water_caustics_find(
     const box_draw_materials_t *m,
     ecs_entity_t owner,

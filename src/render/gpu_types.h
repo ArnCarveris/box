@@ -748,6 +748,10 @@ typedef struct box_gpu_height_fog_t {
                                      *   seen out of a sector, 1 for one in a room */
     uint32_t sky[4];                /**< The fog color of the atmosphere as the view copies it
                                      *   from its image: the ambient and the glow, RGBA16F */
+    float caustics[4];              /**< Caustics of that Water: the offset of its water frame, 1
+                                     *   over its scale, its phase */
+    float caustics_reach[4];        /**< Their strength, 0 for none, their depth and the sector of
+                                     *   the Water, 0 for the outdoors */
 } box_gpu_height_fog_t;
 
 /** Uniforms of a view, written per target because the projection follows its size.

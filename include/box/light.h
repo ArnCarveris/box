@@ -328,8 +328,7 @@ ECS_STRUCT(ReflectionProbe, {
  * - Only the BOX_PLANAR_REFLECTION_MAX nearest planes of a view render, a plane unbounded for
  *   these tests; probe, reflection and bake captures and orthographic views render none. Where
  *   the image shows nothing or a view renders no image of the plane, the probes reflect.
- * - A Water whose local +Y points down shows the image from below only, past the critical angle,
- *   faded by its body.
+ * - An eye under a Water sees the image past the critical angle only, faded by the body.
  * - Without such a MeshShader the shape draws as without the component and no reflection
  *   pass runs. 2D shapes and text ignore it.
  * - It draws the opaque, alpha tested and blended meshes, the sky and the particles, not the
@@ -361,6 +360,8 @@ ECS_STRUCT(PlanarReflection, {
     float distortion;     /**< Screen space offset of the reflection lookup by the normal mapped
                            *   normal, as a fraction of the image height, default 0.02; 0 is a
                            *   perfect mirror */
+    bool double_sided;    /**< Also mirrors to a camera behind the plane, what is there: for the
+                           *   surface of a Water that is seen from below too */
 });
 
 /** Shape of the fog of a FogVolume in its box */

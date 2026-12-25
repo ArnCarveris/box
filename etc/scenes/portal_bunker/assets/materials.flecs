@@ -4,7 +4,7 @@ using box.texture
 // Materials of the bunker compound, from the scenario's material table; a patterned material
 // samples the texture graphs of its pattern (textures.flecs) in world space, tinted by its Rgb.
 prefab BunkerMat_tiles { Rgb: {133, 138, 143}; PbrMaterial: {metallic: 0, roughness: 0.72}; PbrTextures: {albedo: BunkerTex_tiles, normal: BunkerTex_tiles_normal}; texture.Mapping: {mode: MappingFrame, size: 4} }
-prefab BunkerMat_pooltiles { Rgb: {158, 199, 204}; PbrMaterial: {metallic: 0, roughness: 0.35}; PbrTextures: {albedo: BunkerTex_tiles, normal: BunkerTex_tiles_normal}; texture.Mapping: {mode: MappingFrame, size: 2} }
+prefab BunkerMat_pooltiles { Rgb: {107, 163, 240}; PbrMaterial: {metallic: 0, roughness: 0.35}; PbrTextures: {albedo: BunkerTex_tiles, normal: BunkerTex_tiles_normal}; texture.Mapping: {mode: MappingFrame, size: 2} }
 prefab BunkerMat_plaster { Rgb: {158, 153, 140}; PbrMaterial: {metallic: 0, roughness: 0.96}; PbrTextures: {albedo: BunkerTex_noise}; texture.Mapping: {mode: MappingFrame, size: 5.3333} }
 prefab BunkerMat_panel { Rgb: {107, 117, 128}; PbrMaterial: {metallic: 0, roughness: 0.8}; PbrTextures: {albedo: BunkerTex_panels, normal: BunkerTex_panels_normal}; texture.Mapping: {mode: MappingFrame, size: 4} }
 prefab BunkerMat_concrete { Rgb: {128, 128, 122}; PbrMaterial: {metallic: 0, roughness: 0.96}; PbrTextures: {albedo: BunkerTex_noise}; texture.Mapping: {mode: MappingFrame, size: 8.8889} }
@@ -84,19 +84,28 @@ prefab BunkerMat_sea {
     shallow_color: {13, 56, 61},
     deep_color: {13, 56, 61},
     visibility: 20,
-    refraction: 0.04,
+    refraction: 0.1,
     foam_color: {235, 242, 240},
     foam_width: 0.25,
     ripple_scale: 2,
     ripple_velocity: {0.012, 0.02}
+  }
+  WaterCaustics: {strength: 2.5, scale: 2, speed: 0.3, depth: 20}
+  WaterWaves: {
+    waves: [
+      {direction: {1, 0.4}, wavelength: 9, amplitude: 0.1, steepness: 0.4, speed: 1.6},
+      {direction: {0.3, 1}, wavelength: 5, amplitude: 0.05, steepness: 0.4, speed: 1.2},
+      {direction: {-0.5, 1}, wavelength: 2.3, amplitude: 0.02, steepness: 0.3, speed: 0.8}
+    ]
   }
   PbrTextures: {normal: BunkerTex_wave_normal}
   texture.Mapping: {mode: MappingFrame, size: 9}
   texture.Scroll: {velocity: {0.006, 0.02}}
 }
 
-// Pool: the clear water of the bunker's pool, a pale fog of one color as the sea is, its surface
-// almost still
+// Pool: the clear water of the bunker's pool, a pale fog of one color as the sea is. Small waves
+// bend the tiles behind it, a thin line of foam runs along the walls and the lamps over it cast
+// caustics
 prefab BunkerMat_pool {
   BackFaceMode: BackFacePlain
   Rgb: {255, 255, 255}
@@ -105,10 +114,19 @@ prefab BunkerMat_pool {
     shallow_color: {77, 158, 168},
     deep_color: {77, 158, 168},
     visibility: 30,
-    refraction: 0.03,
-    foam_width: 0,
+    refraction: 0.12,
+    foam_color: {166, 209, 224},
+    foam_width: 0.04,
     ripple_scale: 2,
     ripple_velocity: {0.008, 0.012}
+  }
+  WaterCaustics: {strength: 5, scale: 0.8, speed: 0.4, depth: 14}
+  WaterWaves: {
+    waves: [
+      {direction: {1, 0.35}, wavelength: 1.3, amplitude: 0.016, steepness: 0.4, speed: 0.35},
+      {direction: {-0.4, 1}, wavelength: 0.8, amplitude: 0.009, steepness: 0.4, speed: 0.3},
+      {direction: {-1, -0.6}, wavelength: 0.45, amplitude: 0.004, steepness: 0.3, speed: 0.22}
+    ]
   }
   PbrTextures: {normal: BunkerTex_wave_normal}
   texture.Mapping: {mode: MappingFrame, size: 5}

@@ -18,6 +18,7 @@
 #include "include/mesh_indirect.wgsl"
 #include "include/mesh_direct.wgsl"
 #include "include/mesh_surface.wgsl"
+#include "include/caustics.wgsl"
 #ifdef BOX_TEXTURE_LAYERS
 #include "include/mesh_layers.wgsl"
 #endif
@@ -708,21 +709,6 @@ fn transmission_blur_lod(world: vec3f, screen_uv: vec2f, blur: f32, rough_lod: f
     return clamp(max(rough_lod, blur_lod), 0.0, max_mip);
 }
 
-// Hash of a lattice point of the distortion noise.
-fn distortion_hash(c: vec3i) -> u32 {
-    let h = bitcast<vec3u>(c) * vec3u(0x8da6b343u, 0xd8163841u, 0xcb1ab31fu);
-    return hash_lowbias32(h.x ^ h.y ^ h.z);
-}
-
-// Next hash of a chain of hashes of the same lattice point.
-fn distortion_rehash(h: u32) -> u32 {
-    var x = h * 0x9e3779b9u + 0x632be5abu;
-    x ^= x >> 15u;
-    x *= 0x2c1b3c6du;
-    x ^= x >> 12u;
-    return x;
-}
-
 #ifdef BOX_DISTORTION
 // Gradient of a lattice point at a phase: it turns once per phase in the plane of two hashed
 // vectors, from a hashed angle and in a hashed direction, so the noise evolves in place and
@@ -1365,166 +1351,10 @@ fn water_in_front(screen_uv: vec2f, radius: vec2f, depth: f32) -> bool {
     return nearest > depth;
 }
 
-// Cells after which the first layer of the pattern of WaterCaustics repeats
-// (BOX_RENDER_CAUSTICS_PERIOD), and the second, CAUSTICS_RATIO as fine: the offset of the water
-// frame wraps at CAUSTICS_PERIOD, a whole number of periods of both.
-const CAUSTICS_PERIOD: i32 = 64;
-const CAUSTICS_PERIOD_FINE: i32 = 88;
-const CAUSTICS_RATIO: f32 = 1.375;
-
-// Width in cells of the bright lines of WaterCaustics just below the surface; they widen to
-// (1 + CAUSTICS_SPREAD) times it at their depth.
-const CAUSTICS_WIDTH: f32 = 0.08;
-const CAUSTICS_SPREAD: f32 = 3.0;
-
-// Cells the swirl of WaterCaustics moves a point by at most, which curves their lines.
-const CAUSTICS_WARP: f32 = 0.2;
-
-// Brightness of a line of WaterCaustics of CAUSTICS_WIDTH over the floor, per layer.
-const CAUSTICS_GAIN: f32 = 1.4;
-
-// Indices of refraction of water for red, green and blue: the colors of the caustics land
-// slightly apart.
-const CAUSTICS_IOR: vec3f = vec3f(1.329, 1.333, 1.338);
-
-// Feature point of a cell of a layer of WaterCaustics at a phase, in cell units from the corner
-// of the cell: hashed from the cell wrapped to the period of the layer, circling a hashed center
-// a whole number of times (2 to 5, either way) per phase, so the layer repeats when the phase
-// or the offset of its frame wraps.
-fn caustics_point(cell: vec2i, period: i32, phase: f32) -> vec2f {
-    let c = select(cell, cell + period, cell < vec2i(0));
-    let h = distortion_hash(vec3i(select(c, c - period, c >= vec2i(period)), period));
-    let r = distortion_rehash(h);
-    let a = unpack4x8unorm(h);
-    let turns = f32(2u + (r & 3u)) * select(1.0, -1.0, (r & 4u) != 0u);
-    let angle = 6.283185307 * (a.z + turns * phase);
-    return vec2f(0.2) + a.xy * 0.6 + 0.25 * vec2f(cos(angle), sin(angle));
-}
-
-// Point in cells of a layer of WaterCaustics moved by a small swirl, so its lines curve: two
-// waves of about 2.5 cells across the axes, a whole number of them per period of the layer and
-// turning a whole number of times per phase, so the layer still repeats.
-fn caustics_warp(p: vec2f, period: i32, phase: f32) -> vec2f {
-    let k = 6.283185307 / f32(period);
-    let waves = round(f32(period) * 0.4);
-    let a = 6.283185307 * phase;
-    return p + CAUSTICS_WARP * vec2f(sin(k * waves * p.y + 3.0 * a),
-        sin(k * (waves - 3.0) * p.x - 2.0 * a));
-}
-
-// Bright lines of a layer of WaterCaustics at a point in cells: the edges between the cells of
-// its moving feature points (the distance to the second nearest minus that to the nearest), 1 on
-// an edge falling to 0 at width, squared.
-fn caustics_layer(r: vec2f, g: vec2f, b: vec2f, period: i32, phase: f32, width: f32)
-    -> vec3f
-{
-    let wr = caustics_warp(r, period, phase);
-    let wg = caustics_warp(g, period, phase);
-    let wb = caustics_warp(b, period, phase);
-    let red = vec2i(floor(wr)) % vec2i(period);
-    let green = vec2i(floor(wg)) % vec2i(period);
-    let blue = vec2i(floor(wb)) % vec2i(period);
-    let p = transpose(mat3x2f(fract(wr), fract(wg), fract(wb)));
-    var f1 = vec3f(64.0);
-    var f2 = vec3f(64.0);
-    for (var k = 0; k < 9; k++) {
-        let o = vec2i(k % 3 - 1, k / 3 - 1);
-        let yg = caustics_point(green + o, period, phase);
-        var yr = yg;
-        var yb = yg;
-        if (any(red != green)) {
-            yr = caustics_point(red + o, period, phase);
-        }
-        if (any(blue != green)) {
-            yb = caustics_point(blue + o, period, phase);
-        }
-        let point = transpose(mat3x2f(yr, yg, yb));
-        let dx = f32(o.x) + point[0] - p[0];
-        let dy = f32(o.y) + point[1] - p[1];
-        let dd = dx * dx + dy * dy;
-        f2 = min(f2, max(f1, dd));
-        f1 = min(f1, dd);
-    }
-    let line = saturate(1.0 - (sqrt(f2) - sqrt(f1)) / width);
-    return line * line;
-}
-
-// Pattern of WaterCaustics at a point in cells, a mean of about 1: the lines of two layers of
-// different scales over a floor darkened by their mean (about 0.65 width each). Wider lines dim
-// by CAUSTICS_WIDTH / width, so the light they gather stays the same as they blur.
-fn caustics_pattern(r: vec2f, g: vec2f, b: vec2f, phase: f32, width: f32) -> vec3f {
-    let offset = vec2f(17.3, 41.7);
-    let coarse = caustics_layer(r, g, b, CAUSTICS_PERIOD, phase, width);
-    let fine = caustics_layer(r * CAUSTICS_RATIO + offset, g * CAUSTICS_RATIO + offset,
-        b * CAUSTICS_RATIO + offset, CAUSTICS_PERIOD_FINE, phase, width);
-    let lines = coarse + fine - 1.3 * width;
-    return max(1.0 + CAUSTICS_GAIN * CAUSTICS_WIDTH / width * lines, vec3f(0.0));
-}
-
-// Point in the cells of the frame of WaterCaustics whose sunlight reaches a world position at a
-// water depth d below a surface of normal n: the position moved up along the direction toward
-// the light l refracted by an index of refraction, by the depth.
-fn caustics_entry(world: vec3f, d: f32, n: vec3f, l: vec3f, ior: f32, c: WaterCausticsOut)
-    -> vec2f
-{
-    let t = refract(-l, n, 1.0 / ior);
-    let entry = world - t * (d / max(-dot(t, n), 1e-3));
-    return entry.xz * c.frequency - c.offset;
-}
-
-// Factor per channel of the scene seen through a Water with WaterCaustics, at the world position
-// of what lies behind at a water depth d along the geometric normal n:
-// 1 + strength * (c - 1) * k, with c the pattern sampled where the sunlight entered (red, green
-// and blue a little apart), its lines widened and dimmed and its contrast faded with d / depth,
-// and k the shadow (and cookie) of the first directional light there times how far it is above
-// the horizon. The lines also widen to 1.5 pixels and fade where a cell is smaller than about a
-// pixel. 1 without caustics, a directional light, at the depth or deeper.
-fn water_caustics(f: VertexOut, world: vec3f, d: f32, n: vec3f, transmitted: vec3f) -> vec3f {
-    let c = vo_water_caustics(f);
-    if (c.strength <= 0.0 || view.lights.x == 0u || d >= c.depth) {
-        return vec3f(1.0);
-    }
-
-    let l = normalize(lights[0].position);
-    let above = smoothstep(0.0, 0.2, dot(l, n));
-    if (above <= 0.0) {
-        return vec3f(1.0);
-    }
-
-    let t = saturate(d / c.depth);
-    let toward = world - view.camera.xyz;
-    var eye = 1.0;
-    if (view.lights.w == 0u) {
-        eye = max(length(toward), 1e-4);
-    }
-    let grazing = max(abs(dot(normalize(toward), n)), 0.25);
-    let pixel = eye * view.cluster.y * 2.0 * view.viewport.w / grazing * c.frequency;
-    let width = CAUSTICS_WIDTH * (1.0 + CAUSTICS_SPREAD * t) + 1.5 * pixel;
-    let fade = (1.0 - smoothstep(0.0, 1.0, t)) * saturate(2.0 - 2.0 * pixel);
-    let contrast = CAUSTICS_GAIN * CAUSTICS_WIDTH * max(1.3, 2.0 / width - 1.3);
-    let brightest = max(transmitted.r, max(transmitted.g, transmitted.b));
-    let change = c.strength * fade * above * contrast * brightest;
-    let detail = smoothstep(1.0 / 2048.0, 1.0 / 512.0, change);
-    if (detail <= 0.0) {
-        return vec3f(1.0);
-    }
-
-    var k = above * shadow_factor(world, n);
-#ifdef BOX_COOKIES
-    k *= light_cookie(world, l);
-#endif
-    if (k <= 0.0) {
-        return vec3f(1.0);
-    }
-
-    let g = caustics_entry(world, d, n, l, CAUSTICS_IOR.y, c);
-    let r = caustics_entry(world, d, n, l, CAUSTICS_IOR.x, c);
-    let b = caustics_entry(world, d, n, l, CAUSTICS_IOR.z, c);
-    let split = length(r - b) > 0.02 * width;
-    let pattern = caustics_pattern(select(g, r, split), g, select(g, b, split), c.phase, width);
-
-    let gain = c.strength * (fade * k) * detail;
-    return max(vec3f(1.0) + gain * (pattern - vec3f(1.0)), vec3f(0.0));
+// The WaterCaustics of the material of a fragment of a Water pipeline.
+fn vo_water_caustics(f: VertexOut) -> WaterCausticsOut {
+    let sd = unpack2x16float(f.fresnel_color.y);
+    return WaterCausticsOut(f.fresnel.xy, f.fresnel.z, f.fresnel.w, sd.x, sd.y);
 }
 
 // Screen point the scene behind a Water fragment shows at: its own moved by refraction times the
@@ -1539,7 +1369,8 @@ fn water_refracted_uv(f: VertexOut, s: Surface, refraction: f32) -> vec2f {
 // Color of a Water fragment seen from below, by an eye in its body, which is the fog of the view
 // (height_fog_water). The scene above, the opaque snapshot at the refracted screen point, shows
 // through the Fresnel of a ray that leaves the water; past the critical angle the surface mirrors
-// what is under it, the planar reflection of its entity or else the body. The snapshot already holds the water between the eye and the surface.
+// what is under it, the planar reflection of its entity or else the body. The snapshot already
+// holds the water between the eye and the surface.
 fn water_lit_below(f: VertexOut, s: Surface) -> vec4f {
     range_fragment(f);
     planet_fragment(f);
@@ -1570,9 +1401,10 @@ fn water_lit_below(f: VertexOut, s: Surface) -> vec4f {
 // deep_color by the water depth along the geometric normal, covers the rest. The foam band
 // replaces both, and so does the foam of the field of WaterRipples and of the waves rolling in
 // at the shore, drawn the same way (the larger covers, see water_foam_mixed). The
-// WaterCaustics of the material light the scene behind before it is tinted (water_caustics). Body and foam are lit diffusely with the
-// light of the surface; the specular of an F0 of 0.02, direct and indirect (indirect_lobes, or the planar reflection of its entity,
-// as every shape), adds on top. The scatter of the material, the sunlight scattered inside the
+// WaterCaustics of the material light the scene behind before it is tinted (water_caustics).
+// Body and foam are lit diffusely with the light of the surface; the specular of an F0 of 0.02,
+// direct and indirect (indirect_lobes, or the planar reflection of its entity, as every shape),
+// adds on top. The scatter of the material, the sunlight scattered inside the
 // body (water_scatter_light) at the height of its waves (water_waves_height, 0 without), adds to
 // the body and is covered like it. Nothing
 // behind (the sky) is infinitely deep. It writes no depth and takes no ambient occlusion.
@@ -1629,7 +1461,8 @@ fn water_lit(f: VertexOut, shaded: Surface, height: f32) -> vec4f {
     var passed = tint * (1.0 - fresnel) * through * (1.0 - foam);
     if (!deep) {
         let transmitted = passed * max(background - ap.rgb, vec3f(0.0));
-        passed *= water_caustics(f, behind.world, d, s.geometric, transmitted);
+        passed *= water_caustics(vo_water_caustics(f), behind.world, d, s.geometric,
+            transmitted);
     }
     var glow = body;
     let scatter = water_scatter(m);
@@ -1720,7 +1553,9 @@ fn lit(f: VertexOut, shaded: Surface) -> vec4f {
     return transmission(f, s, v, reflected);
 #else
 
-    let own = sector_fogged(reflected.diffuse + reflected.specular, s.alpha, f.world);
+    let seen = reflected.diffuse + reflected.specular;
+    let under = seen * caustics_below(f.pos, f.world, seen);
+    let own = sector_fogged(under, s.alpha, f.world);
     let color = fogged(own, s.alpha, f.pos, f.world);
     return output(color, s.alpha);
 #endif

@@ -20,6 +20,7 @@
 #include "include/mesh_surface.wgsl"
 #include "include/blend_group.wgsl"
 #include "include/mesh_shade.wgsl"
+#include "include/caustics.wgsl"
 #include "include/terrain_bake.wgsl"
 #include "include/grass_field.wgsl"
 #include "include/repeat_sampler.wgsl"
@@ -1161,7 +1162,9 @@ fn terrain_lit(f: TerrainOut, shaded: Surface) -> vec4f {
     s.occlusion = min(s.occlusion, view_occlusion(f.pos, f.world));
     let v = normalize(view.camera.xyz - f.world);
     let reflected = shade(s, v, f.world);
-    var color = sector_fogged(reflected.diffuse + reflected.specular, 1.0, f.world);
+    var color = reflected.diffuse + reflected.specular;
+    color *= caustics_below(f.pos, f.world, color);
+    color = sector_fogged(color, 1.0, f.world);
     color = fogged(color, 1.0, f.pos, f.world);
 
     return vec4f(color, 1.0);

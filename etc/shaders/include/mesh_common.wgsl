@@ -420,22 +420,6 @@ fn vo_water_waves(f: VertexOut) -> u32 {
 fn vo_water_spectrum(f: VertexOut) -> bool {
     return (f.fresnel_color.x & 0x80u) != 0u;
 }
-
-// The WaterCaustics of the material of a fragment of a Water pipeline: the offset of its water
-// frame in cells, 1 over its scale, the phase of its animation, its strength and its depth; a
-// strength of 0 for none.
-struct WaterCausticsOut {
-    offset: vec2f,
-    frequency: f32,
-    phase: f32,
-    strength: f32,
-    depth: f32,
-};
-
-fn vo_water_caustics(f: VertexOut) -> WaterCausticsOut {
-    let sd = unpack2x16float(f.fresnel_color.y);
-    return WaterCausticsOut(f.fresnel.xy, f.fresnel.z, f.fresnel.w, sd.x, sd.y);
-}
 #endif
 
 #ifdef BOX_DISTORTION

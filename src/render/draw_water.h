@@ -178,6 +178,45 @@ void box_draws_water_caustics_frame(
     const WaterFlow *flow,
     float *out);
 
+/** Pack a WaterCaustics into the caustics words of a Water record, which hold the Fresnel of a
+ * record without Water: its strength when positive and finite, the inverse of its scale and its
+ * depth (at least BOX_RENDER_CAUSTICS_MIN), its water frame and its phase at the time.
+ *
+ * Without one or without a strength the words are 0, which draws as without one.
+ *
+ * @param out The record
+ * @param caustics The component, NULL for none
+ * @param flow The WaterFlow of the Water its frame moves with, NULL for none
+ * @param frame Offset of its water frame in cells, wrapped
+ * @param origin Render origin, which the frame moves back by
+ * @param time Total render time the phase is computed at
+ */
+void box_draws_water_caustics_pack(
+    box_render_material_t *out,
+    const WaterCaustics *caustics,
+    const WaterFlow *flow,
+    const float *frame,
+    const double *origin,
+    double time);
+
+/** Get the water frame of the WaterCaustics of an owner at a time without changing the table,
+ * where the shader has moved its record to by then.
+ *
+ * @param m The table
+ * @param owner The owner
+ * @param caustics Its caustics
+ * @param flow Its WaterFlow, NULL for none
+ * @param time Total render time
+ * @param out The X and Z offset of the frame in cells
+ */
+void box_draws_water_caustics_at(
+    const box_draw_materials_t *m,
+    ecs_entity_t owner,
+    const WaterCaustics *caustics,
+    const WaterFlow *flow,
+    double time,
+    float *out);
+
 /** Get the water frame of the WaterCaustics of an owner the table holds without changing it.
  *
  * @param m The table
