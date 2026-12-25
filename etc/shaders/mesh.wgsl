@@ -1545,6 +1545,7 @@ fn water_lit(f: VertexOut, shaded: Surface, height: f32) -> vec4f {
     planet_fragment(f);
     let m = vo_water(f);
     var s = shaded;
+    sector_fragment(f.world, s.geometric, f.planar >> 19u);
     s.metallic = 0.0;
     s.albedo = vec3f(1.0);
     let v = normalize(view.camera.xyz - f.world);

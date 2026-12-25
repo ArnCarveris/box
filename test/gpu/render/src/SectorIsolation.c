@@ -536,6 +536,79 @@ void SectorIsolation_lamp_lights_own_particles(void) {
     ecs_fini(world);
 }
 
+/** A room with a lamp and a window at x = 2, and the sea outside, 1 under the window */
+static const char *iso_sea =
+    "using box.transform\n"
+    "using box.geometry\n"
+    "using box.view\n"
+    "using box.camera\n"
+    "using box.portal\n"
+    "using box.material\n"
+    "using box.light\n"
+    "opaque { MeshShader: {} }\n"
+    "water { MeshShader: {water: true} }\n"
+    "$ { AmbientLight: {sky: {255, 255, 255}, ground: {255, 255, 255}, intensity: 0.02} }\n"
+    "room {\n"
+    "  Sector\n"
+    "  AreaVolume: {shape: [{-2, -2}, {2, -2}, {2, 2}, {-2, 2}], height: 3}\n"
+    "}\n"
+    "window {\n"
+    "  Position: {2, 1, 0}\n"
+    "  Portal\n"
+    "  AreaRect: {size: {1, 1}, normal: {1, 0, 0}}\n"
+    "  PortalSides: {front: room}\n"
+    "}\n"
+    "lamp { Position: {0, 1.5, 0}; PointLight: {intensity: 200, range: 12}; (InSector, room) }\n"
+    "sea {\n"
+    "  Position: {7.5, 0, 0}; Rotation: {-1.5708, 0, 0}; Quad: {11, 12}\n"
+    "  PbrMaterial: {metallic: 0, roughness: 0.5}\n"
+    "  Water: {shallow_color: {200, 200, 200}, deep_color: {200, 200, 200}, visibility: 0.001}\n"
+    "}\n"
+    "camera { Position: {10, 5, 0}; Rotation: {-0.5, 1.5708, 0}; Camera: {fov: 60} }\n"
+    "view {\n"
+    "  View: {\n"
+    "    camera: camera, clear: {enabled: true, color: {0, 0, 0, 255}},\n"
+    "    lighting: {enabled: true}, culling: {enabled: true, portals: true}\n"
+    "  }\n"
+    "}\n";
+
+void SectorIsolation_lamp_lights_sea_through_window(void) {
+    // portals/sector_isolation
+    /* The lamp of a room lights the sea outside where it shines through the window, not through
+     * the wall beside it. */
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    test_int(ecs_script_run(world, "sea", iso_sea, NULL), 0);
+    unsigned char *lit = iso_frame(world, "sector_iso_sea.png");
+    ecs_entity_t lamp = ecs_lookup(world, "lamp");
+    PointLight *light = ecs_get_mut(world, lamp, PointLight);
+    light->intensity = 0;
+    ecs_modified(world, lamp, PointLight);
+    unsigned char *dark = iso_frame(world, "sector_iso_sea.png");
+
+    /* The sea at x 4.5 and z 3.5, 0 and -3.5 */
+    const int32_t cols[] = { 21, 48, 75 };
+    int32_t i;
+    for (i = 0; i < 3; i ++) {
+        int32_t at = (45 * ISO_WIDTH + cols[i]) * 4;
+        printf("column %d: lit %d, dark %d\n", cols[i], lit[at], dark[at]);
+        test_assert(dark[at] > 0);
+        if (i == 1) {
+            test_assert(lit[at] - dark[at] >= ISO_CHANGED);
+        } else {
+            test_assert(abs(lit[at] - dark[at]) <= ISO_SAME);
+        }
+    }
+
+    stbi_image_free(lit);
+    stbi_image_free(dark);
+    ecs_fini(world);
+}
+
 void SectorIsolation_fog_stays_in_sector(void) {
     // portals/sector_isolation
     /* The fog of b, where that of a is, does not show in a. The lamps of b, more than a cell keeps,

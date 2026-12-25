@@ -2135,6 +2135,7 @@
                     "apart_sun_stays",
                     "apart_sun_shadows",
                     "lamp_lights_own_particles",
+                    "lamp_lights_sea_through_window",
                     "fog_stays_in_sector"
                 ]
             },
