@@ -1249,7 +1249,10 @@
                     "cutoff_stereo",
                     "cutoff_synth",
                     "cutoff_extreme_values",
-                    "cutoff_first_frame"
+                    "cutoff_first_frame",
+                    "sector_at_same_place_silent",
+                    "sector_through_door",
+                    "sector_shut_door_muffles"
                 ]
             },
             {

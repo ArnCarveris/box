@@ -1048,7 +1048,8 @@
                     "flows_collected",
                     "flows_limit",
                     "flows_with_frame",
-                    "source_relative_to_local_flow"
+                    "source_relative_to_local_flow",
+                    "only_own_place"
                 ]
             },
             {

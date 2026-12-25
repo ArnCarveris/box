@@ -13,6 +13,8 @@
 #include <math.h>
 #include "texture.h"
 #include "terrain.h"
+#include "spatial.h"
+#include "portal.h"
 
 /** A height function of x and z */
 typedef float (*tw_fn_t)(
@@ -320,6 +322,38 @@ void TerrainWalk_waits_for_heights(void) {
     tw_run(world, terrain, 40);
     test_assert(fabsf(ecs_get(world, fp, Position)->y - 4.7f) < 0.05f);
     test_bool(ecs_get(world, fp, FirstPersonController)->grounded, true);
+
+    ecs_fini(world);
+}
+
+void TerrainWalk_ray_of_sector_skips(void) {
+    // spatial/query
+    /* A ray of something in a room does not hit the ground outdoors, one of something there does */
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t terrain = tw_terrain(world, tw_flat);
+    ecs_entity_t fp = tw_walker(world, 1.7f);
+    test_int(ecs_script_run(world, "room",
+        "using box.transform\n"
+        "using box.view\n"
+        "room { Sector; AreaVolume: {shape: [{50, 50}, {60, 50}, {60, 60}, {50, 60}], height: 3} }\n"
+        "thing { Position: {55, 1, 55}; (InSector, room) }\n", NULL), 0);
+    tw_run(world, terrain, 3);
+
+    box_spatial_ray_t ray = {
+        .origin = {0, 10, 0}, .dir = {0, -1, 0}, .shapes = true,
+        .sector = box_portal_scope_of(world, 0, terrain)
+    };
+    box_spatial_hit_t hit = {0};
+    test_assert(ray.sector.index != NULL);
+    test_assert(box_spatial_ray(world, &ray, &hit));
+    test_uint(hit.entity, terrain);
+    test_flt(hit.distance, 7);
+
+    ray.sector = box_portal_scope_of(world, 0, ecs_lookup(world, "thing"));
+    test_assert(ray.sector.sector > 0);
+    test_assert(!box_spatial_ray(world, &ray, &hit));
+    test_assert(ecs_is_alive(world, fp));
 
     ecs_fini(world);
 }

@@ -340,7 +340,7 @@ static int32_t box_gpu_view_write(
         box_gpu_origin_split(packet->origin, u->origin);
         box_gpu_cull_add(gpu, t, packet, i, result, lens, u);
         *ecs_vec_append_t(NULL, &gpu->lights->sector_views, const box_render_view_t*) = v;
-        box_gpu_particles_cull_add(gpu, packet, v, result, lens->view_proj,
+        box_gpu_particles_cull_add(gpu, packet, v, NULL, result, lens->view_proj,
             lens->proj[1][1] * (float)t->desc.render_height * 0.5f);
         result ++;
     }

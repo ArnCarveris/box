@@ -11,6 +11,7 @@
 
 #include "bake.h"
 #include "packet_light.h"
+#include "../portal/portal.h"
 #include "../spatial/spatial.h"
 #include "../geometry/mesh_cache.h"
 #include <float.h>
@@ -270,6 +271,7 @@ static void box_bake_record(
         c->entity = e;
         c->seq = ecs_vec_count(&b->changes) - 1;
         c->geometry = geometry;
+        c->owner = box_sector_owner(world, e);
         c->old = box_spatial_bounds(world, e, &c->scene, c->min, c->max);
     }
 
@@ -537,42 +539,55 @@ static void box_bake_on_moved(
     }
 }
 
+/** Check whether the grid of a scene shows the sector a region is in (box_portal_place).
+ *
+ * @param world The world
+ * @param v The volume of the scene
+ * @param r The region
+ * @return Whether it does, true when the owner of the region is no longer known
+ */
+static bool box_bake_region_shown(
+    ecs_world_t *world,
+    const box_bake_volume_t *v,
+    const box_bake_region_t *r)
+{
+    int32_t count = ecs_vec_count(&v->place_flags);
+    const box_portal_index_t *index = count ? box_portal_index(world) : NULL;
+
+    return !index || box_portal_owner_seen(box_sector_owner_code(index->sector, r->owner),
+        ecs_vec_first_t(&v->place_flags, bool), count);
+}
+
 /** Queue the probes a changed region of a scene can reach: its bounds padded by the probe
  * spacing once per pass. When its surfaces changed, not only their look, it first checks again
  * which probes within reach of it are usable.
  *
  * @param world The world
  * @param b The state
- * @param scene The scene of the region
- * @param min Minimum corner of the region
- * @param max Maximum corner of the region
- * @param geometry Whether surfaces of the region moved, came or went
+ * @param r The region
  */
 static void box_bake_region(
-    const ecs_world_t *world,
+    ecs_world_t *world,
     box_render_bake_t *b,
-    ecs_entity_t scene,
-    const vec3 min,
-    const vec3 max,
-    bool geometry)
+    const box_bake_region_t *r)
 {
-    box_bake_volume_t *v = box_bake_find(b, scene);
+    box_bake_volume_t *v = box_bake_find(b, r->scene);
     vec3 lo, hi;
-    if (!v || !v->base.sent || !v->probes || v->fresh) {
+    if (!v || !v->base.sent || !v->probes || v->fresh || !box_bake_region_shown(world, v, r)) {
         goto done;
     }
 
     int32_t bounces = v->bounces >= 0 && v->bounces <= BOX_BAKE_BOUNCES_MAX ? v->bounces : 0;
     float reach = box_bake_reach(v);
     float pad = glm_max(v->grid.spacing * (float)(1 + bounces), reach);
-    glm_vec3_subs(ECS_CONST_CAST(float*, min), reach, lo);
-    glm_vec3_adds(ECS_CONST_CAST(float*, max), reach, hi);
-    if (geometry) {
+    glm_vec3_subs(ECS_CONST_CAST(float*, r->min), reach, lo);
+    glm_vec3_adds(ECS_CONST_CAST(float*, r->max), reach, hi);
+    if (r->geometry) {
         box_bake_revalidate(world, b, v, lo, hi);
     }
 
-    glm_vec3_subs(ECS_CONST_CAST(float*, min), pad, lo);
-    glm_vec3_adds(ECS_CONST_CAST(float*, max), pad, hi);
+    glm_vec3_subs(ECS_CONST_CAST(float*, r->min), pad, lo);
+    glm_vec3_adds(ECS_CONST_CAST(float*, r->max), pad, hi);
     box_bake_mark_box(v, lo, hi, false);
 done:
     return;
@@ -582,6 +597,7 @@ done:
  *
  * @param b The state
  * @param scene The scene of the region
+ * @param owner Sector or portal that owns the shape, 0 for the outdoors
  * @param min Minimum corner of the region
  * @param max Maximum corner of the region
  * @param geometry Whether surfaces of the region moved, came or went
@@ -589,12 +605,14 @@ done:
 static void box_bake_add_region(
     box_render_bake_t *b,
     ecs_entity_t scene,
+    ecs_entity_t owner,
     const vec3 min,
     const vec3 max,
     bool geometry)
 {
     box_bake_region_t *r = ecs_vec_append_t(NULL, &b->regions, box_bake_region_t);
     r->scene = scene;
+    r->owner = owner;
     r->geometry = geometry;
     glm_vec3_copy(ECS_CONST_CAST(float*, min), r->min);
     glm_vec3_copy(ECS_CONST_CAST(float*, max), r->max);
@@ -643,6 +661,7 @@ static void box_bake_changes_unique(
         if (!last->old && c->old) {
             last->old = true;
             last->scene = c->scene;
+            last->owner = c->owner;
             glm_vec3_copy(ECS_CONST_CAST(float*, c->min), last->min);
             glm_vec3_copy(ECS_CONST_CAST(float*, c->max), last->max);
         }
@@ -676,11 +695,11 @@ void box_bake_changes(
             !box_transform_dynamic(world, ecs_get_table(world, e)) &&
             box_spatial_bounds(world, e, &scene, min, max);
         if (c->old) {
-            box_bake_add_region(b, c->scene, c->min, c->max, c->geometry);
+            box_bake_add_region(b, c->scene, c->owner, c->min, c->max, c->geometry);
         }
 
         if (now) {
-            box_bake_add_region(b, scene, min, max, c->geometry);
+            box_bake_add_region(b, scene, box_sector_owner(world, e), min, max, c->geometry);
         }
     }
 
@@ -695,8 +714,7 @@ void box_bake_changes(
     }
 
     for (i = 0; box_probe_scenes_count(&b->volumes) && i < ecs_vec_count(&b->regions); i ++) {
-        const box_bake_region_t *r = ecs_vec_get_t(&b->regions, box_bake_region_t, i);
-        box_bake_region(world, b, r->scene, r->min, r->max, r->geometry);
+        box_bake_region(world, b, ecs_vec_get_t(&b->regions, box_bake_region_t, i));
     }
 
 done:

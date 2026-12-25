@@ -28,9 +28,10 @@ typedef struct box_spatial_walk_t {
     const ecs_world_t *world;         /**< The world */
     const box_spatial_t *index;       /**< The index */
     const box_spatial_mover_t *mover; /**< Mover whose tree a walk is in */
+    const box_sector_scope_t *sector; /**< Sector of a shape query, NULL for everything */
 } box_spatial_walk_t;
 
-/** Test whether a ray hits the bounds of an entity and the filter of the ray accepts it.
+/** Test whether a ray hits the bounds of an entity that its sector holds and its filter accepts.
  *
  * @param w The walk
  * @param e The entity
@@ -46,7 +47,8 @@ static bool box_spatial_ray_bounds(
     const vec3 max,
     float *t)
 {
-    bool result = box_bvh_ray_box(&w->ray, min, max, w->reach, t);
+    bool result = box_bvh_ray_box(&w->ray, min, max, w->reach, t) &&
+        box_sector_scope_admits(w->world, &w->desc->sector, e);
     if (result && w->desc->filter) {
         result = w->desc->filter(w->desc->ctx, e, t) && *t <= w->reach;
     }
@@ -252,7 +254,7 @@ static bool box_spatial_ray_walk(
 }
 
 /** Hit the height fields of the terrains of the scene of a ray, the terrain entity standing
- * for its tiles, after the filter of the ray accepts it.
+ * for its tiles, when the sector of the ray holds it and its filter accepts it.
  *
  * @param world The world
  * @param ray The ray
@@ -267,6 +269,7 @@ static void box_spatial_ray_terrain(
     float t = 0;
     if (box_terrain_ray(world, ray->scene, ray->origin, ray->dir,
         w->reach < FLT_MAX ? w->reach : 0, &terrain, &t) &&
+        box_sector_scope_admits(world, &ray->sector, terrain) &&
         (!ray->filter || ray->filter(ray->ctx, terrain, &t)) && t <= w->reach)
     {
         box_spatial_ray_keep(w, terrain, t);
@@ -504,10 +507,12 @@ typedef struct box_spatial_expand_t {
     const float *max;                 /**< Maximum corner of the box */
     ecs_vec_t *out;                   /**< Receives the shapes */
     int32_t count;                    /**< Shapes appended */
+    const box_sector_scope_t *sector; /**< Sector of the shapes, NULL for everything */
     bool shapes;                      /**< out holds box_spatial_shape_t, else ecs_entity_t */
 } box_spatial_expand_t;
 
-/** Append a shape under a mover when its world bounds overlap the box of an expansion.
+/** Append a shape under a mover when its world bounds overlap the box of an expansion and its
+ * sector holds it.
  *
  * @param item The index of the shape in the mover
  * @param ctx The expansion
@@ -523,7 +528,9 @@ static bool box_spatial_visit_expand(
     vec3 lo, hi;
     if (member->entity && !member->disabled) {
         box_spatial_member_bounds(x->world, member, lo, hi);
-        if (box_bvh_box_box(lo, hi, x->min, x->max)) {
+        if (box_bvh_box_box(lo, hi, x->min, x->max) &&
+            (!x->sector || box_sector_scope_admits(x->world, x->sector, member->entity)))
+        {
             if (x->shapes) {
                 box_spatial_shape_t *s = ecs_vec_append_t(NULL, x->out, box_spatial_shape_t);
                 s->entity = member->entity;
@@ -580,6 +587,7 @@ static int box_spatial_item_compare(
  * @param slot The slot of the mover
  * @param min Minimum corner of the box
  * @param max Maximum corner of the box
+ * @param sector Sector of the shapes, NULL for everything
  * @param result Vector the shapes are appended to
  * @param shapes Append box_spatial_shape_t, else ecs_entity_t
  * @return Number of shapes appended
@@ -590,13 +598,15 @@ static int32_t box_spatial_expand_mover(
     int32_t slot,
     const vec3 min,
     const vec3 max,
+    const box_sector_scope_t *sector,
     ecs_vec_t *result,
     bool shapes)
 {
     const box_bvh_t *tree = box_spatial_mover_tree(index, slot);
     const box_spatial_mover_t *m = box_spatial_mover(index, slot);
     box_spatial_expand_t x = {
-        .world = world, .mover = m, .min = min, .max = max, .out = result, .shapes = shapes
+        .world = world, .mover = m, .min = min, .max = max, .sector = sector, .out = result,
+        .shapes = shapes
     };
     int32_t i;
     if (tree) {
@@ -634,7 +644,7 @@ int32_t box_spatial_expand_box(
     int32_t count = 0;
     vec3 lo, hi;
     if (slot >= 0) {
-        count = box_spatial_expand_mover(world, index, slot, min, max, result, false);
+        count = box_spatial_expand_mover(world, index, slot, min, max, NULL, result, false);
     } else if (box_spatial_bounds(world, e, NULL, lo, hi) && box_bvh_box_box(lo, hi, min, max)) {
         *ecs_vec_append_t(NULL, result, ecs_entity_t) = e;
         count ++;
@@ -643,8 +653,8 @@ int32_t box_spatial_expand_box(
     return count;
 }
 
-/** Append the shapes of an item whose bounds overlap the box of the walk: the item, or the
- * shapes under the mover it is the leaf of.
+/** Append the shapes of an item whose bounds overlap the box of the walk and that its sector
+ * holds: the item, or the shapes under the mover it is the leaf of.
  *
  * @param item The item
  * @param ctx The walk
@@ -662,8 +672,8 @@ static bool box_spatial_visit_shapes(
 
     if (it->mover >= 0) {
         w->count += box_spatial_expand_mover(w->world, ECS_CONST_CAST(box_spatial_t*, w->index),
-            it->mover, w->min, w->max, w->out, true);
-    } else {
+            it->mover, w->min, w->max, w->sector, w->out, true);
+    } else if (!w->sector || box_sector_scope_admits(w->world, w->sector, it->entity)) {
         box_spatial_shape_t *s = ecs_vec_append_t(NULL, w->out, box_spatial_shape_t);
         s->entity = it->entity;
         glm_vec3_copy(ECS_CONST_CAST(float*, it->shape_min), s->min);
@@ -682,6 +692,7 @@ int32_t box_spatial_overlap_shapes(
     ecs_entity_t scene,
     const vec3 min,
     const vec3 max,
+    const box_sector_scope_t *sector,
     ecs_vec_t *result)
 {
     const box_spatial_t *index = box_spatial_of(world);
@@ -691,7 +702,8 @@ int32_t box_spatial_overlap_shapes(
         .min = min,
         .max = max,
         .world = world,
-        .index = index
+        .index = index,
+        .sector = sector
     };
     int32_t i;
     for (i = 0; w.scene && i < BOX_SPATIAL_UI; i ++) {

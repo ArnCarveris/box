@@ -155,10 +155,9 @@ typedef struct box_render_bake_batch_t {
                              *   batches of the scene, not the static ones, and sample the
                              *   source as a sector grid that covers every fragment */
     int32_t sector_index;   /**< Index of the sector of a sector grid in the portal index, -1
-                             *   for none: the faces draw only the carried batches it holds, so
-                             *   a sector that shares a position with it shows in none of its
-                             *   captures (box_sector_owner_admits). Its world grid, if any,
-                             *   stays positional */
+                             *   for none: the faces draw only the carried batches it holds
+                             *   (box_sector_owner_admits) */
+    box_render_place_t place; /**< The sectors the captures of the grid of a scene show */
     int32_t first;          /**< First probe of the batch in the probes of the packet */
     int32_t count;          /**< Probes of the batch */
 } box_render_bake_batch_t;
@@ -199,6 +198,8 @@ typedef struct box_render_reflect_batch_t {
     bool carried;           /**< The captures of probes a mover carries: the faces draw the
                              *   carried batches, look along the axes of the probes and shade
                              *   with volume as a sector grid that covers every fragment */
+    box_render_place_t place; /**< The sectors the captures show, those of the sector of the
+                             *   probes */
     int32_t first;          /**< First probe of the batch in the probes of the packet, whose
                              *   index is the slot */
     int32_t count;          /**< Probes of the batch */

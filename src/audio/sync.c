@@ -820,21 +820,26 @@ done:
 
 /** Compute where a spatial source is heard from the listener.
  *
+ * @param world The world
  * @param state The state
+ * @param e The source
  * @param spatial Its distances
  * @param wt Its world transform, NULL for none
  * @return The gain, the pan and the cutoff, unity, centered and open without a listener or a
  *     transform
  */
 static box_audio_place_t box_audio_place(
+    ecs_world_t *world,
     box_audio_module_t *state,
+    ecs_entity_t e,
     const AudioSpatial *spatial,
     const WorldTransform *wt)
 {
     box_audio_place_t result = { .gain = 1.0f };
     state->stats.spatial_updates ++;
     if (wt && state->listener.entity) {
-        result.gain = box_audio_spatial_place(spatial, &state->listener.t, wt->position,
+        int32_t sector = box_audio_sectors_of(world, state, e, wt->position);
+        result.gain = box_audio_sectors_place(state, spatial, sector, wt->position,
             &result.pan, &result.cutoff);
     }
 
@@ -873,7 +878,7 @@ static void box_audio_sources(
             WorldTransform buf;
             box_audio_place_t place;
             if (spatial) {
-                place = box_audio_place(state, &spatial[i], spread ?
+                place = box_audio_place(world, state, it.entities[i], &spatial[i], spread ?
                     box_transform_world(world, it.entities[i], &buf) : wt ? &wt[i] : NULL);
             }
 
@@ -897,7 +902,7 @@ static void box_audio_sources(
 
         bool playing = src->playing;
         WorldTransform buf;
-        box_audio_place_t place = box_audio_place(state, spatial,
+        box_audio_place_t place = box_audio_place(world, state, e, spatial,
             box_transform_world(world, e, &buf));
         box_audio_source(world, state, e, src, ecs_get(world, e, AudioOutput), v,
             ecs_has_id(world, e, EcsDisabled), waiting, &place);
@@ -909,7 +914,8 @@ static void box_audio_sources(
     ecs_vec_clear(&state->moved);
 }
 
-/** Follow the listener with the volume and pan of the one shots of box_audio_play_at.
+/** Follow the listener, and the covers of the portals between, with the volume and pan of the one
+ * shots of box_audio_play_at.
  *
  * @param state The state
  */
@@ -927,7 +933,7 @@ static void box_audio_spatial_oneshots(
 
         state->stats.spatial_updates ++;
         if (state->listener.entity) {
-            gain = box_audio_spatial_place(&shot->distances, &state->listener.t,
+            gain = box_audio_sectors_place(state, &shot->distances, shot->sector,
                 shot->position, &pan, &cutoff);
         }
 
@@ -960,7 +966,7 @@ uint32_t box_audio_play_send(
     const AudioSpatial *spatial = NULL;
     float gain = 1.0f, pan = 0, cutoff = 0, held_cutoff, beat, tempo;
     float pitch = play->pitch > 0 ? play->pitch : 1.0f;
-    int32_t k = -1, channel = 0;
+    int32_t k = -1, channel = 0, sector = -1;
     bool legato;
     if (!sound) {
         state->stats.not_ready += box_audio_sound_loading(world, play->sound);
@@ -977,8 +983,9 @@ uint32_t box_audio_play_send(
             ecs_get(world, play->sound, AudioSpatial);
         state->stats.spatial_updates ++;
         if (state->listener.entity) {
-            gain = box_audio_spatial_place(spatial, &state->listener.t,
-                play->position, &pan, &cutoff);
+            sector = box_audio_sectors_of(world, state, play->source, play->position);
+            gain = box_audio_sectors_place(state, spatial, sector, play->position, &pan,
+                &cutoff);
         }
 
         if (!(gain > 0)) {
@@ -1001,6 +1008,7 @@ uint32_t box_audio_play_send(
             box_audio_sound_bus(world, state, play->sound),
         .spatial = play->spatial,
         .position = { play->position[0], play->position[1], play->position[2] },
+        .sector = sector,
         .distances = spatial ? *spatial :
             (AudioSpatial){ .min_distance = 1.0f, .max_distance = 50.0f, .rolloff = 1.0f },
         .volume = play->volume,
@@ -1340,6 +1348,11 @@ static void BoxAudioSync(
         listener_moved = true;
     }
 
+    if (box_audio_sectors_update(world, state)) {
+        state->sources_dirty = true;
+        listener_moved = true;
+    }
+
     box_audio_master_unown(world, state);
     box_audio_buses(world, state);
     box_audio_sidechains_check(world, state);
@@ -1394,6 +1407,18 @@ static void BoxAudioSync(
     box_audio_status(world, state, t);
     box_audio_capture_update(world, state, t);
     state->time += (double)it->delta_time;
+}
+
+/** Place every spatial source again after an entity, which may be an ancestor of one, changed
+ * sector.
+ *
+ * @param it The iterator of the observer
+ */
+static void BoxAudioSectorChanged(
+    ecs_iter_t *it)
+{
+    box_audio_module_t *state = it->ctx;
+    state->sources_dirty = true;
 }
 
 /** Free the bus index of a deleted bus; its users go to the master.
@@ -1644,6 +1669,15 @@ void box_audio_sync_init(
         .ctx = state,
         .immediate = true
     });
+
+    if (InSector) {
+        box_state_observer(world, AudioModuleState, {
+            .entity = ecs_entity(world, { .name = "SectorChanged" }),
+            .query.terms = {{ .id = ecs_pair(InSector, EcsWildcard) }},
+            .events = { EcsOnAdd, EcsOnRemove },
+            .callback = BoxAudioSectorChanged
+        });
+    }
 
     box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "BusRemove" }),

@@ -29,7 +29,8 @@ typedef struct box_render_reflection_probe_t {
     float center[3];        /**< World center of the influence and projection boxes */
     float blend;            /**< Distance inside the influence box over which it fades out */
     float axes[3][4];       /**< World directions of the local x, y and z axes, unit length, w
-                             *   unused */
+                             *   of the first 0 when the probe shows the place of the outdoors
+                             *   (box_portal_place), else its sector, index plus one */
     float extent[3];        /**< Half size of the influence box */
     int32_t priority;       /**< ReflectionProbe.priority, INT32_MIN for the scene probe */
     float projection[3];    /**< Half size of the projection box, zero for no box projection */
@@ -57,6 +58,10 @@ typedef struct box_reflect_probe_t {
     uint32_t ticket;        /**< Ticket of the capture in flight */
     int32_t packet;         /**< Packet of the capture in flight, as RenderStatus.submitted after
                              *   it, 0 for none */
+    int32_t sector;         /**< Index of the sector the probe is in, 0 for the outdoors, -1 when
+                             *   the scene has no sectors */
+    bool placed;            /**< It shows the place of the outdoors */
+    uint32_t place;         /**< Key of the place it shows (box_render_place_t.key) */
     ecs_entity_t mover;     /**< Mover that carries the probe, 0 for none */
     box_render_reflection_probe_t local; /**< Boxes and capture point of a probe a mover
                              *   carries in the frame of the mover, which keeps its capture */

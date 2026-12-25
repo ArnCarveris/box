@@ -5,7 +5,7 @@
  *
  * The outline of the hull is sampled about every BOX_HULL_SPACING units along each of its
  * edges. A ray down from the deck at each sample finds the highest solid shape below it, the
- * vessel's own shapes and Water left out.
+ * vessel's own shapes, Water and what the sector of the vessel does not own left out.
  *
  * Along the keel line (the outline moved inset toward its middle in x) a shape higher than the
  * keel blocks, the seabed or a reef; along the outline itself a shape higher than the water
@@ -13,6 +13,7 @@
  */
 
 #include "controllers.h"
+#include "../portal/portal.h"
 #include "../render/render.h"
 #include "../spatial/spatial.h"
 #include <float.h>
@@ -31,6 +32,7 @@
 typedef struct box_hull_ray_t {
     const ecs_world_t *world; /**< The world */
     ecs_entity_t vessel;      /**< The vessel, whose own shapes do not count */
+    box_sector_scope_t sector; /**< Sector of the vessel, whose shapes count */
     vec3 origin;              /**< Origin of the ray */
 } box_hull_ray_t;
 
@@ -62,38 +64,36 @@ static bool box_hull_filter(
 
 /** Find the height of the highest shape below a point.
  *
- * @param world The world
- * @param e The vessel
- * @param scene Its scene
+ * @param r The ray, with the world, the vessel and its sector, receives its origin
+ * @param scene Scene of the vessel
  * @param parent World transform of its parent
  * @param point The point in the parent space
  * @param depth How far down to look
  * @return The height in the parent space, -FLT_MAX for none
  */
 static float box_hull_ground(
-    const ecs_world_t *world,
-    ecs_entity_t e,
+    box_hull_ray_t *r,
     ecs_entity_t scene,
     mat4 parent,
     const vec3 point,
     float depth)
 {
-    box_hull_ray_t ctx = { .world = world, .vessel = e };
-    glm_mat4_mulv3(parent, ECS_CONST_CAST(float*, point), 1.0f, ctx.origin);
+    glm_mat4_mulv3(parent, ECS_CONST_CAST(float*, point), 1.0f, r->origin);
 
     box_spatial_ray_t ray = {
         .scene = scene,
         .dir = { 0, -1, 0 },
         .max_distance = depth,
         .filter = box_hull_filter,
-        .ctx = &ctx,
+        .ctx = r,
+        .sector = r->sector,
         .shapes = true
     };
-    glm_vec3_copy(ctx.origin, ray.origin);
+    glm_vec3_copy(r->origin, ray.origin);
 
     box_spatial_hit_t hit;
     float ground = -FLT_MAX;
-    if (box_spatial_ray(world, &ray, &hit)) {
+    if (box_spatial_ray(r->world, &ray, &hit)) {
         ground = point[1] - hit.distance;
     }
 
@@ -158,6 +158,10 @@ int32_t box_vessel_blocked(
     }
 
     ecs_entity_t scene = box_view_scene_of(world, e);
+    box_hull_ray_t ray = {
+        .world = world, .vessel = e, .sector = box_portal_scope_of(world, scene, e)
+    };
+
     float c = cosf(heading);
     float s = sinf(heading);
     float top = y + vessel->deck;
@@ -184,7 +188,7 @@ int32_t box_vessel_blocked(
                 float ox = (line ? keel_x : qx) - vessel->pivot[0];
                 float oz = qz - vessel->pivot[2];
                 vec3 point = { x + c * ox + s * oz, top, z - s * ox + c * oz };
-                float ground = box_hull_ground(world, e, scene, parent, point, depth);
+                float ground = box_hull_ground(&ray, scene, parent, point, depth);
                 float limit = line
                     ? y + vessel->keel + BOX_HULL_CLEARANCE
                     : vessel->water + BOX_HULL_CLEARANCE;

@@ -208,6 +208,7 @@ typedef struct box_audio_oneshot_t {
     uint8_t bus;            /**< Bus index */
     bool spatial;           /**< A play of box_audio_play_at */
     double position[3];     /**< World position of a spatial play */
+    int32_t sector;         /**< Sector a spatial play started in (box_audio_sectors_of) */
     AudioSpatial distances; /**< Distances of a spatial play */
     float volume;           /**< Volume of the play, before the distance */
     float sent_volume;      /**< Volume sent */
@@ -227,6 +228,8 @@ typedef struct box_audio_play_t {
     float volume;           /**< The volume */
     bool spatial;           /**< A play of box_audio_play_at */
     double position[3];     /**< World position of a spatial play */
+    ecs_entity_t source;    /**< Entity a spatial play comes from, whose sector it is in, 0 for
+                             *   the sector of the position */
     AudioQuantize quantize; /**< Grid of a play of box_audio_play_quantized */
     float pitch;            /**< Pitch ratio, 0 for 1 */
     bool routed;            /**< The play has a bus of its own: output instead of the

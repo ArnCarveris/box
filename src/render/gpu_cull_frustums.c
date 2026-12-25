@@ -168,6 +168,15 @@ static void box_gpu_cull_desc_sunlit(
     }
 }
 
+void box_gpu_cull_desc_place(
+    box_gpu_cull_desc_t *desc,
+    const box_render_packet_t *packet,
+    const box_render_place_t *place)
+{
+    box_gpu_cull_desc_sunlit(desc, packet, place->first, place->count);
+    desc->apart = desc->sunlit && !desc->sunlit[0];
+}
+
 /** Give a cascade its receiver mask: the rows of its light space x and y and the first word of
  * the mask.
  *
@@ -422,8 +431,7 @@ void box_gpu_cull_reflect_add(
     mat4 view_proj,
     const float *camera,
     float pixels,
-    uint32_t exclude_page,
-    uint32_t exclude_slot)
+    const box_render_planar_t *rec)
 {
     box_gpu_cull_t *c = gpu->cull;
     const box_render_view_t *v = ecs_vec_get_t(&packet->views, box_render_view_t, index);
@@ -431,13 +439,14 @@ void box_gpu_cull_reflect_add(
     box_gpu_cull_desc_t f;
     box_gpu_cull_base_init(gpu, &base);
     box_gpu_cull_desc_init(&f, v->key, slot, -1, index, BOX_GPU_CULL_REFLECT);
+    box_gpu_cull_desc_place(&f, packet, &rec->place);
     if (v->cull.enabled) {
         box_gpu_cull_desc_project(&f, view_proj, pixels, v->cull.min_dimension, true);
         f.flags |= v->cull.bounds ? BOX_GPU_CULL_BOUNDS : 0;
     }
 
-    c->exclude_page = exclude_page;
-    c->exclude_slot = exclude_slot;
+    c->exclude_page = rec->exclude_page;
+    c->exclude_slot = rec->exclude_slot;
     box_gpu_cull_lod_begin(c, v, camera, &base);
     box_gpu_cull_groups_add(gpu, packet, v->scene, &f, 1, &base, NULL, NULL);
     box_gpu_cull_lod_end(c);
@@ -569,6 +578,7 @@ void box_gpu_cull_capture_cascade_add(
     box_gpu_t *gpu,
     const box_render_packet_t *packet,
     ecs_entity_t scene,
+    const box_render_place_t *place,
     mat4 view_proj)
 {
     box_gpu_cull_uniforms_t base;
@@ -576,6 +586,7 @@ void box_gpu_cull_capture_cascade_add(
     box_gpu_cull_base_init(gpu, &base);
     box_gpu_cull_desc_init(&f, 0, 0, 0, -1, BOX_GPU_CULL_BAKE | BOX_GPU_CULL_CASTERS |
         (box_gpu_cull_scene_bounds(packet, scene) ? BOX_GPU_CULL_BOUNDS : 0));
+    box_gpu_cull_desc_place(&f, packet, place);
     box_gpu_cull_desc_project(&f, view_proj, 0, 0, true);
     box_gpu_cull_groups_add(gpu, packet, scene, &f, 1, &base, NULL, NULL);
 }

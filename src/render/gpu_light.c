@@ -881,7 +881,7 @@ WGPUBindGroupLayout box_gpu_light_layout(
         [BOX_GPU_FOG_GRID_BINDING] = box_gpu_entry_texture(BOX_GPU_FOG_GRID_BINDING,
             WGPUShaderStage_Fragment, WGPUTextureSampleType_Float, WGPUTextureViewDimension_3D),
         [BOX_GPU_SECTORS_BINDING] = box_gpu_entry_uniform(BOX_GPU_SECTORS_BINDING,
-            WGPUShaderStage_Fragment, BOX_GPU_SECTORS_SIZE),
+            WGPUShaderStage_Vertex | WGPUShaderStage_Fragment, BOX_GPU_SECTORS_SIZE),
         [BOX_GPU_GROUND_BINDING] = box_gpu_entry_texture(BOX_GPU_GROUND_BINDING,
             WGPUShaderStage_Fragment, WGPUTextureSampleType_UnfilterableFloat,
             WGPUTextureViewDimension_2D)

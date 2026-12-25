@@ -253,6 +253,7 @@ static void box_audio_emitter_play(
     play.routed = out != NULL;
     play.output = out ? out->bus : 0;
     play.emitter = e;
+    play.source = e;
     if (wt) {
         for (i = 0; i < 3; i ++) {
             u[i] = box_audio_emitter_uniform(em->seed, e, count,

@@ -12,6 +12,7 @@
         "include": [
             "../../../src/render",
             "../../../src/spatial",
+            "../../../src/portal",
             "../../../src/texture",
             "../../../src/terrain",
             "../../../src/pcg"
@@ -183,6 +184,7 @@
                     "idle_update_visits_nothing",
                     "static_revision",
                     "overlap_shapes",
+                    "sector_only",
                     "shape_owner"
                 ]
             },

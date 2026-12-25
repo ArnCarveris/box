@@ -110,6 +110,13 @@ typedef struct box_portal_links_t {
     int32_t count;          /**< Portals on its sides */
 } box_portal_links_t;
 
+/** Two sectors of a scene that stand at one position: they share half of the smaller one, and
+ * no portal joins them when it is that much smaller than the other */
+typedef struct box_portal_shared_t {
+    int32_t a;              /**< Index of the first sector */
+    int32_t b;              /**< Index of the second sector, above that of the first */
+} box_portal_shared_t;
+
 /** The portals and occluders of a world, in world space, between the sectors of its sector index */
 typedef struct box_portal_index_t {
     box_sector_index_t *sector; /**< The sector index, set by box_portal_index */
@@ -119,6 +126,10 @@ typedef struct box_portal_index_t {
                              *   of what stands in them, for their front */
     ecs_vec_t links;        /**< int32_t, the portals of each sector */
     ecs_vec_t sector_links; /**< box_portal_links_t, by sector index: its portals in links */
+    ecs_vec_t shared;       /**< box_portal_shared_t, the sectors that share a position, by the
+                             *   rest of their mover */
+    ecs_vec_t placed;       /**< bool per sector, whether the place of the outdoors of its scene
+                             *   holds it (box_portal_place) */
     ecs_vec_t occluders;    /**< box_portal_occluder_t */
     ecs_vec_t rest_portals; /**< box_portal_portal_t, the portals at the rest of their movers */
     ecs_vec_t rest_occluders; /**< box_portal_occluder_t, the occluders at the rest of their
@@ -148,6 +159,121 @@ typedef struct box_portal_index_t {
 box_portal_links_t box_portal_sector_links(
     const box_portal_index_t *index,
     int32_t sector);
+
+/** Find the sectors that share a position, for box_portal_place, and those the place of the
+ * outdoors holds.
+ *
+ * Sectors on different movers never do, as they only pass each other.
+ *
+ * @param index The index, built, receives them
+ */
+void box_portal_places_index(
+    box_portal_index_t *index);
+
+/** Find the place of a sector: the sectors a mirror, a reflection probe or a light bake in it may
+ * show, which are taken by position and not through portals.
+ *
+ * It holds the sector, then those its portals lead to, the nearest first, then the outdoors and
+ * every other sector, but none that shares its position with one it holds already.
+ *
+ * An apart sector (SectorApart) is in no place but its own, which holds only what plain portals
+ * lead to. Warps lead nowhere here, and an opening counts whether it is open or shut.
+ *
+ * @param index The index
+ * @param scene Scene of the sector, 0 for the default scene
+ * @param sector Index of the sector, 0 for the outdoors
+ * @param out Receives per sector of the index whether the place holds it, true for the sectors of
+ *        other scenes
+ * @return 0 when the place holds every sector, else a hash of those it does not hold
+ */
+uint32_t box_portal_place(
+    const box_portal_index_t *index,
+    ecs_entity_t scene,
+    int32_t sector,
+    bool *out);
+
+/** Check whether the place of a sector holds an entity, by its owner (box_sector_owner): whether
+ * something in the sector and the entity stand in the world together. Only a sector that shares the
+ * position of one the place holds, and an apart sector, keep what they own out of it.
+ *
+ * @param world The world
+ * @param scene Scene of the sector, 0 for the default scene
+ * @param sector Index of the sector, below 0 for no sector, which holds everything
+ * @param e The entity
+ * @return Whether the place holds it, true without a sector and for an owner the index does not
+ *         know
+ */
+bool box_portal_place_admits(
+    const ecs_world_t *world,
+    ecs_entity_t scene,
+    int32_t sector,
+    ecs_entity_t e);
+
+/** Distance to an opening within which a path is heard from beyond it, more so the nearer it is, so
+ * that nothing jumps as a listener passes the opening */
+#define BOX_PORTAL_PATH_BLEND (2.0f)
+
+/** The shortest way to a portal from where paths start */
+typedef struct box_portal_step_t {
+    float distance;         /**< Length to the center of the portal */
+    float open;             /**< How far the cover that is shut the most on it is open, that of the
+                             *   portal included, 0 to 1 */
+    int32_t first;          /**< First portal on it, the portal itself in the sector it starts in,
+                             *   -1 when nothing leads to the portal */
+    int32_t second;         /**< Portal after the first one, -1 for none */
+} box_portal_step_t;
+
+/** The shortest ways from a point through the portals of its scene */
+typedef struct box_portal_paths_t {
+    ecs_entity_t scene;     /**< The scene, 0 for the default scene */
+    int32_t sector;         /**< Sector they start in, 0 for the outdoors */
+    vec3 from;              /**< Where they start, in world space */
+    ecs_vec_t steps;        /**< box_portal_step_t of each portal of the index */
+} box_portal_paths_t;
+
+/** The way to a point as it is heard where it starts */
+typedef struct box_portal_heard_t {
+    vec3 at;                /**< Where it comes from: the center of its first opening, or the point
+                             *   itself in the same sector */
+    float distance;         /**< Its length */
+    float open;             /**< How far the cover that is shut the most on it is open, 0 to 1 */
+} box_portal_heard_t;
+
+/** Find the shortest ways from a point through the plain portals of its scene, open or shut.
+ *
+ * Warps lead nowhere here, as in box_portal_place.
+ *
+ * @param index The index
+ * @param scene The scene, 0 for the default scene
+ * @param sector Index of the sector the point is in, 0 for the outdoors
+ * @param from The point, in world space
+ * @param out Receives them, its steps initialized before the first call
+ */
+void box_portal_paths_find(
+    const box_portal_index_t *index,
+    ecs_entity_t scene,
+    int32_t sector,
+    const float *from,
+    box_portal_paths_t *out);
+
+/** Get the shortest way to a point.
+ *
+ * Within BOX_PORTAL_PATH_BLEND of its first opening it comes from between the center of that and
+ * the next one, or the point, as the listener is about to hear it from there.
+ *
+ * @param index The index the paths were found in
+ * @param paths The ways
+ * @param sector Index of the sector the point is in, 0 for the outdoors
+ * @param to The point, in world space
+ * @param out Receives the way
+ * @return Whether one leads to the point
+ */
+bool box_portal_paths_to(
+    const box_portal_index_t *index,
+    const box_portal_paths_t *paths,
+    int32_t sector,
+    const float *to,
+    box_portal_heard_t *out);
 
 /** Singleton through which the functions below find the index of a world */
 typedef struct PortalIndex {
@@ -570,6 +696,37 @@ int32_t box_portal_sector_owned(
     const box_portal_index_t *index,
     ecs_entity_t e,
     const float *p);
+
+/** Find the sector an entity is in, such as an interactor or a listener: the one it or an ancestor
+ * carries or is owned by, the outdoors for an actor (PortalActor) without one, else the one that
+ * holds a point.
+ *
+ * @param world The world
+ * @param index The index
+ * @param scene Scene of the entity, 0 for the default scene
+ * @param e The entity
+ * @param p Its position, in world space
+ * @return Index of the sector, 0 for the outdoors, -1 when the scene has no sectors
+ */
+int32_t box_portal_sector_standing(
+    const ecs_world_t *world,
+    const box_portal_index_t *index,
+    ecs_entity_t scene,
+    ecs_entity_t e,
+    const float *p);
+
+/** Get the scope of what stands with an entity: the sector that owns it (box_sector_owner), for the
+ * queries of the spatial index (spatial/spatial.h).
+ *
+ * @param world The world
+ * @param scene Scene of the entity, 0 for the default scene
+ * @param e The entity
+ * @return The scope, that of no sector when the scene has none
+ */
+box_sector_scope_t box_portal_scope_of(
+    ecs_world_t *world,
+    ecs_entity_t scene,
+    ecs_entity_t e);
 
 /** Write the owner codes of the sectors and portals of a freshly built index: those of the
  * sectors again (box_sector_owners_index), then the pair code of each portal, the front's code for

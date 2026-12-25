@@ -261,7 +261,7 @@ static void box_sector_index_sectors(
     ecs_iter_t it = ecs_query_iter(world, index->sector_query);
     while (ecs_query_next(&it)) {
         const AreaVolume *volumes = ecs_field(&it, AreaVolume, 1);
-        bool apart = ecs_table_has_id(world, it.table, SectorApart);
+        bool apart = ecs_table_has_id(ecs_get_world(world), it.table, SectorApart);
         int32_t i, k;
 
         for (i = 0; i < it.count; i ++) {

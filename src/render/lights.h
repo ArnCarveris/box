@@ -154,6 +154,17 @@ typedef struct box_light_scene_t {
     box_light_atlas_t atlas; /**< The shadow atlas of the scene */
 } box_light_scene_t;
 
+/** A list of a scene without the lights of the sectors a place does not show, which light the
+ * captures of the probes of that place */
+typedef struct box_light_placed_t {
+    ecs_entity_t scene;     /**< Scene of the list (box_light_scene_t.scene) */
+    box_light_list_kind_t kind; /**< The list it was taken from */
+    uint32_t key;           /**< Key of the place (box_render_place_t.key) */
+    bool sun;               /**< It holds the directional lights of the list */
+    bool used;              /**< Captures asked for it since the last light extract */
+    box_light_list_t list;  /**< The lights */
+} box_light_placed_t;
+
 /** A view that point and spot lights of its scene are culled against */
 typedef struct box_light_cull_view_t {
     ecs_entity_t scene;     /**< Scene whose lights the view shades with */
@@ -179,6 +190,7 @@ typedef struct box_render_lights_t {
     box_render_transitions_t *transitions; /**< State of the transition extract, which lists
                                  *   the lights that transition, NULL without it */
     ecs_vec_t scenes;           /**< box_light_scene_t */
+    ecs_vec_t placed;           /**< box_light_placed_t, the lights of captures in sectors */
     ecs_map_t lookup;           /**< Scene root or apart sector plus one to the index of its
                                  *   scene plus one */
     box_render_handles_t buffers; /**< Light buffer handles */

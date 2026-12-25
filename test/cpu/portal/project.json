@@ -238,7 +238,9 @@
                     "coincident_sides",
                     "walker_stays_until_crossing",
                     "sector_at_tree",
-                    "codes_stay"
+                    "codes_stay",
+                    "place_holds_one_of_twins",
+                    "paths_through_portals"
                 ]
             },
             {

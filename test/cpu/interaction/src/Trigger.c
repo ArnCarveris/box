@@ -7,6 +7,7 @@
 #include <bake_test.h>
 #include "render.h"
 #include <box_render_null.h>
+#include <stdio.h>
 
 void Trigger_click(void) {
     ecs_world_t *world = ecs_init();
@@ -638,6 +639,109 @@ void Trigger_paused(void) {
     ecs_progress(world, 0);
     ecs_progress(world, 0);
     test_int(box_interaction_state(world, door), 1);
+
+    ecs_fini(world);
+}
+
+/** Create a world with rooms a and b that share one position, room c beside both, and hall and
+ * closet, which share one with a door between them. A bell that rings for who is within 4 units
+ * hangs in b, c and the closet, and one that no sector owns.
+ *
+ * @return The world
+ */
+static ecs_world_t* trigger_rooms(void)
+{
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    test_int(ecs_script_run(world, "rooms",
+        "using box.transform\n"
+        "using box.view\n"
+        "using box.portal\n"
+        "using box.interaction\n"
+        "template Bell {\n"
+        "  Interaction: {\n"
+        "    triggers: [\n"
+        "      {event: InteractionEnter, radius: 4, to: \"rings\"},\n"
+        "      {event: InteractionLeave, radius: 4, to: \"still\"}\n"
+        "    ],\n"
+        "    states: [{name: \"still\"}, {name: \"rings\"}]\n"
+        "  }\n"
+        "}\n"
+        "a { Sector; AreaVolume: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
+        "b { Sector; AreaVolume: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
+        "c { Sector; AreaVolume: {shape: [{5, 0}, {9, 0}, {9, 10}, {5, 10}], height: 3} }\n"
+        "hall { Sector; AreaVolume: {shape: [{50, 0}, {60, 0}, {60, 10}, {50, 10}], height: 3} }\n"
+        "closet { Sector; AreaVolume: {shape: [{52, 0}, {55, 0}, {55, 3}, {52, 3}], height: 3} }\n"
+        "door {\n"
+        "  Position: {53.5, 1, 3}\n"
+        "  Portal\n"
+        "  AreaRect: {size: {1, 2}, normal: {0, 0, 1}}\n"
+        "  PortalSides: {front: closet, back: hall}\n"
+        "}\n"
+        "in_b { Position: {3, 1, 5}; Bell; (InSector, b) }\n"
+        "in_c { Position: {6, 1, 5}; Bell; (InSector, c) }\n"
+        "in_closet { Position: {53.5, 1, 2}; Bell; (InSector, closet) }\n"
+        "in_none { Position: {3, 1, 6}; Bell }\n"
+        "player { Position: {4, 1, 5}; Interactor; (InSector, a) }\n", NULL), 0);
+
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+
+    return world;
+}
+
+/** Put the player into a room at a place and check which bells ring.
+ *
+ * @param world The world
+ * @param room Name of the room
+ * @param x X of the player
+ * @param rings Whether the bells of b, c, the closet and none ring
+ */
+static void trigger_rooms_expect(
+    ecs_world_t *world,
+    const char *room,
+    float x,
+    const bool *rings)
+{
+    const char *bells[] = { "in_b", "in_c", "in_closet", "in_none" };
+    ecs_entity_t player = ecs_lookup(world, "player");
+    int32_t i;
+
+    ecs_add_pair(world, player, InSector, ecs_lookup(world, room));
+    ecs_set(world, player, Position, {x, 1, 5});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+
+    for (i = 0; i < 4; i ++) {
+        int32_t state = box_interaction_state(world, ecs_lookup(world, bells[i]));
+        if ((state == 1) != rings[i]) {
+            printf("player in %s, bell %s: state %d\n", room, bells[i], state);
+        }
+
+        test_int(state, rings[i] ? 1 : 0);
+    }
+}
+
+void Trigger_range_in_place_of_sector(void) {
+    ecs_world_t *world = trigger_rooms();
+
+    /* The room beside is in range, the one at the same position is not */
+    trigger_rooms_expect(world, "a", 4, (bool[]){ false, true, false, true });
+
+    /* Through the door of the closet */
+    trigger_rooms_expect(world, "hall", 53.5f, (bool[]){ false, false, true, false });
+
+    ecs_fini(world);
+}
+
+void Trigger_range_follows_sector(void) {
+    ecs_world_t *world = trigger_rooms();
+
+    /* The player changes room where it stands */
+    trigger_rooms_expect(world, "a", 4, (bool[]){ false, true, false, true });
+    trigger_rooms_expect(world, "b", 4, (bool[]){ true, true, false, true });
+    trigger_rooms_expect(world, "a", 4, (bool[]){ false, true, false, true });
 
     ecs_fini(world);
 }

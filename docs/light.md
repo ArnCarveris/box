@@ -105,6 +105,8 @@ mirror { Position: {0, 1.5, -4}; Rotation: {1.5708, 0, 0}; Box: {2, 0.05, 3}
 - `PlanarReflection` replaces probe/environment specular on the shape's mesh (fades to probes
   above roughness 0.6). It does not reflect transmissive or Water shapes, fog volumes, 2D, text
   or effects; orthographic views and captures render none.
+- Where sectors share a position, mirrors, probes and the bake show one of them:
+  [sectors.md](sectors.md#mirrors-probes-and-baked-light).
 - `FogVolume` noise is in world space: moving the box does not drag the billows.
 - A `FogVolumeUnbounded` volume ignores `extent`, `edge_fade` and `edge_noise` and is never
   culled; with the density, falloff and base height (its position) of a `HeightFog` it gives

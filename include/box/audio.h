@@ -113,6 +113,9 @@ bool box_audio_play_note(
  * beyond max_distance of the listener does not start. Scripts call it as
  * box.audio.play_at(sound, position, volume).
  *
+ * In a scene with sectors it is in the sector that holds the position, that of the listener first
+ * where several do; box_audio_play_from plays in the sector of an entity.
+ *
  * @param world The world
  * @param sound The sound, an entity with AudioPcm, SoundFile or SynthSound
  * @param position World position of the play
@@ -123,6 +126,20 @@ bool box_audio_play_at(
     ecs_world_t *world,
     ecs_entity_t sound,
     const dvec3 position,
+    float volume);
+
+/** Play a sound once where an entity is, as box_audio_play_at does, in the sector of the entity.
+ *
+ * @param world The world
+ * @param sound The sound, an entity with AudioPcm, SoundFile or SynthSound
+ * @param source The entity it comes from
+ * @param volume Linear gain
+ * @return Whether the play was queued, false for a source without a world transform
+ */
+bool box_audio_play_from(
+    ecs_world_t *world,
+    ecs_entity_t sound,
+    ecs_entity_t source,
     float volume);
 
 /** Gain, pan and distance filter of a spatial source, as box.audio computes them, with the

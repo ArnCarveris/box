@@ -224,3 +224,162 @@ void PortalTopology_codes_stay(void) {
 
     ecs_fini(world);
 }
+
+/** Sectors a mirror or a probe may show together: twins, a closet in a hall, and two apart rooms */
+static const char *topology_places =
+    "using box.transform\n"
+    "using box.view\n"
+    "using box.portal\n"
+    "a { Sector; AreaVolume: {shape: [{0, 0}, {10, 0}, {10, 10}, {0, 10}], height: 3} }\n"
+    "b { Sector; AreaVolume: {shape: [{0, 0}, {10, 0}, {10, 10}, {0, 10}], height: 3} }\n"
+    "past_b { Sector; AreaVolume: {shape: [{0, 0}, {10, 0}, {10, 10}, {0, 10}], height: 3} }\n"
+    "beside { Sector; AreaVolume: {shape: [{10, 0}, {20, 0}, {20, 10}, {10, 10}], height: 3} }\n"
+    "hall { Sector; AreaVolume: {shape: [{30, 0}, {50, 0}, {50, 20}, {30, 20}], height: 3} }\n"
+    "closet { Sector; AreaVolume: {shape: [{30, 0}, {33, 0}, {33, 3}, {30, 3}], height: 3} }\n"
+    "ship { Sector; SectorApart\n"
+    "  AreaVolume: {shape: [{60, 0}, {70, 0}, {70, 10}, {60, 10}], height: 3} }\n"
+    "hold { Sector; SectorApart\n"
+    "  AreaVolume: {shape: [{70, 0}, {80, 0}, {80, 10}, {70, 10}], height: 3} }\n"
+    "twins { Position: {5, 1, 5}; Portal; AreaRect: {size: {2, 2}, normal: {1, 0, 0}} }\n"
+    "door { Position: {33, 1, 1.5}; Portal; AreaRect: {size: {2, 2}, normal: {1, 0, 0}} }\n"
+    "bulkhead { Position: {70, 1, 5}; Portal; AreaRect: {size: {2, 2}, normal: {1, 0, 0}} }\n";
+
+/** Give a portal of the places its sides.
+ *
+ * @param world The world
+ * @param portal Name of the portal
+ * @param front Name of the sector in front of it
+ * @param back Name of the sector behind it
+ */
+static void topology_places_join(
+    ecs_world_t *world,
+    const char *portal,
+    const char *front,
+    const char *back)
+{
+    ecs_set(world, ecs_lookup(world, portal), PortalSides, {
+        .front = ecs_lookup(world, front), .back = ecs_lookup(world, back)});
+}
+
+/** Check which sectors the place of a sector holds.
+ *
+ * @param world The world
+ * @param sector Name of the sector, NULL for the outdoors
+ * @param held Names of the sectors it holds, NULL terminated
+ */
+static void topology_places_hold(
+    ecs_world_t *world,
+    const char *sector,
+    const char **held)
+{
+    const box_portal_index_t *index = box_portal_index(world);
+    int32_t i, holds = 0, count = ecs_vec_count(&index->sector->sectors);
+    bool *flags = ecs_os_calloc_n(bool, count);
+    uint32_t key = box_portal_place(index, 0, sector ? portal_test_sector(world, sector) : 0,
+        flags);
+
+    for (i = 0; held[i]; i ++) {
+        test_assert(flags[portal_test_sector(world, held[i])]);
+    }
+
+    for (count --; count > 0; count --) {
+        holds += flags[count] ? 1 : 0;
+    }
+
+    test_int(holds, i);
+    test_assert(key != 0);
+    ecs_os_free(flags);
+}
+
+void PortalTopology_place_holds_one_of_twins(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "places", topology_places, NULL), 0);
+    topology_places_join(world, "twins", "a", "b");
+    topology_places_join(world, "door", "hall", "closet");
+    topology_places_join(world, "bulkhead", "ship", "hold");
+    ecs_progress(world, 0.1f);
+
+    // Of the three at one position each holds itself; the outdoors holds the first
+    const char *of_a[] = { "a", "beside", "hall", "closet", NULL };
+    const char *of_b[] = { "b", "beside", "hall", "closet", NULL };
+    const char *of_past[] = { "past_b", "beside", "hall", "closet", NULL };
+    topology_places_hold(world, NULL, of_a);
+    topology_places_hold(world, "a", of_a);
+    topology_places_hold(world, "b", of_b);
+    topology_places_hold(world, "past_b", of_past);
+
+    // The closet lies in the hall behind a door: both show from either
+    topology_places_hold(world, "hall", of_a);
+    topology_places_hold(world, "closet", of_a);
+
+    // Apart sectors hold what their portals lead to
+    const char *of_ship[] = { "ship", "hold", NULL };
+    topology_places_hold(world, "ship", of_ship);
+    topology_places_hold(world, "hold", of_ship);
+
+    ecs_fini(world);
+}
+
+/** Three rooms in a row and one alone, with the doors ab at x = 10 and bc at x = 20 between them */
+static const char *topology_row =
+    "using box.transform\n"
+    "using box.view\n"
+    "using box.portal\n"
+    "a { Sector; AreaVolume: {shape: [{0, 0}, {10, 0}, {10, 10}, {0, 10}], height: 3} }\n"
+    "b { Sector; AreaVolume: {shape: [{10, 0}, {20, 0}, {20, 10}, {10, 10}], height: 3} }\n"
+    "c { Sector; AreaVolume: {shape: [{20, 0}, {30, 0}, {30, 10}, {20, 10}], height: 3} }\n"
+    "alone { Sector; AreaVolume: {shape: [{0, 20}, {10, 20}, {10, 30}, {0, 30}], height: 3} }\n"
+    "ab {\n"
+    "  Position: {10, 1, 5}; Portal; AreaRect: {size: {2, 2}, normal: {1, 0, 0}}\n"
+    "  PortalCover: {open: 0.5}\n"
+    "}\n"
+    "bc { Position: {20, 1, 5}; Portal; AreaRect: {size: {2, 2}, normal: {1, 0, 0}} }\n";
+
+void PortalTopology_paths_through_portals(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "row", topology_row, NULL), 0);
+    ecs_progress(world, 0.1f);
+
+    const box_portal_index_t *index = box_portal_index(world);
+    const box_sector_index_t *sectors = index->sector;
+    int32_t a = box_sector_index_of(sectors, ecs_lookup(world, "a"));
+    int32_t b = box_sector_index_of(sectors, ecs_lookup(world, "b"));
+    int32_t c = box_sector_index_of(sectors, ecs_lookup(world, "c"));
+    int32_t alone = box_sector_index_of(sectors, ecs_lookup(world, "alone"));
+    box_portal_paths_t paths;
+    box_portal_heard_t path;
+    ecs_vec_init_t(NULL, &paths.steps, box_portal_step_t, 0);
+    box_portal_paths_find(index, 0, a, (vec3){ 2, 1, 5 }, &paths);
+
+    /* In its own room it comes from where it is */
+    test_bool(box_portal_paths_to(index, &paths, a, (vec3){ 2, 1, 8 }, &path), true);
+    test_flt(path.distance, 3);
+    test_flt(path.at[2], 8);
+    test_flt(path.open, 1);
+
+    /* Two rooms on, from the first door, as long as the way and as open as the most shut door */
+    test_bool(box_portal_paths_to(index, &paths, c, (vec3){ 20, 1, 9 }, &path), true);
+    test_flt(path.distance, 8 + 10 + 4);
+    test_flt(path.at[0], 10);
+    test_flt(path.at[2], 5);
+    test_flt(path.open, 0.5f);
+
+    /* No door leads to the room alone */
+    test_bool(box_portal_paths_to(index, &paths, alone, (vec3){ 5, 1, 25 }, &path), false);
+
+    /* In the opening it comes from where it is, half way there from half way */
+    box_portal_paths_find(index, 0, a, (vec3){ 10, 1, 5 }, &paths);
+    test_bool(box_portal_paths_to(index, &paths, b, (vec3){ 14, 1, 8 }, &path), true);
+    test_flt(path.distance, 5);
+    test_flt(path.at[0], 14);
+    test_flt(path.at[2], 8);
+    box_portal_paths_find(index, 0, a, (vec3){ 9, 1, 5 }, &paths);
+    test_bool(box_portal_paths_to(index, &paths, b, (vec3){ 14, 1, 5 }, &path), true);
+    test_flt(path.distance, 5);
+    test_assert(path.at[0] > 11.5f && path.at[0] < 12.5f);
+
+    ecs_vec_fini_t(NULL, &paths.steps, box_portal_step_t);
+    ecs_fini(world);
+}

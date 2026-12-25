@@ -23,10 +23,11 @@ fn view_ambient(dir: vec3f) -> vec3f {
     return ambient_sector(dir, scene);
 }
 
-// Whether the fragments sample the probe volume of the view.
+// Whether the fragment samples the probe volume of the view, which holds the light of the sectors
+// in the place of the outdoors.
 fn view_samples_volume() -> bool {
 #ifdef BOX_BAKED
-    return volume.size.w != 0u;
+    return volume.size.w != 0u && sector_shown(0.0);
 #else
     return false;
 #endif
@@ -449,7 +450,7 @@ fn reflections(world: vec3f, spec: vec3f, roughness: f32, cluster: u32, fallback
         for (var i = 0u; i < listed && left > REFLECTION_EPSILON; i++) {
             let p = reflection_probes[clusters[first + i]];
             let w = probe_fade(p, world) * left * f32(p.ready);
-            if (w > 0.0) {
+            if (w > 0.0 && sector_shown(p.axes[0].w)) {
                 sum += probe_radiance(p, world, spec, mip, fallback) * w;
                 left -= w;
             }
@@ -459,7 +460,9 @@ fn reflections(world: vec3f, spec: vec3f, roughness: f32, cluster: u32, fallback
     if (left > REFLECTION_EPSILON) {
         let last = view.reflection.x - 1u;
         var rest = fallback;
-        if (view.reflection.x > view.grid.w && reflection_probes[last].ready != 0u) {
+        if (view.reflection.x > view.grid.w && reflection_probes[last].ready != 0u &&
+            sector_shown(reflection_probes[last].axes[0].w))
+        {
             rest = scene_probe_radiance(reflection_probes[last], world, spec, mip, fallback);
         } else {
             rest = environment_specular(spec, roughness, fallback);
@@ -715,7 +718,7 @@ fn reflections_lobes(world: vec3f, spec: vec3f, roughness: f32, fallback: vec3f,
         for (var i = 0u; i < listed && left > REFLECTION_EPSILON; i++) {
             let p = reflection_probes[clusters[first + i]];
             let w = probe_fade(p, world) * left * f32(p.ready);
-            if (w > 0.0) {
+            if (w > 0.0 && sector_shown(p.axes[0].w)) {
                 sum += probe_radiance(p, world, spec, mip, fallback) * w;
                 if (coat) {
                     sum_coat += probe_radiance(p, world, spec_coat, mip_coat, coat_fallback) * w;
@@ -729,7 +732,9 @@ fn reflections_lobes(world: vec3f, spec: vec3f, roughness: f32, fallback: vec3f,
         let last = view.reflection.x - 1u;
         var rest = fallback;
         var rest_coat = coat_fallback;
-        if (view.reflection.x > view.grid.w && reflection_probes[last].ready != 0u) {
+        if (view.reflection.x > view.grid.w && reflection_probes[last].ready != 0u &&
+            sector_shown(reflection_probes[last].axes[0].w))
+        {
             rest = scene_probe_radiance(reflection_probes[last], world, spec, mip, fallback);
             if (coat) {
                 rest_coat = scene_probe_radiance(reflection_probes[last], world, spec_coat,

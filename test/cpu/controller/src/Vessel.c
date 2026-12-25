@@ -157,8 +157,9 @@ static ecs_entity_t vessel_take(
  * @param z Z of its middle
  * @param yaw Its turn about the vertical
  * @param size Its size
+ * @return The box
  */
-static void vessel_quay(
+static ecs_entity_t vessel_quay(
     ecs_world_t *world,
     float x,
     float z,
@@ -169,6 +170,8 @@ static void vessel_quay(
     ecs_set(world, quay, Position, { x, 0, z });
     ecs_set(world, quay, Rotation, { 0, yaw, 0 });
     ecs_set_ptr(world, quay, Box, &size);
+
+    return quay;
 }
 
 void Vessel_cruises_and_docks(void) {
@@ -644,6 +647,40 @@ void Vessel_hold_stays_dry(void) {
     test_int(vessel_status(world)->mode, VesselCruising);
     test_assert(vessel_status(world)->distance > 20);
     test_bool(ecs_get(world, swimmer, FirstPersonController)->swimming, true);
+
+    ecs_fini(world);
+}
+
+void Vessel_quay_of_other_sector_passes(void) {
+    // controllers/hull, controllers/vessel
+    /* Where a quay of a sector at the place of the vessel does not stop it, one that is outdoors
+     * as the vessel is does */
+    ecs_world_t *world = vessel_world();
+    int32_t i;
+
+    test_int(ecs_script_run(world, "sector",
+        "using box.view\n"
+        "using box.portal\n"
+        "other {\n"
+        "  Sector\n"
+        "  SectorApart\n"
+        "  AreaVolume: {shape: [{-90, -90}, {90, -90}, {90, 90}, {-90, 90}], height: 20}\n"
+        "}\n", NULL), 0);
+    ecs_entity_t quay = vessel_quay(world, 0, 25, 0, (Box){ 40, 3, 6 });
+    ecs_add_pair(world, quay, InSector, ecs_lookup(world, "other"));
+    vessel_quay(world, 0, 60, 0, (Box){ 40, 3, 6 });
+    vessel_take(world);
+
+    vessel_hold(world, KeyW, 3);
+    float front = 0;
+    for (i = 0; i < 600; i ++) {
+        ecs_progress(world, VESSEL_DT);
+        front = fmaxf(front, vessel_status(world)->z + 10);
+    }
+
+    test_assert(vessel_status(world)->bumps > 0);
+    test_assert(front > 55.0f);
+    test_assert(front < 57.0f + 0.5f);
 
     ecs_fini(world);
 }

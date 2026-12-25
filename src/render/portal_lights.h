@@ -257,6 +257,48 @@ void box_render_portal_lights_view(
     const ecs_vec_t *lights,
     const float *sun);
 
+/** Find the sector a mirror, a reflection probe or another thing that shows its surroundings is
+ * in: the one that owns it, else the one that holds it, as for a light.
+ *
+ * @param world The world
+ * @param scene Its scene
+ * @param e The entity, 0 for a point of the scene
+ * @param at World position
+ * @return Index of the sector, 0 for the outdoors, -1 when the scene has no sectors
+ */
+int32_t box_render_place_sector(
+    ecs_world_t *world,
+    ecs_entity_t scene,
+    ecs_entity_t e,
+    const float *at);
+
+/** Write the sectors that show from a sector into the flags of a packet (box_portal_place).
+ *
+ * @param world The world
+ * @param p The packet
+ * @param scene The scene
+ * @param sector Index of the sector, -1 for none
+ * @param out Receives the place, without flags when it shows every sector
+ */
+void box_render_place(
+    ecs_world_t *world,
+    box_render_packet_t *p,
+    ecs_entity_t scene,
+    int32_t sector,
+    box_render_place_t *out);
+
+/** Check whether a place shows a sector.
+ *
+ * @param p The packet
+ * @param place The place
+ * @param sector Index of the sector, below 0 for none
+ * @return Whether it does, true for no sector
+ */
+bool box_render_place_shows(
+    const box_render_packet_t *p,
+    const box_render_place_t *place,
+    int32_t sector);
+
 #ifdef __cplusplus
 }
 #endif

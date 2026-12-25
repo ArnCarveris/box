@@ -296,6 +296,7 @@ typedef struct box_gpu_bake_pass_t {
     int32_t sector;                 /**< Index of the sector whose carried batches the faces
                                      *   draw (box_render_bake_batch_t.sector_index), -1 for
                                      *   every carried batch */
+    box_render_place_t place;       /**< The sectors the faces show */
 } box_gpu_bake_pass_t;
 
 /** The compute pipelines of the bake shader the captures use, in the set of box_gpu_bake_t */

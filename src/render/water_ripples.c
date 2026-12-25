@@ -17,6 +17,7 @@
 #include "packet_water.h"
 #include "water.h"
 #include "../geometry/mesh_cache.h"
+#include "portal_lights.h"
 #include <math.h>
 #include <stdlib.h>
 
@@ -45,6 +46,7 @@ static ECS_COMPONENT_DECLARE(RenderRippleMover);
 
 /** A RippleSource of this frame */
 typedef struct box_ripple_entry_t {
+    ecs_entity_t entity;    /**< The source */
     ecs_entity_t scene;     /**< Scene root of the source, 0 for the default scene */
     double from[3];         /**< Absolute world position at the start of the frame */
     double to[3];           /**< Absolute world position at the end of the frame */
@@ -294,6 +296,7 @@ static void box_ripples_sources(
 
             box_ripple_entry_t *e = ecs_vec_append_t(NULL, &l->entries, box_ripple_entry_t);
             ecs_os_memset_t(e, 0, box_ripple_entry_t);
+            e->entity = it.entities[i];
             e->scene = box_view_scene_field(&it, 2, i);
             for (k = 0; k < 3; k ++) {
                 e->to[k] = t->position[k];
@@ -475,14 +478,15 @@ static int box_ripples_candidate_compare(
     return result;
 }
 
-/** Append the rectangles of the Water shapes of the scene of a field with a WaterFlow that
- * overlap its window and lie within BOX_RENDER_RIPPLE_PLANE_TOLERANCE of the height of its
+/** Append the rectangles of the Water shapes with a WaterFlow that overlap the window of a field,
+ * are in the place of its sector and within BOX_RENDER_RIPPLE_PLANE_TOLERANCE of the height of its
  * Water, BOX_RENDER_RIPPLE_FLOWS at most, the nearest to the center of the window first.
  *
  * @param world The world
  * @param p The packet
  * @param l The state
  * @param rec The record of the field, whose rectangles are appended
+ * @param sector Sector of its Water, -1 without sectors
  * @param f The field
  */
 static void box_ripples_push_flows(
@@ -490,6 +494,7 @@ static void box_ripples_push_flows(
     box_render_packet_t *p,
     box_render_ripples_state_t *l,
     box_render_water_ripples_t *rec,
+    int32_t sector,
     const RenderRippleField *f)
 {
     const box_mesh_cache_t *cache = box_mesh_cache_of(world);
@@ -532,7 +537,8 @@ static void box_ripples_push_flows(
             if (!box_ripples_flow_rect(cache, shape, surface, t, &c, &y) ||
                 !(fabsf(y - rec->height) <= BOX_RENDER_RIPPLE_PLANE_TOLERANCE) ||
                 !box_ripples_flow_overlaps(&c, corner[0] + half, corner[1] + half, half,
-                    &c.distance))
+                    &c.distance) ||
+                !box_portal_place_admits(world, rec->scene, sector, it.entities[i]))
             {
                 continue;
             }
@@ -572,20 +578,24 @@ static void box_ripples_push_flows(
     rec->flow_count = count;
 }
 
-/** Append the RippleSource entities of the scene of a field that overlap its window and move
- * relative to the local flow of its water (box_render_ripples_flow_at at their position at the
- * end of the frame), with a strength or foam.
+/** Append the RippleSource entities of the scene of a field that overlap its window, are in the
+ * place of the sector of its Water and move relative to the local flow of its water
+ * (box_render_ripples_flow_at at their position at the end of the frame), with a strength or foam.
  *
+ * @param world The world
  * @param p The packet
  * @param l The state
  * @param rec The record of the field, whose sources are appended
+ * @param sector Sector of its Water, -1 without sectors
  * @param from_frame Water frame offset at the start of the frame
  * @param f The field
  */
 static void box_ripples_push_sources(
+    ecs_world_t *world,
     box_render_packet_t *p,
     const box_render_ripples_state_t *l,
     box_render_water_ripples_t *rec,
+    int32_t sector,
     const double *from_frame,
     const RenderRippleField *f)
 {
@@ -623,7 +633,9 @@ static void box_ripples_push_sources(
             BOX_RENDER_RIPPLE_STEP);
         s.foam = (float)((double)e->foam * BOX_RENDER_RIPPLE_FOAM_PUSH * speed *
             BOX_RENDER_RIPPLE_STEP);
-        if (!box_ripples_overlaps(&s, (int32_t)rec->resolution)) {
+        if (!box_ripples_overlaps(&s, (int32_t)rec->resolution) ||
+            !box_portal_place_admits(world, rec->scene, sector, e->entity))
+        {
             continue;
         }
 
@@ -804,9 +816,15 @@ static void box_ripples_field(
         rec->velocity[1] = flow->velocity[1];
     }
 
-    box_ripples_push_flows(world, p, l, rec, f);
+    vec3 at = { 0, 0, 0 };
+    for (k = 0; k < 3 && t; k ++) {
+        at[k] = (float)t->position[k];
+    }
+
+    int32_t sector = box_render_place_sector(world, scene, water, at);
+    box_ripples_push_flows(world, p, l, rec, sector, f);
     if (steps) {
-        box_ripples_push_sources(p, l, rec, from_frame, f);
+        box_ripples_push_sources(world, p, l, rec, sector, from_frame, f);
         box_ripples_push_impulses(p, l, queue, taken, rec, f);
     }
 }

@@ -11,6 +11,7 @@
 #include <float.h>
 #include <math.h>
 #include "spatial.h"
+#include "portal.h"
 
 /** Order entity ids ascending.
  *
@@ -3225,7 +3226,7 @@ void Spatial_overlap_shapes(void) {
 
     ecs_vec_t out;
     ecs_vec_init_t(NULL, &out, box_spatial_shape_t, 0);
-    test_int(box_spatial_overlap_shapes(world, 0, (vec3){-2, -2, -2}, (vec3){12, 2, 2}, &out),
+    test_int(box_spatial_overlap_shapes(world, 0, (vec3){-2, -2, -2}, (vec3){12, 2, 2}, NULL, &out),
         3);
     bool seen[3] = {false, false, false};
     int32_t i;
@@ -3252,7 +3253,7 @@ void Spatial_overlap_shapes(void) {
     test_assert(seen[0] && seen[1] && seen[2]);
 
     ecs_vec_clear(&out);
-    test_int(box_spatial_overlap_shapes(world, 0, (vec3){-2, -2, 18}, (vec3){2, 2, 22}, &out),
+    test_int(box_spatial_overlap_shapes(world, 0, (vec3){-2, -2, 18}, (vec3){2, 2, 22}, NULL, &out),
         1);
     test_uint(ecs_vec_get_t(&out, box_spatial_shape_t, 0)->entity, can);
     test_int(ecs_vec_get_t(&out, box_spatial_shape_t, 0)->solid, BoxSpatialSolidCylinder);
@@ -3266,6 +3267,75 @@ void Spatial_overlap_shapes(void) {
     test_assert(!box_spatial_shape_of(world, bare, &shape));
 
     ecs_vec_fini_t(NULL, &out, box_spatial_shape_t);
+    ecs_fini(world);
+}
+
+/** Test that queries with the scope of an entity find one shape, the one it stands with.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param shape The shape
+ */
+static void sector_finds(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    ecs_entity_t shape)
+{
+    box_spatial_ray_t ray = {
+        .origin = {-10, 1, 5}, .dir = {1, 0, 0}, .shapes = true,
+        .sector = box_portal_scope_of(world, 0, e)
+    };
+    box_spatial_hit_t hit = {0};
+    ecs_vec_t out;
+
+    test_assert(ray.sector.index != NULL);
+    test_assert(box_spatial_ray(world, &ray, &hit));
+    test_uint(hit.entity, shape);
+
+    ecs_vec_init_t(NULL, &out, box_spatial_hit_t, 0);
+    test_int(box_spatial_ray_all(world, &ray, &out), 1);
+    ecs_vec_fini_t(NULL, &out, box_spatial_hit_t);
+
+    ecs_vec_init_t(NULL, &out, box_spatial_shape_t, 0);
+    test_int(box_spatial_overlap_shapes(world, 0, (vec3){-9, 0, 0}, (vec3){9, 3, 10},
+        &ray.sector, &out), 1);
+    test_uint(ecs_vec_get_t(&out, box_spatial_shape_t, 0)->entity, shape);
+    ecs_vec_fini_t(NULL, &out, box_spatial_shape_t);
+}
+
+void Spatial_sector_only(void) {
+    // spatial/query
+    /* Two rooms at one position, a mover with a shape of each, and a shape outdoors: a query with
+     * the scope of one finds only its own, one without finds all */
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "rooms",
+        "using box.transform\n"
+        "using box.geometry\n"
+        "using box.view\n"
+        "twin {\n"
+        "  a { Sector; AreaVolume: {shape: [{-9, 0}, {9, 0}, {9, 10}, {-9, 10}], height: 3} }\n"
+        "  b { Sector; AreaVolume: {shape: [{-9, 0}, {9, 0}, {9, 10}, {-9, 10}], height: 3} }\n"
+        "}\n"
+        "crate { Position: {-4, 1, 5}; Box: {1, 1, 1}; (InSector, twin.a) }\n"
+        "rock { Position: {0, 1, 5}; Box: {1, 1, 1} }\n"
+        "cart {\n"
+        "  Position: {4, 1, 5}\n"
+        "  DynamicTransform\n"
+        "  load { Position: {0, 0, 0}; Box: {1, 1, 1}; (InSector, twin.b) }\n"
+        "}\n", NULL), 0);
+    ecs_progress(world, 0.1f);
+
+    sector_finds(world, ecs_lookup(world, "crate"), ecs_lookup(world, "crate"));
+    sector_finds(world, ecs_lookup(world, "rock"), ecs_lookup(world, "rock"));
+    sector_finds(world, ecs_lookup(world, "cart.load"), ecs_lookup(world, "cart.load"));
+
+    box_spatial_ray_t ray = { .origin = {-10, 1, 5}, .dir = {1, 0, 0}, .shapes = true };
+    ecs_vec_t out;
+    ecs_vec_init_t(NULL, &out, box_spatial_hit_t, 0);
+    test_int(box_spatial_ray_all(world, &ray, &out), 3);
+    ecs_vec_fini_t(NULL, &out, box_spatial_hit_t);
+
     ecs_fini(world);
 }
 
@@ -3303,7 +3373,7 @@ void Spatial_shape_owner(void) {
 
     ecs_vec_t out;
     ecs_vec_init_t(NULL, &out, box_spatial_shape_t, 0);
-    test_int(box_spatial_overlap_shapes(world, 0, (vec3){8, -2, -2}, (vec3){12, 2, 2}, &out),
+    test_int(box_spatial_overlap_shapes(world, 0, (vec3){8, -2, -2}, (vec3){12, 2, 2}, NULL, &out),
         1);
     test_uint(ecs_vec_get_t(&out, box_spatial_shape_t, 0)->owner, rider);
     ecs_vec_fini_t(NULL, &out, box_spatial_shape_t);

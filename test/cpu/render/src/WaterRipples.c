@@ -1061,3 +1061,59 @@ void WaterRipples_source_relative_to_local_flow(void) {
     ecs_fini(world);
     box_render_null_free(null);
 }
+
+void WaterRipples_only_own_place(void) {
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_entity_t pond = pond_new(world);
+    int32_t i;
+
+    /* Rooms a and b share one position, c is beside both */
+    test_int(ecs_script_run(world, "rooms",
+        "using box.view\n"
+        "using box.portal\n"
+        "a { Sector; AreaVolume: {shape: [{-8, -8}, {8, -8}, {8, 8}, {-8, 8}], height: 3} }\n"
+        "b { Sector; AreaVolume: {shape: [{-8, -8}, {8, -8}, {8, 8}, {-8, 8}], height: 3} }\n"
+        "c { Sector; AreaVolume: {shape: [{8, -8}, {15, -8}, {15, 8}, {8, 8}], height: 3} }\n",
+        NULL), 0);
+    ecs_add_pair(world, pond, InSector, ecs_lookup(world, "a"));
+
+    const char *rooms[] = { "a", "b", "c", NULL };
+    const float at[] = { 2, 4, 10, 6 };
+    ecs_entity_t sources[4], flows[4];
+    for (i = 0; i < 4; i ++) {
+        sources[i] = ecs_new(world);
+        ecs_set(world, sources[i], Position, {at[i], 0, 0});
+        ecs_set(world, sources[i], RippleSource, {.extents = {0.5f, 0.5f}, .strength = 1});
+        flows[i] = flow_water(world, at[i], 0, 4, 1, 1, 1, 0);
+        if (rooms[i]) {
+            ecs_entity_t room = ecs_lookup(world, rooms[i]);
+            ecs_add_pair(world, sources[i], InSector, room);
+            ecs_add_pair(world, flows[i], InSector, room);
+        }
+    }
+
+    for (i = 0; i < 4; i ++) {
+        frame_dt(world, 1.0f / 60);
+        for (int32_t k = 0; k < 4; k ++) {
+            ecs_set(world, sources[k], Position, {at[k], 0, (float)(i + 1) / 60});
+        }
+    }
+
+    /* The water of a feels what is in a, beside it and in no sector, and nothing in b */
+    const box_render_water_ripples_t *rec = field_of(null, pond);
+    test_assert(rec != NULL);
+    test_int(rec->source_count, 3);
+    test_int(rec->flow_count, 3);
+    for (i = 0; i < 3; i ++) {
+        float cell = rec->cell;
+        float source = rec->corner[0] + source_of(null, rec, i)->to[0] * cell;
+        float flow = rec->corner[0] + flow_of(null, rec, i)->center[0] * cell;
+        test_assert(fabsf(source - at[1]) > 1);
+        test_assert(fabsf(flow - at[1]) > 1);
+    }
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}

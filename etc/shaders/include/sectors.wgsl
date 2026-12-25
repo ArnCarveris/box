@@ -152,6 +152,21 @@ fn sector_outdoors() {
     fragment_record = u32(header.z);
 }
 
+// Whether the image of a reflection probe shows the sector of the fragment. Of the sectors that
+// share a position only one is in the place of the outdoors (box_portal_place): the probes that show
+// that place, code 0, light its sectors, any other only its own sector, code its index plus one.
+fn sector_shown(code: f32) -> bool {
+    if (fragment_sector < 0) {
+        return true;
+    }
+
+    if (code == 0.0) {
+        return sector_block[fragment_record + 3u].w == 0.0;
+    }
+
+    return i32(code) - 1 == fragment_sector;
+}
+
 // Whether the fragment is in a sector with an ambient of its own, which stands in for the sky.
 fn sector_enclosed() -> bool {
     return fragment_sector >= 0 && sector_block[fragment_record].x >= 0.0;

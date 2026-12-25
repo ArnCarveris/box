@@ -317,8 +317,8 @@ shine through without shadows.
   and all it sees through warps share 64 stencil regions; a warp that gets none is left out.
 - An orthographic view does not look through warps, nor does one without `CullSettings.portals`.
 - Light passes one warp, not two in a row, and a lamp shines through four warps at most. It lights
-  surfaces only: fog, particles and grass get none of it. Ambient, baked and bounced light do not
-  pass.
+  surfaces, lit particles and `FogVolume`s, but not grass or the fog of a sector. Ambient, baked and
+  bounced light do not pass, nor does sound.
 - Light cookies and the shadows of clouds do not pass with the sun, and what stands more than 200
   units before the opening casts no shadow of it through the warp.
 - A lamp within 2 cm of the plane of the opening shines through it without shadows.
@@ -332,5 +332,8 @@ shine through without shadows.
 - `LightSettings.scene` on a sector lights the whole view from that scene, so point and spot lights in
   the sector, which are in the scene around it, light nothing there. The settings go with the sector
   of the eye: a sector seen from it through a plain portal is lit by them too.
+- Mirrors, reflection probes and baked light do not look through warps, and where sectors share a
+  position they show one of them ([sectors.md](sectors.md#mirrors-probes-and-baked-light)). A room
+  joined to two sectors at one position shows the nearer one, or the first.
 - A `StarField` or a `PlanetAtmosphere` of the scene shows over an apart sector, whatever its
   `LightSettings`.

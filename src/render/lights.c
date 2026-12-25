@@ -957,6 +957,29 @@ void box_lights_release(
     }
 }
 
+/** Release the lists of the captures in sectors that no capture asked for since the last extract.
+ *
+ * @param l The state
+ * @param p The packet, receives the destroy of their light buffers
+ */
+static void box_lights_placed_sweep(
+    box_render_lights_t *l,
+    box_render_packet_t *p)
+{
+    int32_t i;
+    for (i = ecs_vec_count(&l->placed) - 1; i >= 0; i --) {
+        box_light_placed_t *e = ecs_vec_get_t(&l->placed, box_light_placed_t, i);
+        if (e->used) {
+            e->used = false;
+            continue;
+        }
+
+        box_lights_release(l, &e->list, p);
+        box_lights_list_fini(&e->list);
+        ecs_vec_remove_t(&l->placed, box_light_placed_t, i);
+    }
+}
+
 /** Remove the entry of a scene, moving the last entry into its place.
  *
  * @param l The state
@@ -987,8 +1010,8 @@ static void box_lights_remove(
     ecs_vec_remove_last(&l->scenes);
 }
 
-/** Write the sector of every point and spot light the views of a portal-room scene are lit
- * with into the light.
+/** Write the sector of every point and spot light the views and the captures of a portal-room
+ * scene are lit with into the light.
  *
  * @param world The world
  * @param l The state
@@ -997,11 +1020,13 @@ static void box_lights_tag(
     const ecs_world_t *world,
     box_render_lights_t *l)
 {
-    int32_t i;
+    int32_t i, k;
     for (i = 0; i < ecs_vec_count(&l->scenes); i ++) {
         box_light_scene_t *s = ecs_vec_get_t(&l->scenes, box_light_scene_t, i);
-        box_render_portal_lights_tag(world, l->portals, s->scene,
-            &s->lists[BOX_LIGHTS_VIEW].lights, &s->lists[BOX_LIGHTS_VIEW].entities);
+        for (k = 0; k < BOX_LIGHTS_LISTS; k ++) {
+            box_render_portal_lights_tag(world, l->portals, s->scene, &s->lists[k].lights,
+                &s->lists[k].entities);
+        }
     }
 }
 
@@ -1285,6 +1310,12 @@ static void box_lights_reset_backend(
         ecs_vec_clear(&s->atlas.known);
     }
 
+    for (i = 0; i < ecs_vec_count(&l->placed); i ++) {
+        box_light_list_t *list = &ecs_vec_get_t(&l->placed, box_light_placed_t, i)->list;
+        list->capacity = 0;
+        ecs_vec_clear(&list->sent);
+    }
+
     l->default_sent = false;
 }
 
@@ -1306,6 +1337,7 @@ static void BoxRenderExtractLights(
     ecs_os_memset_t(&l->stats, 0, box_render_lights_stats_t);
     box_dvec3_copy(p->origin, l->origin);
     box_lights_reset(l);
+    box_lights_placed_sweep(l, p);
     box_lights_collect_bakes(world, l);
     box_lights_collect_atmospheres(world, l);
     box_lights_collect_times(world, l);
@@ -1350,6 +1382,11 @@ static void box_lights_free(
         box_lights_atlas_fini(s);
     }
 
+    for (i = 0; i < ecs_vec_count(&l->placed); i ++) {
+        box_lights_list_fini(&ecs_vec_get_t(&l->placed, box_light_placed_t, i)->list);
+    }
+
+    ecs_vec_fini_t(NULL, &l->placed, box_light_placed_t);
     ecs_vec_fini_t(NULL, &l->scenes, box_light_scene_t);
     box_render_handles_fini(&l->buffers);
     box_render_handles_fini(&l->atlas_handles);
@@ -1439,6 +1476,7 @@ void box_render_lights_init(
     box_render_lights_t *l = ecs_os_calloc_t(box_render_lights_t);
     box_lights_table_init();
     ecs_vec_init_t(NULL, &l->scenes, box_light_scene_t, 0);
+    ecs_vec_init_t(NULL, &l->placed, box_light_placed_t, 0);
     box_render_handles_init(&l->buffers, BOX_LIGHTS_DEFAULT_BUFFER + 1);
     box_render_handles_init(&l->atlas_handles, BOX_RENDER_BUFFER_SHADOW_FIRST);
     ecs_vec_init_t(NULL, &l->requests, box_render_shadow_request_t, 0);
@@ -1691,6 +1729,140 @@ void box_bake_scene_lights(
         out->baked = baked->buffer;
         out->baked_count = (uint32_t)ecs_vec_count(&baked->lights);
         out->baked_directional = baked->directional;
+    }
+
+done:
+    return;
+}
+
+/** Get a list of a scene without the lights of the sectors a place does not show, sent once per
+ * frame.
+ *
+ * @param l The state
+ * @param p The packet
+ * @param s The scene
+ * @param kind The list
+ * @param place The place
+ * @param sun Whether it holds the directional lights
+ * @return The list, valid until the next call
+ */
+static const box_light_list_t* box_lights_placed(
+    box_render_lights_t *l,
+    box_render_packet_t *p,
+    const box_light_scene_t *s,
+    box_light_list_kind_t kind,
+    const box_render_place_t *place,
+    bool sun)
+{
+    const box_light_list_t *from = &s->lists[kind];
+    box_light_placed_t *e = NULL;
+    int32_t i;
+    for (i = 0; i < ecs_vec_count(&l->placed) && !e; i ++) {
+        box_light_placed_t *at = ecs_vec_get_t(&l->placed, box_light_placed_t, i);
+        e = at->scene == s->scene && at->kind == kind && at->key == place->key && at->sun == sun
+            ? at
+            : NULL;
+    }
+
+    if (!e) {
+        e = ecs_vec_append_t(NULL, &l->placed, box_light_placed_t);
+        *e = (box_light_placed_t){ .scene = s->scene, .kind = kind, .key = place->key, .sun = sun };
+        box_lights_list_init(&e->list);
+    }
+
+    if (e->used) {
+        goto done;
+    }
+
+    e->used = true;
+    box_lights_list_clear(&e->list);
+    for (i = 0; i < box_lights_counted(from); i ++) {
+        const box_render_light_t *light = ecs_vec_get_t(&from->lights, box_render_light_t, i);
+        if (light->range > 0
+            ? box_render_place_shows(p, place, (int32_t)light->sector - 1)
+            : sun)
+        {
+            box_lights_append(&e->list, *ecs_vec_get_t(&from->entities, ecs_entity_t, i),
+                (LightBakeMode)*ecs_vec_get_t(&from->modes, uint8_t, i), light);
+        }
+    }
+
+    box_lights_send_list(l, &e->list, p);
+done:
+    return &e->list;
+}
+
+void box_bake_place_lights(
+    const void *state,
+    box_render_packet_t *p,
+    ecs_entity_t scene,
+    const box_render_place_t *place,
+    box_bake_lights_t *out)
+{
+    box_render_lights_t *l = ECS_CONST_CAST(box_render_lights_t*, state);
+    int32_t index = l && place->key ? box_lights_find(l, scene) : -1;
+    const box_light_scene_t *s = index != -1
+        ? ecs_vec_get_t(&l->scenes, box_light_scene_t, index)
+        : NULL;
+    const box_light_list_t *list;
+    if (!s || !s->baking || !s->has_lights) {
+        goto done;
+    }
+
+    list = box_lights_placed(l, p, s, s->split ? BOX_LIGHTS_CAPTURE : BOX_LIGHTS_VIEW, place, true);
+    box_lights_list_view(list, &out->first);
+    out->count = ecs_vec_count(&list->lights);
+    out->lights = ecs_vec_first(&list->lights);
+    out->entities = ecs_vec_first(&list->entities);
+    out->modes = ecs_vec_first(&list->modes);
+    if (s->split) {
+        list = box_lights_placed(l, p, s, BOX_LIGHTS_MIXED, place, true);
+        box_lights_list_view(list, &out->later);
+        list = box_lights_placed(l, p, s, BOX_LIGHTS_BAKED, place, true);
+        out->baked = list->buffer;
+        out->baked_count = (uint32_t)ecs_vec_count(&list->lights);
+        out->baked_directional = list->directional;
+    } else {
+        box_lights_list_view(list, &out->later);
+    }
+
+done:
+    return;
+}
+
+void box_bake_place_view_lights(
+    const ecs_world_t *world,
+    const void *state,
+    box_render_packet_t *p,
+    ecs_entity_t scene,
+    ecs_entity_t sector,
+    const box_render_place_t *place,
+    box_render_view_lights_t *out)
+{
+    box_render_lights_t *l = ECS_CONST_CAST(box_render_lights_t*, state);
+    bool apart = sector && ecs_has_id(world, sector, SectorApart), sun = true;
+    int32_t index = l && apart ? box_lights_find(l, sector) : -1;
+    const box_light_scene_t *s = index != -1
+        ? ecs_vec_get_t(&l->scenes, box_light_scene_t, index)
+        : NULL;
+    if (!l || !place->key) {
+        goto done;
+    }
+
+    if (!s || !s->has_lights) {
+        const SectorLight *light = apart ? ecs_get(world, sector, SectorLight) : NULL;
+        sun = !apart || (light && light->sun > 0);
+        index = box_lights_find(l, scene);
+        s = index != -1 ? ecs_vec_get_t(&l->scenes, box_light_scene_t, index) : NULL;
+    }
+
+    if (s && s->has_lights) {
+        box_lights_list_view(box_lights_placed(l, p, s, BOX_LIGHTS_VIEW, place, sun), out);
+    } else if (!sun) {
+        out->directional = 0;
+        out->count = 0;
+        glm_vec3_zero(out->sun);
+        glm_vec3_zero(out->sun_color);
     }
 
 done:

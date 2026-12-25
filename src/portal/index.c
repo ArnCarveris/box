@@ -57,6 +57,8 @@ static void box_portal_index_release(
         ecs_map_fini(&index->frames);
         ecs_map_fini(&index->seen);
         ecs_vec_fini_t(NULL, &index->sector_links, box_portal_links_t);
+        ecs_vec_fini_t(NULL, &index->shared, box_portal_shared_t);
+        ecs_vec_fini_t(NULL, &index->placed, bool);
         box_portal_freeze_fini(index);
         ecs_os_free(index);
         ecs_os_free(ref);
@@ -244,8 +246,8 @@ static void box_portal_index_portals(
         const PortalSides *sides = ecs_field(&it, PortalSides, 2);
         const PortalLink *links = ecs_field(&it, PortalLink, 3);
         const PortalCover *covers = ecs_field(&it, PortalCover, 4);
-        bool pass_through = ecs_table_has_id(world, it.table, PortalPassThrough);
-        bool sky_only = ecs_table_has_id(world, it.table, PortalSkyOnly);
+        bool pass_through = ecs_table_has_id(ecs_get_world(world), it.table, PortalPassThrough);
+        bool sky_only = ecs_table_has_id(ecs_get_world(world), it.table, PortalSkyOnly);
         int32_t i, k;
 
         for (i = 0; i < it.count; i ++) {
@@ -403,7 +405,7 @@ static void box_portal_index_occluders(
 
     while (ecs_query_next(&it)) {
         const AreaRect *rects = ecs_field(&it, AreaRect, 1);
-        bool face_viewer = ecs_table_has_id(world, it.table, OccluderFaceViewer);
+        bool face_viewer = ecs_table_has_id(ecs_get_world(world), it.table, OccluderFaceViewer);
         int32_t i;
 
         for (i = 0; i < it.count; i ++) {
@@ -456,6 +458,7 @@ static void box_portal_index_build(
     box_portal_index_portals(world, index);
     box_portal_index_pair(world, index);
     box_portal_index_links(index);
+    box_portal_places_index(index);
     box_portal_index_warps(world, index);
     box_portal_index_occluders(world, index);
     box_portal_movers_rest(index);
@@ -793,6 +796,8 @@ void box_portal_index_import(
     ecs_map_init(&index->frozen, NULL);
     ecs_map_init(&index->seen, NULL);
     ecs_vec_init_t(NULL, &index->sector_links, box_portal_links_t, 0);
+    ecs_vec_init_t(NULL, &index->shared, box_portal_shared_t, 0);
+    ecs_vec_init_t(NULL, &index->placed, bool, 0);
     index->dirty = true;
     ref->index = index;
 

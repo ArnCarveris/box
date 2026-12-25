@@ -60,6 +60,33 @@ int32_t box_portal_sector_owned(
     return result;
 }
 
+int32_t box_portal_sector_standing(
+    const ecs_world_t *world,
+    const box_portal_index_t *index,
+    ecs_entity_t scene,
+    ecs_entity_t e,
+    const float *p)
+{
+    int32_t result = -1;
+
+    if (!box_sector_index_has(index->sector, scene)) {
+        goto done;
+    }
+
+    result = box_portal_sector_owned(world, index, e, p);
+
+    if (result < 0) {
+        result = box_sector_carried(world, index->sector, e);
+    }
+
+    if (result < 0) {
+        result = box_sector_index_at(index->sector, scene, p);
+    }
+
+done:
+    return result;
+}
+
 void box_portal_owners_index(
     box_portal_index_t *index)
 {
@@ -84,4 +111,20 @@ void box_portal_owners_index(
     for (i = 0; i < count; i ++) {
         box_sector_owner_set(index->sector, portals[i].entity, (uint32_t)(portals[i].front + 1));
     }
+}
+
+box_sector_scope_t box_portal_scope_of(
+    ecs_world_t *world,
+    ecs_entity_t scene,
+    ecs_entity_t e)
+{
+    const box_portal_index_t *index = box_portal_index(world);
+    box_sector_scope_t result = {0};
+
+    if (index && box_sector_index_has(index->sector, scene)) {
+        result.index = index->sector;
+        result.sector = box_sector_index_of(index->sector, box_sector_owner(world, e));
+    }
+
+    return result;
 }

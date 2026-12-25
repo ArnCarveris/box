@@ -105,6 +105,8 @@ struct Emitter {
     gradient_max: vec4u,
     // Rows of the curves of the ParticleMotion, read only while gradient_max.y is 1
     motion: MotionRows,
+    // x: SAMPLED_* of the terrain of the pool, y: owner code of the pool, whose sector lights its
+    // particles (sector_fragment)
     sampled: vec4u,
     origin: vec4i,
     // The transform of the emitter in the space of model, the identity but for a pool that

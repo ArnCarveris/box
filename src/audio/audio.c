@@ -411,6 +411,26 @@ done:
     return result;
 }
 
+bool box_audio_play_from(
+    ecs_world_t *world,
+    ecs_entity_t sound,
+    ecs_entity_t source,
+    float volume)
+{
+    box_audio_module_t *state = box_audio_module_get(world);
+    WorldTransform buf;
+    const WorldTransform *wt = source && ecs_is_alive(world, source)
+        ? box_transform_world(world, source, &buf)
+        : NULL;
+    bool result = wt && box_audio_play_at(world, sound, wt->position, volume);
+
+    if (result) {
+        ecs_vec_last_t(&state->plays, box_audio_play_t)->source = source;
+    }
+
+    return result;
+}
+
 int box_audio_capture(
     ecs_world_t *world,
     float seconds,
@@ -698,6 +718,7 @@ static void box_audio_module_free(
     ecs_vec_fini_t(NULL, &state->releases, uint32_t);
     box_audio_music_fini(state);
     ecs_vec_fini_t(NULL, &state->moved, ecs_entity_t);
+    box_audio_sectors_fini(&state->sectors);
     box_audio_sample_fini(state);
     box_audio_sequencer_fini(state);
     box_audio_automation_fini(state);
@@ -1190,6 +1211,7 @@ void BoxAudioImport(
     ecs_vec_init_t(NULL, &state->stops, uint32_t, 0);
     ecs_vec_init_t(NULL, &state->releases, uint32_t, 0);
     ecs_vec_init_t(NULL, &state->moved, ecs_entity_t, 0);
+    box_audio_sectors_init(&state->sectors);
     box_audio_timeline_init(state);
     ECS_COMPONENT_DEFINE(world, AudioModuleState);
     box_state_hooks(world, AudioModuleState, box_audio_module_free);

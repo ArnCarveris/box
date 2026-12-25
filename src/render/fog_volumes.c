@@ -13,6 +13,7 @@
 #include "render.h"
 #include "packet_atmosphere.h"
 #include "atmosphere.h"
+#include "portal_lights.h"
 #include <math.h>
 #include <stdlib.h>
 
@@ -323,6 +324,7 @@ static void box_fog_collect(
     box_render_fog_t *l,
     const box_render_packet_t *p)
 {
+    const box_portal_index_t *index = box_portal_index(world);
     ecs_vec_clear(&l->fog_volumes);
     ecs_iter_t it = ecs_query_iter(world, l->query);
     while (ecs_query_next(&it)) {
@@ -338,6 +340,10 @@ static void box_fog_collect(
                 ? box_transform_spread_world(world, it.entities[i], &buf)
                 : &transforms[i];
             box_fog_record(&fogs[i], t, p->effect_time, p->origin, &f->record);
+            if (index) {
+                f->record.axes[0][3] = (float)box_sector_owner_code(index->sector,
+                    box_sector_owner(world, it.entities[i]));
+            }
         }
     }
 }
@@ -390,9 +396,9 @@ static bool box_fog_listed(
  * that may be in its frustum and the never culled FogVolumeUnbounded ones, back to front by the
  * distance of their centers from the camera, and its LightSettings.fog_distance.
  *
- * A view that sees more than BOX_RENDER_FOG_VOLUMES_MAX keeps the unbounded ones, then the
- * nearest, and warns once. Views without a view entity, unlit views and cameras without a depth
- * range get none.
+ * More than BOX_RENDER_FOG_VOLUMES_MAX keep the unbounded ones, then the nearest, with a warning.
+ * Unlit views and those without a view entity or a depth range get none, others only what is in the
+ * place of the sector of their eye (box_portal_place), as the grid holds one fog per position.
  *
  * The records go after those of the views before, with the noise offsets at the time of the
  * packet.
@@ -424,11 +430,16 @@ static void BoxRenderExtractFogVolumes(
         }
 
         const float *eye = box_render_view_cull_transform(v)[3];
+        box_render_place_t place;
+        box_render_place(world, p, v->scene, v->sector, &place);
+        const bool *held = place.count ? ecs_vec_get_t(&p->sunlit, bool, place.first) : NULL;
         ecs_vec_clear(&l->fog_order);
         for (j = 0; j < fog_count; j ++) {
             const box_fog_volume_t *f = &fogs[j];
             bool unbounded = f->record.shape == (uint32_t)FogVolumeUnbounded;
-            if (f->scene != v->scene || (!unbounded && !box_render_frustum_sees(&v->frustum,
+            bool shown = f->scene == v->scene && (!held ||
+                box_portal_owner_seen((uint32_t)f->record.axes[0][3], held, place.count));
+            if (!shown || (!unbounded && !box_render_frustum_sees(&v->frustum,
                 f->record.center, 0, f->record.axes, f->record.extent)))
             {
                 continue;

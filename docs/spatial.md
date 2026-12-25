@@ -48,6 +48,9 @@ design framing and bake change regions) and a declarative layout solver (`Fit`, 
   were compacted). Rays walk it nearest first through the mover's world transform, so a filter that
   shortens the reach skips the rest; each shape reached is still tested by its world bounds. Moving
   the mover costs the tree nothing. Smaller movers test their shapes one by one.
+- `box_spatial_ray_t.sector` and the `sector` of `box_spatial_overlap_shapes` keep a query to what
+  one sector owns ([sectors.md](sectors.md#respecting-isolation-in-a-new-system)). The other
+  queries answer with whole movers, which may hold shapes of several sectors, so they take none.
 - Movers, moved leaves and dynamic UI elements are placed lazily by the first query of a frame, or
   eagerly by `Update` when the previous frame queried. Picking queries every frame while a cursor
   is known.

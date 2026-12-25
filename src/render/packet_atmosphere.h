@@ -21,7 +21,9 @@
 typedef struct box_render_fog_volume_t {
     float center[3];        /**< World position of the entity */
     float density;          /**< FogVolume.density, at least 0 */
-    float axes[3][4];       /**< World direction of the local X, Y and Z of the box, w unused */
+    float axes[3][4];       /**< World direction of the local X, Y and Z of the box, w of the first
+                             *   the owner code of the volume (box_sector_owner_code), whose sector
+                             *   lights it, 0 else */
     float extent[3];        /**< FogVolume.extent, each at least 0 */
     float absorption;       /**< FogVolume.absorption, 0 to 1 */
     float color[3];         /**< Linear FogVolume.color */

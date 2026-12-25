@@ -9,6 +9,7 @@
 
 #include <box.h>
 #include "../animation/animation.h"
+#include "../portal/portal.h"
 
 /** Most triggers of one Interaction that keep a bit of InteractionStatus.inside */
 #define BOX_INTERACTION_RANGES (32)
@@ -31,6 +32,7 @@ typedef struct box_interactor_t {
     dvec3 position;        /**< World position */
     vec3 forward;          /**< Unit direction it looks in, -Z of its world transform */
     ecs_entity_t scene;    /**< Scene it is in */
+    int32_t sector;        /**< Sector it is in (box_portal_sector_standing), -1 without sectors */
 } box_interactor_t;
 
 /** Private state of the module */

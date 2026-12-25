@@ -91,6 +91,7 @@ static void box_interaction_collect(
     const ecs_world_t *world,
     box_interaction_ctx_t *ctx)
 {
+    const box_portal_index_t *index = box_portal_index(ECS_CONST_CAST(ecs_world_t*, world));
     ecs_iter_t it = ecs_query_iter(world, ctx->interactors);
     ecs_vec_clear(&ctx->near);
     while (ecs_query_next(&it)) {
@@ -103,6 +104,12 @@ static void box_interaction_collect(
             glm_vec3_negate_to(ECS_CONST_CAST(float*, wt[i].basis[2]), who->forward);
             glm_vec3_normalize(who->forward);
             who->scene = box_view_scene_of(world, it.entities[i]);
+            vec3 at = {
+                (float)who->position[0], (float)who->position[1], (float)who->position[2]
+            };
+            who->sector = index
+                ? box_portal_sector_standing(world, index, who->scene, it.entities[i], at)
+                : -1;
         }
     }
 }
@@ -176,7 +183,8 @@ static bool box_interaction_on_path(
 }
 
 /** Find the interactor nearest to an entity that meets a trigger: in its range, and looking at
- * the entity when the trigger asks for it.
+ * the entity when the trigger asks for it. The ray it looks along passes from sector to sector
+ * through their portals; without one the entity is in the place of the sector of the interactor.
  *
  * @param world The world
  * @param ctx The module state with the interactors of the frame
@@ -210,6 +218,8 @@ static bool box_interaction_reach(
             ok = box_pick_ray(world, who[i].scene, origin, who[i].forward,
                 trigger->radius > 0 ? trigger->radius : 0, who[i].entity, &hit) &&
                 box_interaction_on_path(world, e, hit.entity);
+        } else if (ok) {
+            ok = box_portal_place_admits(world, who[i].scene, who[i].sector, e);
         }
 
         if (ok && d < *distance) {
@@ -535,7 +545,7 @@ static void box_interaction_use(
 /** Check whether the interactors moved since the last range check.
  *
  * @param ctx The module state
- * @return Whether one moved, came or went
+ * @return Whether one moved, came or went, or changed sector
  */
 static bool box_interaction_moved(
     const box_interaction_ctx_t *ctx)
@@ -545,7 +555,8 @@ static bool box_interaction_moved(
     int32_t i, count = ecs_vec_count(&ctx->near);
     bool result = count != ecs_vec_count(&ctx->last);
     for (i = 0; i < count && !result; i ++) {
-        result = a[i].entity != b[i].entity || a[i].position[0] != b[i].position[0] ||
+        result = a[i].entity != b[i].entity || a[i].sector != b[i].sector ||
+            a[i].position[0] != b[i].position[0] ||
             a[i].position[1] != b[i].position[1] || a[i].position[2] != b[i].position[2];
     }
 

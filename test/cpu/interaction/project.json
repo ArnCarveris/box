@@ -62,7 +62,9 @@
                     "enter_extent",
                     "timer",
                     "timer_restore",
-                    "paused"
+                    "paused",
+                    "range_in_place_of_sector",
+                    "range_follows_sector"
                 ]
             }
         ]

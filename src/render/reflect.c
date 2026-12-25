@@ -16,6 +16,7 @@
 #include "lights.h"
 #include "packet_light.h"
 #include "packet_probe.h"
+#include "portal_lights.h"
 #include "stats.h"
 #include "../spatial/spatial.h"
 #include "../portal/portal.h"
@@ -698,6 +699,7 @@ static void box_reflect_list(
             &s->list, box_render_reflection_probe_t, i);
         const box_reflect_probe_t *probe = &probes[ranks[i].index];
         *out = probe->data;
+        out->axes[0][3] = probe->placed ? 0.0f : (float)(probe->sector + 1);
         box_reflect_relative(r, probe->data.center, out->center);
         box_reflect_relative(r, probe->data.capture, out->capture);
         out->slot = (uint32_t)probe->slot;
@@ -961,6 +963,41 @@ static void box_reflect_probes(
 
             probe->stamp = r->stamp;
         }
+    }
+}
+
+/** Find the sector every probe of a scene is in, queueing the probes whose captures show others
+ * than before.
+ *
+ * The scene probe is outdoors wherever it stands, as it lights every sector without another. A
+ * probe lights the sectors in the place of the outdoors only when it shows exactly that place.
+ *
+ * @param world The world
+ * @param p The packet
+ * @param s The scene
+ */
+static void box_reflect_sectors(
+    ecs_world_t *world,
+    box_render_packet_t *p,
+    box_reflect_scene_t *s)
+{
+    int32_t i, first = ecs_vec_count(&p->sunlit);
+    box_render_place_t outdoors, place;
+    box_render_place(world, p, s->base.scene, 0, &outdoors);
+    for (i = 0; i < ecs_vec_count(&s->probes); i ++) {
+        box_reflect_probe_t *probe = ecs_vec_get_t(&s->probes, box_reflect_probe_t, i);
+        int32_t was = probe->sector;
+        probe->sector = box_render_place_sector(world, s->base.scene, probe->entity,
+            probe->data.capture);
+        probe->sector = probe->entity ? probe->sector : glm_imin(probe->sector, 0);
+        box_render_place(world, p, s->base.scene, probe->sector, &place);
+        ecs_vec_set_count_t(NULL, &p->sunlit, bool, first);
+        probe->placed = probe->sector < 0 || place.key == outdoors.key;
+        if (place.key != probe->place || (place.key && probe->sector != was)) {
+            box_reflect_queue(probe);
+        }
+
+        probe->place = place.key;
     }
 }
 
@@ -1319,35 +1356,56 @@ static int box_reflect_capture_cmp(
     return result ? result : (ra->entity > rb->entity) - (ra->entity < rb->entity);
 }
 
-/** Add a batch of the captures of the probes of a scene that a mover carries or of those none
- * does, of the first ranks.
+/** Get the entity of a sector of the portal index.
+ *
+ * @param world The world
+ * @param sector Index of the sector, -1 for none
+ * @return The entity, 0 for the outdoors and for none
+ */
+static ecs_entity_t box_reflect_sector_entity(
+    ecs_world_t *world,
+    int32_t sector)
+{
+    return sector > 0
+        ? ecs_vec_get_t(&box_portal_index(world)->sector->sectors, box_sector_t, sector)->entity
+        : 0;
+}
+
+/** Add a batch of the captures of the probe of a rank and of those after it that show the same: a
+ * mover carries them or not alike, and what their sectors show is the same.
  *
  * Probes a mover carries look along their axes and are lit without the directional lights,
  * which do not move with them, over the sector grid the views sample.
  *
+ * @param world The world
  * @param r The state
  * @param p The packet
  * @param s The scene
  * @param ranks The ranks of the probes to capture, in capture order
+ * @param first The rank of the first probe, which is not in the packet yet
  * @param count Ranks
- * @param carried Whether the batch captures the probes a mover carries
  * @param packet Number of the packet, as RenderStatus.submitted after it
  */
 static void box_reflect_batch(
+    ecs_world_t *world,
     const box_render_reflect_t *r,
     box_render_packet_t *p,
     box_reflect_scene_t *s,
     const box_reflect_rank_t *ranks,
+    int32_t first,
     int32_t count,
-    bool carried,
     int32_t packet)
 {
     box_reflect_probe_t *probes = ecs_vec_first(&s->probes);
+    const box_reflect_probe_t *lead = &probes[ranks[first].index];
     box_render_reflect_batch_t *batch = NULL;
+    bool carried = lead->mover != 0;
     int32_t i, k;
-    for (i = 0; i < count; i ++) {
+    for (i = first; i < count; i ++) {
         box_reflect_probe_t *probe = &probes[ranks[i].index];
-        if ((probe->mover != 0) != carried) {
+        if ((i != first && probe->packet) || (probe->mover != 0) != carried ||
+            probe->place != lead->place || (lead->place && probe->sector != lead->sector))
+        {
             continue;
         }
 
@@ -1359,10 +1417,13 @@ static void box_reflect_batch(
             batch->ticket = s->ticket;
             batch->scene = s->base.scene;
             batch->size = s->resolution;
+            box_render_place(world, p, s->base.scene, lead->sector, &batch->place);
             batch->lights = s->base.view;
+            box_bake_place_view_lights(world, r->lights_state, p, s->base.scene,
+                box_reflect_sector_entity(world, lead->sector), &batch->place, &batch->lights);
             batch->lights.enabled = true;
             batch->lights.directional = carried ? 0u : batch->lights.directional;
-            batch->volume = carried ? s->sector_volume : s->volume;
+            batch->volume = carried ? s->sector_volume : lead->placed ? s->volume : 0;
             batch->volume_buffer = carried ? s->sector_volume_buffer : s->volume_buffer;
             batch->environment = s->base.env_handle;
             batch->carried = carried;
@@ -1393,8 +1454,9 @@ static void box_reflect_batch(
 
 /** Add the captures of the next resident probes of a scene that wait for one to the packet,
  * every one of them in a headless run: a batch of those no mover carries and one of those
- * movers carry.
+ * movers carry, each split by the sectors the probes show.
  *
+ * @param world The world
  * @param r The state
  * @param p The packet
  * @param s The scene
@@ -1402,6 +1464,7 @@ static void box_reflect_batch(
  * @param packet Number of the packet, as RenderStatus.submitted after it
  */
 static void box_reflect_schedule(
+    ecs_world_t *world,
     box_render_reflect_t *r,
     box_render_packet_t *p,
     box_reflect_scene_t *s,
@@ -1422,13 +1485,17 @@ static void box_reflect_schedule(
         : glm_min(n, box_probe_scene_budget(&r->scenes, &s->base, BOX_REFLECT_FRAME_MAX));
     if (count) {
         qsort(ranks, (size_t)n, sizeof(box_reflect_rank_t), box_reflect_capture_cmp);
-        box_reflect_batch(r, p, s, ranks, count, false, packet);
-        box_reflect_batch(r, p, s, ranks, count, true, packet);
+        for (i = 0; i < count; i ++) {
+            if (!probes[ranks[i].index].packet) {
+                box_reflect_batch(world, r, p, s, ranks, i, count, packet);
+            }
+        }
     }
 }
 
 /** Make the cubemap array of a scene hold its resident probes and capture the next ones.
  *
+ * @param world The world
  * @param r The state
  * @param p The packet
  * @param s The scene, with its slots assigned
@@ -1438,6 +1505,7 @@ static void box_reflect_schedule(
  * @param status The render status, NULL before the first packet
  */
 static void box_reflect_progress(
+    ecs_world_t *world,
     box_render_reflect_t *r,
     box_render_packet_t *p,
     box_reflect_scene_t *s,
@@ -1457,7 +1525,7 @@ static void box_reflect_progress(
 
     s->base.pending = progress && s->captured < s->resident;
     if (s->base.pending) {
-        box_reflect_schedule(r, p, s, headless, (status ? status->submitted : 0) + 1);
+        box_reflect_schedule(world, r, p, s, headless, (status ? status->submitted : 0) + 1);
         r->scenes.pending += s->base.settled ? 0 : s->resident - s->captured;
     }
 }
@@ -1535,9 +1603,10 @@ static void BoxRenderExtractReflect(
     for (i = 0; i < box_probe_scenes_count(&r->scenes); i ++) {
         box_reflect_scene_t *s = box_probe_scenes_get(&r->scenes, i);
         box_reflect_prune(world, r, s);
+        box_reflect_sectors(world, p, s);
         box_reflect_assign(r, s, capacity);
         box_reflect_invalidate(r, s);
-        box_reflect_progress(r, p, s, capacity, gpu, app && app->headless, status);
+        box_reflect_progress(world, r, p, s, capacity, gpu, app && app->headless, status);
         box_reflect_fade(s, it->delta_time);
         box_reflect_list(r, s);
         box_reflect_send(r, p, s);

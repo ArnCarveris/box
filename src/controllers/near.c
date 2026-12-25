@@ -16,26 +16,17 @@ int32_t box_controller_near(
     ecs_vec_t *out)
 {
     ecs_vec_t hits;
-    box_move_sector_t sector;
-    int32_t i, count, before = ecs_vec_count(out), kept = before;
-    ecs_vec_init_t(NULL, &hits, ecs_entity_t, 0);
+    box_sector_scope_t sector;
+    int32_t i, count;
+    ecs_vec_init_t(NULL, &hits, box_spatial_shape_t, 0);
     box_move_sector_find(world, body, &feet->x, &sector);
-    count = box_spatial_overlap_box(world, body->scene, min, max, &hits);
+    count = box_spatial_overlap_shapes(world, body->scene, min, max, &sector, &hits);
     for (i = 0; i < count; i ++) {
-        ecs_entity_t e = *ecs_vec_get_t(&hits, ecs_entity_t, i);
-        box_spatial_expand_box(world, e, min, max, out);
+        *ecs_vec_append_t(NULL, out, ecs_entity_t) =
+            ecs_vec_get_t(&hits, box_spatial_shape_t, i)->entity;
     }
 
-    for (i = before; i < ecs_vec_count(out); i ++) {
-        ecs_entity_t e = *ecs_vec_get_t(out, ecs_entity_t, i);
+    ecs_vec_fini_t(NULL, &hits, box_spatial_shape_t);
 
-        if (!sector.index || box_move_sector_admits(world, &sector, e)) {
-            *ecs_vec_get_t(out, ecs_entity_t, kept ++) = e;
-        }
-    }
-
-    ecs_vec_set_count_t(NULL, out, ecs_entity_t, kept);
-    ecs_vec_fini_t(NULL, &hits, ecs_entity_t);
-
-    return ecs_vec_count(out) - before;
+    return count;
 }

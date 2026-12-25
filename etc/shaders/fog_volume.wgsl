@@ -4,13 +4,13 @@
 // - inject, one thread per cell, sums the density of every volume at a point of the cell, the
 //   share of the cell its box covers taken at BOX_FROXEL_SAMPLES points along the depth of the
 //   cell, and lights it once: the sun through the cascades, its shadow taken at the same points,
-//   and the cookie, the ambient and the point and spot lights of the cluster of the cell. It
-//   stores the light scattered toward the eye per unit length (rgb) and the extinction (a) of
-//   the cell. With a valid history the point and the depth samples are jittered inside the cell
-//   by the 3D sequence of the frame (temporal.wgsl), interleaved per cell, and the result is
-//   blended with the cells of the previous frame (history) at the center of the cell,
-//   reprojected into the previous grid; without one, or in a cell no volume reaches, the cell is
-//   sampled at its center alone.
+//   and the cookie, the ambient and the point and spot lights of the cluster of the cell, each
+//   volume by those that light the surfaces of its sector (sectors.wgsl). It stores the light
+//   scattered toward the eye per unit length (rgb) and the extinction (a) of the cell. With a
+//   valid history the point and the depth samples are jittered inside the cell by the 3D sequence
+//   of the frame (temporal.wgsl), interleaved per cell, and the result is blended with the cells of
+//   the previous frame (history) at the center of the cell, reprojected into the previous grid;
+//   without one, or in a cell no volume reaches, the cell is sampled at its center alone.
 // - integrate, one thread per column of cells, accumulates the cells front to back, each slice
 //   integrated analytically, and stores the light scattered toward the camera (rgb) and the
 //   transmittance (a) from the camera to the far side of each slice.
@@ -33,6 +33,7 @@
 // view after the volumes (include/height_fog.wgsl), so the opaque image does not fog itself: the
 // volumes take the image c to c T + L and the fog that to (c T + L) (1 - f) + I f.
 #include "include/lights.wgsl"
+#include "include/sectors.wgsl"
 #include "include/shadow.wgsl"
 #include "include/point_shadow.wgsl"
 #include "include/attenuation.wgsl"
@@ -80,6 +81,7 @@ const FOG_EDGE_NOISE_WIDTH: f32 = 0.3;
 struct FogVolume {
     center: vec3f,
     density: f32,
+    // w of the first: owner code of the volume, whose sector lights it (sector_fragment)
     axes: array<vec4f, 3>,
     extent: vec3f,
     absorption: f32,
@@ -286,35 +288,54 @@ fn sun_visible(id: vec3u, a: vec3f, b: vec3f, offset: f32) -> f32 {
     return select(0.0, visible / total, total > 0.0);
 }
 
-// Keep the first FOG_LIGHTS point and spot lights of the cluster of a world position that reach
-// it, with their shadows.
-fn light_cell_local(p: vec3f) {
-    cell_light_count = 0u;
-    if (view.lights.y <= view.lights.x) {
+// Keep a point or spot light that reaches a world position, with its shadow, of which the color
+// through of a portal is left.
+fn light_cell_keep(light: Light, p: vec3f, through: vec3f) {
+    let delta = light.position - p;
+    let dist = length(delta);
+    let l = delta / max(dist, 1e-4);
+    let a = attenuation(light, l, dist);
+    if (a <= 0.0) {
         return;
     }
 
-    let cluster = cluster_index(cluster_view_position(p));
-    let first = 1u + 2u * cluster_count() + clusters[1u + 2u * cluster];
-    let count = min(cluster_lights(clusters[2u + 2u * cluster]), FOG_LIGHTS);
-    for (var i = 0u; i < count; i++) {
-        let light = lights[clusters[first + i]];
-        let delta = light.position - p;
-        let dist = length(delta);
-        let l = delta / max(dist, 1e-4);
-        let a = attenuation(light, l, dist);
-        if (a <= 0.0) {
-            continue;
-        }
+    var visible = 1.0;
+    if (light.shadow < view.spot_config.x) {
+        visible = punctual_shadow_point(light, p);
+    }
 
-        var visible = 1.0;
-        if (light.shadow < view.spot_config.x) {
-            visible = punctual_shadow_point(light, p);
-        }
+    cell_lights[cell_light_count] = light.color * (a / PI * visible) * through;
+    cell_light_dirs[cell_light_count] = l;
+    cell_light_count += 1u;
+}
 
-        cell_lights[cell_light_count] = light.color * (a / PI * visible);
-        cell_light_dirs[cell_light_count] = l;
-        cell_light_count += 1u;
+// Keep those of the first FOG_LIGHTS point and spot lights that reach a world position: those of
+// its cluster that light its sector (sector_fragment), then those its portals let in.
+fn light_cell_local(p: vec3f) {
+    cell_light_count = 0u;
+    var tested = 0u;
+    if (view.lights.y > view.lights.x) {
+        let cluster = cluster_index(cluster_view_position(p));
+        let first = 1u + 2u * cluster_count() + clusters[1u + 2u * cluster];
+        let count = cluster_lights(clusters[2u + 2u * cluster]);
+        for (var i = 0u; i < count && tested < FOG_LIGHTS; i++) {
+            let light = lights[clusters[first + i]];
+            if (sector_lights(light)) {
+                light_cell_keep(light, p, vec3f(1.0));
+                tested += 1u;
+            }
+        }
+    }
+
+    let through = sector_through_count();
+    for (var i = 0u; i < through && tested < FOG_LIGHTS; i++) {
+        let rec = sector_through_record(i);
+        let index = sector_through_light(rec);
+        if (index >= 0 && u32(index) < arrayLength(&lights)) {
+            let light = lights[index];
+            light_cell_keep(light, p, sector_through(rec, p, light.position));
+            tested += 1u;
+        }
     }
 }
 
@@ -422,6 +443,8 @@ fn inject(@builtin(global_invocation_id) id: vec3u) {
     var occupied = false;
     var lit = false;
     var local = false;
+    // Sector the point and spot lights of the cell were kept for
+    var local_sector = -1;
     var extinction = 0.0;
     var scatter = vec3f(0.0);
     // The light of the sun the volumes scatter before its shadow (sun_visible)
@@ -470,21 +493,29 @@ fn inject(@builtin(global_invocation_id) id: vec3u) {
             lit = true;
         }
 
+        sector_fragment(p, vec3f(0.0), u32(fog.axes[0].w));
         let albedo = fog.color * (sigma * (1.0 - fog.absorption));
-        sunlit += albedo * cell_sun *
+        // The sun its sector has whatever the shadow, and the sun the shadow stops
+        let sun_free = sector_sun(p, cell_sun_dir, 0.0);
+        let sun_cast = sector_sun(p, cell_sun_dir, 1.0) - sun_free;
+        let sun = albedo * cell_sun *
             (phase_hg(dot(dir, cell_sun_dir), fog.asymmetry) * fog.sun_inscatter);
-        var light = cell_ambient * fog.ambient_inscatter;
+        sunlit += sun * sun_cast;
+        let up = vec3f(0.0, 1.0, 0.0);
+        var light = (ambient_sector(up, cell_ambient) + ambient_sector(-up, cell_ambient)) *
+            (0.5 * fog.ambient_inscatter);
         if (fog.light_inscatter > 0.0) {
-            if (!local) {
+            if (!local || local_sector != fragment_sector) {
                 light_cell_local(p);
                 local = true;
+                local_sector = fragment_sector;
             }
 
             light += light_local(dir, fog.asymmetry) * fog.light_inscatter;
         }
 
         extinction += sigma;
-        scatter += albedo * light;
+        scatter += albedo * light + sun * sun_free;
     }
 
     if (any(sunlit > vec3f(0.0))) {

@@ -333,6 +333,25 @@ bool box_sector_entity_admits(
     ecs_entity_t e,
     int32_t sector);
 
+/** The sector something works in, which it finds only what belongs to: the sector option of the
+ * queries of the spatial index. Zero for no sector, which finds everything. */
+typedef struct box_sector_scope_t {
+    const box_sector_index_t *index; /**< The index, NULL for no sector */
+    int32_t sector;                  /**< Index of the sector, 0 for the outdoors */
+} box_sector_scope_t;
+
+/** Check whether a scope holds an entity (box_sector_entity_admits).
+ *
+ * @param world The world
+ * @param scope The scope
+ * @param e The entity
+ * @return Whether it does, true for the scope of no sector
+ */
+bool box_sector_scope_admits(
+    const ecs_world_t *world,
+    const box_sector_scope_t *scope,
+    ecs_entity_t e);
+
 /** Find the sector an entity carries: the target of its own InSector, which an actor keeps as it
  * passes portals (PortalActor) and which tells sectors that share a position apart. An actor
  * without one is outdoors.

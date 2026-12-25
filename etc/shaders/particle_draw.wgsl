@@ -3,6 +3,7 @@
 // of a pool that the chunk buffer names. A circle or sprite faces the camera; a card is a quad
 // in world space that tumbles around its axis and lies flat once it rests on the ground plane.
 #include "include/lights.wgsl"
+#include "include/sectors.wgsl"
 #include "include/attenuation.wgsl"
 #include "include/shadow.wgsl"
 #include "include/cookie.wgsl"
@@ -192,6 +193,7 @@ fn vs(@builtin(vertex_index) vertex: u32, @location(0) item: u32) -> VertexOut {
         let circle = emitter.look.x == PARTICLE_CIRCLE;
         let sample = select(world, mix(center, world, CIRCLE_LIGHT_INSET), circle);
         let near_ = select(0.01, max(0.01, CIRCLE_LIGHT_NEAR * size), circle);
+        sector_fragment(sample, vec3f(0.0), emitter.sampled.y);
         out.light = mix(vec3f(1.0), particle_light(sample, normalize(normal), near_),
             emitter.params.w);
     }
@@ -208,9 +210,10 @@ fn diffuse(n: vec3f, l: vec3f) -> f32 {
 // Light a white particle reflects toward the eye: the directional lights, the first through its
 // shadow map and light cookie, the point and spot lights of the cluster of the vertex and the
 // ambient light. A billboard has no meaningful surface, so the cookie reads the footprint of a
-// pixel at its distance.
+// pixel at its distance. In a sector (sector_fragment) they are those that light its surfaces: its
+// ambient and lamps, and the lamps and the sun its portals let in (lights_direct).
 fn particle_light(world: vec3f, n: vec3f, nearest: f32) -> vec3f {
-    var sum = ambient(n);
+    var sum = ambient_sector(n, ambient(n));
     var shadow = shadow_factor(world, n);
     if (view.lights.x > 0u) {
         cookie_pixel(world);
@@ -219,8 +222,9 @@ fn particle_light(world: vec3f, n: vec3f, nearest: f32) -> vec3f {
 
     for (var i = 0u; i < view.lights.x; i++) {
         let light = lights[i];
-        let visible = select(1.0, shadow, i == 0u);
-        sum += light.color * (diffuse(n, normalize(light.position)) * visible / PI);
+        let l = normalize(light.position);
+        let visible = sector_sun(world, l, select(1.0, shadow, i == 0u));
+        sum += light.color * visible * (diffuse(n, l) / PI);
     }
 
     if (view.lights.y > view.lights.x) {
@@ -229,14 +233,32 @@ fn particle_light(world: vec3f, n: vec3f, nearest: f32) -> vec3f {
         let count = cluster_lights(clusters[2u + 2u * cluster]);
         for (var i = 0u; i < count; i++) {
             let light = lights[clusters[first + i]];
-            let delta = light.position - world;
-            let dist = length(delta);
-            let l = delta / max(dist, 1e-4);
-            sum += light.color * (attenuation_near(light, l, dist, nearest) * diffuse(n, l) / PI);
+            if (sector_lights(light)) {
+                sum += particle_lamp(light, world, n, nearest);
+            }
+        }
+    }
+
+    let through = sector_through_count();
+    for (var i = 0u; i < through; i++) {
+        let rec = sector_through_record(i);
+        let index = sector_through_light(rec);
+        if (index >= 0 && u32(index) < arrayLength(&lights)) {
+            let light = lights[index];
+            sum += particle_lamp(light, world, n, nearest) *
+                sector_through(rec, world, light.position);
         }
     }
 
     return sum;
+}
+
+// Light a white particle reflects of a point or spot light.
+fn particle_lamp(light: Light, world: vec3f, n: vec3f, nearest: f32) -> vec3f {
+    let delta = light.position - world;
+    let dist = length(delta);
+    let l = delta / max(dist, 1e-4);
+    return light.color * (attenuation_near(light, l, dist, nearest) * diffuse(n, l) / PI);
 }
 
 @fragment

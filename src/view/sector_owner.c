@@ -81,6 +81,14 @@ bool box_sector_entity_admits(
     return box_sector_owner_admits(owner, sector);
 }
 
+bool box_sector_scope_admits(
+    const ecs_world_t *world,
+    const box_sector_scope_t *scope,
+    ecs_entity_t e)
+{
+    return !scope->index || box_sector_entity_admits(world, scope->index, e, scope->sector);
+}
+
 bool box_view_sector_admits(
     ecs_world_t *world,
     ecs_entity_t sector,

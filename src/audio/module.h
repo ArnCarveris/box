@@ -9,6 +9,7 @@
 
 #include <box.h>
 #include "../jobs/jobs.h"
+#include "../portal/portal.h"
 #include "output.h"
 #include "analyze.h"
 #include "meter_span.h"
@@ -82,6 +83,17 @@ typedef struct box_audio_listener_t {
     ecs_entity_t entity;    /**< Entity that listens, 0 for none */
     WorldTransform t;       /**< Its world transform, identity without a listener */
 } box_audio_listener_t;
+
+/** What the listener hears of the sectors of its scene (sectors.c) */
+typedef struct box_audio_sectors_t {
+    const box_portal_index_t *index; /**< The portal index, NULL without a listener or without
+                             *   sectors in its scene */
+    int32_t builds;         /**< builds of the index the paths were found in */
+    box_portal_paths_t paths; /**< The ways from the listener through the portals */
+    ecs_vec_t last;         /**< box_portal_step_t, the steps of the paths of the last frame */
+    ecs_vec_t place;        /**< bool per sector, whether the place of the sector of the listener
+                             *   holds it (box_portal_place) */
+} box_audio_sectors_t;
 
 /** Counters of the module, for the tests */
 typedef struct box_audio_module_stats_t {
@@ -243,6 +255,7 @@ struct box_audio_module_t {
     box_audio_meter_job_t meter_job; /**< The measurement over a span of the audio meter
                                    *   command */
     box_audio_listener_t listener;   /**< The listener of the last frame */
+    box_audio_sectors_t sectors;     /**< What it hears of the sectors of its scene */
     box_audio_timeline_t timeline;   /**< The timeline of the Transport */
     box_audio_sequencer_t sequencer; /**< The tracks of the timeline */
     box_audio_automation_t automation; /**< The automation lanes of the timeline */
@@ -374,6 +387,68 @@ void box_audio_listener_find(
     ecs_world_t *world,
     box_audio_module_t *state,
     box_audio_listener_t *listener);
+
+/** Create the state of the sectors.
+ *
+ * @param s The state
+ */
+void box_audio_sectors_init(
+    box_audio_sectors_t *s);
+
+/** Free the state of the sectors.
+ *
+ * @param s The state
+ */
+void box_audio_sectors_fini(
+    box_audio_sectors_t *s);
+
+/** Find the ways from the listener of the frame through the portals of its scene.
+ *
+ * @param world The world
+ * @param state The state, with the listener
+ * @return Whether what is heard of another sector may have changed: the listener or a portal moved,
+ *     the listener changed sector, or a cover opened or shut
+ */
+bool box_audio_sectors_update(
+    ecs_world_t *world,
+    box_audio_module_t *state);
+
+/** Find the sector a sound is in: that of the listener when it owns the entity of the sound or has
+ * the door that does, else the one that owns or carries the entity, else the one that holds the
+ * position, that of the listener first.
+ *
+ * @param world The world
+ * @param state The state
+ * @param e The entity the sound comes from, 0 for none
+ * @param position World position of the sound
+ * @return Index of the sector, 0 for the outdoors, -1 without sectors and for an entity of
+ *     another scene, which is heard as without them
+ */
+int32_t box_audio_sectors_of(
+    ecs_world_t *world,
+    const box_audio_module_t *state,
+    ecs_entity_t e,
+    const dvec3 position);
+
+/** Gain, pan and distance filter of a sound in a sector (box_audio_spatial_place): from the first
+ * opening of the shortest way through the portals, as far as that is long, down to half the gain
+ * and a cutoff of 2200 Hz as a cover on it shuts.
+ *
+ * @param state The state, with a listener
+ * @param spatial The distances, NULL for the defaults
+ * @param sector Index of the sector (box_audio_sectors_of), -1 to hear it as without sectors
+ * @param position World position of the sound
+ * @param pan Receives the pan
+ * @param cutoff Receives the cutoff in Hz, 0 for an open filter
+ * @return The gain, 0 for a sector the listener does not hear
+ */
+float box_audio_sectors_place(
+    const box_audio_module_t *state,
+    const AudioSpatial *spatial,
+    int32_t sector,
+    const dvec3 position,
+    float *pan,
+    float *cutoff);
 
 /** Take the meters of the output, update the levels of every bus and write them into each
  * entity with AudioMeter: the master, a channel with a bus index, an effect with a slot.

@@ -573,6 +573,7 @@ void box_render_portal_lights_view(
 
     v->sector_first = ecs_vec_count(&p->sectors);
     v->sector_count = 0;
+    v->sector = -1;
     v->sunlit_first = ecs_vec_count(&p->sunlit);
     v->sunlit_count = 0;
     v->sunlit_key = 0;
@@ -584,6 +585,9 @@ void box_render_portal_lights_view(
         vec3 eye;
 
         box_render_portal_lights_world(s, v->camera_transform[3], eye);
+        v->sector = pv->walked
+            ? pv->vis.root
+            : box_portal_sector_standing(world, s->index, v->scene, v->camera, eye);
         ecs_os_memset_n(sunlit, 0, bool, sectors);
         sunlit[0] = true;
 
@@ -610,4 +614,50 @@ void box_render_portal_lights_view(
             ecs_vec_set_count_t(NULL, &p->sunlit, bool, v->sunlit_first);
         }
     }
+}
+
+int32_t box_render_place_sector(
+    ecs_world_t *world,
+    ecs_entity_t scene,
+    ecs_entity_t e,
+    const float *at)
+{
+    const box_portal_index_t *index = box_portal_index(world);
+    int32_t result = -1;
+
+    if (index && box_sector_index_has(index->sector, scene)) {
+        result = e ? box_portal_sector_owned(world, index, e, at) : -1;
+        result = result < 0 ? box_portal_light_sector(index, scene, at) : result;
+    }
+
+    return result;
+}
+
+void box_render_place(
+    ecs_world_t *world,
+    box_render_packet_t *p,
+    ecs_entity_t scene,
+    int32_t sector,
+    box_render_place_t *out)
+{
+    const box_portal_index_t *index = sector >= 0 ? box_portal_index(world) : NULL;
+    int32_t count = index ? ecs_vec_count(&index->sector->sectors) : 0;
+
+    ecs_os_memset_t(out, 0, box_render_place_t);
+    if (index && sector < count) {
+        out->first = ecs_vec_count(&p->sunlit);
+        out->key = box_portal_place(index, scene, sector,
+            ecs_vec_grow_t(NULL, &p->sunlit, bool, count));
+        out->count = out->key ? count : 0;
+        ecs_vec_set_count_t(NULL, &p->sunlit, bool, out->first + out->count);
+    }
+}
+
+bool box_render_place_shows(
+    const box_render_packet_t *p,
+    const box_render_place_t *place,
+    int32_t sector)
+{
+    return sector < 0 || sector >= place->count ||
+        *ecs_vec_get_t(&p->sunlit, bool, place->first + sector);
 }

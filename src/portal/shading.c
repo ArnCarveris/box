@@ -207,6 +207,8 @@ static bool box_portal_shade_sectors(
                 }
 
                 ambient[3] = sun * (desc->own == i ? -1.0f : 1.0f);
+                (*ecs_vec_get_t(out, vec4, at + i * BOX_PORTAL_SHADE_RECORD + 3))[3] =
+                    *ecs_vec_get_t(&index->placed, bool, i) ? 0.0f : 1.0f;
                 box_portal_shade_fog(world, index, i, fog);
                 if (desc->sunlit && sun > 0) {
                     desc->sunlit[i] = true;

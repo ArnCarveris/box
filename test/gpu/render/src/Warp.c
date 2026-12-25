@@ -895,6 +895,22 @@ void Warp_lamp_lights(void) {
         "  (InSector, rooms.hall) } }\n", NULL, 40);
 }
 
+void Warp_lamp_lights_particles_and_fog(void) {
+    // portals/warp
+    /* What stands in the light of the opening takes it as the floor does */
+    const char *lamp = WARP_USING
+        "rooms { lamp { Position: {0.6, 2, 4.5}; PointLight: {intensity: 60, range: 20}\n"
+        "  (InSector, rooms.hall) } }\n";
+    warp_lights(lamp, WARP_USING
+        "rooms { place { puff { Position: {-0.6, 0.9, 0}; (InSector, rooms.lit)\n"
+        "  Emitter: {max: 1, rate: 60, direction: {0, 0, 0}, lifetime: {100, 100},\n"
+        "    size: {1.2, 1.2}}\n"
+        "  Appearance: {lit: 1} } } }\n", 40);
+    warp_lights(lamp, WARP_USING
+        "rooms { place { mist { Position: {0, 1, 0}; (InSector, rooms.lit)\n"
+        "  FogVolume: {extent: {1.5, 1, 1}, density: 0.5} } } }\n", 40);
+}
+
 void Warp_spot_lights(void) {
     // portals/warp
     /* The cone turns with the warp */

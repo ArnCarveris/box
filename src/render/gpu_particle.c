@@ -768,6 +768,7 @@ static void box_gpu_particle_upload(
             &s->block_data, uint8_t, i * (int32_t)BOX_GPU_PARTICLE_STRIDE);
         *b = pool->block;
         b->base = pool->offset / BOX_RENDER_PARTICLE_SIZE;
+        b->sector = pool->sector;
         box_gpu_origin_split(packet->origin, b->origin);
 
         b->slot_first = (uint32_t)ecs_vec_count(&s->slot_data);
@@ -977,22 +978,27 @@ static int box_gpu_particle_order_cmp(
 }
 
 /** Collect the draws of the scene of a view in the order they are recorded: those of the sectors
- * it sees, for a view that culls by portals.
+ * it sees, for a view that culls by portals, and of a reflection only those of its place.
  *
  * @param s The particle state
  * @param packet The packet
  * @param v The view
+ * @param place The sectors the reflection shows, NULL for a view
  * @return Draws collected in s->order
  */
 static int32_t box_gpu_particle_order(
     box_gpu_particles_t *s,
     const box_render_packet_t *packet,
-    const box_render_view_t *v)
+    const box_render_view_t *v,
+    const box_render_place_t *place)
 {
     const float *eye = v->camera_transform[3], *back = v->camera_transform[2];
     const vec4 *block = v->portal_count > 0 &&
         v->portal_first + v->portal_count <= ecs_vec_count(&packet->portals)
         ? ecs_vec_get_t(&packet->portals, vec4, v->portal_first)
+        : NULL;
+    const bool *shown = place && place->count
+        ? ecs_vec_get_t(&packet->sunlit, bool, place->first)
         : NULL;
     const vec3 min = { -FLT_MAX, -FLT_MAX, -FLT_MAX }, max = { FLT_MAX, FLT_MAX, FLT_MAX };
     int32_t i;
@@ -1001,7 +1007,8 @@ static int32_t box_gpu_particle_order(
         const box_gpu_particle_draw_t *d = ecs_vec_get_t(
             &s->draws_of_packet, box_gpu_particle_draw_t, i);
         if (d->scene != v->scene || !d->used ||
-            (block && !box_portal_block_sees(block, d->sector, min, max)))
+            (block && !box_portal_block_sees(block, d->sector, min, max)) ||
+            (shown && !box_portal_owner_seen(d->sector, shown, place->count)))
         {
             continue;
         }
@@ -1123,12 +1130,13 @@ void box_gpu_particles_cull_add(
     box_gpu_t *gpu,
     const box_render_packet_t *packet,
     const box_render_view_t *v,
+    const box_render_place_t *place,
     int32_t slot,
     mat4 view_proj,
     float pixels)
 {
     box_gpu_particles_t *s = gpu->particles;
-    int32_t j, count = s ? box_gpu_particle_order(s, packet, v) : 0;
+    int32_t j, count = s ? box_gpu_particle_order(s, packet, v, place) : 0;
     if (!count) {
         goto done;
     }

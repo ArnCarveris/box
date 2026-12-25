@@ -28,6 +28,7 @@ const played: bool = box.audio.play(Beep, 0.8)
 |---|---|
 | `box.audio.play(sound, volume)` | One shot on the sound's `Output` bus, else master; returns whether queued |
 | `box.audio.play_at(sound, {x,y,z}, volume)` | One shot at a fixed position, with the sound's `Spatial` |
+| C only: `box_audio_play_from(world, sound, entity, volume)` | `play_at` where an entity is, in the [sector](#sound-in-sectors) of the entity |
 | `box.audio.play_quantized(sound, volume, None\|Beat\|Bar)` | Starts on the next beat/bar of a playing `Transport` |
 | `box.audio.play_note(instrument, pitch, velocity, beats)` | One note of an `Instrument` |
 | `box.audio.capture(seconds, path)` | Master to a 16-bit WAV, at most 60 s |
@@ -114,6 +115,21 @@ of 8 maps; newest map wins a member. Example: `test/assets/audio/macros.flecs`.
 `max_distance` 50, `rolloff` 1, `cutoff` Hz at max (0 off). Pan follows the listener's right axis;
 no Doppler/HRTF. `Emitter` plays a sound at random times and places: `sound`, `interval_min/max`,
 `shape` `EmitterPoint/Disc/Sphere/Hemisphere/Box`, `radius`, `extents`, `volume_*`, `pitch_*`, `max_active`.
+
+### Sound in sectors
+
+In a scene with sectors ([sectors.md](sectors.md)) a spatial sound from another sector than that of
+the listener takes the shortest way through the portals:
+
+- It comes from the center of the first opening on the way, from as far as the way is long. Within
+  2 units of that opening it moves over to where the sound is, so nothing jumps in the doorway.
+- A shut `PortalCover` on the way halves the gain and cuts what is above 2200 Hz; one that is partly
+  open does so in part.
+- Without a way, a sector at the position of the listener's own, or an apart one, is not heard. A
+  room beside it is heard as if there were no sectors.
+- Warps carry no sound.
+- A source is in the sector that owns it, else the one it stands in, that of the listener first
+  where several hold it.
 
 ## Synth
 

@@ -1097,7 +1097,8 @@ void box_gpu_cull_add(
     const box_gpu_view_uniforms_t *u);
 
 /** Add the cull view of a planar reflection of a view, a group of its own: the 3D meshes of the
- * scene of the view and of the view itself that are not transmissive, but the shape of the plane.
+ * scene of the view and of the view itself that are not transmissive, but the shape of the plane
+ * and what the sectors its place does not show own.
  *
  * They are tested against the mirrored frustum and the smallest size of the view, not by occlusion.
  * The levels of detail of the view are picked by the distance from the mirrored camera.
@@ -1109,8 +1110,7 @@ void box_gpu_cull_add(
  * @param view_proj World to clip space of the reflection, with its oblique near plane
  * @param camera World position of the mirrored camera
  * @param pixels Pixels per unit at w 1 of the reflection image
- * @param exclude_page Handle of the instance page of the shape of the plane, 0 for none
- * @param exclude_slot Slot of that shape in the page
+ * @param rec The planar reflection
  */
 void box_gpu_cull_reflect_add(
     box_gpu_t *gpu,
@@ -1120,8 +1120,7 @@ void box_gpu_cull_reflect_add(
     mat4 view_proj,
     const float *camera,
     float pixels,
-    uint32_t exclude_page,
-    uint32_t exclude_slot);
+    const box_render_planar_t *rec);
 
 /** Add the tiles of a shadow atlas as cull groups of shadow casters of its scene, at most
  * BOX_GPU_CULL_GROUP_VIEWS frustums per group; octant o of tile i is cascade
@@ -1268,13 +1267,40 @@ uint32_t box_gpu_batch_slots(
  * @param gpu The backend
  * @param packet The packet
  * @param scene Scene of the captures
+ * @param place The sectors the captures show
  * @param view_proj World to clip space of the cascade
  */
 void box_gpu_cull_capture_cascade_add(
     box_gpu_t *gpu,
     const box_render_packet_t *packet,
     ecs_entity_t scene,
+    const box_render_place_t *place,
     mat4 view_proj);
+
+/** Give a frustum the sectors a place shows, so that it skips what other sectors own.
+ *
+ * @param desc The frustum
+ * @param packet The packet
+ * @param place The place
+ */
+void box_gpu_cull_desc_place(
+    box_gpu_cull_desc_t *desc,
+    const box_render_packet_t *packet,
+    const box_render_place_t *place);
+
+/** Check whether a frustum skips a batch because it has sunlit flags and none of the sectors of
+ * the batch is flagged: a shadow cascade or tile whose light lights none of them, or an image
+ * whose place shows none.
+ *
+ * Never for what a single view owns, and for what the outdoors owns only with apart set.
+ *
+ * @param b The batch
+ * @param f The frustum
+ * @return Whether the frustum skips the batch
+ */
+bool box_gpu_cull_sunless(
+    const box_render_batch_t *b,
+    const box_gpu_cull_desc_t *f);
 
 /** Check whether a probe capture draws a batch.
  *

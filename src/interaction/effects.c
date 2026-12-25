@@ -208,20 +208,9 @@ static void box_interaction_apply_sound(
 {
     ecs_entity_t t = box_interaction_resolve(world, e, sound->target, sound->path);
     ecs_entity_t s = sound->sound ? sound->sound : box_interaction_sound(world, ctx, sound->file);
-    WorldTransform buf;
-    const WorldTransform *wt = t ? box_transform_world(world, t, &buf) : NULL;
-    if (!s || !ecs_is_alive(world, s)) {
-        goto done;
-    }
-
-    if (wt) {
-        box_audio_play_at(world, s, wt->position, sound->volume);
-    } else {
+    if (s && ecs_is_alive(world, s) && !box_audio_play_from(world, s, t, sound->volume)) {
         box_audio_play(world, s, sound->volume);
     }
-
-done:
-    return;
 }
 
 /** Apply the effects of a state.

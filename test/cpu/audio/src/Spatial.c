@@ -1148,3 +1148,169 @@ void Spatial_cutoff_first_frame(void) {
     box_audio_core_free(core);
     ecs_fini(world);
 }
+
+/** Create a world with rooms a and b that share one position, room c beside both without a door,
+ * and optionally a door from a to b in the middle, at (0, 5), with a listener in a at (-4, 5).
+ *
+ * @param door Whether there is a door
+ * @return The world
+ */
+static ecs_world_t* spatial_rooms(
+    bool door)
+{
+    ecs_world_t *world = audio_world();
+    ECS_IMPORT(world, BoxPortal);
+    test_int(ecs_script_run(world, "rooms",
+        "using box.transform\n"
+        "using box.view\n"
+        "using box.portal\n"
+        "a { Sector; AreaVolume: {shape: [{-9, 0}, {9, 0}, {9, 10}, {-9, 10}], height: 3} }\n"
+        "b { Sector; AreaVolume: {shape: [{-9, 0}, {9, 0}, {9, 10}, {-9, 10}], height: 3} }\n"
+        "c { Sector; AreaVolume: {shape: [{9, 0}, {19, 0}, {19, 10}, {9, 10}], height: 3} }\n",
+        NULL), 0);
+
+    if (door) {
+        test_int(ecs_script_run(world, "door",
+            "using box.transform\n"
+            "using box.view\n"
+            "using box.portal\n"
+            "door {\n"
+            "  Position: {0, 1, 5}\n"
+            "  Portal\n"
+            "  AreaRect: {size: {2, 2}, normal: {1, 0, 0}}\n"
+            "  PortalSides: {front: a, back: b}\n"
+            "}\n", NULL), 0);
+    }
+
+    ecs_entity_t listener = spatial_listener(world, -4, 5, 0);
+    ecs_set(world, listener, Position, {-4, 1, 5});
+    ecs_add_pair(world, listener, InSector, ecs_lookup(world, "a"));
+
+    return world;
+}
+
+/** Create a looping source of a DC in a room at (0, 1, z), heard at half gain at 10 units.
+ *
+ * @param world The world
+ * @param room Name of the room, NULL for none
+ * @param x X
+ * @param z Z
+ * @return The source
+ */
+static ecs_entity_t spatial_in_room(
+    ecs_world_t *world,
+    const char *room,
+    float x,
+    float z)
+{
+    ecs_entity_t dc = ecs_lookup(world, "dc");
+    if (!dc) {
+        dc = audio_dc(world, "dc", 0.5f, AUDIO_RATE * 4);
+    }
+
+    ecs_entity_t e = spatial_source(world, dc, true, x, z, 1, 100, 1);
+    ecs_set(world, e, Position, {x, 1, z});
+    if (room) {
+        ecs_add_pair(world, e, InSector, ecs_lookup(world, room));
+    }
+
+    return e;
+}
+
+void Spatial_sector_at_same_place_silent(void) {
+    // audio/spatial
+    ecs_world_t *world = spatial_rooms(false);
+    ecs_entity_t dc = audio_dc(world, "dc", 0.5f, AUDIO_RATE * 4);
+    float gain = spatial_expected(5, 1, 100, 1), l, r;
+    ecs_entity_t src = spatial_in_room(world, "b", 1, 5);
+    audio_run(world, 4);
+    spatial_expect(0, 0);
+    test_bool(box_audio_play_from(world, dc, src, 1.0f), true);
+    audio_run(world, 4);
+    spatial_expect(0, 0);
+
+    /* The source goes to the room of the listener where it is */
+    ecs_add_pair(world, src, InSector, ecs_lookup(world, "a"));
+    audio_run(world, 4);
+    spatial_pan(1, gain, &l, &r);
+    spatial_expect(l, r);
+    ecs_delete(world, src);
+
+    /* A play at a position is in the room of the listener, one of an entity in that of it */
+    audio_run(world, 4);
+    spatial_expect(0, 0);
+    test_bool(box_audio_play_at(world, dc, (dvec3){1, 1, 5}, 1.0f), true);
+    audio_run(world, 4);
+    spatial_pan(1, spatial_expected(5, 1, 50, 1), &l, &r);
+    spatial_expect(l, r);
+    ecs_fini(world);
+
+    /* The room beside is heard as without sectors */
+    world = spatial_rooms(false);
+    spatial_in_room(world, "c", 11, 5);
+    audio_run(world, 4);
+    spatial_pan(1, spatial_expected(15, 1, 100, 1), &l, &r);
+    spatial_expect(l, r);
+    ecs_fini(world);
+}
+
+void Spatial_sector_through_door(void) {
+    // audio/spatial
+    /* A source of b straight ahead of the listener in a comes through the door to its right, from
+     * as far as the way through it: 4 to the door, 5 from there */
+    ecs_world_t *world = spatial_rooms(true);
+    float l, r;
+    spatial_in_room(world, "b", -4, 2);
+    audio_run(world, 4);
+    spatial_pan(1, spatial_expected(9, 1, 100, 1), &l, &r);
+    spatial_expect(l, r);
+    ecs_fini(world);
+}
+
+void Spatial_sector_shut_door_muffles(void) {
+    // audio/spatial
+    /* The listener stands still while the door shuts and opens, for a loop and a one shot */
+    int32_t i;
+    for (i = 0; i < 2; i ++) {
+        ecs_world_t *world = spatial_rooms(true);
+        ecs_entity_t door = ecs_lookup(world, "door");
+        ecs_entity_t tone = audio_tone(world, NULL, 8000, 0.5f, AUDIO_RATE * 4);
+        ecs_entity_t src = spatial_source(world, tone, !i, -4, 2, 1, 100, 1);
+        ecs_set(world, src, Position, {-4, 1, 2});
+        ecs_add_pair(world, src, InSector, ecs_lookup(world, "b"));
+        if (i) {
+            AudioSource *s = ecs_get_mut(world, src, AudioSource);
+            s->playing = false;
+            ecs_modified(world, src, AudioSource);
+            ecs_set(world, tone, AudioSpatial, {1, 100, 1});
+            audio_run(world, 4);
+            test_bool(box_audio_play_from(world, tone, src, 1.0f), true);
+        }
+
+        float level[3];
+        for (int32_t k = 0; k < 3; k ++) {
+            ecs_set(world, door, PortalCover, {.open = k == 1 ? 0.0f : 1.0f});
+            audio_run(world, 12);
+            level[k] = audio_peak(audio_tap_r, audio_tap_count - AUDIO_FRAME, audio_tap_count);
+        }
+
+        /* Half of the gain, and little of a tone that high above the cutoff */
+        printf("open %f, shut %f, open %f\n", (double)level[0], (double)level[1],
+            (double)level[2]);
+        test_assert(level[0] > 0.05f);
+        test_assert(level[1] > 0);
+        test_assert(level[1] < level[0] * 0.25f);
+        test_assert(fabsf(level[2] - level[0]) < level[0] * 0.01f);
+        ecs_fini(world);
+    }
+
+    /* What is low passes at half the gain */
+    ecs_world_t *world = spatial_rooms(true);
+    float l, r;
+    spatial_in_room(world, "b", -4, 2);
+    ecs_set(world, ecs_lookup(world, "door"), PortalCover, {.open = 0});
+    audio_run(world, 12);
+    spatial_pan(1, 0.5f * spatial_expected(9, 1, 100, 1), &l, &r);
+    spatial_expect(l, r);
+    ecs_fini(world);
+}

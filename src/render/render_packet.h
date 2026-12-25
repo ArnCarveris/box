@@ -635,6 +635,14 @@ typedef struct box_render_mesh_shader_t {
     uint32_t blend;         /**< BlendMode of its shapes */
 } box_render_mesh_shader_t;
 
+/** The sectors a mirror, a reflection probe or a light bake shows (box_portal_place) */
+typedef struct box_render_place_t {
+    uint32_t key;           /**< 0 for every sector, else a hash of those it does not show */
+    int32_t first;          /**< First of its flags in the sunlit flags of the packet, one per
+                             *   sector of the portal index, true for those it shows */
+    int32_t count;          /**< Sectors it flags, 0 for every sector */
+} box_render_place_t;
+
 /** A PlanarReflection a view renders a mirrored image of, resolved by the extract
  * (planar_reflections.c). The planes and matrices are in world space. */
 typedef struct box_render_planar_t {
@@ -656,6 +664,7 @@ typedef struct box_render_planar_t {
     vec4 owner[3];          /**< Rows of the transform of that instance as its page holds it,
                              *   which its vertices compare to find their reflection slot */
     float distortion;       /**< PlanarReflection.distortion */
+    box_render_place_t place; /**< The sectors it shows, those of the sector of the entity */
 } box_render_planar_t;
 
 /** The culling of a view, resolved from its CullSettings */
@@ -850,6 +859,8 @@ typedef struct box_render_view_t {
     int32_t sector_first;       /**< Index of the first vec4 of the shading block of the sectors of
                                  *   its scene (box_portal_shade_pack) in the packet's sectors */
     int32_t sector_count;       /**< vec4 of that block, 0 for a view whose scene has no sectors */
+    int32_t sector;             /**< Sector its eye is in, 0 for the outdoors, -1 for a view that
+                                 *   does not cull by sectors */
     int32_t sunlit_first;       /**< Index of its first flag in the sunlit sectors of the packet */
     int32_t sunlit_count;       /**< Sectors of the portal index it flags, 0 for none */
     uint32_t sunlit_key;        /**< Key of the sectors whose casters its sun cascades render:
@@ -1544,7 +1555,8 @@ typedef struct box_render_packet_t {
             ecs_vec_t sectors;      /**< vec4, the shading blocks of the sectors of the views
                                      *   (box_portal_shade_pack) */
             ecs_vec_t sunlit;       /**< bool, per view per sector of the portal index whether the
-                                     *   sun lights it (box_portal_shade_desc_t.sunlit) */
+                                     *   sun lights it (box_portal_shade_desc_t.sunlit), per
+                                     *   box_render_place_t whether it shows the sector */
             ecs_vec_t portal_marks; /**< box_render_portal_mark_t, the portals the views mark in
                                      *   their stencil */
             ecs_vec_t portal_mark_verts; /**< vec4, vertices of the portal marks relative to the

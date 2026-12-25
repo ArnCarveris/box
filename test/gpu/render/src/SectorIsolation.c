@@ -136,7 +136,7 @@ static ecs_world_t* iso_world(
 
     ecs_set(world, c, Camera, {.fov = 40, .near_ = 0.05f, .far_ = 100});
 
-    ecs_entity_t view = ecs_new(world);
+    ecs_entity_t view = ecs_entity(world, { .name = "view" });
     ecs_add(world, view, View);
     View *v = ecs_get_mut(world, view, View);
     v->camera = c;
@@ -150,7 +150,9 @@ static ecs_world_t* iso_world(
     return world;
 }
 
-/** Render ISO_SETTLE frames, the last into an image file of the temporary folder, and load it.
+/** Render ISO_SETTLE frames, the last into an image file of the temporary folder, and load it. The
+ * fog reaches a little farther or less far in that one, so it starts without the frames before,
+ * which it would else blend with at points that move from frame to frame.
  *
  * @param world The world
  * @param file Image file
@@ -170,6 +172,10 @@ static unsigned char* iso_frame(
         box_render_sync(world);
     }
 
+    ecs_entity_t view = ecs_lookup(world, "view");
+    View *v = ecs_get_mut(world, view, View);
+    v->lighting.fog_distance = v->lighting.fog_distance > 100 ? 100 : 100.01f;
+    ecs_modified(world, view, View);
     ecs_set(world, e, Surface, {.width = ISO_WIDTH, .height = ISO_HEIGHT,
         .write_to_file = ECS_CONST_CAST(char*, file), .resolution_scale = 1});
     ecs_progress(world, ISO_DELTA);
@@ -404,4 +410,160 @@ void SectorIsolation_apart_sun_shadows(void) {
     test_assert(lit > 60);
     test_assert(fabsf(iso_floor(ISO_B, false, "b") - lit) < 1);
     test_assert(fabsf(iso_floor(ISO_B, false, "") - lit) < 1);
+}
+
+/** Lamps of b, which stand in what is in a and reach past the gate, so a view through it keeps them
+ * on, one that shines through the gate from behind it, and one of a */
+static const char *iso_air_lamps =
+    "using box.transform\n"
+    "using box.view\n"
+    "using box.light\n"
+    "twin {\n"
+    "  template Leak {\n"
+    "    prop x: f32 = 0\n"
+    "    prop y: f32 = 0\n"
+    "    lamp {\n"
+    "      Position: {$x, $y, 6.2}; PointLight: {intensity: 6, range: 8}; (InSector, twin.b)\n"
+    "    }\n"
+    "  }\n"
+    "  leaks {\n"
+    "    l1 { Leak: {x: -4.4, y: 0.6} }\n"
+    "    l2 { Leak: {x: -4.1, y: 0.6} }\n"
+    "    l3 { Leak: {x: -3.8, y: 0.6} }\n"
+    "    l4 { Leak: {x: -3.5, y: 0.6} }\n"
+    "    l5 { Leak: {x: -3.2, y: 0.6} }\n"
+    "    l6 { Leak: {x: -2.9, y: 0.6} }\n"
+    "    l7 { Leak: {x: -2.6, y: 0.6} }\n"
+    "    l8 { Leak: {x: -4.4, y: 2.2} }\n"
+    "    l9 { Leak: {x: -4.1, y: 2.2} }\n"
+    "    l10 { Leak: {x: -2.6, y: 2.2} }\n"
+    "  }\n"
+    "  own {\n"
+    "    Position: {-3.5, 1.2, 6.4}; PointLight: {intensity: 1, range: 2.5}; (InSector, twin.a)\n"
+    "  }\n"
+    "  doorway {\n"
+    "    Position: {-3.5, 1.2, 0.2}; PointLight: {intensity: 20, range: 6}; (InSector, twin.b)\n"
+    "  }\n"
+    "}\n";
+
+/** Create the world of the camera of a with the gate in the middle of its view, so the lamps of b
+ * are on, and nothing else in it. Out of its view a lit box stays, without which no lamp lights
+ * particles, and lamp b, without which the scene has the default lights once the others are gone.
+ *
+ * @return The world
+ */
+static ecs_world_t* iso_air_world(void)
+{
+    const char *gone[] = { "floor_b", "prop_a", "prop_b", "far_b", "lamp_a" };
+    ecs_world_t *world = iso_world(ISO_A);
+    int32_t i;
+    for (i = 0; i < 5; i ++) {
+        iso_delete(world, gone[i]);
+    }
+
+    ecs_entity_t floor = ecs_lookup(world, "twin.floor_a");
+    ecs_set(world, floor, Position, {4, 0, 9.5f});
+    ecs_set(world, floor, Box, {1, 0.2f, 1});
+
+    ecs_entity_t gate = ecs_lookup(world, "twin.gate");
+    ecs_set(world, gate, Position, {-3.5f, 1.2f, 1});
+    ecs_set(world, gate, AreaRect, {.size = {2, 2.4f}, .normal = {0, 0, 1}});
+    PortalSides *sides = ecs_get_mut(world, gate, PortalSides);
+    sides->front = ecs_lookup(world, "twin.b");
+    sides->back = ecs_lookup(world, "twin.a");
+    ecs_modified(world, gate, PortalSides);
+    test_int(ecs_script_run(world, "air_lamps", iso_air_lamps, NULL), 0);
+
+    return world;
+}
+
+/** Render the image of a world without one more of its entities, check whether it is the same as
+ * before, and free the image before.
+ *
+ * @param world The world
+ * @param before The image before
+ * @param name Name under twin of the entity to delete
+ * @param same Whether the images must be the same, else they must differ
+ * @return The image
+ */
+static unsigned char* iso_without(
+    ecs_world_t *world,
+    unsigned char *before,
+    const char *name,
+    bool same)
+{
+    iso_delete(world, name);
+    unsigned char *result = iso_frame(world, "sector_iso_air.png");
+    int32_t worst = iso_worst(before, result);
+    printf("%s deleted: worst %d\n", name, worst);
+    if (same) {
+        test_assert(worst <= ISO_SAME);
+    } else {
+        test_assert(worst >= ISO_CHANGED);
+    }
+
+    stbi_image_free(before);
+
+    return result;
+}
+
+void SectorIsolation_lamp_lights_own_particles(void) {
+    // portals/sector_isolation
+    /* The lamps of b leave the particles of a dark, but for the one the gate lets in. */
+    const float z[] = { 5.8f, 2.2f };
+    ecs_world_t *world = iso_air_world();
+    int32_t i;
+    for (i = 0; i < 2; i ++) {
+        ecs_entity_t e = ecs_new(world);
+        ecs_set(world, e, Position, {i ? -3.5f : -3.9f, 1.2f, z[i]});
+        ecs_add_pair(world, e, InSector, ecs_lookup(world, "twin.a"));
+        ecs_add(world, e, ParticleEmitter);
+        ParticleEmitter *p = ecs_get_mut(world, e, ParticleEmitter);
+        p->rate = 60;
+        p->max = 1;
+        p->lifetime = (ParticleRange){100, 100};
+        p->speed = (ParticleRange){0, 0};
+        p->size = (ParticleRange){0.5f, 0.5f};
+        ecs_modified(world, e, ParticleEmitter);
+        ecs_set(world, e, ParticleAppearance, {.lit = 1});
+    }
+
+    unsigned char *image = iso_frame(world, "sector_iso_air.png");
+    image = iso_without(world, image, "leaks", true);
+    image = iso_without(world, image, "doorway", false);
+    image = iso_without(world, image, "own", false);
+    stbi_image_free(image);
+    ecs_fini(world);
+}
+
+void SectorIsolation_fog_stays_in_sector(void) {
+    // portals/sector_isolation
+    /* The fog of b, where that of a is, does not show in a. The lamps of b, more than a cell keeps,
+     * neither light the fog of a nor take the place of its own lamp, but for the one the gate lets
+     * in. */
+    const char *names[] = { "fog_a", "fog_b" };
+    ecs_world_t *world = iso_air_world();
+    int32_t i;
+    for (i = 0; i < 2; i ++) {
+        char *path = flecs_asprintf("twin.%s", names[i]);
+        ecs_entity_t e = ecs_entity(world, { .name = path });
+        ecs_set(world, e, Position, {-3.5f, 1.5f, i ? 6 : 4});
+        ecs_add_pair(world, e, InSector, ecs_lookup(world, i ? "twin.b" : "twin.a"));
+        ecs_add(world, e, FogVolume);
+        FogVolume *f = ecs_get_mut(world, e, FogVolume);
+        glm_vec3_copy((vec3){ 1.2f, 1.4f, i ? 1.0f : 2.8f }, f->extent);
+        f->density = 0.3f;
+        f->edge_fade = 0;
+        ecs_modified(world, e, FogVolume);
+        ecs_os_free(path);
+    }
+
+    unsigned char *image = iso_frame(world, "sector_iso_air.png");
+    image = iso_without(world, image, "fog_b", true);
+    image = iso_without(world, image, "leaks", true);
+    image = iso_without(world, image, "doorway", false);
+    image = iso_without(world, image, "own", false);
+    image = iso_without(world, image, "fog_a", false);
+    stbi_image_free(image);
+    ecs_fini(world);
 }

@@ -13,7 +13,6 @@ typedef struct box_water_ray_t {
     const ecs_world_t *world;          /**< The world */
     const box_controller_body_t *body; /**< The body */
     vec3 origin;                       /**< Origin of the ray */
-    box_move_sector_t sector;          /**< The sector of the body */
 } box_water_ray_t;
 
 /** Test whether a shape is an entity or lies below it.
@@ -71,7 +70,7 @@ static bool box_water_shut_out(
     return result;
 }
 
-/** Accept a solid shape the ray up to the sky hits, of those the body's sector admits.
+/** Accept a solid shape the ray up to the sky hits.
  *
  * @param ctx The ray
  * @param e The shape
@@ -87,7 +86,6 @@ static bool box_water_filter(
     vec3 up = { 0, 1, 0 };
 
     return !box_water_under(r->world, e, r->body->entity) && box_collider_solid(r->world, e) &&
-        (!r->sector.index || box_move_sector_admits(r->world, &r->sector, e)) &&
         box_collider_cast(r->world, e, (double[3]){ 0, 0, 0 }, r->origin, up, FLT_MAX,
             distance, NULL);
 }
@@ -166,7 +164,7 @@ bool box_controller_water(
         .shapes = true
     };
     box_spatial_hit_t hit;
-    box_move_sector_find(world, body, &feet->x, &ctx.sector);
+    box_move_sector_find(world, body, &feet->x, &ray.sector);
     bool result = box_water_surface(world, body, feet, reach, below, &surface) &&
         surface > feet->y - below;
     if (result) {

@@ -123,7 +123,9 @@ typedef struct box_render_particle_block_t {
     float motion_force[4];  /**< Force xyz and drag w while constant */
     uint32_t sampled;       /**< BOX_RENDER_PARTICLE_SPAWN_GROUND and
                              *   BOX_RENDER_PARTICLE_COLLIDE_TERRAIN of the terrain of the pool */
-    uint32_t sampled_pad[3]; /**< Zero */
+    uint32_t sector;        /**< Owner code of the pool (box_sector_owner_code), whose sector lights
+                             *   its particles, set by the backend */
+    uint32_t sampled_pad[2]; /**< Zero */
     int32_t origin[4];      /**< The world origin split as box_gpu_origin_split, set by the
                              *   backend */
     float place[4][4];      /**< Transform of the emitter in the space of model, columns: the

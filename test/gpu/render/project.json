@@ -2132,7 +2132,24 @@
                     "lamp_stays_in_sector",
                     "portal_opens_view",
                     "apart_sun_stays",
-                    "apart_sun_shadows"
+                    "apart_sun_shadows",
+                    "lamp_lights_own_particles",
+                    "fog_stays_in_sector"
+                ]
+            },
+            {
+                "id": "SectorReflection",
+                "testcases": [
+                    "mirror_shows_own_sector",
+                    "mirror_shows_own_particles",
+                    "probe_shows_own_sector",
+                    "probe_lights_own_sector",
+                    "probe_shows_neighbour",
+                    "scene_probe_shows_one_sector",
+                    "bake_holds_one_sector",
+                    "own_lamps_stay",
+                    "apart_probe_takes_own_sun",
+                    "corridor_of_other_lights_nothing"
                 ]
             },
             {
@@ -2172,7 +2189,8 @@
                     "sun_outdoors",
                     "sun_of_place",
                     "sun_none",
-                    "sun_shadows"
+                    "sun_shadows",
+                    "lamp_lights_particles_and_fog"
                 ]
             },
             {
