@@ -166,7 +166,7 @@ static void box_water_below_views(
             .ambient_inscatter = 1.0f
         };
         box_render_packet_use(p, BOX_RENDER_SHADER_HEIGHT_FOG);
-        if (!indoors && eye[1] < height) {
+        if (eye[1] < height) {
             box_water_below_wet(p, i);
         }
     }

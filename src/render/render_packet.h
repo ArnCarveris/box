@@ -883,6 +883,9 @@ typedef struct box_render_view_t {
     uint64_t outdoor_regions;   /**< Per region of a view with portal regions, whether its
                                  *   pixels see the outdoors: the sky and the other outdoor
                                  *   only draws test each of them */
+    float window_depth;         /**< View z just past the farthest opening an eye in a sector looks
+                                 *   outdoors through, 0 for none: between what is outdoors and the
+                                 *   panes of the openings (box_draws_far_depth) */
     vec4 water_clip;            /**< Plane relative to the render origin its water draws on the
                                  *   non negative side of, all zero for none: the opening
                                  *   between an indoor sector and the outdoors the eye stands

@@ -297,8 +297,8 @@ fn sector_sun(p: vec3f, l: vec3f, shadow: f32) -> vec3f {
 }
 
 // First vec4 of the entry of the sector of the fragment that world is seen through, else of its
-// first, 0 for none.
-fn sector_entry_of(world: vec3f) -> u32 {
+// first unless it has to be seen, 0 for none.
+fn sector_entry_of(world: vec3f, seen: bool) -> u32 {
     let slot = sector_block[fragment_record + 2u];
     let count = u32(slot.y);
     var at = u32(slot.x);
@@ -316,7 +316,7 @@ fn sector_entry_of(world: vec3f) -> u32 {
             }
         }
 
-        if (inside || e == 0u) {
+        if (inside || (e == 0u && !seen)) {
             chosen = at;
             found = inside;
         }
@@ -337,7 +337,7 @@ fn sector_crossing(eye: vec3f, world: vec3f, pl: vec4f) -> f32 {
 // Share of the way from the eye to a point of the sector of the fragment at which the view ray
 // enters that sector, through the last portal of its entry: 0 in the sector of the eye.
 fn sector_entered(relative: vec3f) -> f32 {
-    let chosen = sector_entry_of(sector_world(relative));
+    let chosen = sector_entry_of(sector_world(relative), false);
     if (fragment_sector < 0 || chosen == 0u) {
         return 0.0;
     }
@@ -350,6 +350,27 @@ fn sector_entered(relative: vec3f) -> f32 {
 
     return sector_crossing(sector_world(view.camera.xyz), sector_world(relative),
         sector_block[chosen + 1u + u32(head.x) + 2u * (links - 1u)]);
+}
+
+// Whether a point of the sector of the fragment is seen past a portal of the sector of the eye.
+fn sector_beyond(relative: vec3f) -> bool {
+    return sector_entry_of(sector_world(relative), true) != 0u && sector_entered(relative) < 1.0;
+}
+
+// A point in the rest of the mover that carries the sector of the eye, such as a ship: a pattern
+// there stays with the sector.
+fn sector_carried(relative: vec3f) -> vec3f {
+    let header = sector_block[0];
+    let boxes = min(u32(header.x), (SECTOR_BLOCK - 1u) / 2u);
+    var mover = 0u;
+    for (var i = 0u; i < boxes; i++) {
+        if (sector_block[1u + 2u * i].w == header.w - 1.0) {
+            mover = u32(sector_block[2u + 2u * i].w);
+            break;
+        }
+    }
+
+    return sector_rest(sector_world(relative), mover, boxes);
 }
 
 // Fog of the air between the eye and world: in scattered light in rgb and transmittance in w.
@@ -368,7 +389,7 @@ fn sector_fog_before(relative: vec3f, own: vec4f) -> vec4f {
 
     let eye = sector_world(view.camera.xyz);
     let dist = length(world - eye);
-    let chosen = sector_entry_of(world);
+    let chosen = sector_entry_of(world, false);
     var links = 0u;
     var chain = 0u;
     if (chosen > 0u) {

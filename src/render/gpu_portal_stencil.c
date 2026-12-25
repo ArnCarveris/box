@@ -556,7 +556,7 @@ box_gpu_portal_test_t* box_gpu_portal_stencil_tests(
     const box_gpu_cull_view_t *cv)
 {
     box_gpu_portal_test_t *result = NULL;
-    bool below = v->height_fog.water && v->sector <= 0 &&
+    bool below = v->height_fog.water &&
         v->camera_transform[3][1] < v->height_fog.settings.base_height;
     int32_t i;
 

@@ -1308,7 +1308,8 @@ static int box_draws_sorted_cmp(
  * the farthest point of a Water, which is wide and covers what was drawn before it, so glass in
  * front of a sea draws over it wherever the origin of the sea is.
  *
- * A Water seen from below draws last, as what is above it shows only through it.
+ * A Water seen from below draws last, as what is above it shows only through it, but before the
+ * panes of the openings an eye in a sector sees it through.
  *
  * @param d The state
  * @param v The view

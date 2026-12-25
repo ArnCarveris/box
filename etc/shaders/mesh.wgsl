@@ -1782,7 +1782,7 @@ fn water_fragment(f: VertexOut, front: bool) -> vec4f {
         let origin = height_fog_entry(view_world(f.pos.xy * view.viewport.zw, 1.0), f.world);
         let under = height_fog_water_line(origin) <= 0.0;
         // The plane of the water runs on through the sector of the eye, in front of the window
-        let inside = view.height_fog.mode.z != 0u && sector_entered(f.world) >= 1.0;
+        let inside = view.height_fog.mode.z != 0u && !sector_beyond(f.world);
         if (front == under || inside) {
             discard;
         }

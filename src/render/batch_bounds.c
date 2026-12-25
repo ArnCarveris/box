@@ -743,10 +743,8 @@ float box_draws_far_depth(
         result += m[r][2] * center[r] - fabsf(m[r][2]) * extent[r];
     }
 
-    if (b->key.back_face != BackFaceCull && v->sector <= 0 &&
-        v->camera_transform[3][1] < center[1] + extent[1])
-    {
-        result = 0.0f;
+    if (b->key.back_face != BackFaceCull && v->camera_transform[3][1] < center[1] + extent[1]) {
+        result = v->window_depth;
     }
 
     return result;

@@ -96,8 +96,9 @@ fn height_fog_water_line(origin: vec3f) -> f32 {
     var height = distance(view_world(vec2f(0.5, 0.0), 1.0), view_world(vec2f(0.5, 1.0), 1.0));
     var x = dot(origin - left, normalize(right - left)) / height;
     if (hf.mode.z != 0u) {
+        let at = sector_carried(origin);
         height = WATER_LINE_WINDOW;
-        x = (origin.x + origin.z) / height;
+        x = (at.x + at.z) / height;
     }
 
     let t = hf.params.x * TAU / 60.0;

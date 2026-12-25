@@ -177,7 +177,8 @@ uint64_t box_gpu_portal_stencil_outdoors(
 /** Get how each draw of a view tests the portal regions of its stencil
  * (box_gpu_portal_stencil_test), so a pass maps every batch to its level and reference once.
  *
- * A Water the eye is under draws in every region, as the rooms seen through openings are above it.
+ * A Water the eye is lower than draws in every region, as the rooms seen past it are above it; its
+ * shader keeps it out of the rooms in front of it.
  *
  * @param gpu The backend
  * @param packet The packet

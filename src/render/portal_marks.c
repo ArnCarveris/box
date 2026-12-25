@@ -15,6 +15,9 @@
  * so it covers what the scene put on the warp itself */
 #define BOX_RENDER_OPENING_BEFORE (0.25f)
 
+/** How far past an opening the depth of what it shows starts (box_render_view_t.window_depth) */
+#define BOX_RENDER_WINDOW_PAST (0.05f)
+
 /** What the marks of one view are built from */
 typedef struct box_render_portal_marks_t {
     const box_portal_portal_t *portals; /**< The portals of the index */
@@ -394,6 +397,35 @@ static void box_render_portal_marks_water_clip(
     }
 }
 
+/** Get the view z of the farthest corner of the portal an entry was reached through.
+ *
+ * @param m The marks
+ * @param at Index of the entry, not one of the eye
+ * @param v The view
+ * @return The view z, smaller is farther
+ */
+static float box_render_portal_marks_depth(
+    const box_render_portal_marks_t *m,
+    int32_t at,
+    const box_render_view_t *v)
+{
+    const box_portal_portal_t *portal = &m->portals[m->entries[at].via];
+    const vec4 *view = v->view_matrix;
+    float result = 0.0f;
+    int32_t i;
+
+    for (i = 0; i < 4; i ++) {
+        dvec3 world = { portal->verts[i][0], portal->verts[i][1], portal->verts[i][2] };
+        vec3 p;
+
+        box_dvec3_rel(world, m->p->origin, p);
+        result = glm_min(result, view[0][2] * p[0] + view[1][2] * p[1] + view[2][2] * p[2] +
+            view[3][2]);
+    }
+
+    return result;
+}
+
 void box_render_portal_marks(
     const box_portal_index_t *index,
     const box_portal_vis_t *vis,
@@ -418,6 +450,7 @@ void box_render_portal_marks(
     v->region_count = 0;
     v->region_end = v->region_base + 1;
     v->outdoor_regions = 0;
+    v->window_depth = 0.0f;
     v->stencil_clear = (uint32_t)v->region_base;
     glm_vec4_zero(v->water_clip);
     if (!count) {
@@ -459,6 +492,10 @@ void box_render_portal_marks(
             if ((m.entries[i].sector == 0 || a->apart) && m.seen[i]) {
                 v->outdoor_regions |= 1ull << m.region[i];
                 regions[m.entries[i].sector].sky |= 1ull << m.region[i];
+                if (m.own[i] && m.entries[m.entries[i].parent].sector != 0) {
+                    v->window_depth = glm_min(v->window_depth,
+                        box_render_portal_marks_depth(&m, i, v) - BOX_RENDER_WINDOW_PAST);
+                }
             }
         }
     }

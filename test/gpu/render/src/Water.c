@@ -797,7 +797,8 @@ void Water_covers_rooms_from_below(void) {
 }
 
 void Water_shows_through_a_window(void) {
-    // A room in the water, y = -2 to 2, with a window half under the surface on either side
+    // A room in the water, y = -2 to 2, with a window half under the surface on either side, and
+    // over the water a lit room with an opening, which from under the surface is past its mirror
     static const char *rooms =
         "using box.portal\n"
         "using box.geometry\n"
@@ -820,6 +821,21 @@ void Water_shows_through_a_window(void) {
         "  Position: {0, -1.9, 0}; Box: {4, 0.1, 4}; Rgb: {0, 0, 0}\n"
         "  Emissive: {strength: 1, color: {255, 0, 0}}\n"
         "  (InSector, room)\n"
+        "}\n"
+        "far {\n"
+        "  Position: {0, 0.2, -10}\n"
+        "  Sector\n"
+        "  AreaVolume: {shape: [{-2, -2}, {2, -2}, {2, 2}, {-2, 2}], height: 2}\n"
+        "}\n"
+        "far_window {\n"
+        "  Position: {0, 1.2, -8}\n"
+        "  Portal\n"
+        "  AreaRect: {size: {3, 1.8}, normal: {0, 0, 1}}\n"
+        "}\n"
+        "far_wall {\n"
+        "  Position: {0, 1.2, -11}; Box: {4, 2, 0.1}; Rgb: {0, 0, 0}\n"
+        "  Emissive: {strength: 1, color: {255, 0, 0}}\n"
+        "  (InSector, far)\n"
         "}\n";
     unsigned char down[4], up[4], air[4], floor[4];
     water_dive("water_window_down.png", 0.5f, -0.4f, BackFacePlain, rooms, down);
