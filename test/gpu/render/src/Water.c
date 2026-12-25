@@ -558,3 +558,63 @@ void Water_above_not_leaked(void) {
     stbi_image_free(px);
     ecs_fini(world);
 }
+
+/** Render half transparent red glass 2 above blue water, which hides what was drawn before it.
+ *
+ * @param origin Height of the origin of the water, whose surface is at y = 0 for every origin
+ * @param file Name of the PNG
+ * @param out Receives the pixel in the middle of the glass, RGBA
+ */
+static void water_glass(
+    float origin,
+    const char *file,
+    unsigned char *out)
+{
+    ecs_world_t *world = water_world((rgba){0, 0, 0, 255});
+    ecs_set(world, ecs_new(world), MeshShader, {.blend = AlphaBlend});
+
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Position, {0, origin, 0});
+    Mesh3 *m = ecs_ensure(world, e, Mesh3);
+    const vec3 vertices[4] = {
+        { -6, -origin, -6 }, { 6, -origin, -6 }, { 6, -origin, 6 }, { -6, -origin, 6 }
+    };
+    const uint32_t indices[6] = { 3, 1, 0, 1, 3, 2 };
+    ecs_vec_init_t(NULL, &m->vertices, vec3, 4);
+    ecs_vec_set_count_t(NULL, &m->vertices, vec3, 4);
+    ecs_os_memcpy_n(ecs_vec_first(&m->vertices), vertices, vec3, 4);
+    ecs_vec_init_t(NULL, &m->indices, uint32_t, 6);
+    ecs_vec_set_count_t(NULL, &m->indices, uint32_t, 6);
+    ecs_os_memcpy_n(ecs_vec_first(&m->indices), indices, uint32_t, 6);
+    ecs_modified(world, e, Mesh3);
+    ecs_set(world, e, PbrMaterial, {.metallic = 0, .roughness = 0.3f});
+    Water w = water_default();
+    ecs_set_ptr(world, e, Water, &w);
+
+    ecs_entity_t glass = ecs_new(world);
+    ecs_set(world, glass, Position, {0, 2, 0});
+    ecs_set(world, glass, Rotation, {-GLM_PI_2f, 0, 0});
+    ecs_set(world, glass, Quad, {4, 4});
+    ecs_set(world, glass, Rgb, {255, 0, 0});
+    ecs_set(world, glass, Opacity, {0.5f});
+
+    unsigned char *px = water_render(world, file);
+    ecs_os_memcpy_n(out, water_px(px, WATER_SIZE / 2), unsigned char, 4);
+    printf("water origin %g: glass %d %d %d\n", (double)origin, out[0], out[1], out[2]);
+    stbi_image_free(px);
+    ecs_fini(world);
+}
+
+void Water_glass_in_front_draws_over(void) {
+    // An origin at the surface, and one behind the camera, nearer than the glass
+    unsigned char at_surface[4], behind_eye[4];
+    water_glass(0, "water_glass_near.png", at_surface);
+    water_glass(2 * WATER_EYE, "water_glass_behind.png", behind_eye);
+
+    test_assert(at_surface[0] > 100);
+    test_assert(at_surface[2] > 60);
+    int32_t c;
+    for (c = 0; c < 3; c ++) {
+        test_assert(abs((int32_t)at_surface[c] - (int32_t)behind_eye[c]) <= 2);
+    }
+}

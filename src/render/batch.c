@@ -1304,7 +1304,9 @@ static int box_draws_sorted_cmp(
     return result;
 }
 
-/** Collect the blended instances a view draws with their view depth.
+/** Collect the blended instances a view draws with their view depth: that of their origin, or of
+ * the farthest point of a Water, which is wide and covers what was drawn before it, so glass in
+ * front of a sea draws over it wherever the origin of the sea is.
  *
  * @param d The state
  * @param v The view
@@ -1336,7 +1338,9 @@ static void box_draws_collect(
             vec3 offset;
             box_render_transform_offset(w, d->origin, offset);
             float x = offset[0], y = offset[1], z = offset[2];
-            out[s].depth = m[0][2] * x + m[1][2] * y + m[2][2] * z + m[3][2];
+            out[s].depth = b->key.water && b->local_valid
+                ? box_draws_far_depth(d, b, v, w)
+                : m[0][2] * x + m[1][2] * y + m[2][2] * z + m[3][2];
             out[s].atmosphere = planet && box_draws_layer(&layer, w);
             out[s].batch = index;
             out[s].slot = s;

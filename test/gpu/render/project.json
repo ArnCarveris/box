@@ -325,7 +325,8 @@
                     "foam_at_shore",
                     "foam_texture_breaks_up",
                     "sky_counts_as_deep",
-                    "above_not_leaked"
+                    "above_not_leaked",
+                    "glass_in_front_draws_over"
                 ]
             },
             {

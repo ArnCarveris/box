@@ -501,7 +501,8 @@ typedef struct box_draw_transition_range_t {
 
 /** A blended instance of a view, ordered back to front by its view depth */
 typedef struct box_draw_sorted_t {
-    float depth;            /**< View space z of the instance origin, smaller is farther */
+    float depth;            /**< View space z of the instance origin, of the farthest point of a
+                             *   Water, smaller is farther */
     bool atmosphere;        /**< The instance is a layer around the ground of a planet
                              *   (box_draws_layer) */
     int32_t batch;          /**< Index of the batch */

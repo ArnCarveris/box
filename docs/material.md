@@ -178,7 +178,8 @@ prefab Grass { Quad: {0.3, 0.8}; PbrTextures: {albedo: blade}; AlphaCutoff: {}
   no `MeshShader` of its scene has draws as if it lacked the component, with an error. A
   `MeshShader` goes on an entity in its scene.
 - Opacity < 1 (own times ancestors') or a non-Opaque BlendMode moves the shape to the sorted
-  blended pass, where it casts no shadow.
+  blended pass, where it casts no shadow. The pass sorts by the depth of the origin of a shape,
+  of the farthest point of a `Water`.
 - `Transmission`, `Distortion` and `Water` draw in the blended pass over a snapshot of what the
   view drew before (taken at most 4 times a frame), cast no shadow, are not captured, and
   ignore Opacity, BlendMode and AlphaCutoff. Water also ignores Transmission and texture.Blend,
