@@ -11,8 +11,10 @@
 //
 // Under a Water (mode.y) the fog is its body: of one density from the eye to the surface at the
 // base height, so what is above it fades by the water in between only, and lit as the surface
-// lights the body from above. An eye in a sector (mode.z) is not in the water: the body starts
-// where the ray leaves the sectors, at the window it is seen through (height_fog_entry).
+// lights the body from above, in a room (mode.w) by the light of the room. An eye in a sector that
+// looks out into the water (mode.z) is not in it: the body starts where the ray leaves the
+// sectors, at the window it is seen through (height_fog_entry). In the image its surface mirrors to
+// that eye (mode.y 2) the near plane is the surface, and all behind it is in the body.
 //
 // The forward pass applies the fog of the view (view.height_fog): each fragment fogs itself at
 // its own depth (height_fog_medium) and the background draw (height_fog.wgsl) fogs the sky. In a
@@ -66,6 +68,10 @@ fn height_fog_optical_depth(hf: HeightFog, origin: vec3f, dir: vec3f, dist: f32,
 // Color of the body of the Water the eye is under, in the diffuse light on its surface.
 fn height_fog_water() -> vec3f {
     let hf = view.height_fog;
+    if (hf.mode.w != 0u) {
+        return hf.color.rgb * hf.ambient.rgb;
+    }
+
     let sun = hf.sun_color.rgb * (max(hf.sun.y, 0.0) * hf.sun.w);
     var sky = view.ambient_sky.rgb;
 #ifndef BOX_NO_ENVIRONMENT
@@ -132,6 +138,10 @@ fn height_fog_entry(origin: vec3f, world: vec3f) -> vec3f {
 // dark band with a bright rim on its upper edge.
 fn height_fog_water_ray(origin: vec3f, dir: vec3f, dist: f32, sky: bool) -> vec4f {
     let hf = view.height_fog;
+    if (hf.mode.y == 2u) {
+        return vec4f(height_fog_water(), 1.0 - exp(-hf.color.a * dist));
+    }
+
     if (hf.mode.z != 0u && dist < 1e-4) {
         return vec4f(0.0);
     }

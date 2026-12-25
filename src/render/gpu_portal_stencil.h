@@ -57,7 +57,7 @@ typedef struct box_gpu_portal_test_t {
     bool tested;            /**< Its draws pass only where the stencil holds the region of its
                              *   sector: Equal under BOX_RENDER_STENCIL_REGION */
     uint32_t ref;           /**< Stencil reference of its draws: the region of its sector when
-                             *   tested, else 0, which the dry test of water compares to */
+                             *   tested, else 0, which the dry test of the sea compares to */
     uint32_t regions;       /**< Regions from ref on it draws in, a draw for each: 1, but for
                              *   what a view through a warp cannot tie to one region, which
                              *   draws in each of its own, as the rest is of other views */
@@ -130,7 +130,7 @@ bool box_gpu_portal_stencil_draw(
 
 /** Get the stencil face of a pipeline that draws only where the stencil holds the portal
  * region of its reference: Equal, nothing written. The pipeline masks the reads with
- * BOX_RENDER_STENCIL_REGION, or with the dry bit too for water.
+ * BOX_RENDER_STENCIL_REGION, or with the dry bit too for water of the outdoors.
  *
  * @return The face
  */
@@ -177,8 +177,8 @@ uint64_t box_gpu_portal_stencil_outdoors(
 /** Get how each draw of a view tests the portal regions of its stencil
  * (box_gpu_portal_stencil_test), so a pass maps every batch to its level and reference once.
  *
- * A Water the eye is lower than draws in every region, as the rooms seen past it are above it; its
- * shader keeps it out of the rooms in front of it.
+ * The Water whose body is the fog of the view (water_below.c) draws in every region when the eye is
+ * lower, as the rooms seen past it are above it; its shader keeps it out of those in front of it.
  *
  * @param gpu The backend
  * @param packet The packet

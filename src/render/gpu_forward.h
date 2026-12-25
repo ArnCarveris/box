@@ -268,7 +268,7 @@ WGPURenderPipeline box_gpu_terrain_bake_pipeline(
  * @param equal Whether the pipeline draws after a depth prepass (box_gpu_forward_pipeline)
  * @param mirrored Whether the view is mirrored, so the front faces of the image wind clockwise
  * @param portal Whether it draws only where the stencil holds the portal region of the
- * reference (box_gpu_portal_stencil_test); water also only where the stencil is not dry
+ * reference (box_gpu_portal_stencil_test); water of the outdoors also only where it is not dry
  * @return The pipeline, NULL as box_gpu_forward_pipeline
  */
 WGPURenderPipeline box_gpu_forward_pipeline_tested(

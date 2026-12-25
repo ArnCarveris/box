@@ -185,13 +185,14 @@ prefab Grass { Quad: {0.3, 0.8}; PbrTextures: {albedo: blade}; AlphaCutoff: {}
   ignore Opacity, BlendMode and AlphaCutoff. Water also ignores Transmission and texture.Blend,
   and Distortion is ignored on Water.
 - Water is seen from above, and from below with a `BackFaceMode` (its `MeshShader` then needs
-  `double_sided`). A view whose eye is outdoors under such a Water takes its body as its fog, in
-  place of a `HeightFog`: `deep_color`, as dense as `visibility`, up to the surface, which shows
-  what is above it refracted and mirrors the body past the critical angle. `shallow_color`,
+  `double_sided`). A view whose eye is under such a Water of its own sector takes its body as its
+  fog, in place of a `HeightFog`: `deep_color`, as dense as `visibility`, up to the surface, which shows
+  what is above it refracted and mirrors the body past the critical angle, or the scene in the water
+  with a `PlanarReflection` whose local +Y points down. `shallow_color`,
   `absorption`, foam and caustics are not seen from below, so give both colors the same value and
   leave `absorption` white for one look from both sides. A camera half in the water shows both,
-  split by a dark, wavy water line on the lens; a `Sector` sees it the same way through its
-  portals, with the line on the window. The surface is taken flat, at the top of
+  split by a dark, wavy water line on the lens; a `Sector` sees that of the outdoors the same way
+  through its portals, with the line on the window. The surface is taken flat, at the top of
   the bounds of the shape. Waves come from
   `PbrTextures.normal` scrolled by `texture.Scroll`.
 - `Fresnel` here is an artistic emissive rim, separate from physical Fresnel.

@@ -15,6 +15,7 @@
     "using box.geometry\n" \
     "using box.view\n" \
     "using box.portal\n" \
+    "using box.material\n" \
     "west { Sector; AreaVolume: {shape: [{-4, -4}, {0, -4}, {0, 4}, {-4, 4}], height: 3} }\n" \
     "east { Sector; AreaVolume: {shape: [{0, -4}, {4, -4}, {4, 4}, {0, 4}], height: 3} }\n" \
     "door { Position: {0, 1.2, 0}; Portal; AreaRect: {size: {1.8, 2.4}, normal: {1, 0, 0}} }\n"
@@ -147,6 +148,42 @@ void SectorWalk_changes_room(void) {
     /* Moved into the east room it stands on the crate of that room */
     ecs_set(world, fp, Position, { 2, 4, 0 });
     test_assert(fabsf(aw_settle(world, fp, 30) - 2.7f) < 0.05f);
+
+    ecs_fini(world);
+}
+
+/** Water up to y 2 in the west room, whose ceiling is over it, owned by the outdoors */
+#define AW_WATER \
+    AW_ROOMS \
+    "ceiling { Position: {-2, 2.95, 0}; Box: {4, 0.1, 8}; (InSector, west) }\n" \
+    "water { Position: {-2, 2, 0}; Rotation: {-1.5708, 0, 0}; Quad: {4, 8}; Water: {} }\n"
+
+void SectorWalk_swims_under_a_ceiling(void) {
+    // controllers/collision
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    aw_load(world, AW_WATER "water { (InSector, west) }\n");
+    ecs_entity_t fp = aw_walker(world, -2, 1.7f, 0);
+
+    /* The room owns the water, so its ceiling does not keep the walker dry */
+    float eye = aw_settle(world, fp, 30);
+    const FirstPersonController *c = ecs_get(world, fp, FirstPersonController);
+    test_bool(c->swimming, true);
+    test_assert(fabsf(eye - (2 - c->swim_depth + c->eye)) < 0.05f);
+
+    ecs_fini(world);
+}
+
+void SectorWalk_sea_over_a_room_dry(void) {
+    // controllers/collision
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    aw_load(world, AW_WATER);
+    ecs_entity_t fp = aw_walker(world, -2, 1.7f, 0);
+
+    /* The outdoors owns the water: the walker in the room stays on its floor */
+    test_assert(fabsf(aw_settle(world, fp, 30) - 1.7f) < 0.05f);
+    test_bool(ecs_get(world, fp, FirstPersonController)->swimming, false);
 
     ecs_fini(world);
 }

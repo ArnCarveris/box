@@ -298,7 +298,9 @@
                     "sector_box_ignored_outside",
                     "sector_box_blocks_inside",
                     "portal_box_blocks_both_sides",
-                    "changes_room"
+                    "changes_room",
+                    "swims_under_a_ceiling",
+                    "sea_over_a_room_dry"
                 ]
             }
         ]

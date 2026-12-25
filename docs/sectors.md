@@ -133,6 +133,7 @@ These work by position too, so each asks which sector a thing is in:
 | `ParticleAppearance.lit` | The lights, ambient and sun of the sector of the emitter, and what its portals let in |
 | `FogVolume` | Lit as particles are. A view shows the fog in the place of the sector of its eye |
 | Spatial sound | Heard through portals ([audio.md](audio.md#sound-in-sectors)) |
+| `Water` | Draws, fogs and lets swim only in its own sector, lit there by the lights of the room; that of the outdoors never draws in a room |
 | `VesselHull` | Only what its own sector owns stops the hull |
 
 - What no sector owns is outdoors, so it reaches every sector but an apart one, with three

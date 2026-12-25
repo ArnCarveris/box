@@ -1539,7 +1539,7 @@ fn water_refracted_uv(f: VertexOut, s: Surface, refraction: f32) -> vec2f {
 // Color of a Water fragment seen from below, by an eye in its body, which is the fog of the view
 // (height_fog_water). The scene above, the opaque snapshot at the refracted screen point, shows
 // through the Fresnel of a ray that leaves the water; past the critical angle the surface mirrors
-// the body. The snapshot already holds the water between the eye and the surface.
+// what is under it, the planar reflection of its entity or else the body. The snapshot already holds the water between the eye and the surface.
 fn water_lit_below(f: VertexOut, s: Surface) -> vec4f {
     range_fragment(f);
     planet_fragment(f);
@@ -1557,8 +1557,9 @@ fn water_lit_below(f: VertexOut, s: Surface) -> vec4f {
     let ndv = saturate(dot(s.normal, v));
     let leaving = 1.0 - WATER_IOR * WATER_IOR * (1.0 - ndv * ndv);
     let mirrored = fresnel_schlick(sqrt(max(leaving, 0.0)), vec3f(WATER_F0)).x;
-    return vec4f(seen_through(height_fog_water() * mirrored, vec3f(1.0 - mirrored), background,
-        ap), 1.0);
+    let body = planar_radiance(planar_lookup(f), s.normal, s.geometric, s.roughness,
+        height_fog_water());
+    return vec4f(seen_through(body * mirrored, vec3f(1.0 - mirrored), background, ap), 1.0);
 }
 
 // Color of a Water fragment seen from above. The scene behind, the opaque snapshot at the screen

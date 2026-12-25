@@ -1264,11 +1264,18 @@ fn sector_fogged(color: vec3f, alpha: f32, world: vec3f) -> vec3f {
     }
 }
 
+// Whether the height fog of the view reaches the fragment: that of the outdoors as the aerial
+// perspective, the body of the Water the eye is in, which a room may hold, everywhere.
+fn height_fog_reaches() -> bool {
+    let mode = view.height_fog.mode;
+    return sector_aerial() || (mode.y != 0u && mode.z == 0u);
+}
+
 // The aerial perspective and the height fog in front of it between a fragment and the camera,
 // as aerial_medium; opaque for a fragment of the opaque image (height_fog_medium).
 fn surface_medium(pos: vec4f, world: vec3f, opaque: bool) -> vec4f {
     let m = aerial_medium(pos, world);
-    if (!sector_aerial()) {
+    if (!height_fog_reaches()) {
         return m;
     }
 
@@ -1294,7 +1301,7 @@ fn fogged(color: vec3f, alpha: f32, pos: vec4f, world: vec3f) -> vec3f {
         m = vec4f(m.rgb * fog.a + fog.rgb, m.a * fog.a);
     }
 
-    if (sector_aerial()) {
+    if (height_fog_reaches()) {
         m = height_fog_medium(m, pos, world, opaque);
     }
     switch mode {

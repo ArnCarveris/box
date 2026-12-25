@@ -5,9 +5,9 @@ using box.geometry
 using box.material
 using box.light
 
-// The basement hall, below ground: the way to the generator room and the vault. Positions are in
-// the bunker's space, moved to the floor by the interior's Position; the interior's contents are
-// its children, which it owns.
+// The basement hall, below ground: the way to the generator room, the vault and the pool.
+// Positions are in the bunker's space, moved to the floor by the interior's Position; the interior's
+// contents are its children, which it owns.
 template BunkerBasementInterior : ConstructionPart {
   Position: {0, -4, 0}
 
@@ -24,8 +24,10 @@ template BunkerBasementInterior : ConstructionPart {
   wall_5 : BunkerMat_concrete { Position: {-14.1, 1.2, -1.95}; Rotation: {0, -1.5708, 0}; Quad: {8.1, 2.4} }
   wall_6 : BunkerMat_concrete { Position: {-14.1, 1.2, 5.95}; Rotation: {0, -1.5708, 0}; Quad: {4.1, 2.4} }
   wall_7 : BunkerMat_concrete { Position: {-14.1, 1.2, 11}; Rotation: {0, -1.5708, 0}; Quad: {2, 2.4} }
-  wall_8 : BunkerMat_concrete { Position: {-19, 1.75, 11.9}; Rotation: {0, 3.1416, 0}; Quad: {10, 3.5} }
+  wall_8 : BunkerMat_concrete { Position: {-19, 2.95, 11.9}; Rotation: {0, 3.1416, 0}; Quad: {10, 1.1} }
   wall_9 : BunkerMat_concrete { Position: {-23.9, 1.75, 3}; Rotation: {0, 1.5708, 0}; Quad: {18, 3.5} }
+  wall_10 : BunkerMat_concrete { Position: {-22, 1.2, 11.9}; Rotation: {0, 3.1416, 0}; Quad: {4, 2.4} }
+  wall_11 : BunkerMat_concrete { Position: {-16, 1.2, 11.9}; Rotation: {0, 3.1416, 0}; Quad: {4, 2.4} }
   floor_1 : BunkerMat_wetconcrete { Position: {-19, 0.05, 3}; Rotation: {-1.5708, 0, 0}; Quad: {10, 18} }
   ceiling_1 : BunkerMat_concrete { Position: {-19, 3.45, 3}; Rotation: {1.5708, 0, 0}; Quad: {10, 18} }
 

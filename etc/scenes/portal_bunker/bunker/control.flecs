@@ -161,18 +161,19 @@ template BunkerControlScreens {
   prop viewer: entity = 0             // Entity whose place the facility screen shows
 
   // Access control (portal/doors_screen.flecs): the doors named after the two sectors each one
-  // joins, in the order of the original scenario
+  // joins, in the order of the original scenario, then the pool's
   prop_15 {
     PortalDoorsScreen screen(
       width: 1.92,
       height: 0.72,
+      pixels: 390,
       doors: doors,
       names: [
         "OUTSIDE · ENTRANCE HALL", "ENTRANCE HALL · L-CORRIDOR",
         "ENTRANCE HALL · STAIRWELL", "L-CORRIDOR · CONTROL ROOM", "CONTROL ROOM · LOFT",
         "L-CORRIDOR · ATRIUM", "L-CORRIDOR · STORAGE", "STORAGE · OUTSIDE",
         "OUTSIDE · BRICK SHED", "STAIRWELL · BASEMENT HALL", "BASEMENT HALL · GENERATOR ROOM",
-        "BASEMENT HALL · VAULT"
+        "BASEMENT HALL · VAULT", "BASEMENT HALL · POOL"
       ])
     {
       Position: {0, 1.35, 0.208}
@@ -185,7 +186,7 @@ template BunkerControlScreens {
     PortalFacilityScreen screen(
       width: 1.92,
       height: 0.72,
-      levels: [{"GROUND", 28, 34, 40, 44}, {"BASEMENT", -2, 12, 22, 26}],
+      levels: [{"GROUND", 28, 34, 40, 44}, {"BASEMENT", -2, 24, 22, 38}],
       rooms: rooms,
       doors: doors,
       viewer: viewer)

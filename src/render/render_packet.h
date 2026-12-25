@@ -693,6 +693,11 @@ typedef struct box_render_view_height_fog_t {
     bool water;             /**< It is the body of the Water the near plane reaches under, or that
                              *   a view in a sector looks out into (water_below.c), of one
                              *   density up to the base height */
+    bool window;            /**< The eye is not in that Water, it looks out into it from a
+                             *   sector */
+    uint32_t owner;         /**< Owner code of that Water (box_sector_owner_code) */
+    bool lit;               /**< That Water is in a room, which light lights */
+    float light[3];         /**< Diffuse light of the room on the surface (box_render_lights_up) */
     float time;             /**< Render time in seconds the waves of its water line move with,
                              *   wrapped to the minute they repeat in */
     HeightFog settings;     /**< Resolved settings, the base height relative to the origin */

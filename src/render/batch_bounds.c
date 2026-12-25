@@ -744,7 +744,7 @@ float box_draws_far_depth(
     }
 
     if (b->key.back_face != BackFaceCull && v->camera_transform[3][1] < center[1] + extent[1]) {
-        result = v->window_depth;
+        result = b->key.owner ? 0.0f : v->window_depth;
     }
 
     return result;

@@ -28,6 +28,10 @@ typedef struct box_render_lights_stats_t {
  * light */
 #define BOX_LIGHTS_MIN_RANGE (0.001f)
 
+/** Distance below which a point or spot light gets no brighter (LIGHT_MIN_DISTANCE of
+ * attenuation.wgsl) */
+#define BOX_LIGHTS_MIN_DISTANCE (0.01f)
+
 /** Linear value of every display encoded channel value */
 extern float box_lights_srgb[256];
 
@@ -482,6 +486,25 @@ void box_render_lights_patch(
     const float *values,
     const Rgb *rgb,
     box_render_light_t *light);
+
+/** Get the diffuse light of a room on a level surface that faces up: the ambient light of its
+ * sector and its point and spot lights, without their shadows, as a Lambert surface of color 1
+ * reflects them. Lights that shine in through a portal are left out.
+ *
+ * @param world The world, after its light extract
+ * @param scene Scene whose lights light it
+ * @param index The sector index
+ * @param sector Index of the sector of the room, above 0
+ * @param point Point of the surface, relative to the render origin
+ * @param out Receives the light
+ */
+void box_render_lights_up(
+    const ecs_world_t *world,
+    ecs_entity_t scene,
+    const box_sector_index_t *index,
+    int32_t sector,
+    const float *point,
+    vec3 out);
 
 /** Get the state of the light extract of a world, valid as long as the world.
  *

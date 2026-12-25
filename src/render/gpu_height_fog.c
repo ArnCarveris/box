@@ -64,7 +64,8 @@ void box_gpu_height_fog_uniforms(
         ? BOX_GPU_HEIGHT_FOG_BLENDED
         : BOX_GPU_HEIGHT_FOG_ALL;
     u->mode[1] = v->height_fog.water;
-    u->mode[2] = v->height_fog.water && v->sector > 0;
+    u->mode[2] = v->height_fog.water && v->height_fog.window;
+    u->mode[3] = v->height_fog.water && v->height_fog.lit;
     u->color[0] = box_srgb8_to_linear(f->color.r);
     u->color[1] = box_srgb8_to_linear(f->color.g);
     u->color[2] = box_srgb8_to_linear(f->color.b);
@@ -82,6 +83,10 @@ void box_gpu_height_fog_uniforms(
         u->sun_color[c] = l->sun_color[c] / GLM_PIf * f->sun_inscatter;
         u->ambient[c] = (l->ambient_sky[c] + l->ambient_ground[c]) * 0.5f *
             f->ambient_inscatter;
+    }
+
+    if (u->mode[3]) {
+        glm_vec3_copy(ECS_CONST_CAST(float*, v->height_fog.light), u->ambient);
     }
 
     if (box_gpu_atmosphere_fogs(gpu, v)) {

@@ -109,7 +109,8 @@ template BunkerGeneratorScreens {
       sectors: sectors,
       names: [
         "ENTRANCE HALL", "L-CORRIDOR", "CONTROL ROOM", "LOFT", "ATRIUM", "STORAGE", "BRICK SHED",
-        "STAIRWELL", "BASEMENT HALL", "GENERATOR ROOM", "VAULT", "BARRACKS"
+        "STAIRWELL", "BASEMENT HALL", "GENERATOR ROOM", "VAULT", "BARRACKS",
+        "POOL"
       ])
     {
       Position: {0, 1.35, 0.208}

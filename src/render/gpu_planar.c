@@ -218,6 +218,27 @@ done:
     return;
 }
 
+/** Keep the fog of a view in one of its reflections where the eye is under a Water, whose body
+ * also lies between the surface that mirrors and what it shows. A reflection has no other fog.
+ *
+ * @param v The view
+ * @param fog The fog of the view, which receives that of the reflection
+ */
+static void box_gpu_planar_fog(
+    const box_render_view_t *v,
+    box_gpu_height_fog_t *fog)
+{
+    const box_render_view_height_fog_t *f = &v->height_fog;
+    if (f->enabled && f->water && !f->window &&
+        v->camera_transform[3][1] < f->settings.base_height)
+    {
+        fog->mode[0] = BOX_GPU_HEIGHT_FOG_ALL;
+        fog->mode[1] = 2;
+    } else {
+        ecs_os_memset_t(fog, 0, box_gpu_height_fog_t);
+    }
+}
+
 void box_gpu_planar_begin(
     box_gpu_t *gpu)
 {
@@ -375,7 +396,7 @@ int32_t box_gpu_planar_add(
         r->viewport[3] = 1.0f / (float)pass->height;
         glm_vec4_zero(r->aerial);
         glm_vec4_zero(r->fog_grid);
-        ecs_os_memset_t(&r->height_fog, 0, box_gpu_height_fog_t);
+        box_gpu_planar_fog(v, &r->height_fog);
         glm_mat4_copy(r->view_proj, r->prev_view_proj);
         ecs_os_memset_n(r->temporal, 0, uint32_t, 4);
         box_gpu_planar_cull(gpu, packet, index, rec, pass);

@@ -572,7 +572,7 @@ box_gpu_portal_test_t* box_gpu_portal_stencil_tests(
             &packet->batches, box_render_batch_t, d->batch);
 
         result[i] = box_gpu_portal_stencil_test(packet, v,
-            b->water && below ? 0 : b->sector);
+            b->water && below && b->sector == v->height_fog.owner ? 0 : b->sector);
     }
 
 done:

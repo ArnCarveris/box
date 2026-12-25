@@ -8,7 +8,7 @@
 #include "../render/render.h"
 #include "../spatial/spatial.h"
 
-/** A ray up from the feet to the sky, which a solid shape blocks */
+/** A ray up from the feet to the sky, or in a room to the surface, which a solid shape blocks */
 typedef struct box_water_ray_t {
     const ecs_world_t *world;          /**< The world */
     const box_controller_body_t *body; /**< The body */
@@ -164,10 +164,16 @@ bool box_controller_water(
         .shapes = true
     };
     box_spatial_hit_t hit;
+    bool shut = true;
     box_move_sector_find(world, body, &feet->x, &ray.sector);
     bool result = box_water_surface(world, body, feet, reach, below, &surface) &&
         surface > feet->y - below;
-    if (result) {
+    if (result && ray.sector.index && ray.sector.sector > 0) {
+        ray.max_distance = surface - ray.origin[1];
+        shut = ray.max_distance > 0;
+    }
+
+    if (result && shut) {
         result = !box_spatial_ray(world, &ray, &hit);
     }
 

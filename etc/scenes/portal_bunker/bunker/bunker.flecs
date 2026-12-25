@@ -9,6 +9,7 @@ include stairwell
 include basement
 include generator
 include vault
+include pool
 include yard
 include barracks/ground
 include barracks/first
@@ -53,6 +54,7 @@ template Bunker {
   BunkerBasement basement
   BunkerGenerator generator
   BunkerVault vault
+  BunkerPool pool
 
   // The barracks west of the bunker, a block (kit/block/block): three storeys round a stairwell,
   // one sector of the power grid. Its positions are in its own space: x east, z north, the origin
@@ -222,6 +224,10 @@ template Bunker {
     Position: {-19, -2.8, -6}
   }
 
+  BunkerDoor p_base_pool(size: {2, 2.4}, normal: {0, 0, 1}) {
+    Position: {-19, -2.8, 12}
+  }
+
   // The gate: a warp end on the corridor's north wall, an iris in a round housing, with the dial
   // beside it. Its link is the destination dialed on the dial, one of gates (handed in), the first
   // to begin with; its back is its own front, so undialed it is a dormant end (docs/portal.md
@@ -308,7 +314,7 @@ template Bunker {
   occ_loft_e { Position: {-2.9, 5.1, 17.5}; Occluder; AreaRect: {size: {7.2, 3.2}, normal: {1, 0, 0}} }
   occ_hall_e { Position: {6.1, 4.1, 5}; Occluder; AreaRect: {size: {10.2, 2.2}, normal: {1, 0, 0}} }
 
-  // Power: two generator units in the generator room and a breaker per sector, the eleven sectors
+  // Power: two generator units in the generator room and a breaker per sector, the twelve sectors
   // of the bunker and the barracks as one. The ship has its own power, not modelled here: its
   // sectors are always lit. The breakers are on the rooms, their lamps follow them
   // (portal/power.flecs), and the generator room's screens switch them. Demand is 1.5 kW and 0.12
@@ -324,7 +330,7 @@ template Bunker {
 
   const sectors: entity[] = [
     hall, corridor, control, loft, atrium, storage, shed, stairwell, basement, generator, vault,
-    barracks
+    barracks, pool
   ]
 
   PortalGrid grid(sectors: sectors, units: [g1, g2])
@@ -361,10 +367,11 @@ template Bunker {
     generator.interior.cam05, yard.cam06
   ]
 
-  // The bunker's doors, in the order of the original scenario
+  // The bunker's doors, in the order of the original scenario, then the pool's
   const doors: entity[] = [
     p_entry, p_hall_corr, p_hall_stairs, p_corr_ctrl, p_hatch, p_corr_atr, p_corr_store,
-    p_store_exit, p_shed_door, p_stairs_base, p_base_gen, p_base_vault
+    p_store_exit, p_shed_door, p_stairs_base, p_base_gen, p_base_vault,
+    p_base_pool
   ]
 
   // The screens are on the consoles in the rooms' interiors
@@ -385,7 +392,8 @@ template Bunker {
           {stairwell, "STAIRS", 1, -14, 1, 8, 4},
           {basement, "BASEMENT HALL", 1, -24, -6, 10, 18},
           {generator, "GENERATOR ROOM", 1, -14, 6, 12, 6},
-          {vault, "VAULT", 1, -24, -14, 10, 8}
+          {vault, "VAULT", 1, -24, -14, 10, 8},
+          {pool, "POOL", 1, -24, 12, 10, 12}
         ],
         cameras: cameras,
         state: cctv_state,

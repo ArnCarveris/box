@@ -1,0 +1,115 @@
+using box.transform
+using box.view
+using box.portal
+using box.geometry
+using box.material
+using box.light
+
+// The pool room, behind the door at the north end of the basement hall: a basin 6 by 8 m and 2.4 m
+// deep, sunk into the floor, with a flight of steps into it at the door's end.
+//
+// Positions are in the bunker's space, moved to the bottom of the basin by the interior's Position,
+// so the floor of the room is at 2.5, level with the hall's; the interior's contents are its
+// children, which it owns.
+template BunkerPoolInterior : ConstructionPart {
+  Position: {0, -6.5, 0}
+
+  // Written out, as the outline made from the lowest floor would be that of the basin
+  Sector
+  AreaVolume: {shape: [{-24, 12}, {-14, 12}, {-14, 24}, {-24, 24}], height: 6}
+  AmbientLight: {sky: {213, 236, 255}, ground: {141, 158, 170}, intensity: 0.012}
+
+  // Walls, floor and ceiling, facing into the room
+  wall_1 : BunkerMat_tiles { Position: {-19, 5.45, 12.1}; Quad: {10, 1.1} }
+  wall_2 : BunkerMat_tiles { Position: {-22, 3.7, 12.1}; Quad: {4, 2.4} }
+  wall_3 : BunkerMat_tiles { Position: {-16, 3.7, 12.1}; Quad: {4, 2.4} }
+  wall_4 : BunkerMat_tiles { Position: {-14.1, 4.25, 18}; Rotation: {0, -1.5708, 0}; Quad: {12, 3.5} }
+  wall_5 : BunkerMat_tiles { Position: {-19, 4.25, 23.9}; Rotation: {0, 3.1416, 0}; Quad: {10, 3.5} }
+  wall_6 : BunkerMat_tiles { Position: {-23.9, 4.25, 18}; Rotation: {0, 1.5708, 0}; Quad: {12, 3.5} }
+  floor_1 : BunkerMat_tiles { Position: {-19, 2.55, 13.25}; Rotation: {-1.5708, 0, 0}; Quad: {10, 2.5} }
+  floor_2 : BunkerMat_tiles { Position: {-19, 2.55, 23.25}; Rotation: {-1.5708, 0, 0}; Quad: {10, 1.5} }
+  floor_3 : BunkerMat_tiles { Position: {-23, 2.55, 18.5}; Rotation: {-1.5708, 0, 0}; Quad: {2, 8} }
+  floor_4 : BunkerMat_tiles { Position: {-15, 2.55, 18.5}; Rotation: {-1.5708, 0, 0}; Quad: {2, 8} }
+  ceiling_1 : BunkerMat_concrete { Position: {-19, 5.95, 18}; Rotation: {1.5708, 0, 0}; Quad: {10, 12} }
+
+  // The basin, x -22 to -16 and z 14.5 to 22.5, facing into the water
+  basin_1 : BunkerMat_pooltiles { Position: {-19, 1.3, 14.5}; Quad: {6, 2.5} }
+  basin_2 : BunkerMat_pooltiles { Position: {-16, 1.3, 18.5}; Rotation: {0, -1.5708, 0}; Quad: {8, 2.5} }
+  basin_3 : BunkerMat_pooltiles { Position: {-19, 1.3, 22.5}; Rotation: {0, 3.1416, 0}; Quad: {6, 2.5} }
+  basin_4 : BunkerMat_pooltiles { Position: {-22, 1.3, 18.5}; Rotation: {0, 1.5708, 0}; Quad: {8, 2.5} }
+  basin_floor : BunkerMat_pooltiles { Position: {-19, 0.05, 18.5}; Rotation: {-1.5708, 0, 0}; Quad: {6, 8} }
+
+  // The steps down to its floor, along its west wall
+  for i in 0..7 {
+    const top: f32 = 2.55 - (i + 1) * 0.3125
+    "step_{i}" : BunkerMat_pooltiles {
+      Position: {-21.25, top / 2, 14.66 + i * 0.32}
+      Box: {1.5, top, 0.32}
+    }
+  }
+
+  // The water, 15 cm below the floor of the room. Its up axis points down, as its mirror is for an
+  // eye in the water: it shows the basin
+  water : BunkerMat_pool {
+    Position: {-19, 2.4, 18.5}
+    Rotation: {3.14159, 0, 0}
+    Mesh3: {
+      vertices: [{-3, 0, -4}, {3, 0, -4}, {3, 0, 4}, {-3, 0, 4}],
+      indices: [0, 1, 3, 2, 3, 1]
+    }
+    PlanarReflection: {distortion: 0.2}
+    NoShadow
+  }
+
+  // Props
+  bench_1 : BunkerModel_bench { Position: {-14.6, 2.5, 16.5}; Rotation: {0, 1.5708, 0} }
+  bench_2 : BunkerModel_bench { Position: {-14.6, 2.5, 20.5}; Rotation: {0, 1.5708, 0} }
+
+  // Lights: two over the water and two in the walls of the basin, under it
+  BunkerLamp light_1(
+    sector: room,
+    model: BunkerModel_coldLamp,
+    color: {204, 230, 255},
+    intensity: 7.2,
+    range: 7
+  ) {
+    Position: {-19, 5.9, 15.5}
+  }
+
+  BunkerLamp light_2(
+    sector: room,
+    model: BunkerModel_coldLamp,
+    color: {204, 230, 255},
+    intensity: 7.2,
+    range: 7
+  ) {
+    Position: {-19, 5.9, 21}
+  }
+
+  BunkerLamp light_3(
+    sector: room,
+    model: BunkerModel_wallLamp,
+    color: {153, 230, 255},
+    intensity: 4,
+    range: 6
+  ) {
+    Position: {-16.1, 1.4, 18.5}
+    Rotation: {0, 1.5708, 0}
+  }
+
+  BunkerLamp light_4(
+    sector: room,
+    model: BunkerModel_wallLamp,
+    color: {153, 230, 255},
+    intensity: 4,
+    range: 6
+  ) {
+    Position: {-19, 1.4, 22.4}
+  }
+}
+
+// The room the bunker holds (kit/construction): its interior and its breaker
+template BunkerPool : Construction { // Pool
+  prop inside: value(ConstructionPart) = BunkerPoolInterior
+  prop demand: f32 = 4.2
+}

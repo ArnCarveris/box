@@ -739,12 +739,13 @@ typedef struct box_gpu_height_fog_t {
                                      *   base height, max opacity, 1 when lit */
     float sun[4];                   /**< Direction toward the sun, 1 when there is one */
     float sun_color[4];             /**< Sun radiance times its inscatter */
-    float ambient[4];               /**< Ambient light times its inscatter */
+    float ambient[4];               /**< Ambient light times its inscatter, or the light of the
+                                     *   room of a Water */
     float atmos[4];                 /**< 1 for the color of the atmosphere, phase g, sun and
                                      *   ambient inscatter */
     uint32_t mode[4];               /**< box_gpu_height_fog_mode_t, 1 for the body of the Water
-                                     *   the near plane reaches under, 1 for one seen
-                                     *   out of a sector, one unused */
+                                     *   the near plane is under, 2 in its mirror, 1 for one
+                                     *   seen out of a sector, 1 for one in a room */
     uint32_t sky[4];                /**< The fog color of the atmosphere as the view copies it
                                      *   from its image: the ambient and the glow, RGBA16F */
 } box_gpu_height_fog_t;

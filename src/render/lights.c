@@ -1525,6 +1525,48 @@ const void* box_render_lights_state(
     return box_state(world, RenderLights);
 }
 
+void box_render_lights_up(
+    const ecs_world_t *world,
+    ecs_entity_t scene,
+    const box_sector_index_t *index,
+    int32_t sector,
+    const float *point,
+    vec3 out)
+{
+    box_render_lights_t *l = ECS_CONST_CAST(box_render_lights_t*, box_render_lights_state(world));
+    int32_t k, at = l ? box_lights_find(l, scene) : -1;
+    vec3 ground;
+    box_portal_shade_ambient(world,
+        ecs_vec_get_t(&index->sectors, box_sector_t, sector)->entity, out, ground);
+    if (at == -1) {
+        goto done;
+    }
+
+    const box_light_list_t *list = &ecs_vec_get_t(&l->scenes, box_light_scene_t, at)
+        ->lists[BOX_LIGHTS_VIEW];
+    for (k = (int32_t)list->directional; k < box_lights_counted(list); k ++) {
+        const box_render_light_t *light = ecs_vec_get_t(&list->lights, box_render_light_t, k);
+        vec3 way;
+        glm_vec3_sub(ECS_CONST_CAST(float*, light->position), ECS_CONST_CAST(float*, point), way);
+        float dist = glm_max(glm_vec3_norm(way), BOX_LIGHTS_MIN_DISTANCE);
+        if (light->sector && light->sector != (uint32_t)sector + 1u) {
+            continue;
+        }
+
+        glm_vec3_scale(way, 1.0f / dist, way);
+        float ratio = dist / glm_max(light->range, BOX_LIGHTS_MIN_RANGE);
+        float window = glm_clamp(1.0f - ratio * ratio * ratio * ratio, 0.0f, 1.0f);
+        float cone = glm_clamp(light->spot_offset - light->spot_scale *
+            glm_vec3_dot(way, ECS_CONST_CAST(float*, light->direction)), 0.0f, 1.0f);
+        float falloff = window * cone / dist;
+        glm_vec3_muladds(ECS_CONST_CAST(float*, light->color),
+            falloff * falloff * glm_max(way[1], 0.0f) / GLM_PIf, out);
+    }
+
+done:
+    return;
+}
+
 bool box_render_shadow_cache(
     ecs_world_t *world,
     bool enabled)

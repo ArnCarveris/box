@@ -893,3 +893,146 @@ void Water_shows_through_a_window(void) {
     // The room itself is dry, however low it lies
     test_assert(floor[0] > 250 && floor[1] <= 2 && floor[2] <= 2);
 }
+
+/** A room 1 to 9 under the sea, a lamp in it, and over its floor a pool of red brown water whose
+ * surface is at y = -5 */
+#define WATER_POOL \
+    "using box.portal\n" \
+    "using box.geometry\n" \
+    "using box.light\n" \
+    "using box.material\n" \
+    "using box.transform\n" \
+    "using box.view\n" \
+    "room {\n" \
+    "  Position: {0, -9, 0}\n" \
+    "  Sector\n" \
+    "  AreaVolume: {shape: [{-3, -3}, {3, -3}, {3, 3}, {-3, 3}], height: 8}\n" \
+    "  AmbientLight: {sky: {255, 255, 255}, ground: {255, 255, 255}, intensity: 0.2}\n" \
+    "}\n" \
+    "lamp {\n" \
+    "  Position: {1, -3, 0}; Rgb: {255, 255, 255}; PointLight: {intensity: 10, range: 8}\n" \
+    "  (InSector, room)\n" \
+    "}\n" \
+    "pool {\n" \
+    "  Position: {0, -5, 0}; Rotation: {3.14159, 0, 0}\n" \
+    "  Mesh3: {\n" \
+    "    vertices: [{-3, 0, -3}, {3, 0, -3}, {3, 0, 3}, {-3, 0, 3}],\n" \
+    "    indices: [0, 1, 3, 2, 3, 1]\n" \
+    "  }\n" \
+    "  PbrMaterial: {metallic: 0, roughness: 0.3}\n" \
+    "  BackFaceMode: BackFacePlain\n" \
+    "  Water: {\n" \
+    "    shallow_color: {160, 70, 30}, deep_color: {160, 70, 30}, visibility: 4,\n" \
+    "    refraction: 0, foam_width: 0, ripple_scale: 0\n" \
+    "  }\n" \
+    "  (InSector, room)\n" \
+    "}\n"
+
+/** An opening of the room to the outdoors, over the pool */
+#define WATER_POOL_WINDOW \
+    "window {\n" \
+    "  Position: {0, -3.6, -3}\n" \
+    "  Portal\n" \
+    "  AreaRect: {size: {3, 2}, normal: {0, 0, 1}}\n" \
+    "}\n"
+
+void Water_pool_shows_in_a_room(void) {
+    unsigned char shut[4], open[4];
+    water_dive("water_pool_shut.png", -2, -0.9f, BackFacePlain, WATER_POOL, shut);
+    water_dive("water_pool_open.png", -2, -0.9f, BackFacePlain,
+        WATER_POOL WATER_POOL_WINDOW, open);
+
+    int32_t c;
+    test_assert(shut[0] > 60 && shut[0] > shut[2] + 30);
+    for (c = 0; c < 3; c ++) {
+        test_assert(abs((int32_t)open[c] - (int32_t)shut[c]) <= 6);
+    }
+}
+
+void Water_pool_same_body_from_below(void) {
+    unsigned char above[4], below[4], cellar[4];
+    water_dive("water_pool_above.png", -2, -GLM_PI_2f, BackFacePlain, WATER_POOL, above);
+    water_dive("water_pool_below.png", -7, -GLM_PI_2f, BackFacePlain, WATER_POOL, below);
+
+    // The lamp and the ambient of the room light it from both sides, not the sun and the sky
+    int32_t c;
+    test_assert(below[0] > 60);
+    for (c = 0; c < 3; c ++) {
+        float added = powf((float)above[c] / 255.0f, 2.2f) - powf((float)below[c] / 255.0f, 2.2f);
+        test_assert(added > -0.005f && added < 0.03f);
+    }
+
+    // A room under the pool is dry
+    water_dive("water_pool_cellar.png", -12, -GLM_PI_2f, BackFacePlain, WATER_POOL
+        "cellar {\n"
+        "  Position: {0, -14, 0}\n"
+        "  Sector\n"
+        "  AreaVolume: {shape: [{-3, -3}, {3, -3}, {3, 3}, {-3, 3}], height: 4}\n"
+        "}\n", cellar);
+    for (c = 0; c < 3; c ++) {
+        test_assert(cellar[c] <= 2);
+    }
+}
+
+void Water_pool_splits_at_the_water_line(void) {
+    unsigned char up[4], down[4];
+    water_dive("water_pool_line_up.png", -5, 0.3f, BackFacePlain, WATER_POOL, up);
+    water_dive("water_pool_line_down.png", -5, -0.3f, BackFacePlain, WATER_POOL, down);
+
+    int32_t c;
+    test_assert(down[0] > 60);
+    for (c = 0; c < 3; c ++) {
+        test_assert(up[c] <= 2);
+    }
+}
+
+void Water_pool_hides_the_sea(void) {
+    // Out of the pool the eye sees the empty room, not the sea over it, nor its fog
+    unsigned char sea[4], none[4], bare[4], pane[4];
+    water_dive("water_pool_sea.png", -7, 1.4f, BackFacePlain,
+        WATER_POOL WATER_POOL_WINDOW, sea);
+    water_dive("water_pool_no_sea.png", -7, 1.4f, BackFaceCull,
+        WATER_POOL WATER_POOL_WINDOW, none);
+
+    // Past the critical angle the surface mirrors the pool, over a pane in the window too
+    water_dive("water_pool_bare.png", -6, 0.45f, BackFacePlain, WATER_POOL, bare);
+    water_dive("water_pool_pane.png", -6, 0.45f, BackFacePlain, WATER_POOL WATER_POOL_WINDOW
+        "blended { MeshShader: {blend: AlphaBlend} }\n"
+        "pane {\n"
+        "  Position: {0, -3.6, -3}; Box: {3, 2, 0.02}; Rgb: {0, 0, 0}\n"
+        "  Opacity: {0.5}; Emissive: {strength: 1, color: {0, 0, 255}}\n"
+        "}\n", pane);
+
+    int32_t c;
+    test_assert(none[0] > none[2] + 30);
+    test_assert(bare[0] > 60 && bare[0] > bare[2] + 30);
+    for (c = 0; c < 3; c ++) {
+        test_assert(abs((int32_t)sea[c] - (int32_t)none[c]) <= 2);
+        test_assert(abs((int32_t)pane[c] - (int32_t)bare[c]) <= 6);
+    }
+}
+
+/** A green glow under the pool, at the end of the room the eye looks to */
+#define WATER_POOL_GLOW \
+    "mirrors { MeshShader: {water: true, double_sided: true, planar_reflection: true} }\n" \
+    "glow {\n" \
+    "  Position: {0, -7.05, -2.9}; Box: {6, 3.9, 0.1}; Rgb: {0, 0, 0}\n" \
+    "  Emissive: {strength: 4, color: {0, 255, 0}}\n" \
+    "  (InSector, room)\n" \
+    "}\n"
+
+void Water_pool_mirrors_its_bottom(void) {
+    unsigned char flat[4], mirrored[4], seen[4];
+    const char *mirror = WATER_POOL WATER_POOL_GLOW "pool { PlanarReflection }\n";
+    water_dive("water_pool_flat.png", -6, 0.6f, BackFacePlain, WATER_POOL WATER_POOL_GLOW, flat);
+    water_dive("water_pool_mirrored.png", -6, 0.6f, BackFacePlain, mirror, mirrored);
+    water_dive("water_pool_glow.png", -6, -0.6f, BackFacePlain, mirror, seen);
+
+    // Past the critical angle the glow looks as it does straight on, as far away in the water
+    int32_t c;
+    test_assert(flat[1] < flat[0]);
+    test_assert(seen[1] > flat[1] + 60);
+    for (c = 0; c < 3; c ++) {
+        test_assert(abs((int32_t)mirrored[c] - (int32_t)seen[c]) <= 6);
+    }
+}

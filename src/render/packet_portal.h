@@ -12,8 +12,8 @@
 /** Stencil bits of the region a pixel of a view sees through its portals */
 #define BOX_RENDER_STENCIL_REGION (0x3Fu)
 
-/** Stencil bit of a pixel whose innermost portal entry is not outdoors, so no water draws in
- * it. Clear and reference 0 let water draw */
+/** Stencil bit of a pixel whose innermost portal entry is not outdoors, so no water of the
+ * outdoors draws in it. Clear and reference 0 let it draw */
 #define BOX_RENDER_STENCIL_DRY (0x40u)
 
 /** Stencil bit the draws of a portal mark set and clear again */

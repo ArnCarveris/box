@@ -8,12 +8,14 @@
  * shows both: the shader fogs only the pixels whose point of the near plane is under the surface,
  * and draws the water line between the two (height_fog.wgsl).
  *
- * An eye in a sector is not in the water, but sees it through a portal that reaches under the
- * surface: there the fog starts.
+ * A Water reaches the views in its own sector only, as rooms are dry. An eye in a sector also sees
+ * that of the outdoors through a portal that reaches under the surface: there the fog starts. The
+ * light of its room lights the body of a Water in a sector, the sun and the sky any other.
  */
 
 #include "render.h"
 #include "effects.h"
+#include "lights.h"
 #include "water.h"
 #include "packet_portal.h"
 #include "../geometry/mesh_cache.h"
@@ -118,44 +120,84 @@ static bool box_water_below_window(
     return result;
 }
 
-/** Give the views whose near plane reaches under a Water its body as their fog, and the views in
- * a sector that look out under it (box_water_below_window), however low the sector lies. Under
- * several the lowest surface is the one it is in.
+/** Light the body of a Water that is in a room by the room, at the point of the surface above the
+ * eye. An apart sector has the sun and the sky of its own, as the outdoors.
  *
- * @param p The packet
+ * @param world The world
+ * @param e The Water
+ * @param v The view, whose fog is the body
+ */
+static void box_water_below_light(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    box_render_view_t *v)
+{
+    int32_t sector = (int32_t)(v->height_fog.owner % BOX_SECTOR_OWNER_SECOND) - 1;
+    const float *eye = v->camera_transform[3];
+    vec3 point = { eye[0], v->height_fog.settings.base_height, eye[2] };
+    v->height_fog.lit = sector > 0 && box_sector_place(world, e, v->scene) == v->scene;
+    if (v->height_fog.lit) {
+        box_render_lights_up(world, v->light_settings.scene, box_sector_index(world), sector,
+            point, v->height_fog.light);
+    }
+}
+
+/** Give the views whose near plane reaches under a Water in their sector its body as their fog,
+ * and the views in a sector that look out under one of the outdoors (box_water_below_window),
+ * however low the sector lies.
+ *
+ * The Water the eye is in comes before one it looks out into, under several the lowest surface is
+ * the one it is in.
+ *
+ * @param world The world
+ * @param e The Water entity
  * @param scene Scene of the Water
  * @param water The Water
  * @param min Minimum corner of its world bounds
  * @param max Maximum corner of its world bounds, whose height is that of its surface
  */
 static void box_water_below_views(
-    box_render_packet_t *p,
+    ecs_world_t *world,
+    ecs_entity_t e,
     ecs_entity_t scene,
     const Water *water,
     const float *min,
     const float *max)
 {
+    box_render_packet_t *p = box_render_packet(world);
+    const box_sector_index_t *index = box_sector_index(world);
+    uint32_t owner = index
+        ? box_sector_owner_code(index, box_sector_owner(world, e))
+        : BOX_SECTOR_OWNER_OUTDOORS;
+    bool outdoors = owner <= BOX_SECTOR_OWNER_OUTDOORS;
     float height = (float)((double)max[1] - p->origin[1]);
     int32_t i, count = ecs_vec_count(&p->views);
     for (i = 0; i < count; i ++) {
         box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, i);
         const float *eye = v->camera_transform[3];
         float low = eye[1] - BOX_WATER_BELOW_NEAR * v->camera_data.near_;
-        bool indoors = v->sector > 0;
+        bool own = v->sector < 0 || box_sector_owner_admits(owner, v->sector);
+        const box_render_view_height_fog_t *fog = &v->height_fog;
         double x = (double)eye[0] + p->origin[0], z = (double)eye[2] + p->origin[2];
         if (!v->view || v->scene != scene || !v->light_settings.enabled ||
-            v->camera_data.ortho || (!indoors && !(low < height)) || x < min[0] || x > max[0] ||
-            z < min[2] || z > max[2] || (indoors && !box_water_below_window(p, v, height)))
+            v->camera_data.ortho || (own && !(low < height)) || x < min[0] || x > max[0] ||
+            z < min[2] || z > max[2] ||
+            (!own && (!outdoors || !box_water_below_window(p, v, height))))
         {
             continue;
         }
 
-        if (v->height_fog.water && v->height_fog.settings.base_height <= height) {
+        bool kept = fog->window == own
+            ? !fog->window
+            : fog->settings.base_height <= height;
+        if (fog->water && kept) {
             continue;
         }
 
         v->height_fog.enabled = true;
         v->height_fog.water = true;
+        v->height_fog.window = !own;
+        v->height_fog.owner = owner;
         v->height_fog.time = (float)box_wrap(p->time, 60.0);
         v->height_fog.settings = (HeightFog){
             .density = 3.0f / glm_max(water->visibility, BOX_RENDER_WATER_MIN),
@@ -165,8 +207,9 @@ static void box_water_below_views(
             .sun_inscatter = 1.0f,
             .ambient_inscatter = 1.0f
         };
+        box_water_below_light(world, e, v);
         box_render_packet_use(p, BOX_RENDER_SHADER_HEIGHT_FOG);
-        if (eye[1] < height) {
+        if (outdoors && eye[1] < height) {
             box_water_below_wet(p, i);
         }
     }
@@ -200,7 +243,7 @@ static void BoxRenderExtractWaterBelow(
             box_water_below_bounds(cache, &shapes[shape_self ? i : 0],
                 surfaces ? &surfaces[surface_self ? i : 0] : NULL, t, min, max))
         {
-            box_water_below_views(box_render_packet(world), box_view_scene_field(it, 4, i),
+            box_water_below_views(world, it->entities[i], box_view_scene_field(it, 4, i),
                 &waters[water_self ? i : 0], min, max);
         }
     }

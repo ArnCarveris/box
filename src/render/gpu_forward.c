@@ -86,16 +86,17 @@ static void box_gpu_blend_state(
  * @param writes Whether the pipeline writes the depth (box_gpu_forward_state_writes)
  * @param shape2d Whether the pipeline draws 2D shapes, which pass on equal depth
  * @param equal Whether the pipeline draws after a depth prepass, which passes on equal depth only
- * @param water Whether the pipeline draws water, which only draws where the stencil is dry
+ * @param sea Whether the pipeline draws water of the outdoors, which draws only where the stencil
+ * has no BOX_RENDER_STENCIL_DRY
  * @param portal Whether the pipeline draws only where the stencil holds the portal region of
- * the reference (box_gpu_portal_stencil_test); water also only where it is dry
+ * the reference (box_gpu_portal_stencil_test)
  * @return The depth and stencil state
  */
 static WGPUDepthStencilState box_gpu_forward_depth(
     bool writes,
     bool shape2d,
     bool equal,
-    bool water,
+    bool sea,
     bool portal)
 {
     WGPUCompareFunction compare = WGPUCompareFunction_Greater;
@@ -113,7 +114,7 @@ static WGPUDepthStencilState box_gpu_forward_depth(
         .stencilBack = { .compare = WGPUCompareFunction_Always }
     };
 
-    if (water) {
+    if (sea) {
         WGPUStencilFaceState dry = {
             .compare = WGPUCompareFunction_Equal,
             .failOp = WGPUStencilOperation_Keep,
@@ -130,7 +131,7 @@ static WGPUDepthStencilState box_gpu_forward_depth(
     if (portal) {
         depth.stencilFront = box_gpu_portal_stencil_face();
         depth.stencilBack = box_gpu_portal_stencil_face();
-        depth.stencilReadMask = water
+        depth.stencilReadMask = sea
             ? BOX_RENDER_STENCIL_REGION | BOX_RENDER_STENCIL_DRY : BOX_RENDER_STENCIL_REGION;
         depth.stencilWriteMask = 0;
     }
@@ -155,6 +156,8 @@ typedef struct box_gpu_forward_state_t {
                                      *   snapshot: no blending, no depth writes */
     uint64_t water : 1;             /**< The transmissive fragments of the mesh shader are of
                                      *   Water shapes (BOX_WATER) */
+    uint64_t sea : 1;               /**< The Water is of the outdoors, not of a sector: it draws
+                                     *   only where the stencil is not dry */
     uint64_t texture_blend : 1;     /**< The fragments blend the layers of a TextureBlend with
                                      *   the blend group (blend_mesh_layout) */
     uint64_t surface : 1;           /**< The instances are parametric surfaces (vs_surface) */
@@ -202,6 +205,7 @@ static uint64_t box_gpu_forward_key(
         ((uint64_t)s->cut << 27) | ((uint64_t)s->terrain << 26) | ((uint64_t)s->depth << 23) |
         ((uint64_t)s->blend << 19) | ((uint64_t)s->cull << 18) | ((uint64_t)s->cutout << 17) |
         ((uint64_t)s->transmissive << 16) | ((uint64_t)s->water << 15) |
+        ((uint64_t)s->sea << 14) |
         ((uint64_t)s->texture_blend << 13) |
         ((uint64_t)s->surface << 12) | ((uint64_t)s->mirrored << 11) |
         ((uint64_t)s->wind << 10) | ((uint64_t)s->layers << 9) | ((uint64_t)s->data << 8) |
@@ -220,7 +224,7 @@ static uint64_t box_gpu_forward_key(
  *
  * @param gpu The backend
  * @param b The batch of a mesh shader
- * @param out The state, its shader, transmissive, water, texture_blend, layers, surface, wind,
+ * @param out The state, its shader, transmissive, water, sea, texture_blend, layers, surface, wind,
  * data, range, impostor, cutout and cull set
  */
 static void box_gpu_mesh_state(
@@ -236,6 +240,7 @@ static void box_gpu_mesh_state(
     out->terrain = terrain;
     out->transmissive = transmissive;
     out->water = transmissive && (f & BOX_RENDER_FEATURE_WATER);
+    out->sea = out->water && b->sector <= BOX_SECTOR_OWNER_OUTDOORS;
     out->texture_blend = box_gpu_texture_blends(b) && !out->water;
     out->layers = box_gpu_layered(b);
     if (terrain) {
@@ -381,7 +386,7 @@ static box_gpu_pipeline_t* box_gpu_forward_create(
         .targets = &target
     };
     WGPUDepthStencilState depth = box_gpu_forward_depth(box_gpu_forward_state_writes(s), shape2d,
-        equal, s->water, s->portal);
+        equal, s->sea, s->portal);
     const box_gpu_layout_t *groups = layers
         ? box_gpu_layer_pipeline_layout(gpu, s->texture_blend)
         : s->texture_blend ? gpu->blend_mesh_layout : gpu->mesh_layout;
@@ -439,6 +444,7 @@ static void box_gpu_prepass_state(
     out->shader = b->depth;
     out->transmissive = false;
     out->water = false;
+    out->sea = false;
     out->surface = false;
     out->wind = false;
     if (count == WGPUTextureFormat_Undefined && out->cutout && b->clip_only &&

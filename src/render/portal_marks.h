@@ -1,8 +1,8 @@
 /**
  * @file render/portal_marks.h
  * @brief Portal marks of a view: the openings it draws into its stencil, so each pixel holds
- * the region of the innermost portal entry it is seen through, and water draws only in the
- * pixels of outdoor entries.
+ * the region of the innermost portal entry it is seen through, and the water of the
+ * outdoors draws only in the pixels of outdoor entries.
  *
  * Every sector a traversal sees gets a region, the sector of the eye region 0: the first entry of
  * a sector that marks its opening gives it a region, its later entries reuse it. An entry whose

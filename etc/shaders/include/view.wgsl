@@ -14,13 +14,14 @@ struct HeightFog {
     sun: vec4f,
     // rgb: sun radiance times its inscatter
     sun_color: vec4f,
-    // rgb: ambient light times its inscatter
+    // rgb: ambient light times its inscatter, or the light of the room of a Water (mode.w)
     ambient: vec4f,
     // 1 when the color comes from the atmosphere, phase g, sun and ambient inscatter
     atmos: vec4f,
     // x: the fragments that fog themselves (HEIGHT_FOG_ALL, HEIGHT_FOG_BLENDED), 0 without a fog,
     // y: 1 for the body of the Water the near plane reaches under, of one density up to the base
-    // height, z: 1 for an eye in a sector, which sees that body through its windows
+    // height, 2 in the mirror of its surface, z: 1 for an eye in a sector, which sees that body
+    // through its windows, w: 1 for the body of a Water in a room
     mode: vec4u,
     // The ambient (xy) and the glow toward the main light (zw) of the sky a fog colored by the
     // atmosphere takes, the RGBA16F texels of its fog color, copied in by the view

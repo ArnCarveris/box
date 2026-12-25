@@ -69,6 +69,12 @@ views {
     Camera: {fov: 70}
   }
 
+  pool { // Pool
+    Position: {-14.8, -2.3, 12.9}
+    Rotation: {-0.32, 2.45, 0}
+    Camera: {fov: 70}
+  }
+
   barracks { // Barracks
     Position: {-42, 1.7, 22}
     Rotation: {0.0811, -3.1416, 0}
