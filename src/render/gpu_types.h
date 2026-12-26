@@ -844,8 +844,8 @@ typedef struct box_gpu_view_uniforms_t {
                                      *   tone map operator (0 none, 1 PBR Neutral, 2 Tony
                                      *   McMapface), 1 when the view scales or tone maps its
                                      *   image and 0 when not, unused */
-    vec4 water_clip;                /**< World plane its water draws on the non negative
-                                     *   side of, all zero for none (box_render_view_t) */
+    vec4 water_clip;                /**< World plane on whose negative side the sea does not
+                                     *   draw in sectors, all zero for none (box_render_view_t) */
     vec4 shadow_plane;              /**< Dot with a world position gives the view depth the
                                      *   shadows fade and end by, in the camera that culls */
     vec4 ground;                    /**< Ground map of the scene (gpu_ground.c): local x and z

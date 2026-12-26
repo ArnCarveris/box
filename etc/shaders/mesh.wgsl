@@ -1594,13 +1594,19 @@ fn layered(f: VertexOut, front: bool, s: Surface, maps: texture_2d_array<f32>, f
 #endif
 
 #ifdef BOX_WATER
-// Whether a water fragment lies behind the clip plane of the view (water_clip), on the indoor
-// side of an opening the eye stands in, where the stencil cannot keep the water out
+// Whether a fragment of the water of the outdoors lies in a room behind the clip plane of the view
+// (water_clip), an opening the eye stands in, where the stencil cannot keep the water out. Past
+// the room and through its windows the water draws; the water of a sector is never clipped.
 fn water_clipped(f: VertexOut) -> bool {
     let plane = view.water_clip;
-    let clipping = any(plane.xyz != vec3f(0.0));
+    let outdoors = f.planar >> 19u == 0u;
+    var clipped = false;
+    if (outdoors && any(plane.xyz != vec3f(0.0)) && dot(plane.xyz, f.world) + plane.w < 0.0) {
+        sector_fragment(f.world, vec3f(0.0), 0u);
+        clipped = fragment_sector > 0;
+    }
 
-    return clipping && dot(plane.xyz, f.world) + plane.w < 0.0;
+    return clipped;
 }
 
 // The fragment of a Water. With TextureLayers the normals of the layers blend into the ripple

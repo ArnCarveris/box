@@ -355,7 +355,7 @@ static void box_render_portal_marks_visit(
 
 /** Find the plane the water of a view is clipped by: when the eye stands in an opening
  * between an indoor sector and the outdoors, both share its region, so the stencil cannot keep the
- * water out of the indoor sector. The plane of that opening, facing the outdoors, does.
+ * water out of the indoor sector. Behind that opening the shader drops what lies in a sector.
  *
  * @param m The marks, whose regions are given
  * @param v The view, whose water_clip is set, all zero when the water is not clipped

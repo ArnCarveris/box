@@ -894,6 +894,63 @@ void Water_shows_through_a_window(void) {
     test_assert(floor[0] > 250 && floor[1] <= 2 && floor[2] <= 2);
 }
 
+/** What a room with a door uses, and the door: along the view, 0.2 beside an eye 2 over the water
+ * that stands in it on the side of the room, so all it looks at is behind the plane of the door */
+#define WATER_DOOR \
+    "using box.portal\n" \
+    "using box.geometry\n" \
+    "using box.material\n" \
+    "using box.transform\n" \
+    "using box.view\n" \
+    "door {\n" \
+    "  Position: {0.2, 2, 0}\n" \
+    "  Portal\n" \
+    "  AreaRect: {size: {1.6, 1.6}, normal: {1, 0, 0}}\n" \
+    "}\n"
+
+void Water_shows_from_a_doorway(void) {
+    // A room over the water with a window ahead
+    static const char *room = WATER_DOOR
+        "room {\n"
+        "  Position: {0, 0.8, 0}\n"
+        "  Sector\n"
+        "  AreaVolume: {shape: [{-3, -2}, {0.2, -2}, {0.2, 2}, {-3, 2}], height: 2.4}\n"
+        "}\n"
+        "window {\n"
+        "  Position: {-0.9, 2, -2}\n"
+        "  Portal\n"
+        "  AreaRect: {size: {2, 2}, normal: {0, 0, 1}}\n"
+        "}\n";
+    unsigned char bare[4], door[4];
+    water_dive("water_door_none.png", 2, -0.35f, BackFacePlain, NULL, bare);
+    water_dive("water_door_sea.png", 2, -0.35f, BackFacePlain, room, door);
+
+    int32_t c;
+    test_assert(bare[2] > 60);
+    for (c = 0; c < 3; c ++) {
+        test_assert(abs((int32_t)door[c] - (int32_t)bare[c]) <= 2);
+    }
+}
+
+void Water_not_in_a_room_from_its_doorway(void) {
+    // A room that reaches 3 under the water, with a glowing floor
+    static const char *room = WATER_DOOR
+        "room {\n"
+        "  Position: {0, -3, 0}\n"
+        "  Sector\n"
+        "  AreaVolume: {shape: [{-3, -2}, {0.2, -2}, {0.2, 2}, {-3, 2}], height: 6}\n"
+        "}\n"
+        "floor {\n"
+        "  Position: {-1.4, -2.9, 0}; Box: {3.2, 0.1, 4}; Rgb: {0, 0, 0}\n"
+        "  Emissive: {strength: 1, color: {255, 0, 0}}\n"
+        "  (InSector, room)\n"
+        "}\n";
+    unsigned char floor[4];
+    water_dive("water_door_dry.png", 2, -1.3f, BackFacePlain, room, floor);
+
+    test_assert(floor[0] > 250 && floor[1] <= 2 && floor[2] <= 2);
+}
+
 /** A room 1 to 9 under the sea, a lamp in it, and over its floor a pool of red brown water whose
  * surface is at y = -5 */
 #define WATER_POOL \
@@ -941,6 +998,24 @@ void Water_pool_shows_in_a_room(void) {
     water_dive("water_pool_shut.png", -2, -0.9f, BackFacePlain, WATER_POOL, shut);
     water_dive("water_pool_open.png", -2, -0.9f, BackFacePlain,
         WATER_POOL WATER_POOL_WINDOW, open);
+
+    int32_t c;
+    test_assert(shut[0] > 60 && shut[0] > shut[2] + 30);
+    for (c = 0; c < 3; c ++) {
+        test_assert(abs((int32_t)open[c] - (int32_t)shut[c]) <= 6);
+    }
+}
+
+void Water_pool_shows_from_a_hatch(void) {
+    // The eye stands in a hatch of the room to the outdoors, right under its ceiling
+    unsigned char shut[4], open[4];
+    water_dive("water_pool_no_hatch.png", -1.1f, -GLM_PI_2f, BackFacePlain, WATER_POOL, shut);
+    water_dive("water_pool_hatch.png", -1.1f, -GLM_PI_2f, BackFacePlain, WATER_POOL
+        "hatch {\n"
+        "  Position: {0, -1, 0}\n"
+        "  Portal\n"
+        "  AreaRect: {size: {2, 2}, normal: {0, 1, 0}}\n"
+        "}\n", open);
 
     int32_t c;
     test_assert(shut[0] > 60 && shut[0] > shut[2] + 30);

@@ -894,10 +894,9 @@ typedef struct box_render_view_t {
     float window_depth;         /**< View z just past the farthest opening an eye in a sector looks
                                  *   outdoors through, 0 for none: between what is outdoors and the
                                  *   panes of the openings (box_draws_far_depth) */
-    vec4 water_clip;            /**< Plane relative to the render origin its water draws on the
-                                 *   non negative side of, all zero for none: the opening
-                                 *   between an indoor sector and the outdoors the eye stands
-                                 *   in, facing the outdoors */
+    vec4 water_clip;            /**< Plane relative to the render origin on whose negative side
+                                 *   the sea does not draw in sectors, all zero for none: the
+                                 *   opening the eye stands in, facing the outdoors */
     vec4 near_clip;             /**< Plane relative to the render origin it draws only the non
                                  *   negative side of, all zero for none: the far end of the warp
                                  *   a view is seen through, which cuts its fragments */
