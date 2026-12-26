@@ -357,6 +357,43 @@ static void box_portal_want(
     }
 }
 
+/** Note a warp an entry sees, once: it has one view, also when its sector is seen through two
+ * openings and the warp in both. It is then narrowed from the first entry of the traversal, which
+ * holds what every opening shows of it.
+ *
+ * @param camera The eye and its frustum
+ * @param vis The traversal, whose warps are added to
+ * @param p The portal of the warp
+ * @param seen What the entry sees of it
+ */
+static void box_portal_note_warp(
+    const box_portal_camera_t *camera,
+    box_portal_vis_t *vis,
+    const box_portal_portal_t *p,
+    const box_portal_entry_t *seen)
+{
+    const box_portal_entry_t *root = ecs_vec_first_t(&vis->entries, box_portal_entry_t);
+    box_portal_entry_t *warp = NULL;
+    int32_t i, count = ecs_vec_count(&vis->warps);
+
+    for (i = 0; i < count && !warp; i ++) {
+        box_portal_entry_t *w = ecs_vec_get_t(&vis->warps, box_portal_entry_t, i);
+        warp = w->via == seen->via ? w : NULL;
+    }
+
+    if (!warp) {
+        *ecs_vec_append_t(NULL, &vis->warps, box_portal_entry_t) = *seen;
+    } else if (seen->standing) {
+        *warp = *seen;
+    } else if (!warp->standing) {
+        ecs_os_memcpy_n(warp->planes, root->planes, vec4, root->plane_count);
+        warp->plane_count = root->plane_count;
+        warp->hull_count = root->hull_count;
+        warp->whole = root->whole;
+        box_portal_narrow(camera, p, seen->from_front, root, warp);
+    }
+}
+
 /** Look from an entry through one portal of its sector, and queue the sector behind it when the
  * portal is open, faces the eye and reaches into the frustum of the entry.
  *
@@ -423,8 +460,11 @@ static void box_portal_look(
 
     if (seen) {
         vis->passed ++;
-        *ecs_vec_append_t(NULL, p->link >= 0 ? &vis->warps : &vis->pending,
-            box_portal_entry_t) = child;
+        if (p->link >= 0) {
+            box_portal_note_warp(camera, vis, p, &child);
+        } else {
+            *ecs_vec_append_t(NULL, &vis->pending, box_portal_entry_t) = child;
+        }
     }
 done:
     return;

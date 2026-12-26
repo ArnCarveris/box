@@ -583,6 +583,56 @@ void Warp_same_sector_twice(void) {
     stbi_image_free(image);
 }
 
+void Warp_seen_through_two_doors(void) {
+    // portals/warp
+    /* The eye stands in a hall and sees one wide warp in a through two doors: through the left
+     * one a red ball of glass in b, through the right one a blue box. */
+    ecs_world_t *world = warp_world("warp_doors.png", "rooms.b", 0, 15);
+    test_int(ecs_script_run(world, "doors", WARP_USING
+        "rooms {\n"
+        "  hall { Sector\n"
+        "    AreaVolume: {shape: [{-5, 11}, {5, 11}, {5, 16}, {-5, 16}], height: 3} }\n"
+        "  left {\n"
+        "    Position: {-0.35, 1.2, 11}\n"
+        "    Portal\n"
+        "    AreaRect: {size: {0.5, 2.4}, normal: {0, 0, -1}}\n"
+        "    PortalSides: {front: hall, back: rooms.a}\n"
+        "  }\n"
+        "  right {\n"
+        "    Position: {0.35, 1.2, 11}\n"
+        "    Portal\n"
+        "    AreaRect: {size: {0.5, 2.4}, normal: {0, 0, -1}}\n"
+        "    PortalSides: {front: hall, back: rooms.a}\n"
+        "  }\n"
+        "  wide {\n"
+        "    Position: {0, 1.2, 2}\n"
+        "    Portal\n"
+        "    AreaRect: {size: {4, 2.4}, normal: {0, 0, -1}}\n"
+        "    PortalSides: {front: rooms.a}\n"
+        "  }\n"
+        "  end {\n"
+        "    Position: {100, 1.2, 5}\n"
+        "    Portal\n"
+        "    AreaRect: {size: {4, 2.4}, normal: {0, 0, 1}}\n"
+        "    PortalSides: {front: rooms.b}\n"
+        "    PortalLink: {portal: wide}\n"
+        "  }\n"
+        "  glass { Position: {98.6, 1.2, 2}; Sphere: {radius: 0.5}; Rgb: {0, 0, 0}\n"
+        "    Emissive: {strength: 1, color: {255, 0, 0}}\n"
+        "    Transmission: {transmission_factor: 1, ior: 1.3}; (InSector, rooms.b) }\n"
+        "  box { Position: {101.4, 1.2, 2}; Box: {0.8, 0.8, 0.8}; Rgb: {0, 0, 0}\n"
+        "    Emissive: {strength: 1, color: {0, 0, 255}}; (InSector, rooms.b) }\n"
+        "}\n", NULL), 0);
+    ecs_entity_t eye = ecs_get(world, ecs_lookup(world, "eye"), View)->camera;
+    ecs_remove_pair(world, eye, InSector, EcsWildcard);
+    ecs_add_pair(world, eye, InSector, ecs_lookup(world, "rooms.hall"));
+    unsigned char *image = warp_frame(world, "warp_doors.png");
+    const unsigned char *left = warp_pixel(image, -15, 0), *right = warp_pixel(image, 15, 0);
+    test_assert(left[0] >= 192 && left[2] < 64);
+    test_assert(right[2] >= 192 && right[0] < 64);
+    stbi_image_free(image);
+}
+
 void Warp_two_overlap(void) {
     // portals/warp
     /* A second warp to a blue room c stands beside ga, nearer to the eye, so it covers the right

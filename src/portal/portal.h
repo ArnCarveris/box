@@ -325,9 +325,10 @@ typedef struct box_portal_vis_t {
     bool truncated;         /**< It ran out of entries: sectors it did not reach may be seen */
     ecs_vec_t wanted;       /**< int32_t, sectors that are not Loaded behind portals that face
                              *   the eye within the frustum, open or not */
-    ecs_vec_t warps;        /**< box_portal_entry_t, what is seen of the open warps, on this
-                             *   side of them, when the camera asks: no entry is behind one, it
-                             *   has a traversal of its own (box_portal_traverse_warp) */
+    ecs_vec_t warps;        /**< box_portal_entry_t, what is seen of the open warps, each
+                             *   once, on this side of them, when the camera asks: no entry is
+                             *   behind one, it has a traversal of its own
+                             *   (box_portal_traverse_warp) */
 } box_portal_vis_t;
 
 /** Get the index of a world, built again when a component or a transform changed.

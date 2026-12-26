@@ -317,6 +317,7 @@
                     "walk_as_plain_portal",
                     "walk_occluders_by_side",
                     "walk_limit",
+                    "walk_seen_twice",
                     "walk_eye_in_opening",
                     "walk_shut",
                     "light_as_plain_portal",

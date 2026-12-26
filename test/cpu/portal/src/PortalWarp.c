@@ -759,6 +759,61 @@ void PortalWarp_walk_limit(void) {
     ecs_fini(world);
 }
 
+void PortalWarp_walk_seen_twice(void) {
+    // Near looks into far through two openings, and the warp on the far wall shows in both
+    ecs_world_t *world = walk_test_world(
+        "using box.transform\n"
+        "using box.view\n"
+        "using box.portal\n"
+        "row {\n"
+        "  left {\n"
+        "    Position: {4, 1.2, 10}\n"
+        "    Portal\n"
+        "    AreaRect: {size: {1, 2.4}, normal: {0, 0, 1}}\n"
+        "    PortalSides: {front: row.near, back: row.far}\n"
+        "  }\n"
+        "  right {\n"
+        "    Position: {6, 1.2, 10}\n"
+        "    Portal\n"
+        "    AreaRect: {size: {1, 2.4}, normal: {0, 0, 1}}\n"
+        "    PortalSides: {front: row.near, back: row.far}\n"
+        "  }\n"
+        "  exit {\n"
+        "    Position: {5, 1.2, 20}\n"
+        "    Portal\n"
+        "    AreaRect: {size: {8, 2.4}, normal: {0, 0, -1}}\n"
+        "    PortalSides: {front: row.deep}\n"
+        "  }\n"
+        "  gate {\n"
+        "    Position: {5, 1.2, 20}\n"
+        "    Portal\n"
+        "    AreaRect: {size: {8, 2.4}, normal: {0, 0, 1}}\n"
+        "    PortalSides: {front: row.far}\n"
+        "    PortalLink: {portal: row.exit}\n"
+        "  }\n"
+        "}\n");
+    const box_portal_index_t *index = box_portal_index(world);
+    box_portal_camera_t camera, far;
+    box_portal_vis_t vis, beyond;
+
+    box_portal_vis_init(&vis);
+    box_portal_vis_init(&beyond);
+    portal_test_camera(&camera, 5, 1.5f, 2, PORTAL_TEST_NORTH);
+    camera.warps = BOX_PORTAL_WARPS_MAX;
+    box_portal_traverse(index, 0, &camera, &vis);
+
+    // One warp, through which the eye sees what either opening shows
+    test_int(ecs_vec_count(&vis.warps), 1);
+    test_assert(box_portal_traverse_warp(index, 0, &camera, walk_test_entry(&vis.warps, 0),
+        &far, &beyond));
+    test_assert(walk_test_sees(walk_test_entry(&beyond.entries, 0), (vec3){2.5f, 1.4f, 22}));
+    test_assert(walk_test_sees(walk_test_entry(&beyond.entries, 0), (vec3){7.5f, 1.4f, 22}));
+
+    box_portal_vis_fini(&vis);
+    box_portal_vis_fini(&beyond);
+    ecs_fini(world);
+}
+
 void PortalWarp_walk_eye_in_opening(void) {
     ecs_world_t *world = walk_test_world(walk_test_warp);
     const box_portal_index_t *index = box_portal_index(world);

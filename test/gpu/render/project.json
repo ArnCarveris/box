@@ -2197,6 +2197,7 @@
                     "cut_at_far_end",
                     "eye_at_opening",
                     "same_sector_twice",
+                    "seen_through_two_doors",
                     "two_overlap",
                     "two_in_a_row",
                     "capture_of_view",
