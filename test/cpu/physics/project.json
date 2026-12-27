@@ -60,6 +60,21 @@
                     "boost_pushes",
                     "keys_switch_and_boost"
                 ]
+            },
+            {
+                "id": "Walk",
+                "testcases": [
+                    "stands_and_walks",
+                    "only_bodies_block",
+                    "jumps_and_lands",
+                    "steps_onto_low_ledge",
+                    "slopes",
+                    "slides_off_steep_slope",
+                    "pushes_crate_not_car",
+                    "stands_on_crates_with_gap",
+                    "stays_crouched_below_roof",
+                    "does_not_leave_seat_into_wall"
+                ]
             }
         ]
     }

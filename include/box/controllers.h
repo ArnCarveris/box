@@ -71,6 +71,9 @@ ECS_STRUCT(CameraController, {
  * The body is a capsule from the feet to just above the eye that slides along the shapes of
  * its scene, stands on them, steps onto ledges and only stands up when there is room. The
  * ground plane holds the feet only where no shape is below them.
+ *
+ * With physics it moves with the character mover of Box3D instead: every RigidBody blocks it,
+ * whatever scene it is in, other shapes and terrains do not, and it pushes dynamic bodies.
  */
 ECS_STRUCT(FirstPersonController, {
     float speed;           /**< Walking units per second, 4 by default */
@@ -88,6 +91,7 @@ ECS_STRUCT(FirstPersonController, {
     float radius;          /**< Radius of the body, 0.3 by default */
     float step;            /**< Height of the ledges the feet step onto, 0.3 by default */
     float acceleration;    /**< How fast the walk or flight follows the input per second, 0 snaps */
+    bool physics;          /**< Collide with rigid bodies instead of shapes, and push them */
     ControllerTurn turn;   /**< How the turn actions and Look turn the entity */
     ecs_entity_t actions;  /**< Scope of the actions, default box.controllers.first_person */
     vec3 velocity;         /**< Velocity in units per second, written by the controller */
