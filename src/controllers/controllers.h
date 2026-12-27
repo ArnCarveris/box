@@ -36,6 +36,8 @@ typedef enum box_controller_action_id_t {
     BoxControllerBoost,      /**< Boost from a DriveSeat while held */
     BoxControllerGrab,       /**< Pick up a body or put it down with a Grabber when pressed */
     BoxControllerThrow,      /**< Charge a throw with a Grabber while held */
+    BoxControllerYawLeft,    /**< Rudder to the left in a DriveSeat while held */
+    BoxControllerYawRight,   /**< Rudder to the right in a DriveSeat while held */
     BoxControllerActionCount /**< Number of controller actions */
 } box_controller_action_id_t;
 

@@ -58,7 +58,11 @@ const box_controller_action_t box_controller_actions[BoxControllerActionCount] =
     [BoxControllerGrab] = { "Grab",
         { NULL, "Pick up a body or put it down" }, KeyNone, KeyNone },
     [BoxControllerThrow] = { "Throw",
-        { NULL, "Charge while held, then throw the body" }, KeyNone, KeyNone }
+        { NULL, "Charge while held, then throw the body" }, KeyNone, KeyNone },
+    [BoxControllerYawLeft] = { "YawLeft",
+        { NULL, "Rudder to the left in a seat while held" }, KeyNone, KeyNone },
+    [BoxControllerYawRight] = { "YawRight",
+        { NULL, "Rudder to the right in a seat while held" }, KeyNone, KeyNone }
 };
 
 /** The component of a kind of controller and where it holds the scope of its actions */

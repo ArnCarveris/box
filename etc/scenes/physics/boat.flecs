@@ -17,7 +17,7 @@ template Boat {
   prop color: rgb = {235, 235, 230}
 
   RigidBody: {density: 420, friction: 0.3}
-  Buoyancy: {size: {2, 0.8, 5}, drag: {12, 14, 0.8}}
+  Buoyancy: {size: {2, 0.8, 5}, drag: {12, 14, 0.8}, lean: 0.6, rise: 0.5}
   Thruster: {place: {0, -0.35, -2.7}, force: 7500, reverse: 0.4, steer: 0.35, wet: true}
   DriveControls: {brake: 1}
   DriveSeat: {place: {0.45, 1.35, -0.3}, exit: {-0.5, 0.05, -0.9}, reach: 3.5}
