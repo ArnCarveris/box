@@ -106,7 +106,7 @@ ECS_STRUCT(FirstPersonController, {
  * Use takes the nearest free seat within reach. Then Forward, Back, Left and Right write the
  * DriveControls, Jump brakes, the view turns with the entity, whose forward is +Z, and Use gets
  * out: at exit, on the opposite side or on top, wherever there is room. An entity that was left
- * brakes. Implies DriveControls.
+ * brakes. The controller must not have a parent. Implies DriveControls.
  */
 ECS_STRUCT(DriveSeat, {
     vec3 place;           /**< Local point of the eye of the driver */

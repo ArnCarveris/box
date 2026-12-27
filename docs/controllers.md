@@ -1,7 +1,8 @@
 # Controllers
 
 Input-driven movers for cameras and first-person bodies. Module `box.controllers`
-(`BoxControllersImport`, imports `box.types`, `box.transform`, `box.input`). A controller reads
+(`BoxControllersImport`, imports `box.types`, `box.transform`, `box.input`,
+`box.physics`). A controller reads
 the `ActionState` of named actions in its action scope, never a device: remap by editing the
 `Binding` of those actions or by pointing the controller at your own scope.
 
