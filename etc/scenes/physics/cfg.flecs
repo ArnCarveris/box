@@ -20,7 +20,7 @@ walk_keys {
   Look { Action: {description: "Turn with the cursor while held"}; Binding: {key: MouseRight} }
   Capture { Action: {description: "Turn with the mouse"}; Binding: {key: MouseLeft} }
   Release { Action: {description: "Let go of the mouse"}; Binding: {key: Escape} }
-  Jump { Action: {description: "Jump or brake"}; Binding: {key: Space} }
+  Jump { Action: {description: "Jump or pull the handbrake"}; Binding: {key: Space} }
   Crouch { Action: {description: "Crouch while held"}; Binding: {key: CtrlLeft} }
   Use { Action: {description: "Get in or out of the car"}; Binding: {key: F} }
   Up { Action: {description: "Shift up"}; Binding: {key: E} }

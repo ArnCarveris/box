@@ -106,8 +106,8 @@ ECS_STRUCT(FirstPersonController, {
  * Use takes the nearest free seat within reach. Then Forward, Back, Left and Right write the
  * DriveControls, Jump brakes, the view turns with the entity, whose forward is +Z, and Use gets
  * out: at exit, on the opposite side or on top, wherever there is room. With a Gearbox, Up and
- * Down shift by a gear and Back brakes; the default actions have E on both Up and Use, which gets
- * out, so such a seat needs actions of its own. An entity that was left
+ * Down shift by a gear, Back brakes and Jump is the handbrake; the default actions have E on both
+ * Up and Use, which gets out, so such a seat needs actions of its own. An entity that was left
  * brakes. The controller must not have a parent. Implies DriveControls.
  */
 ECS_STRUCT(DriveSeat, {

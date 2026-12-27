@@ -95,17 +95,17 @@ void box_physics_wheel_update(
         const Gearbox *gearbox = ecs_get(world, root, Gearbox);
         const DriveStatus *status = ecs_get(world, root, DriveStatus);
         float move = glm_clamp(controls.move, -1, 1), brake = glm_clamp(controls.brake, 0, 1);
-        float torque = fabsf(move) * wheel->torque;
+        float torque = fabsf(move) * wheel->torque, stop = brake * wheel->brake;
         float spin = move < 0 ? -wheel->spin : wheel->spin;
         if (gearbox) {
             float ratio = box_physics_gear_ratio(gearbox, status ? status->gear : 0);
             torque = (move > 0 ? move : gearbox->drag) * wheel->torque * fabsf(ratio);
             spin = move > 0 && ratio != 0 ? wheel->spin / ratio : 0;
-            brake = fmaxf(brake, -move);
+            stop = fmaxf(brake * wheel->handbrake, -move * wheel->brake);
         }
 
-        if (brake > 0) {
-            torque = brake * wheel->brake;
+        if (stop > 0) {
+            torque = stop;
             spin = 0;
         }
 

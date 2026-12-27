@@ -2,7 +2,7 @@
 // and a car to drive.
 // Walk with WASD (Shift to run, Space to jump) and click to look around with the mouse, Escape
 // lets go of it. F next to the car gets in and out of it: E and Q shift up and down from neutral,
-// with reverse below it, W is the throttle, S and Space brake, A and D steer.
+// with reverse below it, W is the throttle, S brakes, Space pulls the handbrake, A and D steer.
 
 include physics/cfg
 include physics/car

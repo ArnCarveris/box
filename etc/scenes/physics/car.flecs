@@ -1,5 +1,6 @@
 // An open car that a first person controller drives from its left seat. Its front is +Z. It has a
-// gearbox to shift by hand, and the sounds of car_sounds.flecs.
+// gearbox to shift by hand, and the sounds of car_sounds.flecs. The back wheels drive it, with more
+// torque than they grip, and take the handbrake, so that it drifts.
 
 include car_sounds
 
@@ -27,9 +28,6 @@ prefab CarSound {
 }
 
 prefab CarWheel {
-  RigidBody: {density: 300, friction: 1.5}
-  Wheel: {spin: 75, torque: 210, brake: 380}
-
   tire : Trim {
     Rotation: {0, 0, 1.5708}
     Cylinder: {segments: 32, smooth: true, length: 0.25, radius: 0.35}
@@ -121,18 +119,21 @@ template Car {
     }
   }
 
-  front_left : CarWheel {
-    Position: {0.93, -0.1, 1.25}
-    Wheel: {steer: 0.5, spin: 75, torque: 210, brake: 380}
-  }
+  for side in 0..2 {
+    const x = 0.93 - 1.86 * side
 
-  front_right : CarWheel {
-    Position: {-0.93, -0.1, 1.25}
-    Wheel: {steer: 0.5, spin: 75, torque: 210, brake: 380}
-  }
+    "front_wheel_{side}" : CarWheel {
+      Position: {x, -0.2, 1.25}
+      RigidBody: {density: 300, friction: 1.5}
+      Wheel: {steer: 0.7, brake: 420, handbrake: 0, suspension: 3.5, damping: 0.8, travel: 0.3}
+    }
 
-  back_left : CarWheel { Position: {0.93, -0.1, -1.25} }
-  back_right : CarWheel { Position: {-0.93, -0.1, -1.25} }
+    "back_wheel_{side}" : CarWheel {
+      Position: {x, -0.2, -1.25}
+      RigidBody: {density: 300, friction: 0.8}
+      Wheel: {spin: 85, torque: 420, brake: 250, suspension: 3.5, damping: 0.8, travel: 0.3}
+    }
+  }
 
   engine_coast : CarSound {
     Position: {0, 0.3, 1.2}
