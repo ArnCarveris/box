@@ -9,6 +9,10 @@
 /** Oscillations per second at which a wheel takes the angle it is steered to */
 #define BOX_PHYSICS_STEER_HERTZ (8.0f)
 
+/** Share of the speed of its gear above which a wheel is only slowed down by the drag of the engine
+ */
+#define BOX_PHYSICS_OVERSPIN (1.02f)
+
 /** Torque that steers a wheel, more than any contact gives back */
 #define BOX_PHYSICS_STEER_TORQUE (1e5f)
 
@@ -99,8 +103,11 @@ void box_physics_wheel_update(
         float spin = move < 0 ? -wheel->spin : wheel->spin;
         if (gearbox) {
             float ratio = box_physics_gear_ratio(gearbox, status ? status->gear : 0);
-            torque = (move > 0 ? move : gearbox->drag) * wheel->torque * fabsf(ratio);
+            move = box_physics_gear_move(gearbox, &controls);
             spin = move > 0 && ratio != 0 ? wheel->spin / ratio : 0;
+            bool over = b3WheelJoint_GetSpinSpeed(body->joint) * spin >
+                spin * spin * BOX_PHYSICS_OVERSPIN;
+            torque = (move > 0 && !over ? move : gearbox->drag) * wheel->torque * fabsf(ratio);
             stop = fmaxf(brake * wheel->handbrake, -move * wheel->brake);
         }
 

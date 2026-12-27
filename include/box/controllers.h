@@ -107,7 +107,8 @@ ECS_STRUCT(FirstPersonController, {
  * DriveControls, Jump brakes, the view turns with the entity, whose forward is +Z, and Use gets
  * out: at exit, on the opposite side or on top, wherever there is room. With a Gearbox, Up and
  * Down shift by a gear, Back brakes and Jump is the handbrake; the default actions have E on both
- * Up and Use, which gets out, so such a seat needs actions of its own. An entity that was left
+ * Up and Use, which gets out, so such a seat needs actions of its own. Automatic switches it
+ * between shifting by itself and by hand, and Boost fires a Booster. An entity that was left
  * brakes. The controller must not have a parent. Implies DriveControls.
  */
 ECS_STRUCT(DriveSeat, {
@@ -125,8 +126,9 @@ ECS_STRUCT(DriveSeat, {
  * WASD, Up/Down to E/Q, Fast to either Shift, Look to MouseRight, TurnLeft/Right/Up/Down to the
  * arrows, Capture to MouseLeft and Release to Escape.
  *
- * The first person scope adds Jump (Space), Crouch (CtrlLeft), Fly (F) and Use (E). The actions
- * of a scope stay disabled while no controller uses them, so they only bind in worlds that do.
+ * The first person scope adds Jump (Space), Crouch (CtrlLeft), Fly (F) and Use (E), and Automatic
+ * and Boost without a key. The actions of a scope stay disabled while no controller uses them, so
+ * they only bind in worlds that do.
  *
  * @param world The world
  */

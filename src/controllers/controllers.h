@@ -32,6 +32,8 @@ typedef enum box_controller_action_id_t {
     BoxControllerCrouch,     /**< Lower the eye and walk slower while held */
     BoxControllerFly,        /**< Toggle free flight when pressed */
     BoxControllerUse,        /**< Take a DriveSeat or get out of it when pressed */
+    BoxControllerAutomatic,  /**< Switch the Gearbox of a DriveSeat to automatic or back */
+    BoxControllerBoost,      /**< Boost from a DriveSeat while held */
     BoxControllerActionCount /**< Number of controller actions */
 } box_controller_action_id_t;
 

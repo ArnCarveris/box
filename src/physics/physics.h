@@ -31,6 +31,8 @@ typedef struct PhysicsBody {
     float revs;            /**< Sum of the speeds of its driven wheels as shares of Wheel.spin */
     int32_t driven;        /**< Number of wheels in revs */
     float slip;            /**< Greatest speed at which one of its wheels slides */
+    float limit;           /**< Speed at which its driven wheels roll at their Wheel.spin, 0 when
+                            *   none is on the ground */
     float shift;           /**< Seconds since its Gearbox began to shift */
     Position position;     /**< Local position the body was last given or written with */
     Rotation rotation;     /**< Local rotation the body was last given or written with */
@@ -127,6 +129,16 @@ void box_physics_wheel_update(
 float box_physics_gear_ratio(
     const Gearbox *gearbox,
     int32_t gear);
+
+/** Get how the driver moves a body in the direction of its gear.
+ *
+ * @param gearbox The gearbox
+ * @param controls The controls
+ * @return The throttle from 0 to 1, or the brake from 0 to -1
+ */
+float box_physics_gear_move(
+    const Gearbox *gearbox,
+    const DriveControls *controls);
 
 /** Add the speed and slip of a wheel after the step to those of the body above it.
  *

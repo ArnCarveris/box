@@ -54,7 +54,11 @@
                     "reverse_is_a_gear",
                     "locked_wheels_slip",
                     "keys_shift_gears",
-                    "handbrake_swings_the_back"
+                    "handbrake_swings_the_back",
+                    "automatic_shifts",
+                    "automatic_ignores_wheelspin",
+                    "boost_pushes",
+                    "keys_switch_and_boost"
                 ]
             }
         ]

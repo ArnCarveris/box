@@ -13,6 +13,14 @@
 /** How fast the engine takes a new speed, per second */
 #define BOX_PHYSICS_ENGINE_RATE (10.0f)
 
+/** Shares of the limit of the engine at which an automatic gearbox shifts up, and below which the
+ * next lower gear has to be for it to shift down */
+#define BOX_PHYSICS_SHIFT_UP (0.8f)
+#define BOX_PHYSICS_SHIFT_DOWN (0.55f)
+
+/** Speed below which an automatic gearbox changes between forward and reverse */
+#define BOX_PHYSICS_SHIFT_STAND (0.5f)
+
 float box_physics_gear_ratio(
     const Gearbox *gearbox,
     int32_t gear)
@@ -21,6 +29,52 @@ float box_physics_gear_ratio(
 
     return gear < 0 ? -gearbox->reverse :
         (gear > 0 && gear <= count ? gearbox->ratios[gear - 1] : 0);
+}
+
+float box_physics_gear_move(
+    const Gearbox *gearbox,
+    const DriveControls *controls)
+{
+    float move = glm_clamp(controls->move, -1, 1);
+
+    return gearbox->automatic && controls->gear < 0 ? -move : move;
+}
+
+/** Choose the gear of an automatic gearbox.
+ *
+ * @param gearbox The gearbox
+ * @param controls The controls
+ * @param status What the body does
+ * @param limit Speed at which the driven wheels roll at their Wheel.spin, 0 when none is on the
+ *              ground. They may spin faster than the body moves, so they do not tell when to shift
+ * @return The gear, which may be one the gearbox does not have
+ */
+static int32_t box_physics_gear_choose(
+    const Gearbox *gearbox,
+    const DriveControls *controls,
+    const DriveStatus *status,
+    float limit)
+{
+    int32_t gear = controls->gear;
+    if (controls->move > 0 && gear < 1) {
+        gear = status->speed > -BOX_PHYSICS_SHIFT_STAND ? 1 : gear;
+    } else if (controls->move < 0 && gear > -1) {
+        gear = status->speed < BOX_PHYSICS_SHIFT_STAND ? -1 : gear;
+    }
+
+    if (gear > 0 && status->gear == gear && limit > 0) {
+        float revs = status->speed / limit;
+        bool higher = box_physics_gear_ratio(gearbox, gear + 1) > 0;
+        if (higher && revs * box_physics_gear_ratio(gearbox, gear) > BOX_PHYSICS_SHIFT_UP) {
+            gear ++;
+        } else if (gear > 1 &&
+            revs * box_physics_gear_ratio(gearbox, gear - 1) < BOX_PHYSICS_SHIFT_DOWN)
+        {
+            gear --;
+        }
+    }
+
+    return gear;
 }
 
 void box_physics_wheel_measure(
@@ -50,7 +104,11 @@ void box_physics_wheel_measure(
                     b3Add(va, b3Cross(wa, point->anchorA)));
                 v = b3Sub(v, b3MulSV(b3Dot(v, manifold->normal), manifold->normal));
                 if (point->totalNormalImpulse > 0) {
+                    b3Vec3 arm = B3_ID_EQUALS(a, body->id) ? point->anchorA : point->anchorB;
+                    float radius = fabsf(b3Dot(arm, manifold->normal));
                     above->slip = fmaxf(above->slip, b3Length(v));
+                    above->limit = fmaxf(above->limit,
+                        wheel->torque > 0 ? radius * wheel->spin : 0);
                 }
             }
         }
@@ -79,6 +137,10 @@ static void box_physics_gearbox_shift(
         high ++;
     }
 
+    if (gearbox->automatic) {
+        controls->gear = box_physics_gear_choose(gearbox, controls, status, body->limit);
+    }
+
     controls->gear = controls->gear < low ? low : (controls->gear > high ? high : controls->gear);
     body->shift = status->gear == controls->gear ? 0 : body->shift + dt;
     if (!controls->gear || body->shift >= gearbox->shift) {
@@ -87,7 +149,8 @@ static void box_physics_gearbox_shift(
         status->gear = 0;
     }
 
-    float throttle = glm_clamp(controls->move, 0, 1), range = gearbox->redline - gearbox->idle;
+    float throttle = fmaxf(box_physics_gear_move(gearbox, controls), 0);
+    float range = gearbox->redline - gearbox->idle;
     float target = gearbox->idle + throttle * range;
     if (controls->gear) {
         target = fmaxf(gearbox->idle + throttle * range * BOX_PHYSICS_CLUTCH_REVS,
@@ -117,6 +180,6 @@ void box_physics_drive_update(
         box_physics_gearbox_shift(gearbox, controls, body, revs, dt, status);
     }
 
-    body->revs = body->slip = 0;
+    body->revs = body->slip = body->limit = 0;
     body->driven = 0;
 }

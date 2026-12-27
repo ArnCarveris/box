@@ -33,6 +33,14 @@ prefab GearClunk {
   click { Oscillator: {wave: Noise, level: 0.4}; Envelope: {attack: 0.001, decay: 0.03} }
 }
 
+prefab NitroHiss {
+  Sound: {seed: 6}
+  Envelope: {attack: 0.08, sustain: 1, hold: 20, release: 0.1}
+  Filter: {kind: BandPass, cutoff: 1300, resonance: 0.2}
+  hiss { Oscillator: {wave: Noise, level: 0.8} }
+  roar { Oscillator: {wave: Noise, color: NoiseBrown, level: 0.5} }
+}
+
 prefab TireSqueal {
   Sound: {seed: 4}
   Envelope: {attack: 0.05, sustain: 1, hold: 8, release: 0.05}

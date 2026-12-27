@@ -385,6 +385,26 @@ static void BoxPhysicsWheels(
     }
 }
 
+/** Push the bodies with a Booster forward.
+ *
+ * @param it Iterator over the bodies with a Booster
+ */
+static void BoxPhysicsBoost(
+    ecs_iter_t *it)
+{
+    const Booster *booster = ecs_field(it, Booster, 0);
+    const DriveControls *controls = ecs_field(it, DriveControls, 1);
+    const PhysicsBody *body = ecs_field(it, PhysicsBody, 2);
+    float dt = box_physics_delta(it->world);
+    for (int32_t i = 0; i < it->count; i ++) {
+        float push = glm_clamp(controls[i].boost, 0, 1) * booster[i].force * dt;
+        if (push != 0 && b3Body_IsValid(body[i].id)) {
+            b3Vec3 forward = b3RotateVector(b3Body_GetTransform(body[i].id).q, b3Vec3_axisZ);
+            b3Body_ApplyLinearImpulseToCenter(body[i].id, b3MulSV(push, forward), true);
+        }
+    }
+}
+
 /** Keep the poses the dynamic bodies have before the step.
  *
  * @param it Iterator over the bodies
@@ -582,6 +602,7 @@ void BoxPhysicsImport(
     ecs_set_hooks(world, RigidBody, { .ctor = box_rigid_body_ctor });
     ECS_META_COMPONENT(world, DriveControls);
     ECS_META_COMPONENT(world, DriveStatus);
+    ECS_META_COMPONENT(world, Booster);
     ECS_META_COMPONENT(world, Gearbox);
     ecs_set_hooks(world, Gearbox, { .ctor = box_gearbox_ctor });
     ECS_META_COMPONENT(world, Wheel);
@@ -610,6 +631,7 @@ void BoxPhysicsImport(
     ecs_add_pair(world, ecs_id(RigidBody), EcsWith, ecs_id(PhysicsBody));
     ecs_add_pair(world, ecs_id(Wheel), EcsWith, ecs_id(RigidBody));
     ecs_add_pair(world, ecs_id(DriveControls), EcsWith, ecs_id(DriveStatus));
+    ecs_add_pair(world, ecs_id(Booster), EcsWith, ecs_id(DriveControls));
     ecs_add_pair(world, ecs_id(Gearbox), EcsWith, ecs_id(DriveControls));
     b3SetLogFcn(box_physics_log);
 
@@ -633,6 +655,17 @@ void BoxPhysicsImport(
             { .id = ecs_id(PhysicsBody), .inout = EcsInOut }
         },
         .callback = BoxPhysicsWheels
+    });
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "PhysicsBoost" }),
+        .phase = EcsPreStore,
+        .query.terms = {
+            { .id = ecs_id(Booster), .inout = EcsIn },
+            { .id = ecs_id(DriveControls), .inout = EcsIn },
+            { .id = ecs_id(PhysicsBody), .inout = EcsIn }
+        },
+        .callback = BoxPhysicsBoost
     });
 
     ecs_system(world, {
