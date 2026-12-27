@@ -3,16 +3,36 @@ using box.camera
 using box.view
 using box.effects
 using box.surface
+using box.input
 using box.controllers
 
 window {
   Surface: {width: 1280, height: 720, vsync: true}
 }
 
+// The default keys, but with Use on F instead of Fly
+walk_keys {
+  Forward { Action: {description: "Walk or drive forward"}; Binding: {key: W} }
+  Back { Action: {description: "Walk or drive back"}; Binding: {key: S} }
+  Left { Action: {description: "Walk or steer left"}; Binding: {key: A} }
+  Right { Action: {description: "Walk or steer right"}; Binding: {key: D} }
+  Fast { Action: {description: "Run while held"}; Binding: {key: ShiftLeft}; right { Binding: {key: ShiftRight} } }
+  Look { Action: {description: "Turn with the cursor while held"}; Binding: {key: MouseRight} }
+  Capture { Action: {description: "Turn with the mouse"}; Binding: {key: MouseLeft} }
+  Release { Action: {description: "Let go of the mouse"}; Binding: {key: Escape} }
+  Jump { Action: {description: "Jump or brake"}; Binding: {key: Space} }
+  Crouch { Action: {description: "Crouch while held"}; Binding: {key: CtrlLeft} }
+  Use { Action: {description: "Get in or out of the car"}; Binding: {key: F} }
+  TurnLeft { Action: {description: "Turn left while held"}; Binding: {key: Left} }
+  TurnRight { Action: {description: "Turn right while held"}; Binding: {key: Right} }
+  TurnUp { Action: {description: "Look up while held"}; Binding: {key: Up} }
+  TurnDown { Action: {description: "Look down while held"}; Binding: {key: Down} }
+}
+
 player {
   Position: {0, 1.7, 9}
   Camera: {fov: 70}
-  FirstPersonController: {run_speed: 8, turn: {capture: true}}
+  FirstPersonController: {run_speed: 8, turn: {capture: true}, actions: walk_keys}
 }
 
 view {

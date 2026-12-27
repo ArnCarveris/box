@@ -1,7 +1,7 @@
 // Rigid bodies: a heavy ball flies into a wall of crates, next to a capsule that rolls down a ramp
 // and a car to drive.
 // Walk with WASD (Shift to run, Space to jump) and click to look around with the mouse, Escape
-// lets go of it. E next to the car gets in and out of it: W and S drive, A and D steer, Space
+// lets go of it. F next to the car gets in and out of it: W and S drive, A and D steer, Space
 // brakes.
 
 include physics/cfg
