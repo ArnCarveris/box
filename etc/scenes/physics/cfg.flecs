@@ -35,7 +35,7 @@ walk_keys {
 player {
   Position: {0, 1.7, 9}
   Camera: {fov: 70}
-  FirstPersonController: {run_speed: 8, turn: {capture: true}, actions: walk_keys}
+  FirstPersonController: {run_speed: 8, physics: true, turn: {capture: true}, actions: walk_keys}
 }
 
 view {

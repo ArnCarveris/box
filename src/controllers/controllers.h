@@ -96,6 +96,9 @@ typedef struct box_controller_input_t {
 /** Longest frame a controller simulates: a longer frame, such as a stall, counts as this long */
 #define BOX_CONTROLLER_DT_MAX (0.5f)
 
+/** Upward component of the normal of a surface a body can stand on */
+#define BOX_CONTROLLER_WALKABLE (0.7f)
+
 /** Upward component of the normal of an edge the drop of a step rests on */
 #define BOX_CONTROLLER_SUPPORT (0.3f)
 
@@ -168,6 +171,7 @@ typedef struct box_controller_body_t {
     float step;          /**< Height of the ledges the body steps onto, 0 for none */
     float probe;         /**< Distance below the feet the ground is searched for, 0 for none */
     bool upright;        /**< Surfaces too steep to stand on block like walls, never lift it */
+    bool physics;        /**< Moves among the rigid bodies, box_controller_mover_move */
 } box_controller_body_t;
 
 /** What a move of a body ran into */
@@ -440,6 +444,60 @@ bool box_controller_fits(
  */
 bool box_controller_ground_below(
     ecs_world_t *world,
+    const box_controller_body_t *body,
+    const Position *feet);
+
+/** Get whether a body moves with the character mover of Box3D: when it asks for it and there is a
+ * Box3D world, which the first RigidBody makes.
+ *
+ * @param world The world
+ * @param body The body
+ * @return Whether it does
+ */
+bool box_controller_mover_used(
+    const ecs_world_t *world,
+    const box_controller_body_t *body);
+
+/** Move a body as box_controller_move does, along the rigid bodies instead of the shapes of its
+ * scene, and push the dynamic ones it walks into.
+ *
+ * @param world The world
+ * @param body The body, for which box_controller_mover_used is true
+ * @param feet The bottom of the body, written in place
+ * @param velocity Velocity in units per second, written when the move is blocked
+ * @param dt Seconds the frame took
+ * @param hit Receives what the move ran into
+ * @return Whether the position changed
+ */
+bool box_controller_mover_move(
+    ecs_world_t *world,
+    const box_controller_body_t *body,
+    Position *feet,
+    vec3 velocity,
+    float dt,
+    box_controller_hit_t *hit);
+
+/** Test whether a body fits at a position without overlapping a rigid body.
+ *
+ * @param world The world
+ * @param body The body, for which box_controller_mover_used is true
+ * @param feet The bottom of the body
+ * @return true when it overlaps none
+ */
+bool box_controller_mover_fits(
+    const ecs_world_t *world,
+    const box_controller_body_t *body,
+    const Position *feet);
+
+/** Test whether a rigid body is below the feet of a body.
+ *
+ * @param world The world
+ * @param body The body, for which box_controller_mover_used is true
+ * @param feet The bottom of the body
+ * @return true when there is one
+ */
+bool box_controller_mover_ground_below(
+    const ecs_world_t *world,
     const box_controller_body_t *body,
     const Position *feet);
 

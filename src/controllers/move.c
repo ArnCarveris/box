@@ -29,9 +29,6 @@
 /** Overlap a body may have and still fit */
 #define BOX_MOVE_FIT (1e-4f)
 
-/** Upward component of the normal of a surface the body can stand on */
-#define BOX_MOVE_WALKABLE (0.7f)
-
 /** Margin around the swept capsule within which shapes are read */
 #define BOX_MOVE_MARGIN (0.05f)
 
@@ -420,10 +417,10 @@ static bool box_move_ground(
     float point)
 {
     const box_controller_body_t *body = m->body;
-    bool result = contact->normal[1] >= BOX_MOVE_WALKABLE;
+    bool result = contact->normal[1] >= BOX_CONTROLLER_WALKABLE;
     if (m->support) {
         result = contact->normal[1] >= BOX_CONTROLLER_SUPPORT &&
-            contact->surface[1] >= BOX_MOVE_WALKABLE &&
+            contact->surface[1] >= BOX_CONTROLLER_WALKABLE &&
             point <= m->floor + body->step + BOX_MOVE_FIT;
     }
 
@@ -459,7 +456,7 @@ static bool box_move_steep(
     const box_move_t *m,
     const vec3 n)
 {
-    return m->body->upright && n[1] >= 0 && n[1] < BOX_MOVE_WALKABLE &&
+    return m->body->upright && n[1] >= 0 && n[1] < BOX_CONTROLLER_WALKABLE &&
         (n[0] != 0 || n[2] != 0);
 }
 
@@ -732,10 +729,10 @@ static void box_move_push(
         glm_vec3_copy(n, away);
         if (box_move_steep(m, n)) {
             glm_vec3_normalize(steep);
-            crease = steep[1] >= BOX_MOVE_WALKABLE;
+            crease = steep[1] >= BOX_CONTROLLER_WALKABLE;
         }
 
-        if (n[1] >= (m->support ? BOX_CONTROLLER_SUPPORT : BOX_MOVE_WALKABLE)) {
+        if (n[1] >= (m->support ? BOX_CONTROLLER_SUPPORT : BOX_CONTROLLER_WALKABLE)) {
             pos[1] += depth / n[1];
         } else if (crease && n[1] >= BOX_CONTROLLER_SUPPORT) {
             pos[1] += depth / n[1];
@@ -984,14 +981,14 @@ static void box_move_clip(
         float d, flat;
         glm_vec3_copy(ECS_CONST_CAST(float*, m->normals[i]), n);
         flat = sqrtf(n[0] * n[0] + n[2] * n[2]);
-        if (m->body->upright && n[1] > 0 && n[1] < BOX_MOVE_WALKABLE && flat > 0) {
+        if (m->body->upright && n[1] > 0 && n[1] < BOX_CONTROLLER_WALKABLE && flat > 0) {
             n[0] /= flat;
             n[1] = 0;
             n[2] /= flat;
         }
 
         d = glm_vec3_dot(velocity, n);
-        if (n[1] >= BOX_MOVE_WALKABLE) {
+        if (n[1] >= BOX_CONTROLLER_WALKABLE) {
             velocity[1] = velocity[1] < 0 ? 0 : velocity[1];
         } else if (d < 0) {
             glm_vec3_muladds(n, -d, velocity);
@@ -1013,7 +1010,7 @@ static void box_move_wall(
     int32_t i;
     for (i = 0; i < m->normal_count; i ++) {
         const float *n = m->normals[i];
-        bool steep = n[1] >= 0 && n[1] < BOX_MOVE_WALKABLE && (n[0] != 0 || n[2] != 0);
+        bool steep = n[1] >= 0 && n[1] < BOX_CONTROLLER_WALKABLE && (n[0] != 0 || n[2] != 0);
         if (steep && (!hit->steep || n[1] > hit->wall[1])) {
             hit->steep = true;
             glm_vec3_copy(ECS_CONST_CAST(float*, n), hit->wall);
@@ -1152,6 +1149,16 @@ bool box_controller_move_rest(
 {
     bool still = velocity[0] == 0 && velocity[1] == 0 && velocity[2] == 0;
     bool result = false;
+    if (box_controller_mover_used(world, body)) {
+        rest->valid = false;
+        result = box_controller_mover_move(world, body, feet, velocity, dt, &rest->hit);
+        if (hit) {
+            *hit = rest->hit;
+        }
+
+        goto done;
+    }
+
     if (box_move_rests(world, rest, body, feet, velocity)) {
         if (hit) {
             *hit = rest->hit;
@@ -1183,7 +1190,9 @@ bool box_controller_ground_below_rest(
     const Position *feet)
 {
     bool result;
-    if (rest->valid && rest->below_known) {
+    if (box_controller_mover_used(world, body)) {
+        result = box_controller_mover_ground_below(world, body, feet);
+    } else if (rest->valid && rest->below_known) {
         result = rest->below;
     } else {
         result = box_controller_ground_below(world, body, feet);
@@ -1206,7 +1215,9 @@ bool box_controller_fits(
     box_move_t m;
     vec3 steep;
     bool result = true;
-    if (body->radius > 0) {
+    if (box_controller_mover_used(world, body)) {
+        result = box_controller_mover_fits(world, body, feet);
+    } else if (body->radius > 0) {
         box_move_init(world, &m, body, origin, pos, still);
         result = box_move_deepest(&m, pos, &contact, steep) <= BOX_MOVE_FIT;
         box_move_fini(&m);

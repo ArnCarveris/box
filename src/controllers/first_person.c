@@ -201,9 +201,10 @@ void box_first_person_body(
         .scene = box_view_scene_of(world, e),
         .radius = fp->radius,
         .height = height + BOX_FIRST_PERSON_HEAD,
-        .step = walking ? step : 0,
+        .step = walking || (fp->physics && !fp->flying) ? step : 0,
         .probe = walking && fp->velocity[1] <= 0 ? step : 0,
-        .upright = !fp->flying
+        .upright = !fp->flying,
+        .physics = fp->physics
     };
 }
 
