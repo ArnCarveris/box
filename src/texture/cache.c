@@ -22,6 +22,8 @@
 #include <stb_image_write.h>
 
 #ifdef _WIN32
+/* wingdi.h declares an AlphaBlend function, which is an enumerator of box/material.h */
+#define NOGDI
 #include <windows.h>
 #else
 #include <dirent.h>
