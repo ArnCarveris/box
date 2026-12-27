@@ -1,0 +1,106 @@
+/**
+ * @file physics/wheel.c
+ * @brief Wheels: the joints between them and the body above, driven, steered and braked by it.
+ */
+
+#include "physics.h"
+#include <math.h>
+
+/** Oscillations per second at which a wheel takes the angle it is steered to */
+#define BOX_PHYSICS_STEER_HERTZ (8.0f)
+
+/** Torque that steers a wheel, more than any contact gives back */
+#define BOX_PHYSICS_STEER_TORQUE (1e5f)
+
+ecs_entity_t box_physics_body_above(
+    const ecs_world_t *world,
+    ecs_entity_t e)
+{
+    ecs_entity_t result = ecs_get_parent(world, e);
+    while (result && !ecs_has(world, result, RigidBody)) {
+        result = ecs_get_parent(world, result);
+    }
+
+    return result;
+}
+
+/** Join a wheel to the body above it at its anchor, which is where it is now when it has none.
+ *
+ * The joint springs and steers along X and turns about Z of its frames: the Y and X axes of the
+ * bodies.
+ *
+ * @param world The Box3D world
+ * @param wheel The settings of the wheel
+ * @param body The body of the wheel
+ * @param above The body above it
+ */
+static void box_physics_wheel_join(
+    b3WorldId world,
+    const Wheel *wheel,
+    PhysicsBody *body,
+    const PhysicsBody *above)
+{
+    b3Quat axes = { { 0.5f, 0.5f, 0.5f }, 0.5f };
+    b3WheelJointDef def = b3DefaultWheelJointDef();
+    if (!body->anchored) {
+        body->anchor = b3InvMulWorldTransforms(b3Body_GetTransform(above->id),
+            b3Body_GetTransform(body->id)).p;
+        body->anchored = true;
+    }
+
+    def.base.bodyIdA = above->id;
+    def.base.bodyIdB = body->id;
+    def.base.localFrameA = (b3Transform){ body->anchor, axes };
+    def.base.localFrameB = (b3Transform){ b3Vec3_zero, axes };
+    def.enableSuspensionSpring = true;
+    def.suspensionHertz = wheel->suspension;
+    def.suspensionDampingRatio = wheel->damping;
+    def.enableSuspensionLimit = true;
+    def.lowerSuspensionLimit = -wheel->travel;
+    def.upperSuspensionLimit = wheel->travel;
+    def.enableSpinMotor = true;
+    def.enableSteering = wheel->steer != 0;
+    def.steeringHertz = BOX_PHYSICS_STEER_HERTZ;
+    def.steeringDampingRatio = 1;
+    def.maxSteeringTorque = BOX_PHYSICS_STEER_TORQUE;
+    body->joint = b3CreateWheelJoint(world, &def);
+}
+
+void box_physics_wheel_update(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    const Wheel *wheel,
+    PhysicsBody *body)
+{
+    ecs_entity_t root = box_physics_body_above(world, e);
+    const PhysicsBody *above = root ? ecs_get(world, root, PhysicsBody) : NULL;
+    const DriveControls *set = root ? ecs_get(world, root, DriveControls) : NULL;
+    DriveControls controls = set ? *set : (DriveControls){0};
+    b3WorldTransform pose;
+    if (above && b3Body_IsValid(above->id) && b3Body_IsValid(body->id)) {
+        if (above->moved && !body->moved && box_physics_pose(world, e, &pose)) {
+            b3Body_SetTransform(body->id, pose.p, pose.q);
+        } else if (body->moved && !above->moved) {
+            body->anchored = false;
+            if (b3Joint_IsValid(body->joint)) {
+                b3DestroyJoint(body->joint, true);
+            }
+        }
+
+        if (!b3Joint_IsValid(body->joint)) {
+            box_physics_wheel_join(ecs_singleton_get(world, PhysicsState)->world, wheel, body,
+                above);
+        }
+
+        float move = glm_clamp(controls.move, -1, 1), brake = glm_clamp(controls.brake, 0, 1);
+        float torque = brake > 0 ? brake * wheel->brake : fabsf(move) * wheel->torque;
+        float spin = brake > 0 ? 0 : (move < 0 ? -wheel->spin : wheel->spin);
+        b3WheelJoint_SetSpinMotorSpeed(body->joint, spin);
+        b3WheelJoint_SetMaxSpinTorque(body->joint, torque);
+        b3WheelJoint_SetTargetSteeringAngle(body->joint,
+            glm_clamp(controls.turn, -1, 1) * wheel->steer);
+        if (move != 0 || controls.turn != 0) {
+            b3Body_SetAwake(body->id, true);
+        }
+    }
+}

@@ -11,6 +11,7 @@ the `ActionState` of named actions in its action scope, never a device: remap by
 |---|---|---|
 | `CameraController` | `speed` 40, `boost` 5, `acceleration` 6, `deceleration` 18, `turn` (`speed` 1.5, `acceleration` 5, `deceleration` 15, `sensitivity` 0.003, `invert_y`), `boost_yaw` 0.33, `zoom` 3, `actions` (`box.controllers.camera`), `collide` false, `radius` 0.25 | Free-fly camera. Writes `velocity`, `angular_velocity` |
 | `FirstPersonController` | `speed` 4, `crouch_speed` 2, `fly_speed` 10, `boost` 4, `jump` 5, `gravity` 18, `eye` 1.7, `crouch_eye` 0.9, `ground` 0, `radius` 0.3, `step` 0.3, `acceleration` 0 (snap), `turn` (`speed` 1.5, `acceleration` 5, `deceleration` 15, `sensitivity` 0.003, `invert_y`), `actions` (`box.controllers.first_person`), `flying` | Walking body with gravity, jump, crouch, fly toggle. Writes `velocity`, `angular_velocity`, `height`, `grounded`, `crouched` |
+| `DriveSeat` | `place`, `exit` {2, 0, 0}, `reach` 2.5, `driver` (written) | Seat a first-person controller drives from: the movement actions write the `DriveControls` of the entity, `Jump` brakes. |
 
 Both imply `Position` and `Rotation` and write them (local space) with `ecs_modified`.
 Defaults come from the component constructor, so `CameraController: {speed: 12}` keeps the rest.
@@ -27,6 +28,7 @@ Defaults come from the component constructor, so `CameraController: {speed: 12}`
 | `Jump` | - | Space |
 | `Crouch` | - | CtrlLeft |
 | `Fly` | - | F (toggles `flying`) |
+| `Use` | - | E (gets in or out of a `DriveSeat`) |
 
 Scopes: `box.controllers.camera`, `box.controllers.first_person`. The actions of a scope are
 disabled (do not bind, are not listed) while no controller uses that scope.

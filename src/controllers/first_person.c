@@ -187,15 +187,7 @@ static void box_first_person_state(
     }
 }
 
-/** Get the body of a controller for an eye height.
- *
- * @param world The world
- * @param e The controlled entity
- * @param fp The controller
- * @param height Height of the eye above the feet
- * @param body The body, written
- */
-static void box_first_person_body(
+void box_first_person_body(
     ecs_world_t *world,
     ecs_entity_t e,
     const FirstPersonController *fp,
@@ -305,7 +297,7 @@ bool box_first_person_eye(
     const Position *p = ecs_get(world, e, Position);
     FirstPersonController settled;
     ControllerRest rest = { 0 };
-    bool result = fp && p;
+    bool result = fp && p && !fp->seat;
     if (result) {
         settled = *fp;
         *out = *p;
@@ -334,6 +326,12 @@ void BoxFirstPersonControllerUpdate(
         if (!read || in.scope != fp[i].actions) {
             box_controller_read(it->world, map, fp[i].actions, &in);
             read = true;
+        }
+
+        if (box_seat_update(it->world, e, &fp[i], &in, &p[i], &r[i], dt)) {
+            ecs_modified(it->stage, e, Position);
+            ecs_modified(it->stage, e, Rotation);
+            continue;
         }
 
         if (box_first_person_turn(&fp[i], &in, &r[i], dt)) {

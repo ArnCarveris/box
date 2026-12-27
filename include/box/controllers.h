@@ -98,6 +98,23 @@ ECS_STRUCT(FirstPersonController, {
     bool flying;           /**< Free flight, toggled by the Fly action */
     bool climbable;        /**< The body touches a surface it can climb, written */
     int32_t climbed;       /**< Climbing jumps since the feet last stood, written */
+    ecs_entity_t seat;     /**< The DriveSeat it drives from, 0 on foot, written */
+});
+
+/** A seat a first person controller drives from, on an entity with DriveControls.
+ *
+ * Use takes the nearest free seat within reach. Then Forward, Back, Left and Right write the
+ * DriveControls, Jump brakes, the view turns with the entity, whose forward is +Z, and Use gets
+ * out: at exit, on the opposite side or on top, wherever there is room. An entity that was left
+ * brakes. Implies DriveControls.
+ */
+ECS_STRUCT(DriveSeat, {
+    vec3 place;           /**< Local point of the eye of the driver */
+    vec3 exit;            /**< Local point the feet get out at, {2, 0, 0} by default */
+    float reach;          /**< Distance from the eye to place within which Use takes the seat,
+                           *   2.5 by default */
+    vec2 look;            /**< Pitch and yaw of the view from straight ahead, written */
+    ecs_entity_t driver;  /**< The first person controller in the seat, 0 for none, written */
 });
 
 /** Register the box.controllers module and the default controller actions.
@@ -106,8 +123,8 @@ ECS_STRUCT(FirstPersonController, {
  * WASD, Up/Down to E/Q, Fast to either Shift, Look to MouseRight, TurnLeft/Right/Up/Down to the
  * arrows, Capture to MouseLeft and Release to Escape.
  *
- * The first person scope adds Jump (Space), Crouch (CtrlLeft) and Fly (F). The actions of a
- * scope stay disabled while no controller uses them, so they only bind in worlds that do.
+ * The first person scope adds Jump (Space), Crouch (CtrlLeft), Fly (F) and Use (E). The actions
+ * of a scope stay disabled while no controller uses them, so they only bind in worlds that do.
  *
  * @param world The world
  */
