@@ -1,10 +1,16 @@
-// An open car that a first person controller drives from its left seat. Its front is +Z.
+// An open car that a first person controller drives from its left seat. Its front is +Z. It has a
+// gearbox to shift by hand, and the sounds of car_sounds.flecs.
+
+include car_sounds
 
 using box.transform
 using box.geometry
 using box.material
 using box.physics
 using box.controllers
+using box.text
+using box.audio
+using flecs.script.math
 
 prefab Paint {
   Rgb: {190, 45, 40}
@@ -16,9 +22,13 @@ prefab Trim {
   PbrMaterial: {roughness: 0.8}
 }
 
+prefab CarSound {
+  Spatial: {min_distance: 3, max_distance: 90, cutoff: 1500}
+}
+
 prefab CarWheel {
   RigidBody: {density: 300, friction: 1.5}
-  Wheel: {torque: 350}
+  Wheel: {spin: 75, torque: 210, brake: 380}
 
   tire : Trim {
     Rotation: {0, 0, 1.5708}
@@ -36,22 +46,68 @@ prefab CarWheel {
   }
 }
 
-prefab Car {
-  RigidBody: {density: 400, friction: 0.4}
+template Car {
+  RigidBody: {density: 220, friction: 0.4}
+  Gearbox: {ratios: [3, 1.9, 1.35, 1]}
   DriveControls: {brake: 1}
   DriveSeat: {place: {0.38, 1, -0.4}, exit: {1.6, -0.45, -0.2}}
 
-  chassis : Trim { Box: {1.6, 0.2, 3.8} }
+  chassis : Trim { Position: {0, 0, 0}; Box: {1.6, 0.2, 3.8} }
   hood : Paint { Position: {0, 0.27, 1.3}; Box: {1.5, 0.34, 1.2} }
   trunk : Paint { Position: {0, 0.27, -1.5}; Box: {1.5, 0.34, 0.8} }
   door_left : Paint { Position: {0.76, 0.27, -0.2}; Box: {0.08, 0.34, 1.8} }
   door_right : Paint { Position: {-0.76, 0.27, -0.2}; Box: {0.08, 0.34, 1.8} }
   dashboard : Trim { Position: {0, 0.42, 0.6}; Box: {1.44, 0.16, 0.24} }
 
-  steering_wheel : Trim {
-    Position: {0.38, 0.55, 0.38}
+  const controls = this[DriveControls]
+  const status = this[DriveStatus]
+  const gearbox = this[Gearbox]
+  const driven = this[DriveSeat].driver != 0
+  const throttle = max(controls.move, 0)
+
+  // The parts that move are not part of the body, which would be built again for every move
+  steering {
+    Position: {0.38, 0.5, 0.36}
     Rotation: {-1.1, 0, 0}
-    Torus: {segments: 24, rings: 8, smooth: true, radius: 0.17, tube: 0.02}
+    RigidBody: {kind: None}
+
+    steering_wheel : Trim {
+      Rotation: {0, controls.turn * 2, 0}
+      Torus: {segments: 24, rings: 8, smooth: true, radius: 0.17, tube: 0.02}
+      spoke : Trim { Position: {0, 0, 0}; Box: {0.32, 0.02, 0.04} }
+      post : Trim { Position: {0, 0, -0.08}; Box: {0.04, 0.02, 0.16} }
+    }
+  }
+
+  // The gear and the speed of the engine, above the steering wheel
+  gauge : Trim {
+    Position: {0.38, 0.66, 0.62}
+    Rotation: {0, 3.1416, 0}
+    Box: {0.34, 0.34, 0.02}
+    RigidBody: {kind: None}
+
+    gear {
+      Position: {-0.1, 0.13, 0.012}
+      Scale: {0.002, 0.002, 0.002}
+      Text: {
+        value: controls.gear < 0 ? "R" : controls.gear == 0 ? "N" : "{controls.gear}",
+        size: 56
+      }
+      Rgb: {255, 190, 90}
+      Emissive: {strength: 1}
+    }
+
+    needle {
+      Position: {0.06, 0.04, 0.014}
+      Rotation: {0, 0, driven ? 1.4 - 2.8 * status.rpm / gearbox.redline : 1.4}
+
+      hand {
+        Position: {0, 0.05, 0}
+        Box: {0.006, 0.1, 0.004}
+        Rgb: {255, 80, 50}
+        Emissive: {strength: 1}
+      }
+    }
   }
 
   for side in 0..2 {
@@ -65,8 +121,54 @@ prefab Car {
     }
   }
 
-  front_left : CarWheel { Position: {0.93, -0.1, 1.25}; Wheel: {steer: 0.5, torque: 350} }
-  front_right : CarWheel { Position: {-0.93, -0.1, 1.25}; Wheel: {steer: 0.5, torque: 350} }
-  back_left : CarWheel { Position: {0.93, -0.1, -1.25}; }
-  back_right : CarWheel { Position: {-0.93, -0.1, -1.25}; }
+  front_left : CarWheel {
+    Position: {0.93, -0.1, 1.25}
+    Wheel: {steer: 0.5, spin: 75, torque: 210, brake: 380}
+  }
+
+  front_right : CarWheel {
+    Position: {-0.93, -0.1, 1.25}
+    Wheel: {steer: 0.5, spin: 75, torque: 210, brake: 380}
+  }
+
+  back_left : CarWheel { Position: {0.93, -0.1, -1.25} }
+  back_right : CarWheel { Position: {-0.93, -0.1, -1.25} }
+
+  engine_coast : CarSound {
+    Position: {0, 0.3, 1.2}
+    Source: {
+      sound: EngineCoast, loop: true, playing: driven,
+      pitch: status.rpm / gearbox.idle, volume: 0.32 - 0.17 * throttle
+    }
+  }
+
+  engine_load : CarSound {
+    Position: {0, 0.3, 1.2}
+    Source: {
+      sound: EngineLoad, loop: true, playing: driven,
+      pitch: status.rpm / gearbox.idle, volume: 0.06 + 0.54 * throttle
+    }
+  }
+
+  // Plays from when a gear is asked for until it is in
+  clunk : CarSound {
+    Position: {0, 0, 0.3}
+    Source: {sound: GearClunk, playing: status.gear != controls.gear, volume: 0.5}
+  }
+
+  squeal : CarSound {
+    Position: {0, -0.4, 0}
+    Source: {
+      sound: TireSqueal, loop: true, playing: status.slip > 3,
+      volume: 0.4 * smoothstep(3, 9, status.slip), pitch: 0.9 + 0.02 * status.slip
+    }
+  }
+
+  road : CarSound {
+    Position: {0, -0.4, 0}
+    Source: {
+      sound: RoadNoise, loop: true, playing: abs(status.speed) > 0.5,
+      volume: 0.5 * min(abs(status.speed) / 25, 1), pitch: 0.7 + abs(status.speed) / 40
+    }
+  }
 }

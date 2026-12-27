@@ -328,7 +328,7 @@ void BoxFirstPersonControllerUpdate(
             read = true;
         }
 
-        if (box_seat_update(it->world, e, &fp[i], &in, &p[i], &r[i], dt)) {
+        if (box_seat_update(it->stage, e, &fp[i], &in, &p[i], &r[i], dt)) {
             ecs_modified(it->stage, e, Position);
             ecs_modified(it->stage, e, Rotation);
             continue;

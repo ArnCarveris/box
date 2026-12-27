@@ -28,7 +28,8 @@
                     "part_breaks_off",
                     "gravity_wakes",
                     "from_script",
-                    "flat_shape_logs"
+                    "flat_shape_logs",
+                    "part_without_body_passes"
                 ]
             },
             {
@@ -47,7 +48,12 @@
                     "get_out_and_walk",
                     "blocked_side_exit",
                     "driver_deleted",
-                    "car_deleted"
+                    "car_deleted",
+                    "neutral_revs",
+                    "gears_drive",
+                    "reverse_is_a_gear",
+                    "locked_wheels_slip",
+                    "keys_shift_gears"
                 ]
             }
         ]

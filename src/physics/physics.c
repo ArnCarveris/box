@@ -177,6 +177,26 @@ static void box_wheel_ctor(
     }
 }
 
+/** Set the defaults of Gearbox.
+ *
+ * @param ptr The values
+ * @param count Number of values
+ * @param ti The type info
+ */
+static void box_gearbox_ctor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    (void)ti;
+    Gearbox *values = ptr;
+    for (int32_t i = 0; i < count; i ++) {
+        values[i] = (Gearbox){
+            .reverse = 3, .idle = 900, .redline = 6500, .shift = 0.25f, .drag = 0.15f
+        };
+    }
+}
+
 /** Set the defaults of PhysicsWorld.
  *
  * @param ptr The values
@@ -241,7 +261,9 @@ static void box_physics_body_build(
         state->world = b3CreateWorld(&world_def);
     }
 
-    if (box_physics_pose(world, e, &pose)) {
+    if (rb->kind == RigidBodyNone) {
+        body->stale = false;
+    } else if (box_physics_pose(world, e, &pose)) {
         def.type = rb->kind == RigidBodyStatic ? b3_staticBody :
             rb->kind == RigidBodyKinematic ? b3_kinematicBody : b3_dynamicBody;
         def.position = pose.p;
@@ -444,6 +466,51 @@ static void BoxPhysicsPull(
     }
 }
 
+/** Measure the wheels after the step, for the DriveStatus of the bodies above them.
+ *
+ * @param it Iterator over the wheels
+ */
+static void BoxPhysicsMeasure(
+    ecs_iter_t *it)
+{
+    const Wheel *wheel = ecs_field(it, Wheel, 0);
+    const PhysicsBody *body = ecs_field(it, PhysicsBody, 1);
+    for (int32_t i = 0; i < it->count; i ++) {
+        ecs_entity_t root = box_physics_body_above(it->world, it->entities[i]);
+        PhysicsBody *above = root ? ecs_get_mut(it->world, root, PhysicsBody) : NULL;
+        if (above) {
+            box_physics_wheel_measure(&wheel[i], &body[i], above);
+        }
+    }
+}
+
+/** Shift the gears and write what the bodies with DriveControls do.
+ *
+ * @param it Iterator over the bodies with DriveControls
+ */
+static void BoxPhysicsDrive(
+    ecs_iter_t *it)
+{
+    DriveControls *controls = ecs_field(it, DriveControls, 0);
+    DriveStatus *status = ecs_field(it, DriveStatus, 1);
+    PhysicsBody *body = ecs_field(it, PhysicsBody, 2);
+    float dt = box_physics_delta(it->world);
+    for (int32_t i = 0; dt > 0 && i < it->count; i ++) {
+        ecs_entity_t e = it->entities[i];
+        DriveStatus last = status[i];
+        int32_t gear = controls[i].gear;
+        box_physics_drive_update(ecs_get(it->world, e, Gearbox), &controls[i], &body[i], dt,
+            &status[i]);
+        if (memcmp(&last, &status[i], sizeof(DriveStatus))) {
+            ecs_modified(it->stage, e, DriveStatus);
+        }
+
+        if (controls[i].gear != gear) {
+            ecs_modified(it->stage, e, DriveControls);
+        }
+    }
+}
+
 /** Mark the body an entity is part of, its own or that of its nearest ancestor, to be built again.
  *
  * @param world The world
@@ -513,6 +580,9 @@ void BoxPhysicsImport(
     ECS_META_COMPONENT(world, RigidBody);
     ecs_set_hooks(world, RigidBody, { .ctor = box_rigid_body_ctor });
     ECS_META_COMPONENT(world, DriveControls);
+    ECS_META_COMPONENT(world, DriveStatus);
+    ECS_META_COMPONENT(world, Gearbox);
+    ecs_set_hooks(world, Gearbox, { .ctor = box_gearbox_ctor });
     ECS_META_COMPONENT(world, Wheel);
     ecs_set_hooks(world, Wheel, { .ctor = box_wheel_ctor });
     ECS_META_COMPONENT(world, PhysicsWorld);
@@ -538,6 +608,8 @@ void BoxPhysicsImport(
     ecs_add_pair(world, ecs_id(RigidBody), EcsWith, ecs_id(Rotation));
     ecs_add_pair(world, ecs_id(RigidBody), EcsWith, ecs_id(PhysicsBody));
     ecs_add_pair(world, ecs_id(Wheel), EcsWith, ecs_id(RigidBody));
+    ecs_add_pair(world, ecs_id(DriveControls), EcsWith, ecs_id(DriveStatus));
+    ecs_add_pair(world, ecs_id(Gearbox), EcsWith, ecs_id(DriveControls));
     b3SetLogFcn(box_physics_log);
 
     ecs_system(world, {
@@ -585,6 +657,27 @@ void BoxPhysicsImport(
             { .id = ecs_id(Rotation), .inout = EcsInOut }
         },
         .callback = BoxPhysicsPull
+    });
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "PhysicsMeasure" }),
+        .phase = EcsPreStore,
+        .query.terms = {
+            { .id = ecs_id(Wheel), .inout = EcsIn },
+            { .id = ecs_id(PhysicsBody), .inout = EcsInOut }
+        },
+        .callback = BoxPhysicsMeasure
+    });
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "PhysicsDrive" }),
+        .phase = EcsPreStore,
+        .query.terms = {
+            { .id = ecs_id(DriveControls), .inout = EcsInOut },
+            { .id = ecs_id(DriveStatus), .inout = EcsInOut },
+            { .id = ecs_id(PhysicsBody), .inout = EcsInOut }
+        },
+        .callback = BoxPhysicsDrive
     });
 
     ecs_id_t changes[] = {

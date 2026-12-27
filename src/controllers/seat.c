@@ -155,8 +155,42 @@ static void box_seat_leave(
     }
 }
 
-/** Drive from a seat: move its DriveControls with the movement actions, look around, and keep the
- * eye in place.
+/** Move the DriveControls of an entity with the movement actions.
+ *
+ * @param stage The stage to tell of a change on
+ * @param e The entity
+ * @param in The input of the frame
+ * @param dt Seconds the frame took
+ */
+static void box_seat_control(
+    ecs_world_t *stage,
+    ecs_entity_t e,
+    const box_controller_input_t *in,
+    float dt)
+{
+    ecs_world_t *world = ECS_CONST_CAST(ecs_world_t*, ecs_get_world(stage));
+    const bool *held = in->held;
+    DriveControls *controls = ecs_get_mut(world, e, DriveControls);
+    if (controls) {
+        DriveControls last = *controls;
+        float turn = (float)(held[BoxControllerLeft] - held[BoxControllerRight]);
+        float step = BOX_SEAT_TURN_RATE * dt;
+        bool geared = ecs_has(world, e, Gearbox);
+        bool rolls = geared || held[BoxControllerForward] != held[BoxControllerBack];
+        controls->move = (float)(held[BoxControllerForward] - held[BoxControllerBack]);
+        controls->turn += glm_clamp(turn - controls->turn, -step, step);
+        controls->brake = held[BoxControllerJump] ? 1.0f : (rolls ? 0 : BOX_SEAT_BRAKE_IDLE);
+        if (geared && !in->pressed[BoxControllerUse]) {
+            controls->gear += in->pressed[BoxControllerUp] - in->pressed[BoxControllerDown];
+        }
+
+        if (memcmp(&last, controls, sizeof(DriveControls))) {
+            ecs_modified(stage, e, DriveControls);
+        }
+    }
+}
+
+/** Look around from a seat and keep the eye in place.
  *
  * @param world The world
  * @param fp The controller
@@ -166,7 +200,7 @@ static void box_seat_leave(
  * @param r The rotation of the view, written
  * @param dt Seconds the frame took
  */
-static void box_seat_drive(
+static void box_seat_look(
     ecs_world_t *world,
     FirstPersonController *fp,
     DriveSeat *seat,
@@ -175,19 +209,8 @@ static void box_seat_drive(
     Rotation *r,
     float dt)
 {
-    const bool *held = in->held;
-    DriveControls *controls = ecs_get_mut(world, fp->seat, DriveControls);
     Rotation look = { seat->look[0], seat->look[1] + GLM_PIf, 0 };
     WorldTransform t, view;
-    if (controls) {
-        float turn = (float)(held[BoxControllerLeft] - held[BoxControllerRight]);
-        float step = BOX_SEAT_TURN_RATE * dt;
-        controls->move = (float)(held[BoxControllerForward] - held[BoxControllerBack]);
-        controls->turn += glm_clamp(turn - controls->turn, -step, step);
-        controls->brake = held[BoxControllerJump] ? 1.0f :
-            (controls->move != 0 ? 0 : BOX_SEAT_BRAKE_IDLE);
-    }
-
     box_controller_turn(&fp->turn, 1.0f, in, fp->angular_velocity, &look, dt);
     seat->look[0] = look.x;
     seat->look[1] = look.y - GLM_PIf;
@@ -203,7 +226,7 @@ static void box_seat_drive(
 }
 
 bool box_seat_update(
-    ecs_world_t *world,
+    ecs_world_t *stage,
     ecs_entity_t e,
     FirstPersonController *fp,
     const box_controller_input_t *in,
@@ -211,6 +234,7 @@ bool box_seat_update(
     Rotation *r,
     float dt)
 {
+    ecs_world_t *world = ECS_CONST_CAST(ecs_world_t*, ecs_get_world(stage));
     bool use = in->pressed[BoxControllerUse], was = fp->seat != 0;
     DriveSeat *seat = was && ecs_is_alive(world, fp->seat) ?
         ecs_get_mut(world, fp->seat, DriveSeat) : NULL;
@@ -219,12 +243,17 @@ bool box_seat_update(
         if (use && !was && !fp->flying) {
             box_seat_take(world, e, fp, p);
         }
+
+        if (fp->seat) {
+            ecs_modified(stage, fp->seat, DriveSeat);
+        }
     } else if (use) {
         box_seat_leave(world, e, fp, seat, p);
     }
 
     if (fp->seat) {
-        box_seat_drive(world, fp, ecs_get_mut(world, fp->seat, DriveSeat), in, p, r, dt);
+        box_seat_control(stage, fp->seat, in, dt);
+        box_seat_look(world, fp, ecs_get_mut(world, fp->seat, DriveSeat), in, p, r, dt);
     } else if (was) {
         r->z = 0;
     }
@@ -244,6 +273,8 @@ void BoxDriveSeatRelease(
         if (driver && (!fp || fp->seat != it->entities[i])) {
             seat[i].driver = 0;
             controls[i] = (DriveControls){ .brake = 1 };
+            ecs_modified(it->stage, it->entities[i], DriveSeat);
+            ecs_modified(it->stage, it->entities[i], DriveControls);
         }
     }
 }

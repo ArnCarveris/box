@@ -10,10 +10,10 @@ window {
   Surface: {width: 1280, height: 720, vsync: true}
 }
 
-// The default keys, but with Use on F instead of Fly
+// The default keys, but with Use on F instead of Fly; E and Q shift the gears of the car
 walk_keys {
-  Forward { Action: {description: "Walk or drive forward"}; Binding: {key: W} }
-  Back { Action: {description: "Walk or drive back"}; Binding: {key: S} }
+  Forward { Action: {description: "Walk forward or throttle"}; Binding: {key: W} }
+  Back { Action: {description: "Walk back or brake"}; Binding: {key: S} }
   Left { Action: {description: "Walk or steer left"}; Binding: {key: A} }
   Right { Action: {description: "Walk or steer right"}; Binding: {key: D} }
   Fast { Action: {description: "Run while held"}; Binding: {key: ShiftLeft}; right { Binding: {key: ShiftRight} } }
@@ -23,6 +23,8 @@ walk_keys {
   Jump { Action: {description: "Jump or brake"}; Binding: {key: Space} }
   Crouch { Action: {description: "Crouch while held"}; Binding: {key: CtrlLeft} }
   Use { Action: {description: "Get in or out of the car"}; Binding: {key: F} }
+  Up { Action: {description: "Shift up"}; Binding: {key: E} }
+  Down { Action: {description: "Shift down"}; Binding: {key: Q} }
   TurnLeft { Action: {description: "Turn left while held"}; Binding: {key: Left} }
   TurnRight { Action: {description: "Turn right while held"}; Binding: {key: Right} }
   TurnUp { Action: {description: "Look up while held"}; Binding: {key: Up} }

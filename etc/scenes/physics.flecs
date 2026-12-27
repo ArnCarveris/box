@@ -1,8 +1,8 @@
 // Rigid bodies: a heavy ball flies into a wall of crates, next to a capsule that rolls down a ramp
 // and a car to drive.
 // Walk with WASD (Shift to run, Space to jump) and click to look around with the mouse, Escape
-// lets go of it. F next to the car gets in and out of it: W and S drive, A and D steer, Space
-// brakes.
+// lets go of it. F next to the car gets in and out of it: E and Q shift up and down from neutral,
+// with reverse below it, W is the throttle, S and Space brake, A and D steer.
 
 include physics/cfg
 include physics/car
@@ -82,7 +82,7 @@ jump {
   RigidBody: {kind: Static, friction: 0.8}
 }
 
-car : Car {
+Car car {
   Position: {7, 0.5, 2}
   Rotation: {0, 3.1416, 0}
 }

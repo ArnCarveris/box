@@ -1,0 +1,52 @@
+// The sounds of the car, made by the synth. A loop holds whole cycles of every wave without a fade,
+// so that it starts over unheard, and the car moves its pitch and volume.
+
+using box.audio
+using box.audio.synth
+
+// Two turns of a four cylinder engine at 900 rpm fire at 30 Hz; the halves make it uneven
+prefab EngineCoast {
+  Sound: {seed: 1}
+  Envelope: {sustain: 1, hold: 2}
+  Filter: {kind: LowPass, cutoff: 320, resonance: 0.1}
+  fire { Oscillator: {wave: Saw, frequency: 30, level: 0.5} }
+  half { Oscillator: {wave: Triangle, frequency: 15, level: 0.4} }
+  body { Oscillator: {wave: Sine, frequency: 60, level: 0.4} }
+}
+
+// The same engine under load, with a rasp
+prefab EngineLoad {
+  Sound: {seed: 2}
+  Envelope: {sustain: 1, hold: 2}
+  Filter: {kind: LowPass, cutoff: 650, resonance: 0.2}
+  fire { Oscillator: {wave: Saw, frequency: 30, level: 0.5} }
+  half { Oscillator: {wave: Square, frequency: 7.5, level: 0.12} }
+  body { Oscillator: {wave: Square, frequency: 60, level: 0.2} }
+  intake { Oscillator: {wave: Noise, color: NoisePink, level: 0.12} }
+}
+
+// A gear going in
+prefab GearClunk {
+  Sound: {seed: 3, pitch_variance: 0.05}
+  Envelope: {attack: 0.001, decay: 0.12}
+  Filter: {kind: LowPass, cutoff: 1400}
+  knock { Oscillator: {wave: Sine, frequency: 150, frequency_end: 70, sweep: 0.06, level: 0.8} }
+  click { Oscillator: {wave: Noise, level: 0.4}; Envelope: {attack: 0.001, decay: 0.03} }
+}
+
+prefab TireSqueal {
+  Sound: {seed: 4}
+  Envelope: {sustain: 1, hold: 4}
+  Filter: {kind: BandPass, cutoff: 950, resonance: 0.6}
+  scrub { Oscillator: {wave: Noise, level: 0.5} }
+  squeal { Oscillator: {wave: Saw, frequency: 780, level: 0.2} }
+  beat { Oscillator: {wave: Saw, frequency: 823, level: 0.15} }
+}
+
+// The tires and the wind of an open car
+prefab RoadNoise {
+  Sound: {seed: 5}
+  Envelope: {sustain: 1, hold: 5}
+  Filter: {kind: LowPass, cutoff: 500}
+  Oscillator: {wave: Noise, color: NoiseBrown, level: 0.8}
+}

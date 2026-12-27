@@ -572,7 +572,7 @@ void box_drive_seat_ctor(
 
 /** Take a seat or leave it when Use is pressed, and drive from the seat of a controller.
  *
- * @param world The world
+ * @param stage The stage of the system
  * @param e The controlled entity
  * @param fp The controller, its seat is written
  * @param in The input of the frame
@@ -582,7 +582,7 @@ void box_drive_seat_ctor(
  * @return Whether the controller is in a seat, so that it does not walk
  */
 bool box_seat_update(
-    ecs_world_t *world,
+    ecs_world_t *stage,
     ecs_entity_t e,
     FirstPersonController *fp,
     const box_controller_input_t *in,
