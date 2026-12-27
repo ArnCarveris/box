@@ -320,9 +320,12 @@ static void BoxPhysicsPush(
         ecs_entity_t e = it->entities[i];
         WorldTransform buf;
         b3WorldTransform pose;
+        bool replaced = false;
         const WorldTransform *t = rb[i].kind == RigidBodyStatic ?
             box_transform_world(it->world, e, &buf) : NULL;
         if (body[i].stale || (t && !box_transform_equal(t, &body[i].world))) {
+            replaced = memcmp(&p[i], &body[i].position, sizeof(Position)) ||
+                memcmp(&r[i], &body[i].rotation, sizeof(Rotation));
             box_physics_body_build(it->world, e, &rb[i], &body[i]);
             body[i].position = p[i];
             body[i].rotation = r[i];
@@ -337,6 +340,7 @@ static void BoxPhysicsPush(
                 }
 
                 box_physics_dynamic_push(it->world, e, &rb[i], &body[i], &p[i], &r[i]);
+                body[i].moved |= replaced;
             } else if (type == b3_kinematicBody && box_physics_pose(it->world, e, &pose)) {
                 b3Body_SetTargetTransform(body[i].id, pose, dt, true);
             }

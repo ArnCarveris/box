@@ -91,7 +91,9 @@ static void box_seat_take(
     ecs_iter_t it = ecs_each(world, DriveSeat);
     while (ecs_each_next(&it)) {
         const DriveSeat *seats = ecs_field(&it, DriveSeat, 0);
-        for (int32_t i = 0; i < it.count; i ++) {
+        bool skip = ecs_table_has_id(world, it.table, EcsPrefab) ||
+            ecs_table_has_id(world, it.table, EcsDisabled);
+        for (int32_t i = 0; i < it.count && !skip; i ++) {
             WorldTransform t;
             box_seat_transform(world, it.entities[i], &t);
             Position place = box_seat_point(&t, seats[i].place);

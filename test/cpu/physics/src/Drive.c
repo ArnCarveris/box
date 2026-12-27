@@ -250,6 +250,23 @@ void Drive_teleport_takes_wheels(void) {
     ecs_fini(world);
 }
 
+void Drive_teleport_and_rebuild(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    drive_car_t car = drive_car(world);
+
+    drive_frames(world, 60);
+    ecs_set(world, car.body, Position, { 50, 0.7, 20 });
+    ecs_set(world, car.body, RigidBody, { .density = 500, .friction = 0.4f });
+    drive_frames(world, 2);
+    test_assert(drive_slack(world, &car, NULL) < 0.16f);
+    drive_frames(world, 60);
+    test_assert(fabs(ecs_get(world, car.body, Position)->x - 50) < 0.1);
+    test_assert(drive_up(world, &car) > 0.99f);
+
+    ecs_fini(world);
+}
+
 void Drive_brakes(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
@@ -291,6 +308,21 @@ void Drive_take_seat_and_drive(void) {
     box_input_key(world, KeySpace, true);
     drive_frames(world, 180);
     test_assert(glm_vec3_norm(ecs_get_mut(world, car.body, RigidBody)->velocity) < 0.05f);
+
+    ecs_fini(world);
+}
+
+void Drive_prefab_seat_not_taken(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t prefab = ecs_new_w_id(world, EcsPrefab);
+    ecs_add(world, prefab, DriveSeat);
+    ecs_entity_t walker = drive_walker(world, 0, 0);
+
+    drive_frames(world, 2);
+    drive_press(world, KeyE);
+    test_uint(ecs_get(world, walker, FirstPersonController)->seat, 0);
+    test_uint(ecs_get(world, prefab, DriveSeat)->driver, 0);
 
     ecs_fini(world);
 }
