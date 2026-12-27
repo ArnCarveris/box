@@ -28,6 +28,15 @@ ground {
   Rgb: {36, 41, 46}
   PbrMaterial: {roughness: 0.9}
   RigidBody: {kind: Static}
+
+  // A rim that keeps the ball in: the body of the ground has the shapes of its children
+  for side in 0..4 {
+    "rim_{side}" {
+      Position: {side < 2 ? side * 40 - 20 : 0, 0.7, side < 2 ? 0 : side * 40 - 100}
+      Box: {side < 2 ? 0.4 : 40, 0.6, side < 2 ? 40 : 0.4}
+      Rgb: {60, 68, 76}
+    }
+  }
 }
 
 ramp {
