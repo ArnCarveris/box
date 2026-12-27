@@ -1,0 +1,36 @@
+{
+    "id": "physics",
+    "type": "application",
+    "value": {
+        "public": false,
+        "use": [
+            "box"
+        ]
+    },
+    "test": {
+        "testsuites": [
+            {
+                "id": "Body",
+                "testcases": [
+                    "rests_on_floor",
+                    "far_from_origin",
+                    "shapes_rest_at_their_size",
+                    "static_shape_is_hollow",
+                    "collides_with_child_shapes",
+                    "child_of_transformed_parent",
+                    "turns_below_mirrored_parent",
+                    "kinematic_pushes",
+                    "paused_clock",
+                    "teleport_and_throw",
+                    "resize_rebuilds",
+                    "floor_goes_away",
+                    "component_removed",
+                    "part_breaks_off",
+                    "gravity_wakes",
+                    "from_script",
+                    "flat_shape_logs"
+                ]
+            }
+        ]
+    }
+}

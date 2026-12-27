@@ -154,6 +154,7 @@ void BoxImport(
     ECS_IMPORT(world, BoxMaterial);
     ECS_IMPORT(world, BoxLight);
     ECS_IMPORT(world, BoxMovement);
+    ECS_IMPORT(world, BoxPhysics);
     ECS_IMPORT(world, BoxLayout);
     ECS_IMPORT(world, BoxInput);
     ECS_IMPORT(world, BoxControllers);
