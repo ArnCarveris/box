@@ -10,8 +10,9 @@
 // the handbrake. M switches to automatic, where S reverses once the car stands, and back; N is
 // nitro. The red one drifts, the blue one grips and starts in automatic.
 // Helicopter, in the yard: the up and down arrows climb and descend, W and S fly forward and back.
-// Plane, on the runway: hold W for thrust. A and D roll it and the up and down arrows raise and lower
-// its nose, all the way around; it does not level by itself. To turn, roll to a side and hold up.
+// Plane, on the runway: hold W for thrust. A and D roll it, the up and down arrows raise and lower its
+// nose and Q and E are the rudder, all the way around; it does not level by itself. To turn, roll to a
+// side and hold up.
 
 include physics/cfg
 include physics/island

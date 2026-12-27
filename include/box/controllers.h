@@ -114,8 +114,8 @@ ECS_STRUCT(FirstPersonController, {
  * Down shift by a gear, Back brakes and Jump is the handbrake; the default actions have E on both
  * Up and Use, which gets out, so such a seat needs actions of its own. Automatic switches it
  * between shifting by itself and by hand, and Boost fires a Booster. Without a Gearbox, Up and
- * Down are the lift of a Rotor or a Wing. An entity that was left brakes. The controller must not
- * have a parent. Implies DriveControls.
+ * Down are the lift of a Rotor or a Wing. YawLeft and YawRight are the rudder of a Wing. An entity
+ * that was left brakes. The controller must not have a parent. Implies DriveControls.
  */
 ECS_STRUCT(DriveSeat, {
     vec3 place;           /**< Local point of the eye of the driver */
@@ -147,8 +147,8 @@ ECS_STRUCT(Grabber, {
  * arrows, Capture to MouseLeft and Release to Escape.
  *
  * The first person scope adds Jump (Space), Crouch (CtrlLeft), Fly (F) and Use (E), and Automatic,
- * Boost, Grab and Throw without a key. The actions of a scope stay disabled while no controller
- * uses them, so they only bind in worlds that do.
+ * Boost, Grab, Throw, YawLeft and YawRight without a key. The actions of a scope stay disabled
+ * while no controller uses them, so they only bind in worlds that do.
  *
  * @param world The world
  */

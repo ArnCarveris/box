@@ -59,6 +59,8 @@ walk_keys {
   Down { Action: {description: "Shift down or descend"}; Binding: {key: Down} }
   Automatic { Action: {description: "Shift automatically or by hand"}; Binding: {key: M} }
   Boost { Action: {description: "Nitro while held"}; Binding: {key: N} }
+  YawLeft { Action: {description: "Rudder left"}; Binding: {key: Q} }
+  YawRight { Action: {description: "Rudder right"}; Binding: {key: E} }
   TurnLeft { Action: {description: "Turn left while held"}; Binding: {key: Left} }
   TurnRight { Action: {description: "Turn right while held"}; Binding: {key: Right} }
 }

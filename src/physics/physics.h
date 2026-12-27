@@ -201,6 +201,16 @@ void box_physics_align(
     float yaw,
     float amount);
 
+/** Get the force of a Thruster.
+ *
+ * @param thruster The Thruster
+ * @param controls Its controls
+ * @return The force forward
+ */
+float box_physics_thrust(
+    const Thruster *thruster,
+    const DriveControls *controls);
+
 /** Push the bodies with a Thruster.
  *
  * @param it Iterator over Thruster, PhysicsBody and DriveControls

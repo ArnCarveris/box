@@ -6,6 +6,15 @@
 #include "physics.h"
 #include <math.h>
 
+float box_physics_thrust(
+    const Thruster *thruster,
+    const DriveControls *controls)
+{
+    float move = glm_clamp(controls->move, -1, 1);
+
+    return (move < 0 ? move * thruster->reverse : move) * thruster->force;
+}
+
 void BoxPhysicsThrust(
     ecs_iter_t *it)
 {
@@ -15,8 +24,7 @@ void BoxPhysicsThrust(
     float dt = box_physics_push_delta(it->world);
     for (int32_t i = 0; i < it->count; i ++) {
         const Thruster *t = &thruster[i];
-        float move = glm_clamp(controls[i].move, -1, 1);
-        float push = (move < 0 ? move * t->reverse : move) * t->force * dt;
+        float push = box_physics_thrust(t, &controls[i]) * dt;
         if (push != 0 && b3Body_IsValid(body[i].id)) {
             const Buoyancy *water = ecs_get(it->world, it->entities[i], Buoyancy);
             b3Pos at = b3Body_GetWorldPoint(body[i].id,

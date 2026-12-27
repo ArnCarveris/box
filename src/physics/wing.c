@@ -18,6 +18,9 @@
 /** Radians per second the nose falls with to where the body moves, for lack of speed */
 #define BOX_PHYSICS_WING_FALL (4.0f)
 
+/** Share of the rudder that works in the wash of the propeller alone */
+#define BOX_PHYSICS_WING_WASH (0.6f)
+
 /** Push a body to where its nose points and hold it against gravity across the nose.
  *
  * @param wing The Wing
@@ -76,8 +79,15 @@ static void box_physics_turn(
     want.y += bank * glm_clamp(2 * up.y, 0, 1) * gravity / fmaxf(b3Length(v), wing->speed);
     want = b3Add(want, b3MulSV(BOX_PHYSICS_WING_FALL * (1 - ahead),
         b3Cross(forward, b3Normalize(v))));
-    b3Body_SetAngularVelocity(id, b3Add(w,
-        b3MulSV(1 - expf(-BOX_PHYSICS_WING_ALIGN * air * air * dt), b3Sub(want, w))));
+    w = b3Add(w, b3MulSV(1 - expf(-BOX_PHYSICS_WING_ALIGN * air * air * dt), b3Sub(want, w)));
+    float rudder = glm_clamp(controls->yaw, -1, 1) * wing->yaw;
+    if (rudder != 0) {
+        float flow = fmaxf(ahead, glm_clamp(controls->move, 0, 1) * BOX_PHYSICS_WING_WASH);
+        float share = 1 - expf(-BOX_PHYSICS_WING_ALIGN * flow * dt);
+        w = b3Add(w, b3MulSV(share * (rudder * flow - b3Dot(w, up)), up));
+    }
+
+    b3Body_SetAngularVelocity(id, w);
 }
 
 void BoxPhysicsGlide(

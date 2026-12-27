@@ -77,6 +77,7 @@ ECS_STRUCT(DriveControls, {
     float boost; /**< Share of the force of a Booster, from 0 to 1 */
     float lift;  /**< Climb, from -1 full down to 1 full up */
     int32_t driven; /**< 1 while there is a driver, without one a Rotor comes down and stops */
+    float yaw;   /**< Rudder of a Wing, from -1 full right to 1 full left */
 });
 
 /** Pushes a dynamic body forward while the boost of its DriveControls, which it implies, is set */
@@ -94,13 +95,19 @@ ECS_STRUCT(Thruster, {
     bool wet;      /**< Works only while its place is in the water of the Buoyancy of the body */
 });
 
-/** Makes a dynamic body float with a hull like a box about its origin, in flat water without an end
+/** Makes a dynamic body float with a hull like a box about its origin, in flat water without an
+ * end.
+ *
+ * With lean and rise it moves like a fast boat, which leans into its curves and lifts its bow while
+ * a Thruster speeds it up, by up to 0.5 and 0.3 radians.
  */
 ECS_STRUCT(Buoyancy, {
     vec3 size;   /**< Width, height and length of the hull */
     float level; /**< World height of the water */
     vec3 drag;   /**< Share of its speed along each local axis that the water takes per second when
                   *   all of it is under water */
+    float lean;  /**< Angle in radians it leans by when a curve pulls as strong as gravity */
+    float rise;  /**< Angle in radians the bow rises by when it speeds up as fast as it falls */
 });
 
 /** Flies a dynamic body like a helicopter with its DriveControls, which it implies. It keeps its
@@ -114,21 +121,24 @@ ECS_STRUCT(Rotor, {
     bool running; /**< Whether it turns: there is a driver or it has not landed, written */
 });
 
-/** Flies a dynamic body like an airplane with its DriveControls, which it implies. The turn rolls it
- * and lift raises its nose, all the way around while they are held; it stays as it is without them.
+/** Flies a dynamic body like an airplane with its DriveControls, which it implies. The turn rolls
+ * it and lift raises its nose, all the way around while they are held; it stays as it is without
+ * them.
  *
- * It flies to where its nose points, also upside down, and a bank turns it. Below its speed it sinks
- * and the nose falls to where it moves. A Thruster gives it speed.
+ * It flies to where its nose points, also upside down, and a bank turns it. Below its speed it
+ * sinks and the nose falls to where it moves. A Thruster gives it speed, and while the move is set
+ * its wash keeps the rudder working without any.
  */
 ECS_STRUCT(Wing, {
     float speed; /**< Speed forward from which it carries the body, below it sinks */
     float roll;  /**< Radians per second it rolls with at a full turn */
     float pitch; /**< Radians per second the nose rises with at a full lift */
     float drag;  /**< Share of its speed the air takes per second */
+    float yaw;   /**< Radians per second the nose turns with at a full yaw */
 });
 
-/** Keeps a dynamic body from falling over to a side, such as one with two wheels in a line. Does not
- * hold it along its length.
+/** Keeps a dynamic body from falling over to a side, such as one with two wheels in a line. Does
+ * not hold it along its length.
  *
  * When it is slow the turn of its DriveControls steers its wheels and it leans into the curve. From
  * half of its speed on the turn more and more leans it instead, and from its speed on only that:
