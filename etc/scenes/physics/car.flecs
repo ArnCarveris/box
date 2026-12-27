@@ -87,7 +87,7 @@ template Car {
     RigidBody: {kind: None}
 
     gear {
-      Position: {-0.1, 0.13, 0.012}
+      Position: {-0.1, 0.1, 0.012}
       Scale: {0.002, 0.002, 0.002}
       Text: {
         value: controls.gear < 0 ? "R" : controls.gear == 0 ? "N" : "{controls.gear}",
@@ -153,14 +153,14 @@ template Car {
   // Plays from when a gear is asked for until it is in
   clunk : CarSound {
     Position: {0, 0, 0.3}
-    Source: {sound: GearClunk, playing: status.gear != controls.gear, volume: 0.5}
+    Source: {sound: GearClunk, playing: status.gear != controls.gear, volume: 0.4}
   }
 
   squeal : CarSound {
     Position: {0, -0.4, 0}
     Source: {
       sound: TireSqueal, loop: true, playing: status.slip > 3,
-      volume: 0.4 * smoothstep(3, 9, status.slip), pitch: 0.9 + 0.02 * status.slip
+      volume: 0.4 * smoothstep(3, 7, status.slip), pitch: 0.9 + 0.02 * status.slip
     }
   }
 
