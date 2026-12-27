@@ -12,6 +12,38 @@
 /** Least length of the upward part across a body, below which it stands on an end */
 #define BOX_PHYSICS_BALANCE_UP (0.2f)
 
+/** Get how much of the steering is done by the lean.
+ *
+ * @param balance The Balance
+ * @param speed Speed of the body forward
+ * @return The share from 0 to 1
+ */
+static float box_physics_balance_share(
+    const Balance *balance,
+    float speed)
+{
+    return balance->speed > 0 ? glm_clamp(2 * speed / balance->speed - 1, 0, 1) : speed > 0;
+}
+
+float box_physics_balance_steer(
+    const Balance *balance,
+    b3BodyId id,
+    float asked,
+    float ahead,
+    float gravity)
+{
+    b3Quat q = b3Body_GetTransform(id).q;
+    float speed = b3InvRotateVector(q, b3Body_GetLinearVelocity(id)).z;
+    float share = box_physics_balance_share(balance, speed), angle = 0;
+    if (share > 0) {
+        float lean = asinf(glm_clamp(b3RotateVector(q, b3Vec3_axisX).y, -1, 1));
+        lean = glm_clamp(-lean, -balance->lean, balance->lean);
+        angle = atanf(2 * ahead * gravity * tanf(lean) / fmaxf(speed * speed, 1));
+    }
+
+    return asked + (angle - asked) * share;
+}
+
 void BoxPhysicsBalance(
     ecs_iter_t *it)
 {
@@ -27,9 +59,11 @@ void BoxPhysicsBalance(
         if (awake && b3Length(flat) > BOX_PHYSICS_BALANCE_UP) {
             b3Vec3 v = b3Body_GetLinearVelocity(id), w = b3Body_GetAngularVelocity(id);
             const DriveControls *controls = ecs_get(it->world, it->entities[i], DriveControls);
-            float turn = controls && controls->turn != 0 ? w.y : 0;
-            float lean = glm_clamp(atanf(b3Dot(v, forward) * turn / gravity),
-                -balance[i].lean, balance[i].lean);
+            float turn = controls ? glm_clamp(controls->turn, -1, 1) : 0;
+            float speed = b3Dot(v, forward), most = balance[i].lean;
+            float share = box_physics_balance_share(&balance[i], speed);
+            float curve = turn != 0 ? atanf(speed * w.y / gravity) : 0;
+            float lean = glm_clamp(curve + (turn * most - curve) * share, -most, most);
             flat = b3Normalize(flat);
             b3Vec3 want = b3Add(b3MulSV(cosf(lean), flat),
                 b3MulSV(sinf(lean), b3Cross(flat, forward)));

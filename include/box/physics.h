@@ -124,11 +124,16 @@ ECS_STRUCT(Wing, {
     float drag;  /**< Share of its speed the air takes per second */
 });
 
-/** Keeps a dynamic body from falling over to a side, such as one with two wheels in a line, and
- * leans it into the curve its DriveControls steer it on. Does not hold it along its length.
+/** Keeps a dynamic body from falling over to a side, such as one with two wheels in a line. Does not
+ * hold it along its length.
+ *
+ * When it is slow the turn of its DriveControls steers its wheels and it leans into the curve. From
+ * half of its speed on the turn more and more leans it instead, and from its speed on only that:
+ * the wheels follow, by the angle of the curve that the lean holds.
  */
 ECS_STRUCT(Balance, {
-    float lean; /**< Greatest angle in radians it leans by */
+    float lean; /**< Angle in radians it leans by at a full turn, and at the most */
+    float speed; /**< Speed forward from which it steers by its lean alone, 0 for always */
     float rate; /**< Share of the way to its lean that it moves per second, 0 for none */
     float height; /**< Height of its center of mass above what it stands on, which it turns about */
 });

@@ -229,6 +229,22 @@ void BoxPhysicsHover(
 void BoxPhysicsGlide(
     ecs_iter_t *it);
 
+/** Get the angle a wheel of a body with Balance steers by.
+ *
+ * @param balance The Balance
+ * @param id The body
+ * @param asked Angle the driver turns the wheel by
+ * @param ahead Distance of the wheel in front of the origin of the body
+ * @param gravity Acceleration of gravity
+ * @return The angle in radians
+ */
+float box_physics_balance_steer(
+    const Balance *balance,
+    b3BodyId id,
+    float asked,
+    float ahead,
+    float gravity);
+
 /** Keep the bodies with Balance upright.
  *
  * @param it Iterator over Balance and PhysicsBody
