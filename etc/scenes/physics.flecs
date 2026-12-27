@@ -1,0 +1,74 @@
+// Rigid bodies: a heavy ball flies into a wall of crates, next to a capsule that rolls down a ramp.
+// Fly with WASD (QE for down/up, Shift to go faster) and hold the right mouse button to look around.
+
+include default/cfg
+
+using box.transform
+using box.geometry
+using box.material
+using box.physics
+using box.view
+using box.light
+
+$ {
+  box.app.FpsTarget: {60}
+  Scene: {}
+  AmbientLight: {sky: {90, 110, 140}, ground: {40, 36, 30}, intensity: 0.6}
+}
+
+sky {
+  Rotation: {0.7359, 2.3726, 0}
+  DirectionalLight: {intensity: 4}
+  Rgb: {255, 244, 225}
+}
+
+ground {
+  Position: {0, -0.5, 0}
+  Box: {40, 1, 40}
+  Rgb: {36, 41, 46}
+  PbrMaterial: {roughness: 0.9}
+  RigidBody: {kind: Static}
+}
+
+ramp {
+  Position: {3.5, 0.8, -3}
+  Rotation: {0.4, 0, 0}
+  Box: {2, 0.2, 5}
+  Rgb: {90, 98, 108}
+  PbrMaterial: {roughness: 0.8}
+  RigidBody: {kind: Static}
+}
+
+roller {
+  Position: {3.5, 2.6, -4.6}
+  Rotation: {0, 0, 1.5708}
+  Capsule: {segments: 24, smooth: true, length: 0.8, radius: 0.3}
+  Rgb: {90, 140, 220}
+  PbrMaterial: {roughness: 0.4}
+  RigidBody: {}
+}
+
+prefab Crate {
+  Box: {0.5, 0.5, 0.5}
+  Rgb: {190, 140, 80}
+  PbrMaterial: {roughness: 0.7}
+  RigidBody: {density: 300}
+}
+
+wall {
+  for row in 0..6 {
+    for column in 0..6 {
+      "crate_{row}_{column}" : Crate {
+        Position: {column * 0.52 - 1.3, row * 0.5 + 0.25, -3}
+      }
+    }
+  }
+}
+
+ball {
+  Position: {-6, 2, 1}
+  Sphere: {segments: 32, smooth: true, radius: 0.5}
+  Rgb: {200, 60, 50}
+  PbrMaterial: {roughness: 0.3}
+  RigidBody: {density: 4000, velocity: {9, 2, -7}}
+}
