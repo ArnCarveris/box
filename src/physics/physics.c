@@ -172,7 +172,8 @@ static void box_wheel_ctor(
     Wheel *values = ptr;
     for (int32_t i = 0; i < count; i ++) {
         values[i] = (Wheel){
-            .spin = 40, .brake = 1500, .suspension = 10, .damping = 2, .travel = 0.15f
+            .spin = 40, .brake = 1500, .handbrake = 1500, .suspension = 10, .damping = 2,
+            .travel = 0.15f
         };
     }
 }

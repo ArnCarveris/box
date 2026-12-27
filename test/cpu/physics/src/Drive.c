@@ -607,3 +607,35 @@ void Drive_keys_shift_gears(void) {
 
     ecs_fini(world);
 }
+
+/** Get how far the car turns in a second of braking into a corner.
+ *
+ * @param front Torque of the handbrake of the front wheels
+ * @return The angle in radians
+ */
+static float drive_handbrake_turn(
+    float front)
+{
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    drive_car_t car = drive_car(world);
+    drive_gears(world, &car);
+    for (int32_t i = 0; i < 2; i ++) {
+        ecs_get_mut(world, car.wheel[i], Wheel)->handbrake = front;
+    }
+
+    ecs_set(world, car.body, DriveControls, { .move = 1, .gear = 1 });
+    drive_frames(world, 300);
+    ecs_set(world, car.body, DriveControls, { .turn = 1, .brake = 1, .gear = 1 });
+    drive_frames(world, 60);
+    const WorldTransform *t = ecs_get(world, car.body, WorldTransform);
+    float result = atan2f(t->basis[2][0], t->basis[2][2]);
+    ecs_fini(world);
+
+    return result;
+}
+
+void Drive_handbrake_swings_the_back(void) {
+    float all = drive_handbrake_turn(1500), back = drive_handbrake_turn(0);
+    test_assert(back > all + 0.3f);
+}

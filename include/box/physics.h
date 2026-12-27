@@ -100,6 +100,8 @@ ECS_STRUCT(Wheel, {
     float spin;       /**< Radians per second it is driven to at a full move, 40 by default */
     float torque;     /**< Greatest torque that drives it, 0 for a wheel that is not driven */
     float brake;      /**< Torque of the full brake, 1500 by default */
+    float handbrake;  /**< Torque of the full DriveControls.brake with a Gearbox, where a move
+                       *   backward is the other brake, 1500 by default, 0 for a wheel without */
     float suspension; /**< Oscillations per second of the wheel alone on its spring, 10 by
                        *   default: a heavier body above it sinks deeper and swings slower */
     float damping;    /**< Damping ratio of the wheel alone on its spring, 2 by default */
