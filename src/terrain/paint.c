@@ -16,7 +16,6 @@
 #include <math.h>
 #include <stb_image_write.h>
 #include <sys/stat.h>
-#include <unistd.h>
 
 /** Texels of a tile of a paint, four masks each */
 #define BOX_TERRAIN_PAINT_BYTES (BOX_TERRAIN_PAINT_TEXELS * BOX_TERRAIN_PAINT_TEXELS * 4)
