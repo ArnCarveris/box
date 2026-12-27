@@ -253,6 +253,23 @@ void Ride_balance_stands_up(void) {
     }
 }
 
+/** Get the angle the front wheel of a bicycle is turned by.
+ *
+ * @param world The world
+ * @param e Its frame
+ * @return The angle in radians, positive to the left
+ */
+static float ride_steered(
+    const ecs_world_t *world,
+    ecs_entity_t e)
+{
+    vec3 left, ahead;
+    ride_axis(world, ecs_lookup_child(world, e, "front"), 0, left);
+    ride_axis(world, e, 2, ahead);
+
+    return asinf(-glm_vec3_dot(left, ahead));
+}
+
 /** Create a bicycle with the wheel in front steering and the one at the back driven.
  *
  * @param world The world
@@ -262,13 +279,13 @@ static ecs_entity_t ride_bike(
     ecs_world_t *world)
 {
     ecs_entity_t e = ride_body(world, 0.75, (vec3){ 0.1f, 0.5f, 0.8f }, 2000);
-    ecs_set(world, e, Balance, { .lean = 0.6f, .rate = 5, .height = 0.75f });
+    ecs_set(world, e, Balance, { .lean = 0.6f, .speed = 6, .rate = 5, .height = 0.75f });
     for (int32_t i = 0; i < 2; i ++) {
-        ecs_entity_t wheel = ecs_new_w_pair(world, EcsChildOf, e);
+        ecs_entity_t wheel = ecs_entity(world, { .name = i ? "back" : "front", .parent = e });
         ecs_set(world, wheel, Position, { 0, -0.4, i ? -0.55 : 0.55 });
         ecs_set(world, wheel, RigidBody, { .density = 300, .friction = 1.2f });
         ecs_set(world, wheel, Wheel, {
-            .steer = i ? 0 : 0.4f, .spin = 25, .torque = i ? 60.0f : 0, .brake = 60,
+            .steer = i ? 0 : 0.4f, .spin = 25, .torque = i ? 110.0f : 0, .brake = 60,
             .suspension = 10, .damping = 2, .travel = 0.05f
         });
         ecs_entity_t tire = ecs_new_w_pair(world, EcsChildOf, wheel);
@@ -281,29 +298,68 @@ static ecs_entity_t ride_bike(
     return e;
 }
 
-void Ride_bike_leans_into_curve(void) {
+/** Get how far a bicycle leans.
+ *
+ * @param world The world
+ * @param e Its frame
+ * @return The angle in radians, positive to the left
+ */
+static float ride_lean(
+    const ecs_world_t *world,
+    ecs_entity_t e)
+{
+    vec3 left;
+    ride_axis(world, e, 0, left);
+
+    return asinf(-left[1]);
+}
+
+void Ride_slow_bike_steers_its_wheel(void) {
+    for (int32_t i = 0; i < RIDE_RATES; i ++) {
+        ecs_world_t *world = ride_world(0);
+        ecs_entity_t e = ride_bike(world);
+        vec3 axis;
+        ride_run(world, ride_rates[i], 2);
+        test_assert(fabsf(ride_lean(world, e)) < 0.02f);
+        ecs_set(world, e, DriveControls, { .move = 0.3f, .turn = 1 });
+        ride_run(world, ride_rates[i], 2);
+        test_assert(ecs_get(world, e, DriveStatus)->speed < 3);
+        test_assert(ride_steered(world, e) > 0.3f);
+        ride_axis(world, e, 2, axis);
+        test_assert(axis[0] > 0.2f);
+        ecs_fini(world);
+    }
+}
+
+void Ride_fast_bike_steers_by_lean(void) {
     for (int32_t i = 0; i < RIDE_RATES; i ++) {
         int32_t rate = ride_rates[i];
         ecs_world_t *world = ride_world(0);
         ecs_entity_t e = ride_bike(world);
         vec3 axis;
-        ride_run(world, rate, 2);
-        ride_axis(world, e, 1, axis);
-        test_assert(axis[1] > 0.99f);
+        ecs_set(world, e, Position, { 0, 0.75, -100 });
         ecs_set(world, e, DriveControls, { .move = 1 });
-        ride_run(world, rate, 6);
-        test_assert(ecs_get(world, e, DriveStatus)->speed > 5);
-        ride_axis(world, e, 1, axis);
-        test_assert(axis[1] > 0.98f);
+        ride_run(world, rate, 7);
+        test_assert(ecs_get(world, e, DriveStatus)->speed > 7);
+        test_assert(fabsf(ride_lean(world, e)) < 0.05f);
         test_assert(fabs(ecs_get(world, e, Position)->x) < 0.5);
 
-        ecs_set(world, e, DriveControls, { .move = 1, .turn = 0.4f });
-        ride_run(world, rate, 1);
+        ecs_set(world, e, DriveControls, { .move = 1, .turn = 1 });
+        for (int32_t k = 0; k < 6; k ++) {
+            ride_run(world, rate, 0.25f);
+            test_assert(fabsf(ride_steered(world, e)) < 0.2f);
+            test_assert(ecs_get(world, e, DriveStatus)->speed > 6);
+        }
+
+        test_assert(fabsf(ride_lean(world, e) - 0.6f) < 0.12f);
         ride_axis(world, e, 2, axis);
-        test_assert(axis[0] > 0.15f);
-        vec3 up, left = { axis[2], 0, -axis[0] };
-        ride_axis(world, e, 1, up);
-        test_assert(glm_vec3_dot(up, left) > 0.1f);
+        float heading = atan2f(axis[0], axis[2]);
+        test_assert(heading > 0.6f && heading < 2.4f);
+
+        ecs_set(world, e, DriveControls, { .move = 1 });
+        ride_run(world, rate, 1.5f);
+        test_assert(fabsf(ride_lean(world, e)) < 0.05f);
+        test_assert(fabsf(ride_steered(world, e)) < 0.03f);
         ecs_fini(world);
     }
 }

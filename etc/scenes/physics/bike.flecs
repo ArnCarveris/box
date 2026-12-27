@@ -1,5 +1,5 @@
-// A pedal bike. Balance keeps it upright, standing or riding, and leans it into curves; the pedals
-// drive its back wheel. Its front is +Z.
+// A pedal bike. Balance keeps it upright, standing or riding. The handlebar steers it when slow;
+// from 6 units per second it steers by leaning. The pedals drive its back wheel. Its front is +Z.
 
 include car
 
@@ -35,7 +35,7 @@ template Bike {
   prop color: rgb = {40, 130, 90}
 
   RigidBody: {density: 2500, friction: 0.4}
-  Balance: {lean: 0.7, rate: 5, height: 0.55}
+  Balance: {lean: 0.65, speed: 6, rate: 4, height: 0.55}
   DriveControls: {brake: 1}
   DriveSeat: {place: {0, 1.1, -0.1}, exit: {0.9, -0.55, 0}}
 
@@ -67,10 +67,10 @@ template Bike {
   }
   saddle : Trim { Position: {0, 0.42, -0.27}; Box: {0.16, 0.06, 0.28} }
 
-  // Turns with the front wheel
+  // Turns with the front wheel, which at speed only turns as much as the lean needs
   fork {
     Position: {0, 0.1, 0.42}
-    Rotation: {0, controls.turn * 0.22, 0}
+    Rotation: {0, controls.turn * min(0.22, 8 / max(status.speed * status.speed, 1)), 0}
     RigidBody: {kind: None}
 
     for side in 0..2 {
@@ -108,9 +108,11 @@ template Bike {
     Wheel: {steer: 0.22, brake: 40, suspension: 12, damping: 1, travel: 0.04}
   }
 
+  // Grips more than the front one, or it would slide out in a curve
   back_wheel : BikeWheel {
     Position: {0, -0.2, -0.5}
-    Wheel: {spin: 32, torque: 110, brake: 60, suspension: 12, damping: 1, travel: 0.04}
+    RigidBody: {density: 60, friction: 2.5}
+    Wheel: {spin: 32, torque: 80, brake: 60, suspension: 12, damping: 1, travel: 0.04}
   }
 
   tires : CarSound {

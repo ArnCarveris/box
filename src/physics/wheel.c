@@ -118,8 +118,14 @@ void box_physics_wheel_update(
 
         b3WheelJoint_SetSpinMotorSpeed(body->joint, spin);
         b3WheelJoint_SetMaxSpinTorque(body->joint, torque);
-        b3WheelJoint_SetTargetSteeringAngle(body->joint,
-            glm_clamp(controls.turn, -1, 1) * wheel->steer);
+        float angle = glm_clamp(controls.turn, -1, 1) * wheel->steer;
+        const Balance *balance = wheel->steer != 0 ? ecs_get(world, root, Balance) : NULL;
+        if (balance) {
+            angle = box_physics_balance_steer(balance, above->id, angle, body->anchor.z,
+                box_physics_gravity(world));
+        }
+
+        b3WheelJoint_SetTargetSteeringAngle(body->joint, angle);
         if (move != 0 || controls.turn != 0) {
             b3Body_SetAwake(body->id, true);
         }

@@ -113,7 +113,8 @@
                     "wing_flies_and_banks",
                     "slow_wing_sinks",
                     "balance_stands_up",
-                    "bike_leans_into_curve"
+                    "slow_bike_steers_its_wheel",
+                    "fast_bike_steers_by_lean"
                 ]
             }
         ]
