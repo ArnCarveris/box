@@ -10,7 +10,8 @@ window {
   Surface: {width: 1280, height: 720, vsync: true}
 }
 
-// The default keys, but with Use on F instead of Fly; E and Q shift the gears of the car
+// The default keys, but with Use on F instead of Fly, and the up and down arrows shift the gears of
+// the car instead of turning the view
 walk_keys {
   Forward { Action: {description: "Walk forward or throttle"}; Binding: {key: W} }
   Back { Action: {description: "Walk back or brake"}; Binding: {key: S} }
@@ -23,12 +24,10 @@ walk_keys {
   Jump { Action: {description: "Jump or pull the handbrake"}; Binding: {key: Space} }
   Crouch { Action: {description: "Crouch while held"}; Binding: {key: CtrlLeft} }
   Use { Action: {description: "Get in or out of the car"}; Binding: {key: F} }
-  Up { Action: {description: "Shift up"}; Binding: {key: E} }
-  Down { Action: {description: "Shift down"}; Binding: {key: Q} }
+  Up { Action: {description: "Shift up"}; Binding: {key: Up} }
+  Down { Action: {description: "Shift down"}; Binding: {key: Down} }
   TurnLeft { Action: {description: "Turn left while held"}; Binding: {key: Left} }
   TurnRight { Action: {description: "Turn right while held"}; Binding: {key: Right} }
-  TurnUp { Action: {description: "Look up while held"}; Binding: {key: Up} }
-  TurnDown { Action: {description: "Look down while held"}; Binding: {key: Down} }
 }
 
 player {

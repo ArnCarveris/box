@@ -1,8 +1,9 @@
 // Rigid bodies: a heavy ball flies into a wall of crates, next to a capsule that rolls down a ramp
 // and a car to drive.
 // Walk with WASD (Shift to run, Space to jump) and click to look around with the mouse, Escape
-// lets go of it. F next to the car gets in and out of it: E and Q shift up and down from neutral,
-// with reverse below it, W is the throttle, S brakes, Space pulls the handbrake, A and D steer.
+// lets go of it. F next to the car gets in and out of it: the up and down arrows shift from
+// neutral, with reverse below it, W is the throttle, S brakes, Space pulls the handbrake, A and D
+// steer.
 
 include physics/cfg
 include physics/car
