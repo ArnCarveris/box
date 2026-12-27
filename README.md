@@ -129,6 +129,7 @@ The most interesting parts of the code base are (I think):
 Box is built with these libraries:
 - [flecs](https://github.com/SanderMertens/flecs)
 - [cglm](https://github.com/recp/cglm)
+- [box3d](https://github.com/erincatto/box3d)
 - [stb](https://github.com/nothings/stb)
 - [resvg](https://github.com/linebender/resvg)
 - [miniaudio](https://github.com/mackron/miniaudio)
