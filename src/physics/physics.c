@@ -298,7 +298,10 @@ static void BoxPhysicsPush(
         if (b3Body_IsValid(body[i].id)) {
             b3BodyType type = b3Body_GetType(body[i].id);
             if (type == b3_dynamicBody) {
-                ecs_add_id(it->stage, e, DynamicTransform);
+                if (!ecs_owns_id(it->world, e, DynamicTransform)) {
+                    ecs_add_id(it->stage, e, DynamicTransform);
+                }
+
                 box_physics_dynamic_push(it->world, e, &rb[i], &body[i], &p[i], &r[i]);
             } else if (type == b3_kinematicBody && box_physics_pose(it->world, e, &pose)) {
                 b3Body_SetTargetTransform(body[i].id, pose, dt, true);
