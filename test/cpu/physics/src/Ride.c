@@ -186,34 +186,113 @@ void Ride_rotor_flies_and_lands(void) {
     }
 }
 
-void Ride_wing_flies_and_banks(void) {
+/** Create a world with an airplane that flies forward, high up.
+ *
+ * @param e Receives the airplane
+ * @return The world
+ */
+static ecs_world_t* ride_plane(
+    ecs_entity_t *e)
+{
+    ecs_world_t *world = ride_world(0);
+    *e = ride_body(world, 200, (vec3){ 8, 0.3f, 5 }, 70);
+    ecs_set(world, *e, Wing, { .speed = 16, .roll = 3, .pitch = 1.3f, .drag = 0.12f });
+    ecs_set(world, *e, Thruster, { .force = 4200 });
+    ecs_set(world, *e, DriveControls, { .move = 1 });
+    ecs_get_mut(world, *e, RigidBody)->velocity[2] = 35;
+    ecs_modified(world, *e, RigidBody);
+    ride_run(world, 60, 1);
+
+    return world;
+}
+
+void Ride_wing_banks_into_curve(void) {
     for (int32_t i = 0; i < RIDE_RATES; i ++) {
         int32_t rate = ride_rates[i];
-        ecs_world_t *world = ride_world(0);
-        ecs_entity_t e = ride_body(world, 100, (vec3){ 8, 0.3f, 5 }, 70);
+        ecs_entity_t e;
+        ecs_world_t *world = ride_plane(&e);
         vec3 axis;
-        ecs_set(world, e, Wing, { .speed = 16, .bank = 0.8f, .pitch = 0.4f, .drag = 0.15f });
-        ecs_set(world, e, Thruster, { .force = 5500 });
-        ecs_get_mut(world, e, RigidBody)->velocity[2] = 30;
-        ecs_modified(world, e, RigidBody);
-        ecs_set(world, e, DriveControls, { .move = 1 });
-        ride_run(world, rate, 5);
-        test_assert(fabs(ecs_get(world, e, Position)->y - 100) < 4);
-        double y = ecs_get(world, e, Position)->y;
-        ecs_set(world, e, DriveControls, { .move = 1, .lift = 1 });
-        ride_run(world, rate, 3);
-        test_assert(ecs_get(world, e, Position)->y > y + 15);
-
+        ride_run(world, rate, 4);
+        test_assert(fabs(ecs_get(world, e, Position)->y - 200) < 2);
         ecs_set(world, e, DriveControls, { .move = 1, .turn = 1 });
-        ride_run(world, rate, 3);
-        ride_axis(world, e, 2, axis);
-        test_assert(axis[0] > 0.3f);
-        ride_axis(world, e, 1, axis);
-        test_assert(axis[1] < 0.85f && axis[1] > 0.5f);
+        ride_run(world, rate, 0.34f);
         ecs_set(world, e, DriveControls, { .move = 1 });
+        ride_run(world, rate, 1);
+        ride_axis(world, e, 1, axis);
+        float up = axis[1];
+        test_assert(up < 0.9f && up > 0.4f);
         ride_run(world, rate, 3);
         ride_axis(world, e, 1, axis);
-        test_assert(axis[1] > 0.98f);
+        test_assert(fabsf(axis[1] - up) < 0.05f);
+        ride_axis(world, e, 2, axis);
+        test_assert(axis[0] > 0.4f);
+        test_assert(fabs(ecs_get(world, e, Position)->y - 200) < 5);
+        ecs_fini(world);
+    }
+}
+
+void Ride_wing_rolls_around(void) {
+    for (int32_t i = 0; i < RIDE_RATES; i ++) {
+        int32_t rate = ride_rates[i];
+        ecs_entity_t e;
+        ecs_world_t *world = ride_plane(&e);
+        vec3 axis;
+        float least = 1, most = -1;
+        ecs_set(world, e, DriveControls, { .move = 1, .turn = -1 });
+        for (int32_t k = 0; k < 3 * rate; k ++) {
+            ride_run(world, rate, 1.01f / (float)rate);
+            ride_axis(world, e, 1, axis);
+            least = fminf(least, axis[1]);
+            most = least < -0.98f ? fmaxf(most, axis[1]) : most;
+        }
+
+        test_assert(least < -0.98f);
+        test_assert(most > 0.98f);
+        ride_axis(world, e, 2, axis);
+        test_assert(axis[2] > 0.9f);
+        test_assert(fabs(ecs_get(world, e, Position)->y - 200) < 10);
+        ecs_fini(world);
+    }
+}
+
+void Ride_wing_loops(void) {
+    for (int32_t i = 0; i < RIDE_RATES; i ++) {
+        int32_t rate = ride_rates[i];
+        for (int32_t way = 1; way >= -1; way -= 2) {
+            ecs_entity_t e;
+            ecs_world_t *world = ride_plane(&e);
+            vec3 axis;
+            float least = 1, most = -1, slow = 100;
+            double high = 0;
+            ecs_set(world, e, DriveControls, { .move = 1, .lift = (float)way });
+            for (int32_t k = 0; k < 7 * rate; k ++) {
+                ride_run(world, rate, 1.01f / (float)rate);
+                ride_axis(world, e, 1, axis);
+                least = fminf(least, axis[1]);
+                most = least < -0.98f ? fmaxf(most, axis[1]) : most;
+                slow = fminf(slow, ecs_get(world, e, DriveStatus)->speed);
+                high = fmax(high, (double)way * (ecs_get(world, e, Position)->y - 200));
+            }
+
+            test_assert(least < -0.98f);
+            test_assert(most > 0.98f);
+            test_assert(slow > 12);
+            test_assert(high > 15);
+            ecs_fini(world);
+        }
+    }
+}
+
+void Ride_wing_flies_upside_down(void) {
+    for (int32_t i = 0; i < RIDE_RATES; i ++) {
+        ecs_entity_t e;
+        ecs_world_t *world = ride_plane(&e);
+        vec3 axis;
+        ecs_set(world, e, Rotation, { 0, 0, GLM_PIf });
+        ride_run(world, ride_rates[i], 4);
+        ride_axis(world, e, 1, axis);
+        test_assert(axis[1] < -0.98f);
+        test_assert(fabs(ecs_get(world, e, Position)->y - 200) < 5);
         ecs_fini(world);
     }
 }
@@ -221,7 +300,7 @@ void Ride_wing_flies_and_banks(void) {
 void Ride_slow_wing_sinks(void) {
     ecs_world_t *world = ride_world(0);
     ecs_entity_t e = ride_body(world, 60, (vec3){ 8, 0.3f, 5 }, 70);
-    ecs_set(world, e, Wing, { .speed = 16, .bank = 0.8f, .pitch = 0.4f, .drag = 0.15f });
+    ecs_set(world, e, Wing, { .speed = 16, .roll = 3, .pitch = 1.3f, .drag = 0.15f });
     ride_run(world, 60, 3);
     test_assert(ecs_get(world, e, Position)->y < 50);
     test_assert(ecs_get(world, e, DriveStatus)->speed > 3);
