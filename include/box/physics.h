@@ -52,6 +52,34 @@ ECS_STRUCT(RigidBody, {
     vec3 angular_velocity; /**< Radians per second about the world axes, like velocity */
 });
 
+/** What a body with wheels is asked to do, on the entity with the RigidBody above its Wheels. A
+ * driver on a DriveSeat or a script writes it.
+ */
+ECS_STRUCT(DriveControls, {
+    float move;  /**< Drive, from -1 full backward to 1 full forward */
+    float turn;  /**< Steering, from -1 full right to 1 full left */
+    float brake; /**< Brake, from 0 to 1 */
+});
+
+/** Joins a dynamic RigidBody to the one above it as a wheel, where it is when it is first
+ * simulated.
+ *
+ * The wheel turns about its local X axis and springs along the local Y axis of the body above,
+ * which has the same axes at rest and +Z as forward and +X as left. The two do not collide.
+ * Implies RigidBody, whose friction is the grip of the wheel.
+ */
+ECS_STRUCT(Wheel, {
+    float steer;      /**< Angle in radians at a full turn, negative for a wheel at the back, 0 for
+                       *   one that does not steer */
+    float spin;       /**< Radians per second it is driven to at a full move, 40 by default */
+    float torque;     /**< Greatest torque that drives it, 0 for a wheel that is not driven */
+    float brake;      /**< Torque of the full brake, 1500 by default */
+    float suspension; /**< Oscillations per second of the wheel alone on its spring, 10 by
+                       *   default: a heavier body above it sinks deeper and swings slower */
+    float damping;    /**< Damping ratio of the wheel alone on its spring, 2 by default */
+    float travel;     /**< Distance it springs up and down, 0.15 by default */
+});
+
 /** Settings of the simulation, a singleton */
 ECS_STRUCT(PhysicsWorld, {
     vec3 gravity; /**< Acceleration in units per second squared, {0, -9.81, 0} by default */

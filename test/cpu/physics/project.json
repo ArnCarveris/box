@@ -30,6 +30,23 @@
                     "from_script",
                     "flat_shape_logs"
                 ]
+            },
+            {
+                "id": "Drive",
+                "testcases": [
+                    "settles",
+                    "drives_and_steers",
+                    "wheels_stay_attached",
+                    "rebuild_keeps_wheels",
+                    "teleport_takes_wheels",
+                    "brakes",
+                    "take_seat_and_drive",
+                    "view_follows_seat",
+                    "get_out_and_walk",
+                    "blocked_side_exit",
+                    "driver_deleted",
+                    "car_deleted"
+                ]
             }
         ]
     }

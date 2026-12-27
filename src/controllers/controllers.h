@@ -31,6 +31,7 @@ typedef enum box_controller_action_id_t {
     BoxControllerJump,       /**< Leave the ground when pressed */
     BoxControllerCrouch,     /**< Lower the eye and walk slower while held */
     BoxControllerFly,        /**< Toggle free flight when pressed */
+    BoxControllerUse,        /**< Take a DriveSeat or get out of it when pressed */
     BoxControllerActionCount /**< Number of controller actions */
 } box_controller_action_id_t;
 
@@ -542,5 +543,58 @@ bool box_first_person_eye(
     ecs_world_t *world,
     ecs_entity_t e,
     Position *out);
+
+/** Get the body of a first person controller for an eye height.
+ *
+ * @param world The world
+ * @param e The controlled entity
+ * @param fp The controller
+ * @param height Height of the eye above the feet
+ * @param body The body, written
+ */
+void box_first_person_body(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    const FirstPersonController *fp,
+    float height,
+    box_controller_body_t *body);
+
+/** Construct DriveSeat values with the documented defaults.
+ *
+ * @param ptr The components
+ * @param count Number of components
+ * @param ti Type info
+ */
+void box_drive_seat_ctor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti);
+
+/** Take a seat or leave it when Use is pressed, and drive from the seat of a controller.
+ *
+ * @param world The world
+ * @param e The controlled entity
+ * @param fp The controller, its seat is written
+ * @param in The input of the frame
+ * @param p The position of its eye, written in a seat and by leaving it
+ * @param r Its rotation, written in a seat and by leaving it
+ * @param dt Seconds the frame took
+ * @return Whether the controller is in a seat, so that it does not walk
+ */
+bool box_seat_update(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    FirstPersonController *fp,
+    const box_controller_input_t *in,
+    Position *p,
+    Rotation *r,
+    float dt);
+
+/** Free the seats whose driver is gone and brake what they are on.
+ *
+ * @param it Iterator over DriveSeat and DriveControls
+ */
+void BoxDriveSeatRelease(
+    ecs_iter_t *it);
 
 #endif

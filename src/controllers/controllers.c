@@ -48,7 +48,9 @@ const box_controller_action_t box_controller_actions[BoxControllerActionCount] =
     [BoxControllerCrouch] = { "Crouch",
         { NULL, "Lower the eye and walk slower while held" }, KeyCtrlLeft, KeyNone },
     [BoxControllerFly] = { "Fly",
-        { NULL, "Toggle free flight" }, KeyF, KeyNone }
+        { NULL, "Toggle free flight" }, KeyF, KeyNone },
+    [BoxControllerUse] = { "Use",
+        { NULL, "Take a seat near it, or get out" }, KeyE, KeyNone }
 };
 
 /** The component of a kind of controller and where it holds the scope of its actions */
@@ -373,6 +375,7 @@ void BoxControllersImport(
     ECS_IMPORT(world, BoxTypes);
     ECS_IMPORT(world, BoxTransform);
     ECS_IMPORT(world, BoxInput);
+    ECS_IMPORT(world, BoxPhysics);
 
     ECS_COMPONENT_DEFINE(world, ControllerRest);
     ecs_set_hooks(world, ControllerRest, { .ctor = flecs_default_ctor });
@@ -386,6 +389,9 @@ void BoxControllersImport(
     ECS_META_COMPONENT(world, ControllerTurn);
     ECS_META_COMPONENT(world, CameraController);
     ECS_META_COMPONENT(world, FirstPersonController);
+    ECS_META_COMPONENT(world, DriveSeat);
+    ecs_set_hooks(world, DriveSeat, { .ctor = box_drive_seat_ctor });
+    ecs_add_pair(world, ecs_id(DriveSeat), EcsWith, ecs_id(DriveControls));
     ECS_COMPONENT_DEFINE(world, ControllerActionMap);
     ecs_set_hooks(world, ControllerActionMap, {
         .ctor = flecs_default_ctor,
@@ -444,6 +450,16 @@ void BoxControllersImport(
             { .id = ecs_id(Rotation), .inout = EcsInOut }
         },
         .callback = BoxCameraControllerUpdate
+    });
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "DriveSeatRelease" }),
+        .phase = EcsOnUpdate,
+        .query.terms = {
+            { .id = ecs_id(DriveSeat), .inout = EcsInOut },
+            { .id = ecs_id(DriveControls), .inout = EcsInOut }
+        },
+        .callback = BoxDriveSeatRelease
     });
 
     ecs_system(world, {

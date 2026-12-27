@@ -21,6 +21,10 @@ ECS_COMPONENT_DECLARE(PhysicsBody);
 /** Solver iterations per step, the count Box3D recommends */
 #define BOX_PHYSICS_SUBSTEPS (4)
 
+/** Extents a wheel may move in a step before it is swept for hits. Rolling counts as motion, so
+ * the sweep would stop a fast wheel at the ground it rolls on; the body above is still swept. */
+#define BOX_PHYSICS_WHEEL_SAFETY (100.0f)
+
 void box_physics_body_clear(
     PhysicsBody *body)
 {
@@ -33,7 +37,9 @@ void box_physics_body_clear(
     }
 
     ecs_vec_fini_t(NULL, &body->meshes, b3MeshData*);
-    *body = (PhysicsBody){ .stale = true };
+    *body = (PhysicsBody){
+        .stale = true, .anchored = body->anchored, .anchor = body->anchor
+    };
 }
 
 /** Construct bodies that are not built yet.
@@ -87,6 +93,7 @@ static void box_physics_body_copy(
 {
     (void)src_ptr;
     box_physics_body_dtor(dst_ptr, count, ti);
+    box_physics_body_ctor(dst_ptr, count, ti);
 }
 
 /** Move bodies.
@@ -147,6 +154,26 @@ static void box_rigid_body_ctor(
     RigidBody *values = ptr;
     for (int32_t i = 0; i < count; i ++) {
         values[i] = (RigidBody){ .density = 1000, .friction = 0.6f };
+    }
+}
+
+/** Set the defaults of Wheel.
+ *
+ * @param ptr The values
+ * @param count Number of values
+ * @param ti The type info
+ */
+static void box_wheel_ctor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    (void)ti;
+    Wheel *values = ptr;
+    for (int32_t i = 0; i < count; i ++) {
+        values[i] = (Wheel){
+            .spin = 40, .brake = 1500, .suspension = 10, .damping = 2, .travel = 0.15f
+        };
     }
 }
 
@@ -219,6 +246,11 @@ static void box_physics_body_build(
             rb->kind == RigidBodyKinematic ? b3_kinematicBody : b3_dynamicBody;
         def.position = pose.p;
         def.rotation = pose.q;
+        if (ecs_has(world, e, Wheel)) {
+            def.allowFastRotation = true;
+            def.safetyFactor = BOX_PHYSICS_WHEEL_SAFETY;
+        }
+
         body->id = b3CreateBody(state->world, &def);
         body->stale = false;
     }
@@ -251,9 +283,9 @@ static void box_physics_dynamic_push(
 {
     b3WorldTransform pose;
     const float *v = rb->velocity, *w = rb->angular_velocity;
-    bool moved = memcmp(p, &body->position, sizeof(Position)) ||
+    body->moved = memcmp(p, &body->position, sizeof(Position)) ||
         memcmp(r, &body->rotation, sizeof(Rotation));
-    if (moved && box_physics_pose(world, e, &pose)) {
+    if (body->moved && box_physics_pose(world, e, &pose)) {
         b3Body_SetTransform(body->id, pose.p, pose.q);
         b3Body_SetAwake(body->id, true);
         body->position = *p;
@@ -292,6 +324,8 @@ static void BoxPhysicsPush(
             box_transform_world(it->world, e, &buf) : NULL;
         if (body[i].stale || (t && !box_transform_equal(t, &body[i].world))) {
             box_physics_body_build(it->world, e, &rb[i], &body[i]);
+            body[i].position = p[i];
+            body[i].rotation = r[i];
             body[i].world = t ? *t : (WorldTransform){0};
         }
 
@@ -306,6 +340,35 @@ static void BoxPhysicsPush(
             } else if (type == b3_kinematicBody && box_physics_pose(it->world, e, &pose)) {
                 b3Body_SetTargetTransform(body[i].id, pose, dt, true);
             }
+        }
+    }
+}
+
+/** Join the wheels to the bodies above them and drive them, once all bodies are built.
+ *
+ * @param it Iterator over the wheels
+ */
+static void BoxPhysicsWheels(
+    ecs_iter_t *it)
+{
+    const Wheel *wheel = ecs_field(it, Wheel, 0);
+    PhysicsBody *body = ecs_field(it, PhysicsBody, 1);
+    for (int32_t i = 0; i < it->count; i ++) {
+        box_physics_wheel_update(it->world, it->entities[i], &wheel[i], &body[i]);
+    }
+}
+
+/** Keep the poses the dynamic bodies have before the step.
+ *
+ * @param it Iterator over the bodies
+ */
+static void BoxPhysicsKeep(
+    ecs_iter_t *it)
+{
+    PhysicsBody *body = ecs_field(it, PhysicsBody, 0);
+    for (int32_t i = 0; i < it->count; i ++) {
+        if (b3Body_IsValid(body[i].id)) {
+            body[i].before = b3Body_GetTransform(body[i].id);
         }
     }
 }
@@ -445,6 +508,9 @@ void BoxPhysicsImport(
     ecs_set_name_prefix(world, NULL);
     ECS_META_COMPONENT(world, RigidBody);
     ecs_set_hooks(world, RigidBody, { .ctor = box_rigid_body_ctor });
+    ECS_META_COMPONENT(world, DriveControls);
+    ECS_META_COMPONENT(world, Wheel);
+    ecs_set_hooks(world, Wheel, { .ctor = box_wheel_ctor });
     ECS_META_COMPONENT(world, PhysicsWorld);
     ecs_set_hooks(world, PhysicsWorld, { .ctor = box_physics_world_ctor });
     ecs_singleton_add(world, PhysicsWorld);
@@ -467,6 +533,7 @@ void BoxPhysicsImport(
     ecs_add_pair(world, ecs_id(RigidBody), EcsWith, ecs_id(Position));
     ecs_add_pair(world, ecs_id(RigidBody), EcsWith, ecs_id(Rotation));
     ecs_add_pair(world, ecs_id(RigidBody), EcsWith, ecs_id(PhysicsBody));
+    ecs_add_pair(world, ecs_id(Wheel), EcsWith, ecs_id(RigidBody));
     b3SetLogFcn(box_physics_log);
 
     ecs_system(world, {
@@ -479,6 +546,23 @@ void BoxPhysicsImport(
             { .id = ecs_id(Rotation), .inout = EcsIn }
         },
         .callback = BoxPhysicsPush
+    });
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "PhysicsWheels" }),
+        .phase = EcsPreStore,
+        .query.terms = {
+            { .id = ecs_id(Wheel), .inout = EcsIn },
+            { .id = ecs_id(PhysicsBody), .inout = EcsInOut }
+        },
+        .callback = BoxPhysicsWheels
+    });
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "PhysicsKeep" }),
+        .phase = EcsPreStore,
+        .query.terms = {{ .id = ecs_id(PhysicsBody), .inout = EcsInOut }},
+        .callback = BoxPhysicsKeep
     });
 
     ecs_system(world, {
@@ -500,9 +584,10 @@ void BoxPhysicsImport(
     });
 
     ecs_id_t changes[] = {
-        ecs_id(RigidBody), ecs_id(ShapeMesh), ecs_id(Position), ecs_id(Rotation), ecs_id(Scale)
+        ecs_id(RigidBody), ecs_id(ShapeMesh), ecs_id(Position), ecs_id(Rotation), ecs_id(Scale),
+        ecs_id(Wheel)
     };
-    for (int32_t i = 0; i < 5; i ++) {
+    for (int32_t i = 0; i < 6; i ++) {
         ecs_observer(world, {
             .query.terms = {{ .id = changes[i] }},
             .events = { EcsOnSet, EcsOnRemove },
