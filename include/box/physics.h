@@ -114,13 +114,16 @@ ECS_STRUCT(Rotor, {
     bool running; /**< Whether it turns: there is a driver or it has not landed, written */
 });
 
-/** Flies a dynamic body like an airplane with its DriveControls, which it implies. The turn banks
- * it into a curve and lift raises its nose; it levels by itself. A Thruster gives it speed.
+/** Flies a dynamic body like an airplane with its DriveControls, which it implies. The turn rolls it
+ * and lift raises its nose, all the way around while they are held; it stays as it is without them.
+ *
+ * It flies to where its nose points, also upside down, and a bank turns it. Below its speed it sinks
+ * and the nose falls to where it moves. A Thruster gives it speed.
  */
 ECS_STRUCT(Wing, {
     float speed; /**< Speed forward from which it carries the body, below it sinks */
-    float bank;  /**< Angle in radians it banks by at a full turn */
-    float pitch; /**< Angle in radians the nose rises by at a full lift */
+    float roll;  /**< Radians per second it rolls with at a full turn */
+    float pitch; /**< Radians per second the nose rises with at a full lift */
     float drag;  /**< Share of its speed the air takes per second */
 });
 

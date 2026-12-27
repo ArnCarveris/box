@@ -59,11 +59,17 @@ template Boat {
     "back_{side}" : Trim { Position: {side * 0.9 - 0.45, 0.6, -0.62}; Box: {0.5, 0.55, 0.1} }
   }
 
-  steering_wheel : Trim {
+  steering {
     Position: {0.45, 0.8, 0.5}
-    Rotation: {-1.1, controls.turn * 1.5, 0}
-    Torus: {segments: 24, rings: 8, smooth: true, radius: 0.17, tube: 0.02}
+    Rotation: {-1.1, 0, 0}
     RigidBody: {kind: None}
+
+    steering_wheel : Trim {
+      Rotation: {0, controls.turn * 1.5, 0}
+      Torus: {segments: 24, rings: 8, smooth: true, radius: 0.17, tube: 0.02}
+      spoke : Trim { Position: {0, 0, 0}; Box: {0.32, 0.02, 0.04} }
+      post : Trim { Position: {0, 0, -0.08}; Box: {0.04, 0.02, 0.16} }
+    }
   }
 
   // Turns the way the Thruster does

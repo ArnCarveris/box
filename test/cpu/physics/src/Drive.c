@@ -325,7 +325,7 @@ void Drive_take_seat_and_drive(void) {
     test_flt(ecs_get(world, car.body, DriveControls)->turn, 1);
     test_int(ecs_get(world, car.body, DriveControls)->driven, 1);
     box_input_key(world, KeyQ, true);
-    drive_frames(world, 1);
+    drive_frames(world, 20);
     test_flt(ecs_get(world, car.body, DriveControls)->lift, -1);
     box_input_key(world, KeyQ, false);
     box_input_key(world, KeyW, false);

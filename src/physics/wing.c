@@ -6,53 +6,78 @@
 #include "physics.h"
 #include <math.h>
 
-/** Share of the speed across the nose that the air takes per second */
-#define BOX_PHYSICS_WING_GRIP (3.0f)
+/** Share of the speed across the nose that the air turns to the nose per second */
+#define BOX_PHYSICS_WING_GRIP (5.0f)
+
+/** Share of the energy of the speed across the nose that is left after that */
+#define BOX_PHYSICS_WING_KEEP (0.9f)
 
 /** Share of its angular velocity a wing sets per second */
-#define BOX_PHYSICS_WING_ALIGN (5.0f)
+#define BOX_PHYSICS_WING_ALIGN (8.0f)
 
-/** Angle the nose drops by when the body sinks for lack of speed, to gain it */
-#define BOX_PHYSICS_WING_STALL (0.7f)
+/** Radians per second the nose falls with to where the body moves, for lack of speed */
+#define BOX_PHYSICS_WING_FALL (4.0f)
 
-/** Speed down at which the nose drops by all of it */
-#define BOX_PHYSICS_WING_SINK (5.0f)
-
-/** Fly one body.
+/** Push a body to where its nose points and hold it against gravity across the nose.
  *
  * @param wing The Wing
- * @param controls Its controls
  * @param id The body
+ * @param ahead Share of the speed forward it needs to be carried
  * @param gravity Acceleration of gravity
  * @param dt Seconds to push it for
  */
-static void box_physics_glide(
+static void box_physics_carry(
     const Wing *wing,
-    const DriveControls *controls,
     b3BodyId id,
+    float ahead,
     float gravity,
     float dt)
 {
     b3Quat q = b3Body_GetTransform(id).q;
-    b3Vec3 v = b3Body_GetLinearVelocity(id), local = b3InvRotateVector(q, v);
-    b3Vec3 up = b3RotateVector(q, b3Vec3_axisY), forward = b3RotateVector(q, b3Vec3_axisZ);
-    float ahead = glm_clamp(local.z / wing->speed, 0, 1);
-    float air = fminf(b3Length(v) / wing->speed, 1);
-    float grip = expf(-BOX_PHYSICS_WING_GRIP * ahead * dt) - 1;
-    b3Vec3 push = { local.x * grip, local.y * grip, local.z * (expf(-wing->drag * dt) - 1) };
-    push.y += ahead * ahead * gravity / fmaxf(up.y, 0.5f) * dt;
+    b3Vec3 v = b3InvRotateVector(q, b3Body_GetLinearVelocity(id));
+    b3Vec3 up = b3InvRotateVector(q, b3Vec3_axisY);
+    float left = expf(-BOX_PHYSICS_WING_GRIP * ahead * dt), hold = ahead * ahead * gravity * dt;
+    float across = (v.x * v.x + v.y * v.y) * (1 - left * left) * BOX_PHYSICS_WING_KEEP;
+    float forward = v.z > 0 ? sqrtf(v.z * v.z + across) : v.z;
+    b3Vec3 push = {
+        v.x * (left - 1) + up.x * hold, v.y * (left - 1) + up.y * hold,
+        forward * expf(-wing->drag * dt) - v.z
+    };
     b3Body_ApplyLinearImpulseToCenter(id,
         b3MulSV(b3Body_GetMass(id), b3RotateVector(q, push)), false);
+}
 
-    b3Vec3 heading = b3Normalize((b3Vec3){ forward.x, 0, forward.z });
-    b3Vec3 left = b3Cross(b3Vec3_axisY, heading);
-    float bank = glm_clamp(controls->turn, -1, 1) * wing->bank;
-    float pitch = glm_clamp(controls->lift, -1, 1) * wing->pitch - BOX_PHYSICS_WING_STALL *
-        (1 - ahead) * glm_clamp(-v.y / BOX_PHYSICS_WING_SINK, 0, 1);
-    b3Vec3 flat = b3Sub(b3MulSV(cosf(pitch), b3Vec3_axisY), b3MulSV(sinf(pitch), heading));
-    b3Vec3 want = b3Add(b3MulSV(cosf(bank), flat), b3MulSV(sinf(bank), left));
-    float yaw = gravity * b3Dot(up, left) / fmaxf(up.y, 0.3f) / fmaxf(local.z, wing->speed);
-    box_physics_align(id, want, yaw, 1 - expf(-BOX_PHYSICS_WING_ALIGN * air * air * dt));
+/** Turn a body by its controls, by its bank, and to where it falls.
+ *
+ * @param wing The Wing
+ * @param controls Its controls
+ * @param id The body
+ * @param ahead Share of the speed forward it needs to be carried
+ * @param gravity Acceleration of gravity
+ * @param dt Seconds to turn it for
+ */
+static void box_physics_turn(
+    const Wing *wing,
+    const DriveControls *controls,
+    b3BodyId id,
+    float ahead,
+    float gravity,
+    float dt)
+{
+    b3Quat q = b3Body_GetTransform(id).q;
+    b3Vec3 v = b3Body_GetLinearVelocity(id), w = b3Body_GetAngularVelocity(id);
+    b3Vec3 up = b3RotateVector(q, b3Vec3_axisY), forward = b3RotateVector(q, b3Vec3_axisZ);
+    float air = fminf(b3Length(v) / wing->speed, 1);
+    b3Vec3 want = b3RotateVector(q, (b3Vec3){
+        -glm_clamp(controls->lift, -1, 1) * wing->pitch * ahead, 0,
+        -glm_clamp(controls->turn, -1, 1) * wing->roll * ahead
+    });
+    float bank = b3Dot(up, b3Cross(b3Vec3_axisY, forward));
+    want.y += bank * glm_clamp(2 * up.y, 0, 1) * gravity / fmaxf(b3Length(v), wing->speed);
+    want = b3Add(want, b3MulSV(BOX_PHYSICS_WING_FALL * (1 - ahead),
+        b3Cross(forward, b3Normalize(v))));
+    b3Body_SetAngularVelocity(id, b3Add(w,
+        b3MulSV(1 - expf(-BOX_PHYSICS_WING_ALIGN * air * air * dt), b3Sub(want, w))));
 }
 
 void BoxPhysicsGlide(
@@ -64,7 +89,11 @@ void BoxPhysicsGlide(
     float dt = box_physics_push_delta(it->world), gravity = box_physics_gravity(it->world);
     for (int32_t i = 0; dt > 0 && i < it->count; i ++) {
         if (wing[i].speed > 0 && b3Body_IsValid(body[i].id) && b3Body_IsAwake(body[i].id)) {
-            box_physics_glide(&wing[i], &controls[i], body[i].id, gravity, dt);
+            b3BodyId id = body[i].id;
+            b3Vec3 v = b3Body_GetLocalVector(id, b3Body_GetLinearVelocity(id));
+            float ahead = glm_clamp(v.z / wing[i].speed, 0, 1);
+            box_physics_turn(&wing[i], &controls[i], id, ahead, gravity, dt);
+            box_physics_carry(&wing[i], id, ahead, gravity, dt);
         }
     }
 }
