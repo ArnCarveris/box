@@ -29,7 +29,8 @@ extern "C" {
 ECS_ENUM(RigidBodyKind, {
     RigidBodyDynamic,  /**< Moved by gravity and contacts */
     RigidBodyStatic,   /**< Stands still, such as a floor */
-    RigidBodyKinematic /**< Follows its Position and Rotation and pushes dynamic bodies */
+    RigidBodyKinematic, /**< Follows its Position and Rotation and pushes dynamic bodies */
+    RigidBodyNone      /**< Does not collide: parts of a body that move without being part of it */
 });
 
 /** Body of the physics simulation, with the shapes of the entity and its descendants.
@@ -59,6 +60,31 @@ ECS_STRUCT(DriveControls, {
     float move;  /**< Drive, from -1 full backward to 1 full forward */
     float turn;  /**< Steering, from -1 full right to 1 full left */
     float brake; /**< Brake, from 0 to 1 */
+    int32_t gear; /**< Gear of a Gearbox: -1 for reverse, 0 for neutral, 1 for the first */
+});
+
+/** What a body with DriveControls does, written by the step. Setting it has no effect. */
+ECS_STRUCT(DriveStatus, {
+    float speed;  /**< World units per second forward */
+    float slip;   /**< Greatest speed at which one of its wheels slides over what it touches */
+    float rpm;    /**< Revolutions per minute of the engine, 0 without a Gearbox */
+    int32_t gear; /**< Gear that drives the wheels, 0 in neutral and while it shifts */
+});
+
+/** Gears between an engine and the driven wheels of a body with DriveControls, which implies it.
+ *
+ * The torque and spin of a Wheel are those of a gear of ratio 1, at the limit of the engine. A
+ * gear multiplies the torque by its ratio and divides the spin by it. With a Gearbox a move
+ * backward brakes, as reverse is a gear. The clutch works by itself, and without a move the engine
+ * slows the wheels down.
+ */
+ECS_STRUCT(Gearbox, {
+    float ratios[6]; /**< Ratios of the gears from the first, up to the first that is 0 */
+    float reverse;   /**< Ratio of the reverse gear, 0 for none, 3 by default */
+    float idle;      /**< Lowest rpm of the engine, 900 by default */
+    float redline;   /**< Highest rpm of the engine, 6500 by default */
+    float shift;     /**< Seconds without drive while it shifts, 0.25 by default */
+    float drag;      /**< Share of the torque the engine slows down with, 0.15 by default */
 });
 
 /** Joins a dynamic RigidBody to the one above it as a wheel, where it is when it is first

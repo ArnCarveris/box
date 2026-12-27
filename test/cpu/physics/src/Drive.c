@@ -71,6 +71,26 @@ static drive_car_t drive_car(
     return car;
 }
 
+/** Give a car a gearbox whose first gear ends at about 7 units per second.
+ *
+ * @param world The world
+ * @param car The car
+ */
+static void drive_gears(
+    ecs_world_t *world,
+    const drive_car_t *car)
+{
+    ecs_set(world, car->body, Gearbox, {
+        .ratios = { 3, 1.5f, 1 }, .reverse = 3, .idle = 900, .redline = 6000, .shift = 0.2f,
+        .drag = 0.15f
+    });
+    for (int32_t i = 0; i < 4; i ++) {
+        Wheel *wheel = ecs_get_mut(world, car->wheel[i], Wheel);
+        wheel->torque = 130;
+        wheel->spin = 60;
+    }
+}
+
 /** Create a first person controller.
  *
  * @param world The world
@@ -433,6 +453,157 @@ void Drive_car_deleted(void) {
     drive_frames(world, 60);
     test_uint(ecs_get(world, walker, FirstPersonController)->seat, 0);
     test_assert(fabs(ecs_get(world, walker, Position)->y - 1.7) < 0.05);
+
+    ecs_fini(world);
+}
+
+void Drive_neutral_revs(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    drive_car_t car = drive_car(world);
+    drive_gears(world, &car);
+
+    drive_frames(world, 60);
+    test_assert(fabsf(ecs_get(world, car.body, DriveStatus)->rpm - 900) < 10);
+    ecs_set(world, car.body, DriveControls, { .move = 1 });
+    drive_frames(world, 60);
+    test_assert(ecs_get(world, car.body, DriveStatus)->rpm > 5900);
+    test_assert(fabs(ecs_get(world, car.body, Position)->z) < 0.05);
+
+    ecs_fini(world);
+}
+
+void Drive_gears_drive(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    drive_car_t car = drive_car(world);
+    drive_gears(world, &car);
+
+    drive_frames(world, 60);
+    ecs_set(world, car.body, DriveControls, { .move = 1, .gear = 1 });
+    drive_frames(world, 5);
+    test_int(ecs_get(world, car.body, DriveStatus)->gear, 0);
+    drive_frames(world, 295);
+    const DriveStatus *status = ecs_get(world, car.body, DriveStatus);
+    test_int(status->gear, 1);
+    test_assert(status->speed > 6 && status->speed < 7.5f);
+    test_assert(status->rpm > 5500);
+    test_assert(status->slip < 1);
+
+    ecs_set(world, car.body, DriveControls, { .move = 1, .gear = 2 });
+    drive_frames(world, 30);
+    status = ecs_get(world, car.body, DriveStatus);
+    test_int(status->gear, 2);
+    test_assert(status->rpm < 4000);
+    drive_frames(world, 240);
+    test_assert(ecs_get(world, car.body, DriveStatus)->speed > 9);
+
+    ecs_set(world, car.body, DriveControls, { .move = 1, .gear = 1 });
+    for (int32_t i = 0; i < 60; i ++) {
+        drive_frames(world, 1);
+        test_assert(ecs_get(world, car.body, DriveStatus)->rpm <= 6000);
+    }
+
+    ecs_fini(world);
+}
+
+void Drive_reverse_is_a_gear(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    drive_car_t car = drive_car(world);
+    drive_gears(world, &car);
+
+    drive_frames(world, 60);
+    ecs_set(world, car.body, DriveControls, { .move = 1, .gear = -5 });
+    drive_frames(world, 120);
+    test_int(ecs_get(world, car.body, DriveControls)->gear, -1);
+    test_assert(ecs_get(world, car.body, DriveStatus)->speed < -2);
+    test_assert(ecs_get(world, car.body, DriveStatus)->rpm > 1500);
+
+    ecs_set(world, car.body, DriveControls, { .move = 1, .gear = 1 });
+    drive_frames(world, 240);
+    test_assert(ecs_get(world, car.body, DriveStatus)->speed > 4);
+    ecs_set(world, car.body, DriveControls, { .move = -1, .gear = 1 });
+    drive_frames(world, 240);
+    test_assert(fabsf(ecs_get(world, car.body, DriveStatus)->speed) < 0.05f);
+
+    ecs_fini(world);
+}
+
+void Drive_locked_wheels_slip(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    drive_car_t car = drive_car(world);
+
+    ecs_set(world, car.body, DriveControls, { .move = 1 });
+    drive_frames(world, 240);
+    test_assert(ecs_get(world, car.body, DriveStatus)->slip < 3);
+    for (int32_t i = 0; i < 4; i ++) {
+        ecs_get_mut(world, car.wheel[i], Wheel)->brake = 1e5f;
+    }
+
+    ecs_set(world, car.body, DriveControls, { .brake = 1 });
+    drive_frames(world, 10);
+    test_assert(ecs_get(world, car.body, DriveStatus)->slip > 8);
+
+    ecs_fini(world);
+}
+
+/** Keep the gear that was last told of a change of DriveControls.
+ *
+ * @param it Iterator over the changed controls, with the gear to write as its context
+ */
+static void drive_gear_told(
+    ecs_iter_t *it)
+{
+    *(int32_t*)it->ctx = ecs_field(it, DriveControls, 0)->gear;
+}
+
+void Drive_keys_shift_gears(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    int32_t told = 0;
+    ecs_observer(world, {
+        .query.terms = {{ .id = ecs_id(DriveControls) }},
+        .events = { EcsOnSet },
+        .callback = drive_gear_told,
+        .ctx = &told
+    });
+    drive_car_t car = drive_car(world);
+    drive_gears(world, &car);
+    ecs_entity_t walker = drive_walker(world, 2, 0);
+    ecs_entity_t keys = ecs_entity(world, { .name = "keys" });
+    const char *names[] = { "Use", "Up", "Down" };
+    const Key codes[] = { KeyF, KeyE, KeyQ };
+    for (int32_t i = 0; i < 3; i ++) {
+        ecs_entity_t action = ecs_entity(world, { .name = names[i], .parent = keys });
+        ecs_add(world, action, Action);
+        ecs_set(world, action, Binding, { .key = codes[i] });
+    }
+
+    ecs_get_mut(world, walker, FirstPersonController)->actions = keys;
+    drive_frames(world, 30);
+    drive_press(world, KeyE);
+    drive_press(world, KeyF);
+    test_uint(ecs_get(world, walker, FirstPersonController)->seat, car.body);
+    test_int(ecs_get(world, car.body, DriveControls)->gear, 0);
+    drive_press(world, KeyE);
+    test_int(ecs_get(world, car.body, DriveControls)->gear, 1);
+    for (int32_t i = 0; i < 5; i ++) {
+        drive_press(world, KeyE);
+    }
+
+    test_int(ecs_get(world, car.body, DriveControls)->gear, 3);
+    test_int(told, 3);
+    for (int32_t i = 0; i < 6; i ++) {
+        drive_press(world, KeyQ);
+    }
+
+    test_int(ecs_get(world, car.body, DriveControls)->gear, -1);
+    test_int(told, -1);
+    drive_press(world, KeyF);
+    test_uint(ecs_get(world, walker, FirstPersonController)->seat, 0);
+    test_int(ecs_get(world, car.body, DriveControls)->gear, 0);
 
     ecs_fini(world);
 }

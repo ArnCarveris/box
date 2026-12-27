@@ -28,6 +28,10 @@ typedef struct PhysicsBody {
     b3Vec3 anchor;         /**< Where a Wheel is at rest in the frame of the body above it */
     b3JointId joint;       /**< Joint of a Wheel, null until it has one */
     b3WorldTransform before; /**< Pose of a dynamic body before the step */
+    float revs;            /**< Sum of the speeds of its driven wheels as shares of Wheel.spin */
+    int32_t driven;        /**< Number of wheels in revs */
+    float slip;            /**< Greatest speed at which one of its wheels slides */
+    float shift;           /**< Seconds since its Gearbox began to shift */
     Position position;     /**< Local position the body was last given or written with */
     Rotation rotation;     /**< Local rotation the body was last given or written with */
     vec3 velocity;         /**< RigidBody.velocity as last exchanged with the body */
@@ -110,5 +114,44 @@ void box_physics_wheel_update(
     ecs_entity_t e,
     const Wheel *wheel,
     PhysicsBody *body);
+
+/** Most contacts of a wheel that are looked at for its slip */
+#define BOX_PHYSICS_WHEEL_CONTACTS (8)
+
+/** Get the ratio of a gear.
+ *
+ * @param gearbox The gearbox
+ * @param gear The gear, as in DriveControls
+ * @return The ratio, negative for reverse, 0 for neutral and a gear it does not have
+ */
+float box_physics_gear_ratio(
+    const Gearbox *gearbox,
+    int32_t gear);
+
+/** Add the speed and slip of a wheel after the step to those of the body above it.
+ *
+ * @param wheel The settings of the wheel
+ * @param body Its body
+ * @param above The body above it, written
+ */
+void box_physics_wheel_measure(
+    const Wheel *wheel,
+    const PhysicsBody *body,
+    PhysicsBody *above);
+
+/** Write the DriveStatus of a body from what its wheels were measured at, and shift its gears.
+ *
+ * @param gearbox Its gearbox, NULL for none
+ * @param controls Its controls, whose gear is kept to those of the gearbox
+ * @param body The body, whose measures start over
+ * @param dt Seconds since the last step
+ * @param status The status, written
+ */
+void box_physics_drive_update(
+    const Gearbox *gearbox,
+    DriveControls *controls,
+    PhysicsBody *body,
+    float dt,
+    DriveStatus *status);
 
 #endif

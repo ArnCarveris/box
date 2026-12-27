@@ -435,3 +435,23 @@ void Body_flat_shape_logs(void) {
 
     ecs_fini(world);
 }
+
+void Body_part_without_body_passes(void) {
+    ecs_world_t *world = body_world();
+    body_floor(world, 0, 0);
+    ecs_entity_t e = body_cube(world, 0, RigidBodyDynamic, (Position){ 0, 0.5, 0 });
+    ecs_entity_t part = body_cube(world, e, RigidBodyNone, (Position){ 0, -1, 0 });
+    ecs_entity_t below = ecs_new_w_pair(world, EcsChildOf, part);
+    ecs_set(world, below, Position, { 0, -1, 0 });
+    ecs_set(world, below, Box, { 1, 1, 1 });
+
+    body_frames(world, 30);
+    test_assert(body_near(ecs_get(world, e, Position)->y, 0.5));
+    ecs_set(world, part, Rotation, { 0, 1, 0 });
+    ecs_set(world, below, Rotation, { 0, 1, 0 });
+    body_frames(world, 30);
+    test_assert(body_near(ecs_get(world, e, Position)->y, 0.5));
+    test_assert(body_near(ecs_get(world, part, Position)->y, -1));
+
+    ecs_fini(world);
+}

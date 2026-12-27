@@ -92,9 +92,23 @@ void box_physics_wheel_update(
                 above);
         }
 
+        const Gearbox *gearbox = ecs_get(world, root, Gearbox);
+        const DriveStatus *status = ecs_get(world, root, DriveStatus);
         float move = glm_clamp(controls.move, -1, 1), brake = glm_clamp(controls.brake, 0, 1);
-        float torque = brake > 0 ? brake * wheel->brake : fabsf(move) * wheel->torque;
-        float spin = brake > 0 ? 0 : (move < 0 ? -wheel->spin : wheel->spin);
+        float torque = fabsf(move) * wheel->torque;
+        float spin = move < 0 ? -wheel->spin : wheel->spin;
+        if (gearbox) {
+            float ratio = box_physics_gear_ratio(gearbox, status ? status->gear : 0);
+            torque = (move > 0 ? move : gearbox->drag) * wheel->torque * fabsf(ratio);
+            spin = move > 0 && ratio != 0 ? wheel->spin / ratio : 0;
+            brake = fmaxf(brake, -move);
+        }
+
+        if (brake > 0) {
+            torque = brake * wheel->brake;
+            spin = 0;
+        }
+
         b3WheelJoint_SetSpinMotorSpeed(body->joint, spin);
         b3WheelJoint_SetMaxSpinTorque(body->joint, torque);
         b3WheelJoint_SetTargetSteeringAngle(body->joint,
