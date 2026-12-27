@@ -1,114 +1,94 @@
-// Rigid bodies: a heavy ball flies into a wall of crates, next to a capsule that rolls down a ramp
-// and a car to drive.
+// Rigid bodies on an island: a yard with crates, balls and ramps, and a road around the island to
+// drive a car on. Asphalt, gravel, rock, grass and sand each have a friction of their own.
 // Walk with WASD (Shift to run, Space to jump) and click to look around with the mouse, Escape
-// lets go of it. F next to the car gets in and out of it: the up and down arrows shift from
-// neutral, with reverse below it, W is the throttle, S brakes, Space pulls the handbrake, A and D
-// steer. M switches to automatic, where S reverses once the car stands, and back; N is nitro.
+// lets go of it. E picks up the body in the middle of the view, also the car, and puts it down.
+// Hold the left mouse button to charge a throw of it.
+// F next to the car gets in and out of it: the up and down arrows shift from neutral, with reverse
+// below it, W is the throttle, S brakes, Space pulls the handbrake, A and D steer. M switches to
+// automatic, where S reverses once the car stands, and back; N is nitro.
 
 include physics/cfg
+include physics/island
 include physics/car
 
 using box.transform
 using box.geometry
 using box.material
 using box.physics
-using box.view
-using box.light
-
-const SIZE = 160
-
-$ {
-  box.app.FpsTarget: {60}
-  Scene: {}
-  AmbientLight: {sky: {90, 110, 140}, ground: {40, 36, 30}, intensity: 0.6}
-}
-
-sky {
-  Rotation: {0.7359, 2.3726, 0}
-  DirectionalLight: {intensity: 4}
-  Rgb: {255, 244, 225}
-}
-
-ground {
-  Position: {0, -0.5, 0}
-  Box: {SIZE, 1, SIZE}
-  Rgb: {70, 78, 86}
-  PbrMaterial: {roughness: 0.9}
-  RigidBody: {kind: Static, friction: 0.8}
-
-  // A rim that keeps the bodies in: the body of the ground has the shapes of its children
-  for side in 0..4 {
-    const along = side < 2
-    const at = (side % 2 * 2 - 1) * SIZE / 2
-    "rim_{side}" {
-      Position: {along ? at : 0, 1, along ? 0 : at}
-      Box: {along ? 0.4 : SIZE, 1, along ? SIZE : 0.4}
-      Rgb: {60, 68, 76}
-    }
-  }
-}
-
-// Lines on the ground, 10 units apart
-lines {
-  for i in 1..16 {
-    "x_{i}" { Position: {i * 10 - SIZE / 2, 0, 0}; Box: {0.08, 0.01, SIZE}; Rgb: {120, 130, 140} }
-    "z_{i}" { Position: {0, 0, i * 10 - SIZE / 2}; Box: {SIZE, 0.01, 0.08}; Rgb: {120, 130, 140} }
-  }
-}
-
-ramp {
-  Position: {3.5, 0.8, -3}
-  Rotation: {0.4, 0, 0}
-  Box: {2, 0.2, 5}
-  Rgb: {90, 98, 108}
-  PbrMaterial: {roughness: 0.8}
-  RigidBody: {kind: Static}
-}
-
-roller {
-  Position: {3.5, 2.6, -4.6}
-  Rotation: {0, 0, 1.5708}
-  Capsule: {segments: 24, smooth: true, length: 0.8, radius: 0.3}
-  Rgb: {90, 140, 220}
-  PbrMaterial: {roughness: 0.4}
-  RigidBody: {}
-}
-
-jump {
-  Position: {7, 0.65, -25}
-  Rotation: {0.18, 0, 0}
-  Box: {5, 0.2, 9}
-  Rgb: {90, 98, 108}
-  PbrMaterial: {roughness: 0.8}
-  RigidBody: {kind: Static, friction: 0.8}
-}
-
-Car car {
-  Position: {7, 0.5, 2}
-  Rotation: {0, 3.1416, 0}
-}
 
 prefab Crate {
   Box: {0.5, 0.5, 0.5}
   Rgb: {190, 140, 80}
   PbrMaterial: {roughness: 0.7}
-  RigidBody: {density: 300}
+  RigidBody: {density: 300, friction: 0.5}
 }
 
-wall {
-  for row in 0..6 {
-    for column in 0..6 {
-      "crate_{row}_{column}" : Crate {
-        Position: {column * 0.52 - 1.3, row * 0.5 + 0.25, -3}
+prefab Slope {
+  Rgb: {120, 128, 138}
+  PbrMaterial: {roughness: 0.8}
+  RigidBody: {kind: Static, friction: 0.8}
+}
+
+yard {
+  Position: {0, YARD, 52}
+
+  wall {
+    for row in 0..6 {
+      for column in 0..6 {
+        "crate_{row}_{column}" : Crate {
+          Position: {column * 0.52 - 1.3, row * 0.5 + 0.25, -8}
+        }
       }
     }
   }
+
+  ramp : Slope {
+    Position: {5, 0.8, -8}
+    Rotation: {0.4, 0, 0}
+    Box: {2, 0.2, 5}
+  }
+
+  roller {
+    Position: {5, 2.6, -9.6}
+    Rotation: {0, 0, 1.5708}
+    Capsule: {segments: 24, smooth: true, length: 0.8, radius: 0.3}
+    Rgb: {90, 140, 220}
+    PbrMaterial: {roughness: 0.4}
+    RigidBody: {}
+  }
+
+  jump : Slope {
+    Position: {18, 0.65, -4}
+    Rotation: {0.18, 0, 0}
+    Box: {5, 0.2, 9}
+  }
+
+  heavy_ball {
+    Position: {-4, 0.5, -4}
+    Sphere: {segments: 32, smooth: true, radius: 0.5}
+    Rgb: {200, 60, 50}
+    PbrMaterial: {roughness: 0.3}
+    RigidBody: {density: 4000}
+  }
+
+  rubber_ball {
+    Position: {-2.5, 0.25, -3}
+    Sphere: {segments: 32, smooth: true, radius: 0.25}
+    Rgb: {240, 180, 40}
+    PbrMaterial: {roughness: 0.5}
+    RigidBody: {density: 200, friction: 0.9, restitution: 0.8}
+  }
+
+  // Slides far, for the little friction it has
+  puck {
+    Position: {-5.5, 0.1, -3}
+    Cylinder: {segments: 32, smooth: true, length: 0.2, radius: 0.35}
+    Rgb: {150, 210, 230}
+    PbrMaterial: {roughness: 0.1}
+    RigidBody: {density: 900, friction: 0.02}
+  }
 }
 
-ball {
-  Position: {-6, 2, 1}
-  Sphere: {segments: 32, smooth: true, radius: 0.5}
-  Rgb: {200, 60, 50}
-  PbrMaterial: {roughness: 0.3}
-  RigidBody: {density: 4000, velocity: {9, 2, -7}}
+Car car {
+  Position: {0, YARD + 0.6, 60}
 }

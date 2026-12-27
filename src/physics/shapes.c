@@ -261,5 +261,14 @@ void box_physics_shapes_add(
     s.def.density = rb->density > 0 ? rb->density : s.def.density;
     s.def.baseMaterial.friction = rb->friction;
     s.def.baseMaterial.restitution = rb->restitution;
-    box_physics_tree_add(&s, e);
+    if (box_physics_terrain_is(world, e, rb)) {
+        box_physics_terrain_add(world, e, &s.def, body);
+    } else {
+        if (ecs_id(Terrain) && ecs_has(world, e, Terrain)) {
+            ecs_err("RigidBody: a Terrain collides when static, with an extent below %d query "
+                "tiles", BOX_PHYSICS_TERRAIN_TILES);
+        }
+
+        box_physics_tree_add(&s, e);
+    }
 }

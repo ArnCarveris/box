@@ -36,6 +36,10 @@ void box_physics_body_clear(
         b3DestroyMesh(ecs_vec_get_t(&body->meshes, b3MeshData*, i)[0]);
     }
 
+    if (body->field) {
+        b3DestroyHeightField(body->field);
+    }
+
     ecs_vec_fini_t(NULL, &body->meshes, b3MeshData*);
     *body = (PhysicsBody){
         .stale = true, .anchored = body->anchored, .anchor = body->anchor
@@ -267,8 +271,9 @@ static void box_physics_body_build(
     } else if (box_physics_pose(world, e, &pose)) {
         def.type = rb->kind == RigidBodyStatic ? b3_staticBody :
             rb->kind == RigidBodyKinematic ? b3_kinematicBody : b3_dynamicBody;
-        def.position = pose.p;
-        def.rotation = pose.q;
+        bool ground = box_physics_terrain_is(world, e, rb);
+        def.position = ground ? box_physics_terrain_corner(world, e) : pose.p;
+        def.rotation = ground ? b3Quat_identity : pose.q;
         if (ecs_has(world, e, Wheel)) {
             def.allowFastRotation = true;
             def.safetyFactor = BOX_PHYSICS_WHEEL_SAFETY;
@@ -326,6 +331,36 @@ static void box_physics_dynamic_push(
     }
 }
 
+/** Get whether a body has to be built. The ground of a Terrain is kept until all of the new one is
+ * known, and the simulation waits for the first.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param rb The RigidBody
+ * @param body The body, its version is written
+ * @param t World transform of a static body, NULL for others
+ * @return Whether to build it
+ */
+static bool box_physics_body_due(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    const RigidBody *rb,
+    PhysicsBody *body,
+    const WorldTransform *t)
+{
+    bool due = body->stale || (t && !box_transform_equal(t, &body->world));
+    if (box_physics_terrain_is(world, e, rb)) {
+        uint64_t version = box_physics_terrain_version(world, e);
+        due = version && (due || version != body->version);
+        body->version = due ? version : body->version;
+        if (!due && !b3Body_IsValid(body->id)) {
+            ecs_singleton_get_mut(world, PhysicsState)->missing = true;
+        }
+    }
+
+    return due;
+}
+
 /** Build the bodies that changed and move the others to where their entities are.
  *
  * @param it Iterator over the bodies
@@ -346,13 +381,15 @@ static void BoxPhysicsPush(
         bool replaced = false;
         const WorldTransform *t = rb[i].kind == RigidBodyStatic ?
             box_transform_world(it->world, e, &buf) : NULL;
-        if (body[i].stale || (t && !box_transform_equal(t, &body[i].world))) {
+        if (box_physics_body_due(it->world, e, &rb[i], &body[i], t)) {
+            uint64_t version = body[i].version;
             replaced = memcmp(&p[i], &body[i].position, sizeof(Position)) ||
                 memcmp(&r[i], &body[i].rotation, sizeof(Rotation));
             box_physics_body_build(it->world, e, &rb[i], &body[i]);
             body[i].position = p[i];
             body[i].rotation = r[i];
             body[i].world = t ? *t : (WorldTransform){0};
+            body[i].version = b3Body_IsValid(body[i].id) ? version : 0;
         }
 
         if (b3Body_IsValid(body[i].id)) {
@@ -420,7 +457,7 @@ static void BoxPhysicsKeep(
     }
 }
 
-/** Step the simulation by the time of the frame.
+/** Step the simulation by the time of the frame, once every Terrain with a body has its ground.
  *
  * Toggling sleep wakes every body, so that resting ones notice other gravity.
  *
@@ -435,7 +472,9 @@ static void BoxPhysicsStep(
     PhysicsState *state = ecs_singleton_get_mut(it->world, PhysicsState);
     const PhysicsWorld *settings = ecs_singleton_get(it->world, PhysicsWorld);
     float dt = box_physics_delta(it->world);
-    if (dt > 0 && b3World_IsValid(state->world)) {
+    state->waiting = state->missing;
+    state->missing = false;
+    if (dt > 0 && !state->waiting && b3World_IsValid(state->world)) {
         const float *g = settings->gravity;
         int32_t steps = (int32_t)fmaxf(ceilf(dt * BOX_PHYSICS_RATE - 0.01f), 1);
         if (memcmp(g, state->gravity, sizeof(vec3))) {
@@ -533,6 +572,7 @@ static void BoxPhysicsDrive(
 }
 
 /** Mark the body an entity is part of, its own or that of its nearest ancestor, to be built again.
+ * The ground of a Terrain does not depend on what is below it.
  *
  * @param world The world
  * @param e The entity, 0 for none
@@ -542,12 +582,14 @@ static void box_physics_mark(
     ecs_entity_t e)
 {
     PhysicsBody *body = NULL;
+    ecs_entity_t first = e, above = e;
     while (e && !body) {
+        above = e;
         body = ecs_get_mut(world, e, PhysicsBody);
         e = ecs_get_parent(world, e);
     }
 
-    if (body) {
+    if (body && (above == first || !body->field)) {
         body->stale = true;
     }
 }
@@ -600,6 +642,7 @@ void BoxPhysicsImport(
     ecs_set_name_prefix(world, NULL);
     ECS_META_COMPONENT(world, RigidBody);
     ecs_set_hooks(world, RigidBody, { .ctor = box_rigid_body_ctor });
+    ECS_META_COMPONENT(world, SurfaceFriction);
     ECS_META_COMPONENT(world, DriveControls);
     ECS_META_COMPONENT(world, DriveStatus);
     ECS_META_COMPONENT(world, Booster);

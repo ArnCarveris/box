@@ -37,7 +37,11 @@ ECS_ENUM(RigidBodyKind, {
  *
  * A Box, Sphere, IcoSphere and Capsule collide as they are. Of other shapes a static body has the
  * triangles, so it can be hollow, and other bodies the convex hull. A flat shape has no hull. The
- * height of a Terrain and the holes of a Cutout are not seen. A body without shapes does nothing.
+ * holes of a Cutout are not seen. A body without shapes does nothing.
+ *
+ * A static body on a Terrain with an extent is its ground, at its query_spacing, and not the shapes
+ * below it. It keeps the query tiles of the whole extent resident, and the simulation waits until
+ * they first are. The ground is built again when its heights or materials change.
  *
  * Setting the Position or Rotation of a dynamic body moves it there. Don't give it a Velocity or
  * AngularVelocity, which would do so every frame: use the members below. Implies Position and
@@ -51,6 +55,14 @@ ECS_STRUCT(RigidBody, {
     vec3 velocity;         /**< World units per second of a dynamic body, written by the step, set
                             *   it to throw the body */
     vec3 angular_velocity; /**< Radians per second about the world axes, like velocity */
+});
+
+/** Friction of the ground of a Terrain with a RigidBody where the TerrainMaterial of the entity is
+ * the heaviest, instead of the friction of the RigidBody. Read when the ground is built. The
+ * friction between two surfaces is the square root of the product of theirs.
+ */
+ECS_STRUCT(SurfaceFriction, {
+    float value; /**< The friction */
 });
 
 /** What a body with wheels is asked to do, on the entity with the RigidBody above its Wheels. A

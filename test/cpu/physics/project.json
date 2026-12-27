@@ -7,6 +7,13 @@
             "box"
         ]
     },
+    "lang.c": {
+        "include": [
+            "../../../src/texture",
+            "../../../src/terrain",
+            "../../../src/render"
+        ]
+    },
     "test": {
         "testsuites": [
             {
@@ -74,6 +81,27 @@
                     "stands_on_crates_with_gap",
                     "stays_crouched_below_roof",
                     "does_not_leave_seat_into_wall"
+                ]
+            },
+            {
+                "id": "Ground",
+                "testcases": [
+                    "bodies_rest_on_heights",
+                    "follows_changed_heights",
+                    "player_waits_and_stands",
+                    "materials_have_friction"
+                ]
+            },
+            {
+                "id": "Grab",
+                "testcases": [
+                    "carries_and_puts_down",
+                    "charge_throws_farther",
+                    "static_and_far_stay",
+                    "wheel_lifts_its_car",
+                    "held_body_does_not_block",
+                    "released_below_feet",
+                    "lets_go"
                 ]
             }
         ]
