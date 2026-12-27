@@ -101,6 +101,13 @@ island {
     TerrainArea: {biome: yard, falloff: 1, edge_noise: {amplitude: 1, scale: 4}}
   }
 
+  runway {
+    Position: {0, 3.7, 110}
+    Rectangle: {size: {96, 10}}
+    TerrainModifier: {target: TargetFixed, falloff: 6, priority: 1}
+    TerrainArea: {biome: paved, falloff: 0.4, priority: 1}
+  }
+
   road {
     Path2D: {start: {0, 84}, closed: true, segments: [
       {kind: CatmullRom, end: {-38, 90}},
@@ -126,7 +133,7 @@ island {
   }
 
   drive {
-    Path2D: {start: {0, 68}, segments: [{kind: Line, end: {0, 84}}]}
+    Path2D: {start: {0, 68}, segments: [{kind: Line, end: {0, 106}}]}
     TerrainModifier: {width: ROAD_WIDTH, target: TargetPathGround, smooth: 8, falloff: 6}
     TerrainArea: {width: 6, biome: paved, falloff: 0.4, priority: 1}
   }

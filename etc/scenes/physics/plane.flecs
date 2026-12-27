@@ -1,0 +1,93 @@
+// A light airplane with a wheel at the nose. From 16 units per second, after some 30 units, its
+// wing carries it. It turns by banking and levels when no key is held. Its front is +Z.
+
+include car
+include craft_sounds
+
+using box.transform
+using box.geometry
+using box.material
+using box.physics
+using box.controllers
+using box.types
+using box.audio
+using flecs.script.math
+
+template Plane {
+  prop color: rgb = {235, 190, 50}
+
+  RigidBody: {density: 90, friction: 0.4}
+  Wing: {speed: 16, bank: 0.95, pitch: 0.4, drag: 0.12}
+  Thruster: {place: {0, -0.1, 2.2}, force: 2200, reverse: 0.5}
+  Buoyancy: {size: {3, 1, 5}, drag: {12, 14, 6}}
+  DriveControls: {brake: 1}
+  DriveSeat: {place: {0, 1.05, 0}, exit: {1.6, -0.9, -1.6}, reach: 3}
+
+  const controls = this[DriveControls]
+  const driven = controls.driven != 0
+
+  floor : Paint { Rgb: {color.r, color.g, color.b}; Position: {0, -0.35, 0.1}; Box: {0.9, 0.14, 3} }
+  hood : Paint { Rgb: {color.r, color.g, color.b}; Position: {0, 0.05, 1.7}; Box: {0.9, 0.75, 1.1} }
+  tail : Paint {
+    Rgb: {color.r, color.g, color.b}
+    Position: {0, 0.02, -2.2}
+    Box: {0.45, 0.5, 2.8}
+  }
+  tail_wing : Paint {
+    Rgb: {color.r, color.g, color.b}
+    Position: {0, 0.2, -3.4}
+    Box: {2.8, 0.07, 0.7}
+  }
+  fin : Paint {
+    Rgb: {color.r, color.g, color.b}
+    Position: {0, 0.75, -3.45}
+    Box: {0.07, 1.1, 0.7}
+  }
+  wing : Paint { Rgb: {color.r, color.g, color.b}; Position: {0, -0.3, 0.35}; Box: {9, 0.1, 1.3} }
+  seat : Trim { Position: {0, -0.1, -0.15}; Box: {0.6, 0.3, 0.55} }
+  back : Trim { Position: {0, 0.3, -0.5}; Box: {0.6, 0.7, 0.1} }
+  dashboard : Trim { Position: {0, 0.45, 1.05}; Box: {0.8, 0.2, 0.16} }
+
+  for side in 0..2 {
+    "side_{side}" : Paint {
+      Rgb: {color.r, color.g, color.b}
+      Position: {0.45 - 0.9 * side, 0, 0.1}
+      Box: {0.08, 0.6, 2.6}
+    }
+    "wheel_{side}" : CarWheel {
+      Position: {0.95 - 1.9 * side, -0.85, -0.35}
+      Scale: {0.7, 0.7, 0.7}
+      RigidBody: {density: 200, friction: 1}
+      Wheel: {brake: 300, suspension: 6, damping: 1, travel: 0.15}
+    }
+    "strut_{side}" : Trim {
+      Position: {0.72 - 1.44 * side, -0.6, -0.35}
+      Rotation: {0, 0, 0.5 - side}
+      Box: {0.07, 0.5, 0.12}
+      RigidBody: {kind: None}
+    }
+  }
+
+  nose_wheel : CarWheel {
+    Position: {0, -0.85, 1.75}
+    Scale: {0.7, 0.7, 0.7}
+    RigidBody: {density: 200, friction: 1}
+    Wheel: {steer: 0.4, brake: 100, suspension: 6, damping: 1, travel: 0.15}
+  }
+
+  propeller {
+    Position: {0, 0.05, 2.32}
+    RigidBody: {kind: None}
+    box.movement.AngularVelocity: {0, 0, driven ? 22 + 14 * abs(controls.move) : 0}
+    hub : Trim { Position: {0, 0, 0}; Box: {0.2, 0.2, 0.14} }
+    blade : Trim { Position: {0, 0, 0}; Box: {1.6, 0.14, 0.04} }
+  }
+
+  engine : CarSound {
+    Position: {0, 0, 1.7}
+    Source: {
+      sound: PropellerDrone, loop: true, playing: driven,
+      pitch: 1 + 0.6 * abs(controls.move), volume: 0.25 + 0.3 * abs(controls.move)
+    }
+  }
+}

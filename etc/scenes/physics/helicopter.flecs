@@ -1,0 +1,93 @@
+// A light helicopter. It holds its height and place while no key is held, and comes down by itself
+// when its driver gets out. Its front is +Z.
+
+include car
+include craft_sounds
+
+using box.transform
+using box.geometry
+using box.material
+using box.physics
+using box.controllers
+using box.types
+using box.audio
+using flecs.script.math
+
+template Helicopter {
+  prop color: rgb = {60, 110, 170}
+
+  RigidBody: {density: 150, friction: 0.7}
+  Rotor: {speed: 32, climb: 8, tilt: 0.4, turn: 1.3}
+  Buoyancy: {size: {3.6, 1.4, 4.6}, drag: {12, 14, 12}}
+  DriveControls: {brake: 1}
+  DriveSeat: {place: {0.4, 0.75, 1.05}, exit: {1.9, -1.1, 0.6}, reach: 3}
+
+  const controls = this[DriveControls]
+  const running = this[Rotor].running
+
+  floor : Paint {
+    Rgb: {color.r, color.g, color.b}
+    Position: {0, -0.6, 0.6}
+    Box: {1.6, 0.16, 2.6}
+  }
+  engine_bay : Paint {
+    Rgb: {color.r, color.g, color.b}
+    Position: {0, 0.1, -0.75}
+    Box: {1.6, 1.5, 1.1}
+  }
+  roof : Paint { Rgb: {color.r, color.g, color.b}; Position: {0, 1.15, 0.2}; Box: {1.5, 0.1, 2.4} }
+  dashboard : Trim { Position: {0, -0.1, 1.75}; Box: {1.3, 0.4, 0.2} }
+  nose : Paint { Rgb: {color.r, color.g, color.b}; Position: {0, -0.35, 1.9}; Box: {1.4, 0.4, 0.3} }
+  tail : Paint { Rgb: {color.r, color.g, color.b}; Position: {0, 0.45, -3}; Box: {0.3, 0.35, 3.8} }
+  fin : Paint {
+    Rgb: {color.r, color.g, color.b}
+    Position: {0, 0.95, -4.75}
+    Rotation: {-0.35, 0, 0}
+    Box: {0.1, 1.2, 0.5}
+  }
+  mast : Trim { Position: {0, 1.4, 0}; Box: {0.14, 0.5, 0.14} }
+
+  for side in 0..2 {
+    const x = 1 - 2 * side
+    "seat_{side}" : Trim { Position: {x * 0.4, -0.3, 0.85}; Box: {0.5, 0.35, 0.5} }
+    "back_{side}" : Trim { Position: {x * 0.4, 0.15, 0.55}; Box: {0.5, 0.65, 0.1} }
+    "pillar_{side}" : Paint {
+      Rgb: {color.r, color.g, color.b}
+      Position: {x * 0.72, 0.5, 1.6}
+      Rotation: {-0.45, 0, 0}
+      Box: {0.04, 1.45, 0.04}
+    }
+    "skid_{side}" : Trim { Position: {x * 0.95, -1.2, 0.3}; Box: {0.1, 0.1, 3.2} }
+    "leg_front_{side}" : Trim {
+      Position: {x * 0.85, -0.9, 1.2}; Rotation: {0, 0, x * 0.3}; Box: {0.08, 0.6, 0.08}
+    }
+    "leg_back_{side}" : Trim {
+      Position: {x * 0.85, -0.9, -0.6}; Rotation: {0, 0, x * 0.3}; Box: {0.08, 0.6, 0.08}
+    }
+  }
+
+  // The parts that move do not collide
+  rotor {
+    Position: {0, 1.68, 0}
+    RigidBody: {kind: None}
+    box.movement.AngularVelocity: {0, running ? 28 : 0, 0}
+    blade_a : Trim { Position: {0, 0, 0}; Box: {8, 0.04, 0.26} }
+    blade_b : Trim { Position: {0, 0, 0}; Box: {0.26, 0.04, 8} }
+  }
+
+  tail_rotor {
+    Position: {0.2, 0.9, -4.75}
+    RigidBody: {kind: None}
+    box.movement.AngularVelocity: {running ? 40 : 0, 0, 0}
+    blade_a : Trim { Position: {0, 0, 0}; Box: {0.03, 1.3, 0.12} }
+    blade_b : Trim { Position: {0, 0, 0}; Box: {0.03, 0.12, 1.3} }
+  }
+
+  chop : CarSound {
+    Position: {0, 1.6, 0}
+    Source: {
+      sound: RotorChop, loop: true, playing: running, volume: 0.55,
+      pitch: 1 + 0.08 * controls.lift
+    }
+  }
+}

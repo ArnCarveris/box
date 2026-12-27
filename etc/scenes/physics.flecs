@@ -1,15 +1,24 @@
-// Rigid bodies on an island: a yard with crates, balls and ramps, and a road around the island to
-// drive a car on. Asphalt, gravel, rock, grass and sand each have a friction of their own.
-// Walk with WASD (Shift to run, Space to jump) and click to look around with the mouse, Escape
-// lets go of it. E picks up the body in the middle of the view, also the car, and puts it down.
-// Hold the left mouse button to charge a throw of it.
-// F next to the car gets in and out of it: the up and down arrows shift from neutral, with reverse
-// below it, W is the throttle, S brakes, Space pulls the handbrake, A and D steer. M switches to
-// automatic, where S reverses once the car stands, and back; N is nitro.
+// Rigid bodies on an island: a yard with crates, balls and ramps, a road around the island, and a
+// runway and a jetty by the south beach. Asphalt, gravel, rock, grass and sand each have a friction of
+// their own.
+// Walk with WASD (Shift to run, Space to jump) and click to look around with the mouse, Escape lets
+// go of it. E picks up the body in the middle of the view, also a car, and puts it down. Hold the
+// left mouse button to charge a throw of it.
+// F gets in and out of what is next to you. W and S go forward and back, and A and D steer.
+// Space brakes the bike and the wheels of the plane.
+// Cars: the up and down arrows shift from neutral, with reverse below it, S brakes and Space pulls
+// the handbrake. M switches to automatic, where S reverses once the car stands, and back; N is
+// nitro. The red one drifts, the blue one grips and starts in automatic.
+// Helicopter, in the yard: the up and down arrows climb and descend, W and S fly forward and back.
+// Plane, on the runway: hold W for thrust, the up and down arrows raise and lower the nose.
 
 include physics/cfg
 include physics/island
 include physics/car
+include physics/bike
+include physics/boat
+include physics/helicopter
+include physics/plane
 
 using box.transform
 using box.geometry
@@ -91,4 +100,35 @@ yard {
 
 Car car {
   Position: {0, YARD + 0.6, 60}
+}
+
+Car grip_car(color: {40, 90, 180}, drift: false) {
+  Position: {6, YARD + 0.6, 60}
+}
+
+Bike bike {
+  Position: {-5, YARD + 0.56, 58}
+}
+
+Helicopter helicopter {
+  Position: {-18, YARD + 1.27, 58}
+}
+
+Plane plane {
+  Position: {-42, 4.85, 110}
+  Rotation: {0, 1.5708, 0}
+}
+
+jetty : Slope {
+  Position: {0, 0.55, 143}
+  Box: {2.4, 0.3, 26}
+  Rgb: {130, 100, 70}
+
+  for i in 0..4 {
+    "posts_{i}" { Position: {0, -3, i * 7 - 9}; Box: {2, 6, 0.3}; Rgb: {100, 76, 52} }
+  }
+}
+
+Boat boat {
+  Position: {2.6, 0.2, 151}
 }

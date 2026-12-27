@@ -205,6 +205,11 @@ void Ground_player_waits_and_stands(void) {
     ecs_add(world, e, FirstPersonController);
     ecs_get_mut(world, e, FirstPersonController)->physics = true;
     ecs_get_mut(world, e, FirstPersonController)->ground = -50;
+    ecs_entity_t hull = ecs_new(world);
+    ecs_set(world, hull, Position, { 5, 10, 5 });
+    ecs_set(world, hull, Box, { 1, 1, 1 });
+    ecs_add(world, hull, RigidBody);
+    ecs_set(world, hull, Buoyancy, { .size = { 1, 1, 1 }, .level = 100 });
 
     for (int32_t i = 0; i < 30; i ++) {
         ecs_progress(world, 1.0f / 60.0f);
@@ -212,6 +217,7 @@ void Ground_player_waits_and_stands(void) {
 
     test_assert(fabs(ecs_get(world, e, Position)->y - 4.2) < 0.02);
     ground_frames(world, terrain, 1, 60);
+    test_assert(fabsf(ecs_get(world, hull, RigidBody)->velocity[1]) < 0.1f);
     test_bool(ecs_get(world, e, FirstPersonController)->grounded, true);
     test_assert(fabs(ecs_get(world, e, Position)->y - 3.7) < 0.03);
 

@@ -103,6 +103,18 @@
                     "released_below_feet",
                     "lets_go"
                 ]
+            },
+            {
+                "id": "Ride",
+                "testcases": [
+                    "boat_floats_and_steers",
+                    "wet_thruster_needs_water",
+                    "rotor_flies_and_lands",
+                    "wing_flies_and_banks",
+                    "slow_wing_sinks",
+                    "balance_stands_up",
+                    "bike_leans_into_curve"
+                ]
             }
         ]
     }

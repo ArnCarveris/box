@@ -65,8 +65,8 @@ ECS_STRUCT(SurfaceFriction, {
     float value; /**< The friction */
 });
 
-/** What a body with wheels is asked to do, on the entity with the RigidBody above its Wheels. A
- * driver on a DriveSeat or a script writes it.
+/** What a body is asked to do, on the entity with the RigidBody above its Wheels or with a
+ * Thruster, Rotor or Wing. A driver on a DriveSeat or a script writes it.
  */
 ECS_STRUCT(DriveControls, {
     float move;  /**< Drive, from -1 full backward to 1 full forward */
@@ -75,11 +75,62 @@ ECS_STRUCT(DriveControls, {
     int32_t gear; /**< Gear of a Gearbox: -1 for reverse, 0 for neutral, 1 for the first. An
                    *   automatic one writes it */
     float boost; /**< Share of the force of a Booster, from 0 to 1 */
+    float lift;  /**< Climb, from -1 full down to 1 full up */
+    int32_t driven; /**< 1 while there is a driver, without one a Rotor comes down and stops */
 });
 
 /** Pushes a dynamic body forward while the boost of its DriveControls, which it implies, is set */
 ECS_STRUCT(Booster, {
     float force; /**< Force of the full boost on its center of mass */
+});
+
+/** Pushes a dynamic body while the move of its DriveControls, which it implies, is set */
+ECS_STRUCT(Thruster, {
+    vec3 place;    /**< Local point it pushes at */
+    float force;   /**< Force forward, along +Z, at a full move */
+    float reverse; /**< Share of the force at a full move backward */
+    float steer;   /**< Angle in radians the push is turned by at a full turn. Behind the center of
+                    *   mass a positive one steers */
+    bool wet;      /**< Works only while its place is in the water of the Buoyancy of the body */
+});
+
+/** Makes a dynamic body float with a hull like a box about its origin, in flat water without an end
+ */
+ECS_STRUCT(Buoyancy, {
+    vec3 size;   /**< Width, height and length of the hull */
+    float level; /**< World height of the water */
+    vec3 drag;   /**< Share of its speed along each local axis that the water takes per second when
+                  *   all of it is under water */
+});
+
+/** Flies a dynamic body like a helicopter with its DriveControls, which it implies. It keeps its
+ * height and place by itself: move leans it forward or back, lift climbs and turn yaws.
+ */
+ECS_STRUCT(Rotor, {
+    float speed;  /**< World units per second forward at a full move */
+    float climb;  /**< World units per second up at a full lift */
+    float tilt;   /**< Greatest angle in radians it leans by */
+    float turn;   /**< Radians per second it yaws with at a full turn */
+    bool running; /**< Whether it turns: there is a driver or it has not landed, written */
+});
+
+/** Flies a dynamic body like an airplane with its DriveControls, which it implies. The turn banks
+ * it into a curve and lift raises its nose; it levels by itself. A Thruster gives it speed.
+ */
+ECS_STRUCT(Wing, {
+    float speed; /**< Speed forward from which it carries the body, below it sinks */
+    float bank;  /**< Angle in radians it banks by at a full turn */
+    float pitch; /**< Angle in radians the nose rises by at a full lift */
+    float drag;  /**< Share of its speed the air takes per second */
+});
+
+/** Keeps a dynamic body from falling over to a side, such as one with two wheels in a line, and
+ * leans it into the curve its DriveControls steer it on. Does not hold it along its length.
+ */
+ECS_STRUCT(Balance, {
+    float lean; /**< Greatest angle in radians it leans by */
+    float rate; /**< Share of the way to its lean that it moves per second, 0 for none */
+    float height; /**< Height of its center of mass above what it stands on, which it turns about */
 });
 
 /** What a body with DriveControls does, written by the step. Setting it has no effect. */

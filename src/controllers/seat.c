@@ -182,6 +182,8 @@ static void box_seat_control(
         controls->turn += glm_clamp(turn - controls->turn, -step, step);
         controls->brake = held[BoxControllerJump] ? 1.0f : (rolls ? 0 : BOX_SEAT_BRAKE_IDLE);
         controls->boost = held[BoxControllerBoost];
+        controls->lift = geared ? 0 : (float)(held[BoxControllerUp] - held[BoxControllerDown]);
+        controls->driven = 1;
         if (geared && in->pressed[BoxControllerAutomatic]) {
             gearbox->automatic = !gearbox->automatic;
             ecs_modified(stage, e, Gearbox);

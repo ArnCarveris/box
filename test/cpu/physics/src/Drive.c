@@ -323,6 +323,11 @@ void Drive_take_seat_and_drive(void) {
     box_input_key(world, KeyA, true);
     drive_frames(world, 30);
     test_flt(ecs_get(world, car.body, DriveControls)->turn, 1);
+    test_int(ecs_get(world, car.body, DriveControls)->driven, 1);
+    box_input_key(world, KeyQ, true);
+    drive_frames(world, 1);
+    test_flt(ecs_get(world, car.body, DriveControls)->lift, -1);
+    box_input_key(world, KeyQ, false);
     box_input_key(world, KeyW, false);
     box_input_key(world, KeyA, false);
     box_input_key(world, KeySpace, true);
