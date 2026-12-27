@@ -17,7 +17,8 @@
     "lang.c": {
         "c-standard": "c11",
         "defines": [
-            "BOX_RENDER_WGPU"
+            "BOX_RENDER_WGPU",
+            "BOX3D_DOUBLE_PRECISION"
         ],
         "${os Darwin}": {
             "defines": [
@@ -141,6 +142,17 @@
             "repository": "https://github.com/nothings/stb.git",
             "commit": "28d546d5eb77d4585506a20480f4de2e706dff4c",
             "header-only": true
+        },
+        "box3d": {
+            "repository": "https://github.com/erincatto/box3d.git",
+            "commit": "804557eb957ae77454c33f09b34a23bd4ffb0708",
+            "library": "box3d",
+            "profile": "release",
+            "cmake-args": [
+                "-DBOX3D_DOUBLE_PRECISION=ON",
+                "-DBOX3D_SAMPLES=OFF",
+                "-DBOX3D_UNIT_TESTS=OFF"
+            ]
         },
         "miniaudio": {
             "repository": "https://github.com/mackron/miniaudio.git",

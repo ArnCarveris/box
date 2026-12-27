@@ -21,7 +21,7 @@
  * handles into the mesh cache of the world that the world of the copy finds from the shapes */
 static const char *box_asset_copy_skip[] = {
     "box.view.", "box.surface.", "box.camera.", "box.input.", "box.picking.",
-    "box.controllers.", "box.movement.", "box.audio", "box.command.", "box.ui.",
+    "box.controllers.", "box.movement.", "box.physics.", "box.audio", "box.command.", "box.ui.",
     "box.task.", "box.app.", "box.console.", "box.fps.", "box.startup.", "box.projection.",
     "box.transition.", "box.asset.", "box.world.", "box.std.", "box.perf.", "box.spatial.",
     "box.render.", "box.shader.", "box.jobs.", "box.geometry.ShapeMesh",
