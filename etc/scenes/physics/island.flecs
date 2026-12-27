@@ -1,0 +1,155 @@
+// An island in the sea with a road around it. The bodies collide with its terrain, and each of its
+// materials has a friction of its own.
+
+using flecs.script.math
+using box.types
+using box.transform
+using box.geometry
+using box.material
+using box.texture
+using box.terrain
+using box.physics
+using box.render
+
+// Half the size of the terrain, and the height of the yard
+export const EXTENT = 192
+export const YARD = 9
+
+const ROAD_WIDTH: f32 = 9
+
+// A material of the ground, tones from low to high
+template Ground {
+  prop size: f32 = 4
+  prop frequency: f32 = 30
+  prop low: rgb = {80, 80, 80}
+  prop high: rgb = {120, 120, 120}
+  prop bumps: f32 = 2
+  prop friction: f32 = 0.6
+
+  height {
+    Gen: {width: 512, seed: 7, layers: [
+      {kind: GenNoise, frequency: frequency, octaves: 5, gain: 0.6, amount: 0.8},
+      {kind: GenCells, count: 900, distance: GenNearest, amount: 0.2}
+    ]}
+  }
+
+  albedo { Gen: {source: height, output: GenAlbedo, colors: [{0.2, low}, {0.8, high}]} }
+  normal { Gen: {source: height, output: GenNormal, strength: bumps} }
+
+  PbrTextures: {albedo: albedo, normal: normal, height: height}
+  TerrainMaterial: {size: size, sharpness: 3, triplanar: true}
+  SurfaceFriction: {friction}
+}
+
+Ground grass(size: 5, low: {62, 74, 44}, high: {118, 132, 82}, friction: 0.4)
+Ground sand(size: 6, low: {190, 176, 146}, high: {226, 214, 188}, bumps: 1, friction: 0.2)
+Ground rock(size: 9, frequency: 9, low: {70, 66, 62}, high: {142, 134, 124}, bumps: 4,
+  friction: 0.6)
+Ground asphalt(size: 3, frequency: 90, low: {52, 56, 64}, high: {84, 88, 96}, bumps: 1,
+  friction: 0.8)
+Ground gravel(size: 3, frequency: 60, low: {106, 98, 88}, high: {160, 150, 136}, bumps: 3,
+  friction: 0.5)
+
+wild {
+  Biome: {layers: [
+    {material: grass},
+    {material: sand, height: {min: -100, max: 2.2, fade: 0.8}},
+    {material: rock, slope: {min: 30, max: 90, fade: 6}}
+  ]}
+}
+
+paved { Biome: {layers: [{material: asphalt}]} }
+yard { Biome: {layers: [{material: gravel}]} }
+
+island {
+  // Hills that end at a bent coast, then the bottom of the sea
+  center { nodes.Center: {} }
+  bend { nodes.Noise: {channels: 3, frequency: 0.012, octaves: 2, seed: 5} }
+  bent { nodes.Warp: {coords: center, offset: bend, amount_value: 34} }
+  radius { nodes.Length: {input: bent} }
+  profile {
+    nodes.Curve: {input: radius, curve: {kind: CurveCatmullRom, keys: [
+      {0, 26}, {25, 21}, {55, 10}, {80, 6.5}, {110, 4.5}, {126, 2}, {136, 0}, {150, -3}, {170, -6},
+      {400, -6}
+    ]}}
+  }
+  hill { nodes.Noise: {frequency: 0.03, octaves: 4, seed: 9} }
+  hill_centered { nodes.Remap: {input: hill, from_min: 0, from_max: 1, to_min: -1, to_max: 1} }
+  hill_size {
+    nodes.Curve: {input: radius, curve: {keys: [{0, 14}, {60, 9}, {110, 3}, {136, 0.5}, {400, 1}]}}
+  }
+  hills { nodes.Multiply: {a: hill_centered, b: hill_size} }
+  land { nodes.Add: {a: profile, b: hills} }
+
+  // A wall below the water keeps the bodies on the terrain
+  reach { nodes.Length: {input: center} }
+  wall { nodes.Curve: {input: reach, curve: {keys: [{0, -50}, {178, -50}, {180, -4}, {400, -4}]}} }
+  height { nodes.Max: {a: land, b: wall} }
+
+  Terrain: {
+    height: height, biome: wild, extent: EXTENT, tile_size: 32, resolution: 65, levels: 4,
+    lod_distance: 128, min_height: -12, max_height: 50, budget: 32
+  }
+  Rgb: {255, 255, 255}
+  PbrMaterial: {roughness: 0.95}
+  RigidBody: {kind: Static}
+
+  yard_ground {
+    Position: {0, YARD, 52}
+    Rectangle: {size: {56, 40}}
+    TerrainModifier: {target: TargetFixed, falloff: 14}
+    TerrainArea: {biome: yard, falloff: 1, edge_noise: {amplitude: 1, scale: 4}}
+  }
+
+  road {
+    Path2D: {start: {0, 84}, closed: true, segments: [
+      {kind: CatmullRom, end: {-38, 90}},
+      {kind: CatmullRom, end: {-72, 70}},
+      {kind: CatmullRom, end: {-84, 34}},
+      {kind: CatmullRom, end: {-94, -2}},
+      {kind: CatmullRom, end: {-82, -40}},
+      {kind: CatmullRom, end: {-58, -72}},
+      {kind: CatmullRom, end: {-22, -90}},
+      {kind: CatmullRom, end: {16, -84}},
+      {kind: CatmullRom, end: {52, -84}},
+      {kind: CatmullRom, end: {80, -58}},
+      {kind: CatmullRom, end: {84, -20}},
+      {kind: CatmullRom, end: {96, 14}},
+      {kind: CatmullRom, end: {84, 50}},
+      {kind: CatmullRom, end: {56, 74}},
+      {kind: CatmullRom, end: {30, 86}}
+    ]}
+    TerrainModifier: {
+      width: ROAD_WIDTH + 2, target: TargetPathGround, smooth: 24, falloff: 9, priority: 1
+    }
+    TerrainArea: {width: ROAD_WIDTH, biome: paved, falloff: 0.4, priority: 1}
+  }
+
+  drive {
+    Path2D: {start: {0, 68}, segments: [{kind: Line, end: {0, 84}}]}
+    TerrainModifier: {width: ROAD_WIDTH, target: TargetPathGround, smooth: 8, falloff: 6}
+    TerrainArea: {width: 6, biome: paved, falloff: 0.4, priority: 1}
+  }
+}
+
+waves { Gen: {width: 512, seed: 61, layers: [
+  {kind: GenNoise, frequency: 6, octaves: 4, amount: 1},
+  {kind: GenNoise, frequency: 24, octaves: 2, amount: 0.25}
+]} }
+waves_normal { Gen: {source: waves, output: GenNormal, strength: 1.2} }
+
+// The sea does not collide: the bodies sink to its bottom
+sea {
+  Position: {0, 0, 0}
+  Box: {3000, 0.01, 3000}
+  Rgb: {255, 255, 255}
+  PbrMaterial: {roughness: 0.06}
+  Water: {
+    shallow_color: {74, 168, 164}, deep_color: {14, 60, 88}, depth: 3, visibility: 3,
+    refraction: 0.015, foam_width: 0.3, ripple_scale: 2.3, ripple_velocity: {0.02, 0.013}
+  }
+  PbrTextures: {normal: waves_normal}
+  texture.Mapping: {mode: MappingWorld, size: 9}
+  texture.Scroll: {velocity: {0.012, 0.02}}
+  NoShadow
+}

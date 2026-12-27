@@ -332,6 +332,7 @@ void BoxFirstPersonControllerUpdate(
         if (box_seat_update(it->stage, e, &fp[i], &in, &p[i], &r[i], dt)) {
             ecs_modified(it->stage, e, Position);
             ecs_modified(it->stage, e, Rotation);
+            box_grab_update(it->stage, e, &fp[i], &in, &p[i], &r[i], dt);
             continue;
         }
 
@@ -345,5 +346,7 @@ void BoxFirstPersonControllerUpdate(
         if (box_first_person_step(it->world, e, &fp[i], &rest[i], &p[i], dt)) {
             ecs_modified(it->stage, e, Position);
         }
+
+        box_grab_update(it->stage, e, &fp[i], &in, &p[i], &r[i], dt);
     }
 }

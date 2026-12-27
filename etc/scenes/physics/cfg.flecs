@@ -5,9 +5,38 @@ using box.effects
 using box.surface
 using box.input
 using box.controllers
+using box.light
+using box.atmosphere
+using box.geometry
+using box.material
+using box.layout
+using box.picking
+using box.world
 
 window {
   Surface: {width: 1280, height: 720, vsync: true}
+}
+
+$ {
+  box.app.FpsTarget: {60}
+  Scene: {
+    reflections: true,
+    environment: true,
+    terrain: {texture_blend: true, triplanar: true}
+  }
+  AmbientLight: {sky: {120, 140, 170}, ground: {70, 66, 56}, intensity: 0.6}
+}
+
+shaders {
+  opaque { MeshShader: {} }
+  water { MeshShader: {water: true} }
+}
+
+sun {
+  Rotation: {0.7359, 2.3726, 0}
+  DirectionalLight: {intensity: 6}
+  Rgb: {255, 248, 238}
+  Atmosphere: {sun: sun, aerial_intensity: 1}
 }
 
 // The default keys, but with Use on F instead of Fly, and the up and down arrows shift the gears of
@@ -20,6 +49,8 @@ walk_keys {
   Fast { Action: {description: "Run while held"}; Binding: {key: ShiftLeft}; right { Binding: {key: ShiftRight} } }
   Look { Action: {description: "Turn with the cursor while held"}; Binding: {key: MouseRight} }
   Capture { Action: {description: "Turn with the mouse"}; Binding: {key: MouseLeft} }
+  Grab { Action: {description: "Pick up a body or put it down"}; Binding: {key: E} }
+  Throw { Action: {description: "Charge a throw while held"}; Binding: {key: MouseLeft} }
   Release { Action: {description: "Let go of the mouse"}; Binding: {key: Escape} }
   Jump { Action: {description: "Jump or pull the handbrake"}; Binding: {key: Space} }
   Crouch { Action: {description: "Crouch while held"}; Binding: {key: CtrlLeft} }
@@ -33,9 +64,44 @@ walk_keys {
 }
 
 player {
-  Position: {0, 1.7, 9}
-  Camera: {fov: 70}
-  FirstPersonController: {run_speed: 8, physics: true, turn: {capture: true}, actions: walk_keys}
+  Position: {0, 10.7, 53}
+  Camera: {fov: 70, near_: 0.1, far_: 3000}
+  WorldFocus
+  FirstPersonController: {
+    run_speed: 8, physics: true, ground: -100, turn: {capture: true}, actions: walk_keys
+  }
+  Grabber: {}
+}
+
+// A dot in the middle of the view that fills a ring while a throw charges
+hud {
+  Scene: {}
+
+  camera {
+    Position: {0, 0, 100}
+    Camera: {ortho: true, ortho_scale: 1}
+  }
+
+  screen {
+    Fill: {surface: window}
+    Layout: {}
+
+    crosshair {
+      const size = 6 + 34 * player[Grabber].charge
+      PointerIgnore
+      Item: {
+        h: Center, v: Middle, width: {mode: Fixed, value: size}, height: {mode: Fixed, value: size}
+      }
+      Rect: {1, 1}
+      Rgb: {255, player[Grabber].held != 0 ? 200 : 255, player[Grabber].held != 0 ? 90 : 255}
+      Opacity: {0.8 - 0.4 * player[Grabber].charge}
+      Border: {width: 1, radius: size / 2, color: {20, 20, 20, 160}}
+    }
+  }
+
+  view {
+    View: {camera: hud.camera, order: 1, lighting: {enabled: false}, culling: {enabled: false}}
+  }
 }
 
 view {
@@ -59,7 +125,13 @@ view {
   View: {
     camera: player,
     clear: {enabled: true, color: {120, 150, 190, 255}},
-    shadows: {enabled: true, cascades: 3, resolution: 2048},
-    effects: [{effect: gtao}, {effect: bloom}, {effect: tonemap}, {effect: smaa}]
+    lighting: {
+      enabled: true, reflections: true, atmosphere: true,
+      environment: {source: sun, intensity: 1, background: false}
+    },
+    shadows: {enabled: true, cascades: 3, resolution: 2048, max_distance: 120},
+    effects: [
+      {effect: gtao}, {effect: sun}, {effect: bloom}, {effect: tonemap}, {effect: smaa}
+    ]
   }
 }

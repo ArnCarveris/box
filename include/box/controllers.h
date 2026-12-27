@@ -73,7 +73,8 @@ ECS_STRUCT(CameraController, {
  * ground plane holds the feet only where no shape is below them.
  *
  * With physics it moves with the character mover of Box3D instead: every RigidBody blocks it,
- * whatever scene it is in, other shapes and terrains do not, and it pushes dynamic bodies.
+ * whatever scene it is in, other shapes and terrains without one do not, and it pushes dynamic
+ * bodies.
  */
 ECS_STRUCT(FirstPersonController, {
     float speed;           /**< Walking units per second, 4 by default */
@@ -124,15 +125,29 @@ ECS_STRUCT(DriveSeat, {
     ecs_entity_t driver;  /**< The first person controller in the seat, 0 for none, written */
 });
 
+/** Lets a first person controller pick up any dynamic RigidBody, however heavy, and throw it.
+ *
+ * Grab picks up the body that the view is on, or puts down the one it carries. Throw charges while
+ * it is held and throws when it is let go of. The carried body keeps its rotation, does not block
+ * its carrier, and is put down when the way to it is blocked or the controller takes a seat.
+ */
+ECS_STRUCT(Grabber, {
+    float reach;         /**< Distance from the eye within which it picks up, 3 by default */
+    float speed;         /**< Speed of a throw with the full charge, 18 by default */
+    float time;          /**< Seconds to the full charge, 1 by default */
+    float charge;        /**< Charge of the throw from 0 to 1, written */
+    ecs_entity_t held;   /**< The body it carries, 0 for none, written */
+});
+
 /** Register the box.controllers module and the default controller actions.
  *
  * Both box.controllers.camera and box.controllers.first_person bind Forward/Back/Left/Right to
  * WASD, Up/Down to E/Q, Fast to either Shift, Look to MouseRight, TurnLeft/Right/Up/Down to the
  * arrows, Capture to MouseLeft and Release to Escape.
  *
- * The first person scope adds Jump (Space), Crouch (CtrlLeft), Fly (F) and Use (E), and Automatic
- * and Boost without a key. The actions of a scope stay disabled while no controller uses them, so
- * they only bind in worlds that do.
+ * The first person scope adds Jump (Space), Crouch (CtrlLeft), Fly (F) and Use (E), and Automatic,
+ * Boost, Grab and Throw without a key. The actions of a scope stay disabled while no controller
+ * uses them, so they only bind in worlds that do.
  *
  * @param world The world
  */

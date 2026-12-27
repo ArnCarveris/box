@@ -34,6 +34,8 @@ typedef enum box_controller_action_id_t {
     BoxControllerUse,        /**< Take a DriveSeat or get out of it when pressed */
     BoxControllerAutomatic,  /**< Switch the Gearbox of a DriveSeat to automatic or back */
     BoxControllerBoost,      /**< Boost from a DriveSeat while held */
+    BoxControllerGrab,       /**< Pick up a body or put it down with a Grabber when pressed */
+    BoxControllerThrow,      /**< Charge a throw with a Grabber while held */
     BoxControllerActionCount /**< Number of controller actions */
 } box_controller_action_id_t;
 
@@ -618,6 +620,36 @@ void box_first_person_body(
     const FirstPersonController *fp,
     float height,
     box_controller_body_t *body);
+
+/** Construct Grabber values with the documented defaults.
+ *
+ * @param ptr The values
+ * @param count Number of values
+ * @param ti Type info of Grabber
+ */
+void box_grabber_ctor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti);
+
+/** Pick up, carry and throw a body with the Grabber of a controller, or put it down in a seat.
+ *
+ * @param stage The stage of the iterator
+ * @param e The controlled entity
+ * @param fp The controller
+ * @param in The input of the frame
+ * @param eye The position of its eye
+ * @param r The rotation of its view
+ * @param dt Seconds the frame took
+ */
+void box_grab_update(
+    ecs_world_t *stage,
+    ecs_entity_t e,
+    const FirstPersonController *fp,
+    const box_controller_input_t *in,
+    const Position *eye,
+    const Rotation *r,
+    float dt);
 
 /** Construct DriveSeat values with the documented defaults.
  *

@@ -13,6 +13,8 @@
 typedef struct PhysicsState {
     b3WorldId world; /**< The Box3D world, null until the first body */
     vec3 gravity;    /**< Gravity the Box3D world has */
+    bool missing;    /**< The ground of a Terrain was not there yet in this frame */
+    bool waiting;    /**< The last step waited for the ground of a Terrain */
 } PhysicsState;
 
 extern ECS_COMPONENT_DECLARE(PhysicsState);
@@ -21,6 +23,8 @@ extern ECS_COMPONENT_DECLARE(PhysicsState);
 typedef struct PhysicsBody {
     b3BodyId id;           /**< The body, null when it has no shapes or is not built */
     ecs_vec_t meshes;      /**< b3MeshData*, the triangles its shapes refer to */
+    b3HeightFieldData *field; /**< Ground of a Terrain its shape refers to, NULL for none */
+    uint64_t version;      /**< box_physics_terrain_version of the ground */
     bool stale;            /**< Build the body again before the next step */
     bool awake;            /**< The body was awake after the last step */
     bool moved;            /**< Its entity was moved since the last step */
@@ -43,8 +47,8 @@ typedef struct PhysicsBody {
 
 extern ECS_COMPONENT_DECLARE(PhysicsBody);
 
-/** Destroy the body and free its triangles, which must outlive its shapes. The anchor of a wheel
- * is kept.
+/** Destroy the body and free its triangles and ground, which must outlive its shapes. The anchor of
+ * a wheel is kept.
  *
  * @param body The body
  */
@@ -92,6 +96,57 @@ void box_physics_shapes_add(
     const ecs_world_t *world,
     ecs_entity_t e,
     const RigidBody *rb,
+    PhysicsBody *body);
+
+/** Query tiles along an edge of the extent of a Terrain whose ground collides at the most */
+#define BOX_PHYSICS_TERRAIN_TILES (62)
+
+/** Get whether a body is the ground of a Terrain.
+ *
+ * shortcut: the ground of the whole extent is one height field, so a Terrain without an extent has
+ * none; keep one per query tile around the bodies when an endless terrain has to collide.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param rb Its RigidBody
+ * @return Whether it is
+ */
+bool box_physics_terrain_is(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    const RigidBody *rb);
+
+/** Ask for the heights and materials of a whole terrain, every frame so that they are kept.
+ *
+ * @param world The world
+ * @param e The terrain, box_physics_terrain_is
+ * @return A number that changes with them, 0 while some are not known or change
+ */
+uint64_t box_physics_terrain_version(
+    ecs_world_t *world,
+    ecs_entity_t e);
+
+/** Get the corner of a terrain where the body of its ground is, the lowest x and z.
+ *
+ * @param world The world
+ * @param e The terrain, with a version
+ * @return The corner in the world
+ */
+b3Pos box_physics_terrain_corner(
+    const ecs_world_t *world,
+    ecs_entity_t e);
+
+/** Add the ground of a terrain to its body.
+ *
+ * @param world The world
+ * @param e The terrain, with a version
+ * @param def The surface where a material has no SurfaceFriction
+ * @param body The body, which keeps the ground and has no shape when a height is not known
+ */
+void box_physics_terrain_add(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    const b3ShapeDef *def,
     PhysicsBody *body);
 
 /** Find the nearest ancestor of an entity with a RigidBody.

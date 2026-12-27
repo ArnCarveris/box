@@ -43,6 +43,7 @@
 typedef struct box_mover_t {
     b3WorldId world;    /**< The Box3D world */
     b3BodyId own;       /**< Body of the controlled entity itself, which is ignored */
+    b3BodyId held;      /**< Body it carries with a Grabber, which is ignored */
     b3Capsule capsule;  /**< The capsule relative to the feet */
     bool upright;       /**< Surfaces too steep to stand on block like walls */
     b3CollisionPlane planes[BOX_MOVER_PLANES]; /**< What the capsule touches, for the solver */
@@ -71,17 +72,21 @@ static void box_mover_init(
     box_mover_t *m)
 {
     const PhysicsBody *own = ecs_get(world, body->entity, PhysicsBody);
+    const Grabber *grabber = ecs_get(world, body->entity, Grabber);
+    const PhysicsBody *held = grabber && grabber->held && ecs_is_alive(world, grabber->held) ?
+        ecs_get(world, grabber->held, PhysicsBody) : NULL;
     float low = body->step + body->radius;
     float high = fmaxf(body->height - body->radius, low);
     *m = (box_mover_t){
         .world = ecs_singleton_get(world, PhysicsState)->world,
         .own = own ? own->id : b3_nullBodyId,
+        .held = held ? held->id : b3_nullBodyId,
         .capsule = { { 0, low, 0 }, { 0, high, 0 }, body->radius },
         .upright = body->upright
     };
 }
 
-/** Accept the shapes that are not of the controlled entity itself.
+/** Accept the shapes that are not of the controlled entity itself or carried by it.
  *
  * @param shape The shape
  * @param ctx The move
@@ -92,8 +97,9 @@ static bool box_mover_filter(
     void *ctx)
 {
     const box_mover_t *m = ctx;
+    b3BodyId body = b3Shape_GetBody(shape);
 
-    return !B3_ID_EQUALS(b3Shape_GetBody(shape), m->own);
+    return !B3_ID_EQUALS(body, m->own) && !B3_ID_EQUALS(body, m->held);
 }
 
 /** Keep the planes of a shape the capsule touches. One that is too steep to stand on, or is above
@@ -269,6 +275,10 @@ bool box_controller_mover_move(
     float dt,
     box_controller_hit_t *hit)
 {
+    if (ecs_singleton_get(world, PhysicsState)->waiting) {
+        glm_vec3_zero(velocity);
+    }
+
     b3Pos start = { feet->x, feet->y, feet->z };
     b3Vec3 v = { velocity[0], velocity[1], velocity[2] };
     b3Vec3 motion = b3MulSV(dt, v), moved = b3Vec3_zero;
@@ -361,6 +371,7 @@ bool box_controller_mover_ground_below(
     box_mover_init(world, body, &m);
     b3Pos from = { feet->x, feet->y + (double)m.capsule.center1.y, feet->z };
 
-    return b3World_CastRayClosest(m.world, from, (b3Vec3){ 0, -BOX_MOVER_DEPTH, 0 },
-        b3DefaultQueryFilter()).hit;
+    return ecs_singleton_get(world, PhysicsState)->waiting ||
+        b3World_CastRayClosest(m.world, from, (b3Vec3){ 0, -BOX_MOVER_DEPTH, 0 },
+            b3DefaultQueryFilter()).hit;
 }

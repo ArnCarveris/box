@@ -54,7 +54,11 @@ const box_controller_action_t box_controller_actions[BoxControllerActionCount] =
     [BoxControllerAutomatic] = { "Automatic",
         { NULL, "Shift automatically or by hand in a seat" }, KeyNone, KeyNone },
     [BoxControllerBoost] = { "Boost",
-        { NULL, "Boost in a seat while held" }, KeyNone, KeyNone }
+        { NULL, "Boost in a seat while held" }, KeyNone, KeyNone },
+    [BoxControllerGrab] = { "Grab",
+        { NULL, "Pick up a body or put it down" }, KeyNone, KeyNone },
+    [BoxControllerThrow] = { "Throw",
+        { NULL, "Charge while held, then throw the body" }, KeyNone, KeyNone }
 };
 
 /** The component of a kind of controller and where it holds the scope of its actions */
@@ -396,6 +400,8 @@ void BoxControllersImport(
     ECS_META_COMPONENT(world, DriveSeat);
     ecs_set_hooks(world, DriveSeat, { .ctor = box_drive_seat_ctor });
     ecs_add_pair(world, ecs_id(DriveSeat), EcsWith, ecs_id(DriveControls));
+    ECS_META_COMPONENT(world, Grabber);
+    ecs_set_hooks(world, Grabber, { .ctor = box_grabber_ctor });
     ECS_COMPONENT_DEFINE(world, ControllerActionMap);
     ecs_set_hooks(world, ControllerActionMap, {
         .ctor = flecs_default_ctor,
