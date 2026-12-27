@@ -50,7 +50,11 @@ const box_controller_action_t box_controller_actions[BoxControllerActionCount] =
     [BoxControllerFly] = { "Fly",
         { NULL, "Toggle free flight" }, KeyF, KeyNone },
     [BoxControllerUse] = { "Use",
-        { NULL, "Take a seat near it, or get out" }, KeyE, KeyNone }
+        { NULL, "Take a seat near it, or get out" }, KeyE, KeyNone },
+    [BoxControllerAutomatic] = { "Automatic",
+        { NULL, "Shift automatically or by hand in a seat" }, KeyNone, KeyNone },
+    [BoxControllerBoost] = { "Boost",
+        { NULL, "Boost in a seat while held" }, KeyNone, KeyNone }
 };
 
 /** The component of a kind of controller and where it holds the scope of its actions */

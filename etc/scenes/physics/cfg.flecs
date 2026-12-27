@@ -26,6 +26,8 @@ walk_keys {
   Use { Action: {description: "Get in or out of the car"}; Binding: {key: F} }
   Up { Action: {description: "Shift up"}; Binding: {key: Up} }
   Down { Action: {description: "Shift down"}; Binding: {key: Down} }
+  Automatic { Action: {description: "Shift automatically or by hand"}; Binding: {key: M} }
+  Boost { Action: {description: "Nitro while held"}; Binding: {key: N} }
   TurnLeft { Action: {description: "Turn left while held"}; Binding: {key: Left} }
   TurnRight { Action: {description: "Turn right while held"}; Binding: {key: Right} }
 }

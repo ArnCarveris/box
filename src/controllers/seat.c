@@ -175,12 +175,19 @@ static void box_seat_control(
         DriveControls last = *controls;
         float turn = (float)(held[BoxControllerLeft] - held[BoxControllerRight]);
         float step = BOX_SEAT_TURN_RATE * dt;
-        bool geared = ecs_has(world, e, Gearbox);
+        Gearbox *gearbox = ecs_get_mut(world, e, Gearbox);
+        bool geared = gearbox != NULL;
         bool rolls = geared || held[BoxControllerForward] != held[BoxControllerBack];
         controls->move = (float)(held[BoxControllerForward] - held[BoxControllerBack]);
         controls->turn += glm_clamp(turn - controls->turn, -step, step);
         controls->brake = held[BoxControllerJump] ? 1.0f : (rolls ? 0 : BOX_SEAT_BRAKE_IDLE);
-        if (geared && !in->pressed[BoxControllerUse]) {
+        controls->boost = held[BoxControllerBoost];
+        if (geared && in->pressed[BoxControllerAutomatic]) {
+            gearbox->automatic = !gearbox->automatic;
+            ecs_modified(stage, e, Gearbox);
+        }
+
+        if (geared && !gearbox->automatic && !in->pressed[BoxControllerUse]) {
             controls->gear += in->pressed[BoxControllerUp] - in->pressed[BoxControllerDown];
         }
 

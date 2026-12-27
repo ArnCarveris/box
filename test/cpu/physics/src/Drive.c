@@ -639,3 +639,120 @@ void Drive_handbrake_swings_the_back(void) {
     float all = drive_handbrake_turn(1500), back = drive_handbrake_turn(0);
     test_assert(back > all + 0.3f);
 }
+
+void Drive_automatic_shifts(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    drive_car_t car = drive_car(world);
+    drive_gears(world, &car);
+    ecs_get_mut(world, car.body, Gearbox)->automatic = true;
+    const DriveStatus *status = ecs_get(world, car.body, DriveStatus);
+
+    drive_frames(world, 60);
+    test_int(status->gear, 0);
+    ecs_set(world, car.body, DriveControls, { .move = 1 });
+    int32_t last = 0;
+    for (int32_t i = 0; i < 900; i ++) {
+        drive_frames(world, 1);
+        int32_t gear = ecs_get(world, car.body, DriveControls)->gear;
+        test_assert(gear == last || gear == last + 1);
+        last = gear;
+    }
+
+    test_int(last, 3);
+    test_assert(ecs_get(world, car.body, DriveStatus)->speed > 10);
+
+    ecs_get_mut(world, car.body, DriveControls)->move = -1;
+    for (int32_t i = 0; i < 600 && last > 0; i ++) {
+        drive_frames(world, 1);
+        last = ecs_get(world, car.body, DriveControls)->gear;
+        test_assert(last > 0 || ecs_get(world, car.body, DriveStatus)->speed < 0.6f);
+    }
+
+    test_int(last, -1);
+    drive_frames(world, 120);
+    test_assert(ecs_get(world, car.body, DriveStatus)->speed < -2);
+    test_assert(ecs_get(world, car.body, DriveStatus)->rpm > 1500);
+
+    ecs_get_mut(world, car.body, DriveControls)->move = 1;
+    drive_frames(world, 240);
+    test_assert(ecs_get(world, car.body, DriveControls)->gear > 0);
+    test_assert(ecs_get(world, car.body, DriveStatus)->speed > 2);
+
+    ecs_fini(world);
+}
+
+void Drive_automatic_ignores_wheelspin(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    drive_car_t car = drive_car(world);
+    drive_gears(world, &car);
+    ecs_get_mut(world, car.body, Gearbox)->automatic = true;
+    for (int32_t i = 0; i < 4; i ++) {
+        ecs_get_mut(world, car.wheel[i], RigidBody)->friction = 0.01f;
+        ecs_get_mut(world, car.wheel[i], Wheel)->torque = 1000;
+    }
+
+    drive_frames(world, 60);
+    ecs_set(world, car.body, DriveControls, { .move = 1 });
+    drive_frames(world, 90);
+    test_assert(ecs_get(world, car.body, DriveStatus)->slip > 3);
+    test_assert(ecs_get(world, car.body, DriveStatus)->rpm > 5000);
+    test_int(ecs_get(world, car.body, DriveControls)->gear, 1);
+
+    ecs_fini(world);
+}
+
+void Drive_boost_pushes(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    drive_car_t car = drive_car(world);
+    ecs_set(world, car.body, Booster, { .force = 8000 });
+    ecs_set(world, car.body, Rotation, { 0, GLM_PI_2f, 0 });
+
+    drive_frames(world, 180);
+    test_assert(fabsf(ecs_get(world, car.body, DriveStatus)->speed) < 0.05f);
+    ecs_set(world, car.body, DriveControls, { .boost = 1 });
+    drive_frames(world, 60);
+    test_assert(ecs_get(world, car.body, RigidBody)->velocity[0] > 3);
+    float speed = ecs_get(world, car.body, DriveStatus)->speed;
+    ecs_set(world, car.body, DriveControls, { 0 });
+    drive_frames(world, 60);
+    test_assert(ecs_get(world, car.body, DriveStatus)->speed < speed + 0.1f);
+
+    ecs_fini(world);
+}
+
+void Drive_keys_switch_and_boost(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    drive_car_t car = drive_car(world);
+    drive_gears(world, &car);
+    ecs_entity_t walker = drive_walker(world, 2, 0);
+    ecs_entity_t scope = ecs_lookup(world, "box.controllers.first_person");
+    ecs_set(world, ecs_lookup_child(world, scope, "Automatic"), Binding, { .key = KeyM });
+    ecs_set(world, ecs_lookup_child(world, scope, "Boost"), Binding, { .key = KeyN });
+
+    drive_frames(world, 30);
+    drive_press(world, KeyM);
+    test_bool(ecs_get(world, car.body, Gearbox)->automatic, false);
+    drive_press(world, KeyE);
+    test_uint(ecs_get(world, walker, FirstPersonController)->seat, car.body);
+    drive_press(world, KeyM);
+    test_bool(ecs_get(world, car.body, Gearbox)->automatic, true);
+    drive_press(world, KeyQ);
+    test_int(ecs_get(world, car.body, DriveControls)->gear, 0);
+    drive_press(world, KeyM);
+    test_bool(ecs_get(world, car.body, Gearbox)->automatic, false);
+    drive_press(world, KeyQ);
+    test_int(ecs_get(world, car.body, DriveControls)->gear, -1);
+
+    box_input_key(world, KeyN, true);
+    drive_frames(world, 2);
+    test_flt(ecs_get(world, car.body, DriveControls)->boost, 1);
+    box_input_key(world, KeyN, false);
+    drive_frames(world, 2);
+    test_flt(ecs_get(world, car.body, DriveControls)->boost, 0);
+
+    ecs_fini(world);
+}

@@ -60,7 +60,14 @@ ECS_STRUCT(DriveControls, {
     float move;  /**< Drive, from -1 full backward to 1 full forward */
     float turn;  /**< Steering, from -1 full right to 1 full left */
     float brake; /**< Brake, from 0 to 1 */
-    int32_t gear; /**< Gear of a Gearbox: -1 for reverse, 0 for neutral, 1 for the first */
+    int32_t gear; /**< Gear of a Gearbox: -1 for reverse, 0 for neutral, 1 for the first. An
+                   *   automatic one writes it */
+    float boost; /**< Share of the force of a Booster, from 0 to 1 */
+});
+
+/** Pushes a dynamic body forward while the boost of its DriveControls, which it implies, is set */
+ECS_STRUCT(Booster, {
+    float force; /**< Force of the full boost on its center of mass */
 });
 
 /** What a body with DriveControls does, written by the step. Setting it has no effect. */
@@ -77,6 +84,9 @@ ECS_STRUCT(DriveStatus, {
  * gear multiplies the torque by its ratio and divides the spin by it. With a Gearbox a move
  * backward brakes, as reverse is a gear. The clutch works by itself, and without a move the engine
  * slows the wheels down.
+ *
+ * An automatic one shifts by itself, by the speed of the body. A move backward brakes and
+ * then drives in reverse, where a move forward brakes.
  */
 ECS_STRUCT(Gearbox, {
     float ratios[6]; /**< Ratios of the gears from the first, up to the first that is 0 */
@@ -85,6 +95,7 @@ ECS_STRUCT(Gearbox, {
     float redline;   /**< Highest rpm of the engine, 6500 by default */
     float shift;     /**< Seconds without drive while it shifts, 0.25 by default */
     float drag;      /**< Share of the torque the engine slows down with, 0.15 by default */
+    bool automatic;  /**< Whether it chooses the gear itself */
 });
 
 /** Joins a dynamic RigidBody to the one above it as a wheel, where it is when it is first

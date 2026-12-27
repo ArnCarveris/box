@@ -30,6 +30,7 @@ Defaults come from the component constructor, so `CameraController: {speed: 12}`
 | `Crouch` | - | CtrlLeft |
 | `Fly` | - | F (toggles `flying`) |
 | `Use` | - | E (gets in or out of a `DriveSeat`) |
+| `Automatic` / `Boost` | - | no key (switch a `Gearbox` between automatic and manual, fire a `Booster` from a `DriveSeat`) |
 
 Scopes: `box.controllers.camera`, `box.controllers.first_person`. The actions of a scope are
 disabled (do not bind, are not listed) while no controller uses that scope.
