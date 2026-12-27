@@ -1,0 +1,123 @@
+// A pedal bike. Balance keeps it upright, standing or riding, and leans it into curves; the pedals
+// drive its back wheel. Its front is +Z.
+
+include car
+
+using box.transform
+using box.geometry
+using box.material
+using box.physics
+using box.controllers
+using box.types
+using box.audio
+using flecs.script.math
+
+// A wheel that is open between its rim and hub. The unseen disk is what touches the ground
+prefab BikeWheel {
+  RigidBody: {density: 60, friction: 1.5}
+
+  tire : Trim {
+    Rotation: {0, 0, 1.5708}
+    Torus: {segments: 40, rings: 8, smooth: true, radius: 0.32, tube: 0.025}
+  }
+
+  for i in 0..4 {
+    "spoke_{i}" {
+      Rotation: {i * 0.7854, 0, 0}
+      Box: {0.01, 0.62, 0.01}
+      Rgb: {190, 195, 200}
+      PbrMaterial: {roughness: 0.3}
+    }
+  }
+}
+
+template Bike {
+  prop color: rgb = {40, 130, 90}
+
+  RigidBody: {density: 2500, friction: 0.4}
+  Balance: {lean: 0.7, rate: 5, height: 0.55}
+  DriveControls: {brake: 1}
+  DriveSeat: {place: {0, 1.1, -0.1}, exit: {0.9, -0.55, 0}}
+
+  const controls = this[DriveControls]
+  const status = this[DriveStatus]
+
+  top_tube : Paint {
+    Rgb: {color.r, color.g, color.b}
+    Position: {0, 0.24, 0.05}
+    Rotation: {-0.05, 0, 0}
+    Box: {0.04, 0.04, 0.6}
+  }
+  down_tube : Paint {
+    Rgb: {color.r, color.g, color.b}
+    Position: {0, 0, 0.16}
+    Rotation: {-0.75, 0, 0}
+    Box: {0.045, 0.045, 0.62}
+  }
+  seat_tube : Paint {
+    Rgb: {color.r, color.g, color.b}
+    Position: {0, 0.08, -0.17}
+    Rotation: {-0.25, 0, 0}
+    Box: {0.04, 0.6, 0.04}
+  }
+  stay : Paint {
+    Rgb: {color.r, color.g, color.b}
+    Position: {0, -0.2, -0.3}
+    Box: {0.09, 0.03, 0.44}
+  }
+  saddle : Trim { Position: {0, 0.42, -0.27}; Box: {0.16, 0.06, 0.28} }
+
+  // Turns with the front wheel
+  fork {
+    Position: {0, 0.1, 0.42}
+    Rotation: {0, controls.turn * 0.22, 0}
+    RigidBody: {kind: None}
+
+    for side in 0..2 {
+      "blade_{side}" : Paint {
+        Rgb: {color.r, color.g, color.b}
+        Position: {0.05 - 0.1 * side, -0.1, 0.06}
+        Rotation: {-0.25, 0, 0}
+        Box: {0.025, 0.55, 0.03}
+      }
+      "grip_{side}" : Trim { Position: {0.25 - 0.5 * side, 0.4, -0.06}; Box: {0.13, 0.035, 0.035} }
+    }
+    stem : Trim { Position: {0, 0.28, -0.04}; Rotation: {-0.25, 0, 0}; Box: {0.035, 0.3, 0.035} }
+    bar : Trim { Position: {0, 0.4, -0.06}; Box: {0.4, 0.025, 0.025} }
+  }
+
+  // Turn while the driver pedals
+  cranks {
+    Position: {0, -0.22, -0.08}
+    RigidBody: {kind: None}
+    box.movement.AngularVelocity: {controls.move != 0 ? status.speed * 1.3 : 0, 0, 0}
+
+    disk : Trim {
+      Rotation: {0, 0, 1.5708}
+      Cylinder: {segments: 24, smooth: true, length: 0.02, radius: 0.09}
+    }
+    for side in 0..2 {
+      const s = 1 - 2 * side
+      "crank_{side}" : Trim { Position: {s * 0.07, s * 0.08, 0}; Box: {0.02, 0.18, 0.025} }
+      "pedal_{side}" : Trim { Position: {s * 0.12, s * 0.17, 0}; Box: {0.09, 0.02, 0.07} }
+    }
+  }
+
+  front_wheel : BikeWheel {
+    Position: {0, -0.2, 0.55}
+    Wheel: {steer: 0.22, brake: 40, suspension: 12, damping: 1, travel: 0.04}
+  }
+
+  back_wheel : BikeWheel {
+    Position: {0, -0.2, -0.5}
+    Wheel: {spin: 32, torque: 110, brake: 60, suspension: 12, damping: 1, travel: 0.04}
+  }
+
+  tires : CarSound {
+    Position: {0, -0.5, 0}
+    Source: {
+      sound: RoadNoise, loop: true, playing: abs(status.speed) > 0.5,
+      volume: 0.25 * min(abs(status.speed) / 10, 1), pitch: 1.3
+    }
+  }
+}

@@ -40,7 +40,7 @@ sun {
 }
 
 // The default keys, but with Use on F instead of Fly, and the up and down arrows shift the gears of
-// the car instead of turning the view
+// the cars or climb and descend instead of turning the view
 walk_keys {
   Forward { Action: {description: "Walk forward or throttle"}; Binding: {key: W} }
   Back { Action: {description: "Walk back or brake"}; Binding: {key: S} }
@@ -54,21 +54,22 @@ walk_keys {
   Release { Action: {description: "Let go of the mouse"}; Binding: {key: Escape} }
   Jump { Action: {description: "Jump or pull the handbrake"}; Binding: {key: Space} }
   Crouch { Action: {description: "Crouch while held"}; Binding: {key: CtrlLeft} }
-  Use { Action: {description: "Get in or out of the car"}; Binding: {key: F} }
-  Up { Action: {description: "Shift up"}; Binding: {key: Up} }
-  Down { Action: {description: "Shift down"}; Binding: {key: Down} }
+  Use { Action: {description: "Get in or out"}; Binding: {key: F} }
+  Up { Action: {description: "Shift up or climb"}; Binding: {key: Up} }
+  Down { Action: {description: "Shift down or descend"}; Binding: {key: Down} }
   Automatic { Action: {description: "Shift automatically or by hand"}; Binding: {key: M} }
   Boost { Action: {description: "Nitro while held"}; Binding: {key: N} }
   TurnLeft { Action: {description: "Turn left while held"}; Binding: {key: Left} }
   TurnRight { Action: {description: "Turn right while held"}; Binding: {key: Right} }
 }
 
+// Past the end of the terrain the ground of the controller holds the player at the surface of the sea
 player {
   Position: {0, 10.7, 53}
   Camera: {fov: 70, near_: 0.1, far_: 3000}
   WorldFocus
   FirstPersonController: {
-    run_speed: 8, physics: true, ground: -100, turn: {capture: true}, actions: walk_keys
+    run_speed: 8, physics: true, ground: -1.1, turn: {capture: true}, actions: walk_keys
   }
   Grabber: {}
 }

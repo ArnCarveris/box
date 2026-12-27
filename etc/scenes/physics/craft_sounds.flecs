@@ -1,0 +1,24 @@
+// The sounds of the helicopter and the airplane, made by the synth. Like those of the engine of the
+// car, the loops hold whole cycles.
+
+using box.audio
+using box.audio.synth
+
+// Blades that pass 10 times a second
+prefab RotorChop {
+  Sound: {seed: 11}
+  Envelope: {sustain: 1, hold: 2}
+  Filter: {kind: LowPass, cutoff: 420, resonance: 0.15}
+  chop { Oscillator: {wave: Saw, frequency: 10, level: 0.7} }
+  thump { Oscillator: {wave: Square, frequency: 20, level: 0.25} }
+  turbine { Oscillator: {wave: Triangle, frequency: 240, level: 0.12} }
+}
+
+prefab PropellerDrone {
+  Sound: {seed: 12}
+  Envelope: {sustain: 1, hold: 2}
+  Filter: {kind: LowPass, cutoff: 700, resonance: 0.15}
+  blades { Oscillator: {wave: Saw, frequency: 48, level: 0.5} }
+  engine { Oscillator: {wave: Square, frequency: 24, level: 0.2} }
+  body { Oscillator: {wave: Triangle, frequency: 96, level: 0.35} }
+}

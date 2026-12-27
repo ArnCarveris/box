@@ -241,6 +241,18 @@ static float box_physics_delta(
     return fminf(box_game_delta(world), BOX_PHYSICS_DELTA_MAX);
 }
 
+float box_physics_push_delta(
+    const ecs_world_t *world)
+{
+    return ecs_singleton_get(world, PhysicsState)->missing ? 0 : box_physics_delta(world);
+}
+
+float box_physics_gravity(
+    const ecs_world_t *world)
+{
+    return -ecs_singleton_get(world, PhysicsWorld)->gravity[1];
+}
+
 /** Build the body of an entity again from its RigidBody, pose and shapes.
  *
  * @param world The world
@@ -432,7 +444,7 @@ static void BoxPhysicsBoost(
     const Booster *booster = ecs_field(it, Booster, 0);
     const DriveControls *controls = ecs_field(it, DriveControls, 1);
     const PhysicsBody *body = ecs_field(it, PhysicsBody, 2);
-    float dt = box_physics_delta(it->world);
+    float dt = box_physics_push_delta(it->world);
     for (int32_t i = 0; i < it->count; i ++) {
         float push = glm_clamp(controls[i].boost, 0, 1) * booster[i].force * dt;
         if (push != 0 && b3Body_IsValid(body[i].id)) {
@@ -629,6 +641,37 @@ static void BoxPhysicsChanged(
     }
 }
 
+/** Create a system that pushes the bodies with a component, before the step.
+ *
+ * @param world The world
+ * @param name Name of the system
+ * @param id The component, its first field, before PhysicsBody
+ * @param controls Whether DriveControls is a third field
+ * @param callback The system
+ */
+static void box_physics_push_system(
+    ecs_world_t *world,
+    const char *name,
+    ecs_id_t id,
+    bool controls,
+    ecs_iter_action_t callback)
+{
+    ecs_system_desc_t desc = {
+        .entity = ecs_entity(world, { .name = name }),
+        .phase = EcsPreStore,
+        .query.terms = {
+            { .id = id, .inout = id == ecs_id(Rotor) ? EcsInOut : EcsIn },
+            { .id = ecs_id(PhysicsBody), .inout = EcsIn }
+        },
+        .callback = callback
+    };
+    if (controls) {
+        desc.query.terms[2] = (ecs_term_t){ .id = ecs_id(DriveControls), .inout = EcsIn };
+    }
+
+    ecs_system_init(world, &desc);
+}
+
 void BoxPhysicsImport(
     ecs_world_t *world)
 {
@@ -646,6 +689,11 @@ void BoxPhysicsImport(
     ECS_META_COMPONENT(world, DriveControls);
     ECS_META_COMPONENT(world, DriveStatus);
     ECS_META_COMPONENT(world, Booster);
+    ECS_META_COMPONENT(world, Thruster);
+    ECS_META_COMPONENT(world, Buoyancy);
+    ECS_META_COMPONENT(world, Rotor);
+    ECS_META_COMPONENT(world, Wing);
+    ECS_META_COMPONENT(world, Balance);
     ECS_META_COMPONENT(world, Gearbox);
     ecs_set_hooks(world, Gearbox, { .ctor = box_gearbox_ctor });
     ECS_META_COMPONENT(world, Wheel);
@@ -676,6 +724,9 @@ void BoxPhysicsImport(
     ecs_add_pair(world, ecs_id(DriveControls), EcsWith, ecs_id(DriveStatus));
     ecs_add_pair(world, ecs_id(Booster), EcsWith, ecs_id(DriveControls));
     ecs_add_pair(world, ecs_id(Gearbox), EcsWith, ecs_id(DriveControls));
+    ecs_add_pair(world, ecs_id(Thruster), EcsWith, ecs_id(DriveControls));
+    ecs_add_pair(world, ecs_id(Rotor), EcsWith, ecs_id(DriveControls));
+    ecs_add_pair(world, ecs_id(Wing), EcsWith, ecs_id(DriveControls));
     b3SetLogFcn(box_physics_log);
 
     ecs_system(world, {
@@ -710,6 +761,12 @@ void BoxPhysicsImport(
         },
         .callback = BoxPhysicsBoost
     });
+
+    box_physics_push_system(world, "PhysicsThrust", ecs_id(Thruster), true, BoxPhysicsThrust);
+    box_physics_push_system(world, "PhysicsFloat", ecs_id(Buoyancy), false, BoxPhysicsFloat);
+    box_physics_push_system(world, "PhysicsHover", ecs_id(Rotor), true, BoxPhysicsHover);
+    box_physics_push_system(world, "PhysicsGlide", ecs_id(Wing), true, BoxPhysicsGlide);
+    box_physics_push_system(world, "PhysicsBalance", ecs_id(Balance), false, BoxPhysicsBalance);
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "PhysicsKeep" }),

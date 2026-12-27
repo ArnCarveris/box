@@ -172,6 +172,70 @@ void box_physics_wheel_update(
     const Wheel *wheel,
     PhysicsBody *body);
 
+/** Get the seconds that what pushes the bodies does so for in this frame.
+ *
+ * @param world The world
+ * @return The seconds, 0 while the step does not run, paused or without the ground of a Terrain
+ */
+float box_physics_push_delta(
+    const ecs_world_t *world);
+
+/** Get the acceleration of gravity.
+ *
+ * @param world The world
+ * @return Units per second squared down
+ */
+float box_physics_gravity(
+    const ecs_world_t *world);
+
+/** Turn a body until its up axis is along a direction.
+ *
+ * @param id The body
+ * @param up The direction in the world
+ * @param yaw Radians per second about the Y axis of the world it turns at meanwhile
+ * @param amount Share of its angular velocity to replace, from 0 to 1
+ */
+void box_physics_align(
+    b3BodyId id,
+    b3Vec3 up,
+    float yaw,
+    float amount);
+
+/** Push the bodies with a Thruster.
+ *
+ * @param it Iterator over Thruster, PhysicsBody and DriveControls
+ */
+void BoxPhysicsThrust(
+    ecs_iter_t *it);
+
+/** Lift the bodies with Buoyancy out of the water and slow them down in it.
+ *
+ * @param it Iterator over Buoyancy and PhysicsBody
+ */
+void BoxPhysicsFloat(
+    ecs_iter_t *it);
+
+/** Fly the bodies with a Rotor.
+ *
+ * @param it Iterator over Rotor, PhysicsBody and DriveControls
+ */
+void BoxPhysicsHover(
+    ecs_iter_t *it);
+
+/** Fly the bodies with a Wing.
+ *
+ * @param it Iterator over Wing, PhysicsBody and DriveControls
+ */
+void BoxPhysicsGlide(
+    ecs_iter_t *it);
+
+/** Keep the bodies with Balance upright.
+ *
+ * @param it Iterator over Balance and PhysicsBody
+ */
+void BoxPhysicsBalance(
+    ecs_iter_t *it);
+
 /** Most contacts of a wheel that are looked at for its slip */
 #define BOX_PHYSICS_WHEEL_CONTACTS (8)
 
