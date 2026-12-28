@@ -1,0 +1,132 @@
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.animation
+using box.curve
+using box.physics
+using box.input
+using box.interaction
+
+// A figure of one smooth skinned mesh. Its rig has the bodies and joints it falls with as a Ragdoll:
+// the parts without a RigidBody of their own belong to the one above.
+
+prefab FigureSkin { Rgb: {170, 120, 90}; PbrMaterial: {roughness: 0.75} }
+prefab FigureCloth { Rgb: {50, 70, 110}; PbrMaterial: {roughness: 1} }
+prefab FigureShirt { Rgb: {190, 70, 50}; PbrMaterial: {roughness: 1} }
+prefab FigureDark { Rgb: {24, 20, 18}; PbrMaterial: {roughness: 0.5} }
+
+prefab FigureRig {
+  hips {
+    Position: {0, 0.92, 0}
+    Rotation: {0, 0, 0}
+    RigidBody: {}
+    { (IsA, FigureCloth); Position: {0, 0, 0}; Scale: {1, 0.75, 0.72}; Sphere: {radius: 0.155}; SkinFuse: {smooth: 0.05} }
+    spine {
+      Position: {0, 0.1, 0}
+      Rotation: {0, 0, 0}
+      { (IsA, FigureShirt); Position: {0, 0.07, 0.005}; Scale: {0.98, 1.05, 0.7}; Sphere: {radius: 0.135}; SkinFuse: {smooth: 0.06} }
+      chest {
+        Position: {0, 0.18, 0}
+        Rotation: {0, 0, 0}
+        BallJoint: {swing: 0.6, twist: 0.5, friction: 8}
+        { (IsA, FigureShirt); Position: {0, 0.09, 0}; Scale: {1.05, 0.95, 0.66}; Sphere: {radius: 0.17}; SkinFuse: {smooth: 0.06} }
+        { (IsA, FigureShirt); Position: {0, 0.155, 0.01}; Rotation: {0, 0, PI / 2}; Capsule: {radius: 0.055, length: 0.25}; SkinFuse: {smooth: 0.05} }
+        head {
+          Position: {0, 0.24, 0}
+          Rotation: {0, 0, 0}
+          BallJoint: {swing: 0.7, twist: 1, friction: 3}
+          { (IsA, FigureSkin); Position: {0, 0.015, 0.005}; Capsule: {radius: 0.048, length: 0.07}; SkinFuse: {smooth: 0.035} }
+          { (IsA, FigureSkin); Position: {0, 0.165, 0}; Scale: {0.93, 1.07, 1}; Sphere: {radius: 0.118}; SkinFuse: {smooth: 0.03} }
+          { (IsA, FigureSkin); Position: {0, 0.155, -0.122}; Scale: {0.8, 1.3, 1}; Sphere: {radius: 0.02}; SkinFuse: {smooth: 0.015} }
+          { (IsA, FigureDark); Position: {0, 0.2, 0.014}; Scale: {0.97, 0.95, 1.03}; Sphere: {radius: 0.124}; SkinFuse: {smooth: 0} }
+          { (IsA, FigureDark); Position: {-0.04, 0.168, -0.106}; Sphere: {radius: 0.011, segments: 8, smooth: true} }
+          { (IsA, FigureDark); Position: {0.04, 0.168, -0.106}; Sphere: {radius: 0.011, segments: 8, smooth: true} }
+        }
+
+        arm_l {
+          Position: {-0.175, 0.17, 0}
+          Rotation: {0, 0, -0.15}
+          BallJoint: {swing: 2.2, twist: 0.8, friction: 3}
+          { (IsA, FigureSkin); Position: {0, -0.13, 0}; Capsule: {radius: 0.046, length: 0.26}; SkinFuse: {smooth: 0.04} }
+          fore {
+            Position: {0, -0.26, 0}
+            Rotation: {0, 0, 0}
+            Hinge: {lower: 0, upper: 2.4, friction: 2}
+            { (IsA, FigureSkin); Position: {0, -0.1175, 0}; Capsule: {radius: 0.038, length: 0.235}; SkinFuse: {smooth: 0.03} }
+            { (IsA, FigureSkin); Position: {0, -0.29, 0}; Scale: {0.55, 1.15, 1}; Sphere: {radius: 0.045}; SkinFuse: {smooth: 0.02} }
+          }
+        }
+
+        arm_r {
+          Position: {0.175, 0.17, 0}
+          Rotation: {0, 0, 0.15}
+          BallJoint: {swing: 2.2, twist: 0.8, friction: 3}
+          { (IsA, FigureSkin); Position: {0, -0.13, 0}; Capsule: {radius: 0.046, length: 0.26}; SkinFuse: {smooth: 0.04} }
+          fore {
+            Position: {0, -0.26, 0}
+            Rotation: {0, 0, 0}
+            Hinge: {lower: 0, upper: 2.4, friction: 2}
+            { (IsA, FigureSkin); Position: {0, -0.1175, 0}; Capsule: {radius: 0.038, length: 0.235}; SkinFuse: {smooth: 0.03} }
+            { (IsA, FigureSkin); Position: {0, -0.29, 0}; Scale: {0.55, 1.15, 1}; Sphere: {radius: 0.045}; SkinFuse: {smooth: 0.02} }
+          }
+        }
+      }
+    }
+
+      leg_l {
+        Position: {-0.085, -0.045, 0}
+        Rotation: {0, 0, 0}
+        BallJoint: {swing: 1.4, twist: 0.4, friction: 5}
+        { (IsA, FigureCloth); Position: {0, -0.2, 0}; Capsule: {radius: 0.068, length: 0.4}; SkinFuse: {smooth: 0.03} }
+        shin {
+          Position: {0, -0.4, 0}
+          Rotation: {0, 0, 0}
+          Hinge: {lower: -2.3, upper: 0, friction: 4}
+          { (IsA, FigureCloth); Position: {0, -0.1975, 0.005}; Capsule: {radius: 0.05, length: 0.395}; SkinFuse: {smooth: 0.03} }
+          { (IsA, FigureDark); Position: {0, -0.44, -0.055}; RoundedBox: {0.09, 0.06, 0.23, 0.028}; SkinFuse: {smooth: 0.02} }
+        }
+      }
+
+      leg_r {
+        Position: {0.085, -0.045, 0}
+        Rotation: {0, 0, 0}
+        BallJoint: {swing: 1.4, twist: 0.4, friction: 5}
+        { (IsA, FigureCloth); Position: {0, -0.2, 0}; Capsule: {radius: 0.068, length: 0.4}; SkinFuse: {smooth: 0.03} }
+        shin {
+          Position: {0, -0.4, 0}
+          Rotation: {0, 0, 0}
+          Hinge: {lower: -2.3, upper: 0, friction: 4}
+          { (IsA, FigureCloth); Position: {0, -0.1975, 0.005}; Capsule: {radius: 0.05, length: 0.395}; SkinFuse: {smooth: 0.03} }
+          { (IsA, FigureDark); Position: {0, -0.44, -0.055}; RoundedBox: {0.09, 0.06, 0.23, 0.028}; SkinFuse: {smooth: 0.02} }
+        }
+      }
+  }
+}
+
+// Shifts its weight, looks around and waves with its right hand
+figure_wave {
+  Clip: {duration: 4}
+  sway { Track: {component: Position, member: "x", target: "hips", curve: {kind: CurveCatmullRom, keys: [{0, 0}, {1, 0.02}, {3, -0.02}, {4, 0}]}} }
+  breath { Track: {component: Rotation, member: "x", target: "hips.spine", curve: {kind: CurveCatmullRom, keys: [{0, 0}, {2, 0.05}, {4, 0}]}} }
+  look { Track: {component: Rotation, member: "y", target: "hips.spine.chest.head", curve: {kind: CurveCatmullRom, keys: [{0, 0}, {1, 0.35}, {3, -0.35}, {4, 0}]}} }
+  arm { Track: {component: Rotation, member: "z", target: "hips.spine.chest.arm_r", curve: {keys: [{0, 1.9}, {4, 1.9}]}} }
+  wave { Track: {component: Rotation, member: "x", target: "hips.spine.chest.arm_r.fore", curve: {kind: CurveCatmullRom, keys: [{0, 0.2}, {0.5, 1.1}, {1, 0.2}, {1.5, 1.1}, {2, 0.2}, {2.5, 1.1}, {3, 0.2}, {3.5, 1.1}, {4, 0.2}]}} }
+  elbow { Track: {component: Rotation, member: "x", target: "hips.spine.chest.arm_l.fore", curve: {kind: CurveCatmullRom, keys: [{0, 0.3}, {2, 0.45}, {4, 0.3}]}} }
+}
+
+figure_drop { Action: {description: "Drop the figure or let it get up"}; Binding: {key: R} }
+
+prefab Figure {
+  Skin: {rig: FigureRig, clips: [figure_wave], cell: 0.02}
+  Rgb: {255, 255, 255}
+  Animator: {clip: figure_wave}
+  Ragdoll: {}
+  Interaction: {
+    triggers: [{event: InteractionUse, action: figure_drop, radius: 15}],
+    states: [
+      {name: "stand", set: [{component: Ragdoll, member: "limp", value: {bool: false}}]},
+      {name: "limp", set: [{component: Ragdoll, member: "limp", value: {bool: true}}]}
+    ]
+  }
+}

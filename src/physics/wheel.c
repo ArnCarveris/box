@@ -28,7 +28,34 @@ ecs_entity_t box_physics_body_above(
     return result;
 }
 
-/** Join a wheel to the body above it at its anchor, which is where it is now when it has none.
+const PhysicsBody* box_physics_joint_above(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    PhysicsBody *body)
+{
+    ecs_entity_t root = box_physics_body_above(world, e);
+    const PhysicsBody *above = root ? ecs_get(world, root, PhysicsBody) : NULL;
+    bool built = above && b3Body_IsValid(above->id) && b3Body_IsValid(body->id);
+    b3WorldTransform pose;
+    if (built && above->moved && !body->moved && box_physics_pose(world, e, &pose)) {
+        b3Body_SetTransform(body->id, pose.p, pose.q);
+    } else if (built && body->moved && !above->moved) {
+        body->anchored = false;
+        if (b3Joint_IsValid(body->joint)) {
+            b3DestroyJoint(body->joint, true);
+        }
+    }
+
+    if (built && !body->anchored) {
+        body->anchor = b3InvMulWorldTransforms(b3Body_GetTransform(above->id),
+            b3Body_GetTransform(body->id)).p;
+        body->anchored = true;
+    }
+
+    return built ? above : NULL;
+}
+
+/** Join a wheel to the body above it at its anchor.
  *
  * The joint springs and steers along X and turns about Z of its frames: the Y and X axes of the
  * bodies.
@@ -46,12 +73,6 @@ static void box_physics_wheel_join(
 {
     b3Quat axes = { { 0.5f, 0.5f, 0.5f }, 0.5f };
     b3WheelJointDef def = b3DefaultWheelJointDef();
-    if (!body->anchored) {
-        body->anchor = b3InvMulWorldTransforms(b3Body_GetTransform(above->id),
-            b3Body_GetTransform(body->id)).p;
-        body->anchored = true;
-    }
-
     def.base.bodyIdA = above->id;
     def.base.bodyIdB = body->id;
     def.base.localFrameA = (b3Transform){ body->anchor, axes };
@@ -77,20 +98,10 @@ void box_physics_wheel_update(
     PhysicsBody *body)
 {
     ecs_entity_t root = box_physics_body_above(world, e);
-    const PhysicsBody *above = root ? ecs_get(world, root, PhysicsBody) : NULL;
+    const PhysicsBody *above = box_physics_joint_above(world, e, body);
     const DriveControls *set = root ? ecs_get(world, root, DriveControls) : NULL;
     DriveControls controls = set ? *set : (DriveControls){0};
-    b3WorldTransform pose;
-    if (above && b3Body_IsValid(above->id) && b3Body_IsValid(body->id)) {
-        if (above->moved && !body->moved && box_physics_pose(world, e, &pose)) {
-            b3Body_SetTransform(body->id, pose.p, pose.q);
-        } else if (body->moved && !above->moved) {
-            body->anchored = false;
-            if (b3Joint_IsValid(body->joint)) {
-                b3DestroyJoint(body->joint, true);
-            }
-        }
-
+    if (above) {
         if (!b3Joint_IsValid(body->joint)) {
             box_physics_wheel_join(ecs_singleton_get(world, PhysicsState)->world, wheel, body,
                 above);

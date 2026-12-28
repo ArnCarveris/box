@@ -14,6 +14,9 @@
 // p[3] holds the clip it fades from (x, below 0 for none), the time of that clip it holds (y)
 // and the time zw of the clock at which the fade started. The time is a function of the clocks
 // of the frame, so a record is written when its Animator is set, not while it plays or fades.
+//
+// An instance with a SkinPose has SKIN_POSED in p[3].x and is drawn in that pose instead of its
+// clip. From p[4] on is a packed vector per bone (box_skin_pose_pack).
 #pragma once
 #include "surface.wgsl"
 
@@ -22,6 +25,12 @@ const SKIN_SURFACE: f32 = 17.0;
 
 // Seconds the high part of the clock counts in (BOX_RENDER_SKIN_CLOCK)
 const SKIN_CLOCK: f32 = 1024.0;
+
+// Clip an instance with a SkinPose fades from (BOX_RENDER_SKIN_POSED)
+const SKIN_POSED: f32 = -2.0;
+
+// Distance along an axis that a packed bone can be moved by (BOX_SKIN_POSE_REACH)
+const SKIN_POSE_REACH: f32 = 8.0;
 
 // Per vertex data of the vertex being placed and the clock of the frame, set by the _data
 // entry points (skin_vertex_data); without them a skinned mesh stays in its bind pose.
@@ -91,6 +100,36 @@ fn skin_poses(clip: f32, held: bool, time: f32) -> SkinPoses {
         u32(record.x) + u32(min(pose + 1.0, last)) * stride, at - pose);
 }
 
+// The rows of the matrix that moves a bone
+struct SkinRows {
+    r0: vec4f,
+    r1: vec4f,
+    r2: vec4f,
+};
+
+// The matrix of a bone of the SkinPose of the instance of surface_data (box_skin_pose_pack).
+fn skin_pose(bone: u32) -> SkinRows {
+    let v = vec4u(surface_data.p[4u + bone]);
+    let t = (vec3f(v.xyz & vec3u(0xFFFFu)) / 65535.0 * 2.0 - 1.0) * SKIN_POSE_REACH;
+    let low = vec3u(v.w >> 2u, v.w >> 9u, v.w >> 16u) & vec3u(127u);
+    let c = (vec3f((v.xyz >> vec3u(16u)) * 128u + low) / 32767.0 * 2.0 - 1.0) * 0.70710678;
+    let l = sqrt(max(1.0 - dot(c, c), 0.0));
+    var q = vec4f(c, l);
+    switch (v.w & 3u) {
+        case 0u: { q = vec4f(l, c); }
+        case 1u: { q = vec4f(c.x, l, c.yz); }
+        case 2u: { q = vec4f(c.xy, l, c.z); }
+        default: {}
+    }
+    let a = q.xyz * 2.0;
+    let d = q.xyz * a;
+    let s = vec3f(q.x * a.y, q.x * a.z, q.y * a.z);
+    let w = q.w * a;
+    return SkinRows(vec4f(1.0 - d.y - d.z, s.x - w.z, s.y + w.y, t.x),
+        vec4f(s.x + w.z, 1.0 - d.x - d.z, s.z - w.x, t.y),
+        vec4f(s.y - w.y, s.z + w.x, 1.0 - d.x - d.y, t.z));
+}
+
 // A row of the matrix of a bone in poses, mixed from the first to the next.
 fn skin_row(poses: SkinPoses, bone: u32, row: u32) -> vec4f {
     let a = poses.first + bone * 3u + row;
@@ -101,16 +140,22 @@ fn skin_row(poses: SkinPoses, bone: u32, row: u32) -> vec4f {
 
 // A vertex of the bind pose of the instance of surface_data moved to the pose of its clip now:
 // the two poses around its time, mixed, of each bone of the vertex by its weight. During a fade
-// the pose of the clip it fades from is mixed in, less as the fade goes on.
+// the pose of the clip it fades from is mixed in, less as the fade goes on. Without a clip a
+// SkinPose still applies.
 fn skin_vertex(position: vec3f, normal: vec3f) -> SkinVertex {
     var result = SkinVertex(position, normal);
     let clip = surface_data.p[2].x;
     let clips = surface_assets[surface_asset_base + 0].x;
-    if (!skin_data || clip < 0.0 || clip >= clips) {
+    let fade = surface_data.p[3];
+    let posed = fade.x == SKIN_POSED;
+    let playing = clip >= 0.0 && clip < clips;
+    if (!skin_data || !(playing || posed)) {
         return result;
     }
-    let poses = skin_poses(clip, false, 0.0);
-    let fade = surface_data.p[3];
+    var poses = SkinPoses(0u, 0u, 0.0);
+    if (playing) {
+        poses = skin_poses(clip, false, 0.0);
+    }
     var w = 1.0;
     if (surface_data.p[2].w > 0.0 && fade.x >= 0.0 && fade.x < clips) {
         w = smoothstep(0.0, 1.0, clamp(skin_since(fade.z, fade.w) / surface_data.p[2].w,
@@ -118,7 +163,7 @@ fn skin_vertex(position: vec3f, normal: vec3f) -> SkinVertex {
     }
     let fading = w < 1.0;
     var prior = poses;
-    if (fading) {
+    if (fading && !posed) {
         prior = skin_poses(fade.x, true, fade.y);
     }
     var r0 = vec4f(0.0);
@@ -130,9 +175,19 @@ fn skin_vertex(position: vec3f, normal: vec3f) -> SkinVertex {
             continue;
         }
         let bone = u32(skin_bones[i]);
-        var b0 = skin_row(poses, bone, 0u);
-        var b1 = skin_row(poses, bone, 1u);
-        var b2 = skin_row(poses, bone, 2u);
+        var b0: vec4f;
+        var b1: vec4f;
+        var b2: vec4f;
+        if (posed) {
+            let pose = skin_pose(bone);
+            b0 = pose.r0;
+            b1 = pose.r1;
+            b2 = pose.r2;
+        } else {
+            b0 = skin_row(poses, bone, 0u);
+            b1 = skin_row(poses, bone, 1u);
+            b2 = skin_row(poses, bone, 2u);
+        }
         if (fading) {
             b0 = mix(skin_row(prior, bone, 0u), b0, w);
             b1 = mix(skin_row(prior, bone, 1u), b1, w);

@@ -74,13 +74,7 @@ static uint64_t box_skin_hash(
     return result ? result : 1;
 }
 
-/** Get the bake of a Skin value.
- *
- * @param world The world
- * @param skin The skin
- * @return The bake, NULL when the value was not baked
- */
-static const box_skin_bake_t* box_skin_bake_of(
+const box_skin_bake_t* box_skin_bake_of(
     const ecs_world_t *world,
     const Skin *skin)
 {
@@ -403,6 +397,7 @@ void box_skin_import(
     ecs_add_pair(world, ecs_id(Skin), EcsOnInstantiate, EcsInherit);
 
     ECS_COMPONENT_DEFINE(world, SkinWorld);
+    ECS_COMPONENT_DEFINE(world, SkinPose);
     box_state_hooks(world, SkinWorld, box_skin_world_free);
     ecs_singleton_set(world, SkinWorld, { .state = s });
 

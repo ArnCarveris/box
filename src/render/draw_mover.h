@@ -216,6 +216,9 @@ uint32_t* box_draws_slot_mover(
 /** Seconds the high part of the clock of the Skin instances counts in */
 #define BOX_RENDER_SKIN_CLOCK (1024.0)
 
+/** Clip a Skin instance fades from when it has a SkinPose instead (SKIN_POSED of skin.wgsl) */
+#define BOX_RENDER_SKIN_POSED (-2.0f)
+
 /** Split a time into the two floats the clips of the Skin instances play by: the whole
  * multiples of BOX_RENDER_SKIN_CLOCK and the seconds past them, so the difference of two times
  * stays exact enough after hours.

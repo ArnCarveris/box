@@ -97,6 +97,7 @@
                 "testcases": [
                     "carries_and_puts_down",
                     "charge_throws_farther",
+                    "throws_joined_bodies",
                     "static_and_far_stay",
                     "wheel_lifts_its_car",
                     "held_body_does_not_block",
@@ -120,6 +121,16 @@
                     "balance_stands_up",
                     "slow_bike_steers_its_wheel",
                     "fast_bike_steers_by_lean"
+                ]
+            },
+            {
+                "id": "Ragdoll",
+                "testcases": [
+                    "falls_and_gets_up",
+                    "keeps_pose_when_dropped",
+                    "waits_for_ground",
+                    "leaves_nothing_behind",
+                    "packs_pose"
                 ]
             }
         ]
