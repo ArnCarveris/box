@@ -82,6 +82,10 @@ ECS_STRUCT(BallJoint, {
  * first of them, the hips. When it is limp no more, it gets up from the ground below it, facing
  * where the hips face, or stays limp until there is some.
  *
+ * With hit set, a dynamic body that runs into it knocks it down, and it gets up by itself once it
+ * lay still for a while. Until then nothing collides with it: it has no bodies while it is
+ * animated.
+ *
  * A Velocity of the instance carries over. It must not be scaled, and its Skin can have 18 bones:
  * the root and the nodes that a clip moves or that have a RigidBody. The Position and Rotation of a
  * limp instance are written.
@@ -89,6 +93,8 @@ ECS_STRUCT(BallJoint, {
 ECS_STRUCT(Ragdoll, {
     bool limp;  /**< Whether it is a ragdoll instead of animated */
     float rise; /**< Seconds it takes to get up, 0.7 by default */
+    float hit;  /**< Speed of a body from which it is knocked down, 0 for never, the default */
+    float rest; /**< Seconds it lies still after a hit before it gets up, 2 by default */
 });
 
 /** Friction of the ground of a Terrain with a RigidBody where the TerrainMaterial of the entity is

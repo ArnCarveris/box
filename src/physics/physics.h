@@ -181,6 +181,24 @@ const PhysicsBody* box_physics_joint_above(
 void BoxPhysicsJoints(
     ecs_iter_t *it);
 
+/** Get whether a dynamic body will run into one of some boxes before the end of a frame.
+ *
+ * @param world The Box3D world
+ * @param origin What the corners are relative to
+ * @param corners Eight corners per box
+ * @param count Number of boxes, more than 0
+ * @param speed Least speed of the body
+ * @param dt Seconds of the frame
+ * @return Whether one will
+ */
+bool box_physics_hit(
+    b3WorldId world,
+    b3Pos origin,
+    const b3Vec3 *corners,
+    int32_t count,
+    float speed,
+    float dt);
+
 /** Register Ragdoll and its system.
  *
  * @param world The world
