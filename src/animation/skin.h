@@ -48,6 +48,8 @@ typedef struct box_skin_bone_t {
     mat4 rel;               /**< Transform of the parent of its node relative to the bone above */
     mat4 rest;              /**< rel times its transform in the bind pose */
     mat4 inverse;           /**< Inverse of its transform relative to the root in the bind pose */
+    vec3 min;               /**< Minimum of the vertices it moves in the bind pose */
+    vec3 max;               /**< Maximum of them, below min when it moves none */
     char *path;             /**< Path of its node from the root as in a track, NULL for the root
                              *   or without a name on the way, owned */
 } box_skin_bone_t;
