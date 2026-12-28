@@ -101,6 +101,14 @@ island {
     TerrainArea: {biome: yard, falloff: 1, edge_noise: {amplitude: 1, scale: 4}}
   }
 
+  // Level with the yard, which it touches, for drifting
+  pad {
+    Position: {0, YARD, -12}
+    Rectangle: {size: {110, 90}}
+    TerrainModifier: {target: TargetFixed, falloff: 14, priority: 1}
+    TerrainArea: {biome: paved, falloff: 0.4, priority: 1}
+  }
+
   runway {
     Position: {0, 3.7, 110}
     Rectangle: {size: {96, 10}}
