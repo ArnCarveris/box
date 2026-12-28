@@ -149,6 +149,24 @@ void Grab_charge_throws_farther(void) {
     test_assert(distance[1] > distance[0] * 2);
 }
 
+void Grab_throws_joined_bodies(void) {
+    ecs_entity_t e;
+    ecs_world_t *world = grab_world(&e);
+    ecs_entity_t crate = grab_crate(world);
+    ecs_entity_t load = ecs_new_w_pair(world, EcsChildOf, crate);
+    ecs_set(world, load, Position, { 0, 1, 0 });
+    ecs_set(world, load, Box, { 0.5f, 0.5f, 0.5f });
+    ecs_set(world, load, BallJoint, { .swing = 1, .twist = 1 });
+    ecs_set(world, load, RigidBody, { .density = 10000 });
+    grab_frames(world, 10);
+    grab_key(world, KeyG, 2);
+    test_uint(ecs_get(world, e, Grabber)->held, crate);
+    grab_key(world, KeyT, 70);
+    grab_frames(world, 20);
+    test_assert(ecs_get(world, load, WorldTransform)->position[2] < -5);
+    ecs_fini(world);
+}
+
 void Grab_static_and_far_stay(void) {
     ecs_entity_t e;
     ecs_world_t *world = grab_world(&e);

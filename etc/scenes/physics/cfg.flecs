@@ -30,6 +30,7 @@ $ {
 shaders {
   opaque { MeshShader: {} }
   water { MeshShader: {water: true} }
+  skinned { MeshShader: {wind: true, surfaces: true, vertex_data: true} }
 }
 
 sun {

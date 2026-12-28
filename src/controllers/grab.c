@@ -136,6 +136,32 @@ static bool box_grab_charge(
     return result;
 }
 
+/** Joints of a thrown body at most */
+#define BOX_GRAB_JOINTS (16)
+
+/** Throw a body with all that is joined to it, so that a limb takes the rest along.
+ *
+ * @param id The body
+ * @param from The joined body it was reached from, null for the first
+ * @param v The velocity
+ */
+static void box_grab_throw(
+    b3BodyId id,
+    b3BodyId from,
+    b3Vec3 v)
+{
+    b3JointId joints[BOX_GRAB_JOINTS];
+    int32_t count = b3Body_GetJoints(id, joints, BOX_GRAB_JOINTS);
+    b3Body_SetLinearVelocity(id, v);
+    for (int32_t i = 0; i < count; i ++) {
+        b3BodyId a = b3Joint_GetBodyA(joints[i]), b = b3Joint_GetBodyB(joints[i]);
+        b3BodyId next = B3_ID_EQUALS(a, id) ? b : a;
+        if (!B3_ID_EQUALS(next, from)) {
+            box_grab_throw(next, id, v);
+        }
+    }
+}
+
 void box_grab_update(
     ecs_world_t *stage,
     ecs_entity_t e,
@@ -178,7 +204,12 @@ void box_grab_update(
         b3Vec3 v = thrown ? b3MulSV(grabber->speed * grabber->charge, ahead) :
             b3MulSV(fminf(BOX_GRAB_RATE, BOX_GRAB_CARRY / fmaxf(away, 1e-3f)), way);
         b3Body_SetAwake(id, true);
-        b3Body_SetLinearVelocity(id, b3Add(v, own));
+        if (thrown) {
+            box_grab_throw(id, b3_nullBodyId, b3Add(v, own));
+        } else {
+            b3Body_SetLinearVelocity(id, b3Add(v, own));
+        }
+
         b3Body_SetAngularVelocity(id, b3Vec3_zero);
         id = thrown || away > grabber->reach + distance ? b3_nullBodyId : id;
     }

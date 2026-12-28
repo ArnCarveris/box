@@ -11,6 +11,7 @@ ECS_TAG_DECLARE(DynamicMaterial);
 ECS_TAG_DECLARE(TextureFrame);
 ECS_TAG_DECLARE(TextureLengths);
 ECS_TAG_DECLARE(NoShadow);
+ECS_TAG_DECLARE(NoDraw);
 ECS_TAG_DECLARE(LightFixture);
 
 /** Singleton that owns the queue box_material_ripple_at adds to */
@@ -498,6 +499,7 @@ void BoxMaterialImport(
 
     ECS_TAG_DEFINE(world, DynamicMaterial);
     ECS_TAG_DEFINE(world, NoShadow);
+    ECS_TAG_DEFINE(world, NoDraw);
     ECS_TAG_DEFINE(world, LightFixture);
 
     ecs_vec_t *queue = ecs_os_calloc_t(ecs_vec_t);

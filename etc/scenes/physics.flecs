@@ -1,18 +1,20 @@
 // Rigid bodies on an island: a yard with crates, balls and ramps, a road around the island, and a
-// runway and a jetty by the south beach. Asphalt, gravel, rock, grass and sand each have a friction of
-// their own.
+// runway and a jetty by the south beach. Asphalt, gravel, rock, grass and sand each have a friction
+// of their own.
 // Walk with WASD (Shift to run, Space to jump) and click to look around with the mouse, Escape lets
 // go of it. E picks up the body in the middle of the view, also a car, and puts it down. Hold the
 // left mouse button to charge a throw of it.
+// R drops the waving figure near you as a ragdoll, which can be picked up by any limb and thrown,
+// and lets it get up again.
 // F gets in and out of what is next to you. W and S go forward and back, and A and D steer.
 // Space brakes the bike and the wheels of the plane.
 // Cars: the up and down arrows shift from neutral, with reverse below it, S brakes and Space pulls
 // the handbrake. M switches to automatic, where S reverses once the car stands, and back; N is
 // nitro. The red one drifts, the blue one grips and starts in automatic.
 // Helicopter, in the yard: the up and down arrows climb and descend, W and S fly forward and back.
-// Plane, on the runway: hold W for thrust. A and D roll it, the up and down arrows raise and lower its
-// nose and Q and E are the rudder, all the way around; it does not level by itself. To turn, roll to a
-// side and hold up.
+// Plane, on the runway: hold W for thrust. A and D roll it, the up and down arrows raise and lower
+// its nose and Q and E are the rudder, all the way around; it does not level by itself. To turn,
+// roll to a side and hold up.
 
 include physics/cfg
 include physics/island
@@ -21,6 +23,7 @@ include physics/bike
 include physics/boat
 include physics/helicopter
 include physics/plane
+include physics/figure
 
 using box.transform
 using box.geometry
@@ -98,6 +101,11 @@ yard {
     PbrMaterial: {roughness: 0.1}
     RigidBody: {density: 900, friction: 0.02}
   }
+}
+
+figure : Figure {
+  Position: {2.4, YARD, 47.5}
+  Rotation: {0, 3.1416, 0}
 }
 
 Car car {

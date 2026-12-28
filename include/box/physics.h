@@ -57,6 +57,40 @@ ECS_STRUCT(RigidBody, {
     vec3 angular_velocity; /**< Radians per second about the world axes, like velocity */
 });
 
+/** Joins a dynamic RigidBody, which it implies, to the one above it so that it only turns about its
+ * local X axis at its origin. Without a turn it has the axes of the body above.
+ */
+ECS_STRUCT(Hinge, {
+    float lower;    /**< Least angle in radians */
+    float upper;    /**< Greatest angle in radians */
+    float friction; /**< Torque that holds it still */
+});
+
+/** Joins a dynamic RigidBody, which it implies, to the one above it so that it turns about its
+ * origin. Without a turn it has the axes of the body above.
+ */
+ECS_STRUCT(BallJoint, {
+    float swing;    /**< Greatest angle in radians of its local Y axis to that of the body above */
+    float twist;    /**< Greatest angle in radians it turns about that axis to either side */
+    float friction; /**< Torque that holds it still */
+});
+
+/** Switches an instance of a Skin between its animation and a body that falls and is pushed around.
+ *
+ * The named nodes of the rig of the Skin that have a RigidBody are the parts of the body, joined
+ * with Hinge and BallJoint; their shapes and those below them collide. A limp instance is at the
+ * first of them, the hips. When it is limp no more, it gets up from the ground below it, facing
+ * where the hips face, or stays limp until there is some.
+ *
+ * A Velocity of the instance carries over. It must not be scaled, and its Skin can have 18 bones:
+ * the root and the nodes that a clip moves or that have a RigidBody. The Position and Rotation of a
+ * limp instance are written.
+ */
+ECS_STRUCT(Ragdoll, {
+    bool limp;  /**< Whether it is a ragdoll instead of animated */
+    float rise; /**< Seconds it takes to get up, 0.7 by default */
+});
+
 /** Friction of the ground of a Terrain with a RigidBody where the TerrainMaterial of the entity is
  * the heaviest, instead of the friction of the RigidBody. Read when the ground is built. The
  * friction between two surfaces is the square root of the product of theirs.

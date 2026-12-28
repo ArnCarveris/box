@@ -29,8 +29,8 @@ typedef struct PhysicsBody {
     bool awake;            /**< The body was awake after the last step */
     bool moved;            /**< Its entity was moved since the last step */
     bool anchored;         /**< The anchor is set */
-    b3Vec3 anchor;         /**< Where a Wheel is at rest in the frame of the body above it */
-    b3JointId joint;       /**< Joint of a Wheel, null until it has one */
+    b3Vec3 anchor;         /**< Where its joint is in the frame of the body above it */
+    b3JointId joint;       /**< Joint to the body above, null until it has one */
     b3WorldTransform before; /**< Pose of a dynamic body before the step */
     float revs;            /**< Sum of the speeds of its driven wheels as shares of Wheel.spin */
     int32_t driven;        /**< Number of wheels in revs */
@@ -158,6 +158,35 @@ void box_physics_terrain_add(
 ecs_entity_t box_physics_body_above(
     const ecs_world_t *world,
     ecs_entity_t e);
+
+/** Get the body above one that a joint holds to it, and keep both where they belong together.
+ *
+ * A body that was moved alone gets a new anchor and loses its joint; one below a moved body follows
+ * it. The first anchor is where the body is.
+ *
+ * @param world The world
+ * @param e The entity of the body
+ * @param body The body, whose anchor is set
+ * @return The body above, NULL until both are built
+ */
+const PhysicsBody* box_physics_joint_above(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    PhysicsBody *body);
+
+/** Join the bodies with a Hinge or BallJoint to those above them, once all bodies are built.
+ *
+ * @param it Iterator over PhysicsBody, with Hinge or BallJoint
+ */
+void BoxPhysicsJoints(
+    ecs_iter_t *it);
+
+/** Register Ragdoll and its system.
+ *
+ * @param world The world
+ */
+void box_ragdoll_import(
+    ecs_world_t *world);
 
 /** Join a wheel to the body above it and make it do what the DriveControls of that body ask.
  *

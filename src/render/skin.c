@@ -6,10 +6,13 @@
  * A record holds how the clip plays as a function of the game time, or of the time of the world
  * with UnscaledTime, and the clip it fades from after its Animator switched clips, so it is
  * written only when the Animator is set or seeked, not while it plays or fades.
+ *
+ * An instance with a SkinPose has its bones in its record as well, written when they change.
  */
 
 #include "draw.h"
 #include "draw_mover.h"
+#include "../animation/skin_pose.h"
 #include <math.h>
 
 void box_render_skin_clock(
@@ -20,6 +23,26 @@ void box_render_skin_clock(
     double whole = floor(t / BOX_RENDER_SKIN_CLOCK);
     out[0] = (float)whole;
     out[1] = (float)(t - whole * BOX_RENDER_SKIN_CLOCK);
+}
+
+/** Write the SkinPose of an instance into its surface record, and the bounds of both its poses.
+ *
+ * @param pose The pose
+ * @param out The record
+ */
+static void box_draws_skin_pose(
+    const SkinPose *pose,
+    box_render_surface_t *out)
+{
+    out->p[2][3] = 0.0f;
+    out->p[3][0] = BOX_RENDER_SKIN_POSED;
+    ecs_os_memcpy(&out->p[4], pose->bones, ECS_SIZEOF(pose->bones));
+    for (int32_t i = 0; i < 3; i ++) {
+        float lo = glm_min(out->p[22][i] - out->p[23][i], pose->min[i]);
+        float hi = glm_max(out->p[22][i] + out->p[23][i], pose->max[i]);
+        out->p[22][i] = (hi + lo) * 0.5f;
+        out->p[23][i] = (hi - lo) * 0.5f;
+    }
 }
 
 void box_draws_skin(
@@ -46,4 +69,8 @@ void box_draws_skin(
     out->p[3][0] = (float)from;
     out->p[3][1] = playback.from_time;
     box_render_skin_clock(playback.switched, &out->p[3][2]);
+    const SkinPose *pose = ecs_get(world, e, SkinPose);
+    if (pose) {
+        box_draws_skin_pose(pose, out);
+    }
 }

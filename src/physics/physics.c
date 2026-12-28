@@ -679,12 +679,16 @@ void BoxPhysicsImport(
     ECS_IMPORT(world, BoxTypes);
     ECS_IMPORT(world, BoxTransform);
     ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxAnimation);
 
     ecs_set_name_prefix(world, "RigidBody");
     ECS_META_COMPONENT(world, RigidBodyKind);
     ecs_set_name_prefix(world, NULL);
     ECS_META_COMPONENT(world, RigidBody);
     ecs_set_hooks(world, RigidBody, { .ctor = box_rigid_body_ctor });
+    ECS_META_COMPONENT(world, Hinge);
+    ECS_META_COMPONENT(world, BallJoint);
+    ECS_META_COMPONENT(world, Ragdoll);
     ECS_META_COMPONENT(world, SurfaceFriction);
     ECS_META_COMPONENT(world, DriveControls);
     ECS_META_COMPONENT(world, DriveStatus);
@@ -721,6 +725,8 @@ void BoxPhysicsImport(
     ecs_add_pair(world, ecs_id(RigidBody), EcsWith, ecs_id(Rotation));
     ecs_add_pair(world, ecs_id(RigidBody), EcsWith, ecs_id(PhysicsBody));
     ecs_add_pair(world, ecs_id(Wheel), EcsWith, ecs_id(RigidBody));
+    ecs_add_pair(world, ecs_id(Hinge), EcsWith, ecs_id(RigidBody));
+    ecs_add_pair(world, ecs_id(BallJoint), EcsWith, ecs_id(RigidBody));
     ecs_add_pair(world, ecs_id(DriveControls), EcsWith, ecs_id(DriveStatus));
     ecs_add_pair(world, ecs_id(Booster), EcsWith, ecs_id(DriveControls));
     ecs_add_pair(world, ecs_id(Gearbox), EcsWith, ecs_id(DriveControls));
@@ -749,6 +755,17 @@ void BoxPhysicsImport(
             { .id = ecs_id(PhysicsBody), .inout = EcsInOut }
         },
         .callback = BoxPhysicsWheels
+    });
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "PhysicsJoints" }),
+        .phase = EcsPreStore,
+        .query.terms = {
+            { .id = ecs_id(PhysicsBody), .inout = EcsInOut },
+            { .id = ecs_id(Hinge), .inout = EcsIn, .oper = EcsOr },
+            { .id = ecs_id(BallJoint), .inout = EcsIn }
+        },
+        .callback = BoxPhysicsJoints
     });
 
     ecs_system(world, {
@@ -816,9 +833,9 @@ void BoxPhysicsImport(
 
     ecs_id_t changes[] = {
         ecs_id(RigidBody), ecs_id(ShapeMesh), ecs_id(Position), ecs_id(Rotation), ecs_id(Scale),
-        ecs_id(Wheel)
+        ecs_id(Wheel), ecs_id(Hinge), ecs_id(BallJoint)
     };
-    for (int32_t i = 0; i < 6; i ++) {
+    for (int32_t i = 0; i < 8; i ++) {
         ecs_observer(world, {
             .query.terms = {{ .id = changes[i] }},
             .events = { EcsOnSet, EcsOnRemove },
@@ -831,4 +848,6 @@ void BoxPhysicsImport(
         .events = { EcsOnAdd, EcsOnRemove },
         .callback = BoxPhysicsChanged
     });
+
+    box_ragdoll_import(world);
 }

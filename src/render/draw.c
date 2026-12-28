@@ -12,6 +12,7 @@
  */
 
 #include "draw.h"
+#include "../animation/skin_pose.h"
 #include "variants.h"
 #include "draw_batch.h"
 #include "draw_box_shadow.h"
@@ -1151,7 +1152,8 @@ static void box_draws_update_shape(
     WorldTransform transform_buf;
     bool terrain = box_draws_terrain(world, e);
     bool drawn = shape && shape->mesh && ecs_has(world, e, WorldTransform) &&
-        !ecs_has_id(world, e, EcsPrefab) && !ecs_has_id(world, e, EcsDisabled) && !terrain;
+        !ecs_has_id(world, e, EcsPrefab) && !ecs_has_id(world, e, EcsDisabled) && !terrain &&
+        !ecs_has_id(world, e, NoDraw);
     bool kept = false, recorded = false, surfaced = false, keyed = kinds & BOX_DRAW_KEY;
     bool faded = false;
     s->dirty = false;
@@ -1628,6 +1630,9 @@ static void box_draws_observers(
     box_draws_observer(world, "DrawsOnAnimator", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(Animator) }, { .id = ecs_id(Skin) }},
         .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnSkin);
+    box_draws_observer(world, "DrawsOnSkinPose", (ecs_observer_desc_t){
+        .query.terms = {{ .id = ecs_id(SkinPose) }, { .id = ecs_id(Skin) }},
+        .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnSkin);
     box_draws_observer(world, "DrawsOnShapeRemove", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(ShapeMesh) }},
         .query.flags = EcsQueryMatchDisabled,
@@ -1697,6 +1702,9 @@ static void box_draws_observers(
     box_draws_observer(world, "DrawsOnNoShadow", (ecs_observer_desc_t){
         .query.terms = {{ .id = NoShadow }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnMove);
+    box_draws_observer(world, "DrawsOnNoDraw", (ecs_observer_desc_t){
+        .query.terms = {{ .id = NoDraw }},
+        .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnChange);
     box_draws_observer(world, "DrawsOnLightFixture", (ecs_observer_desc_t){
         .query.terms = {{ .id = LightFixture }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnMove);
