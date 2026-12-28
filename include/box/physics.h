@@ -125,11 +125,12 @@ ECS_STRUCT(Booster, {
     float force; /**< Force of the full boost on its center of mass */
 });
 
-/** Makes a dynamic body float with a hull like a box about its origin, in flat water without an
- * end. A wet Wing for each part of the bottom lifts the hull of a fast boat out of it.
+/** Makes a dynamic body float with a hull like a box with the axes of the body, in flat water
+ * without an end. A wet Wing for each part of the bottom lifts the hull of a fast boat out of it.
  */
 ECS_STRUCT(Buoyancy, {
     vec3 size;   /**< Width, height and length of the hull */
+    vec3 place;  /**< Local middle of the hull, below the body for one on floats */
     float level; /**< World height of the water */
     vec3 drag;   /**< Share of its speed along each local axis that the water takes per second when
                   *   all of it is under water */

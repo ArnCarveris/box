@@ -45,8 +45,8 @@ static void box_physics_float(
     b3Vec3 local[4], impulse[4];
     for (int32_t i = 0; i < 4; i ++) {
         local[i] = (b3Vec3){
-            (i & 1 ? 1.0f : -1.0f) * b->size[0] * BOX_PHYSICS_COLUMN, 0,
-            (i & 2 ? 1.0f : -1.0f) * b->size[2] * BOX_PHYSICS_COLUMN
+            (i & 1 ? 1.0f : -1.0f) * b->size[0] * BOX_PHYSICS_COLUMN + b->place[0], b->place[1],
+            (i & 2 ? 1.0f : -1.0f) * b->size[2] * BOX_PHYSICS_COLUMN + b->place[2]
         };
         b3Pos at = b3Body_GetWorldPoint(id, local[i]);
         float depth = (float)((double)b->level - at.y) + b->size[1] * 0.5f;

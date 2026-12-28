@@ -209,6 +209,29 @@ void Ride_boat_floats_and_steers(void) {
     }
 }
 
+void Ride_body_on_floats(void) {
+    ecs_world_t *world = ride_world(-20);
+    double height[2];
+    for (int32_t i = 0; i < 2; i ++) {
+        ecs_entity_t e = ecs_new(world);
+        ecs_set(world, e, Position, { 10.0 * i, 0.5 + i, 0 });
+        ecs_set(world, e, Rotation, { 0.2f, 0, 0.2f });
+        ecs_set(world, e, Box, { 2, 0.4f, 3 });
+        ecs_set(world, e, RigidBody, { .density = 200 });
+        ecs_set(world, e, Buoyancy, {
+            .size = { 2, 0.6f, 3 }, .drag = { 4, 40, 2 }, .place = { 0, i ? -1.0f : 0, 0 }
+        });
+        ride_run(world, 60, 8);
+        vec3 up;
+        ride_axis(world, e, 1, up);
+        test_assert(up[1] > 0.999f);
+        height[i] = ecs_get(world, e, Position)->y;
+    }
+
+    test_assert(fabs(height[1] - height[0] - 1) < 0.02);
+    ecs_fini(world);
+}
+
 void Ride_boat_leans_and_rises(void) {
     for (int32_t i = 0; i < RIDE_RATES; i ++) {
         int32_t rate = ride_rates[i];
