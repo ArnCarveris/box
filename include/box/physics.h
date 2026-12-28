@@ -105,8 +105,8 @@ ECS_STRUCT(SurfaceFriction, {
     float value; /**< The friction */
 });
 
-/** What a body is asked to do, on the entity with the RigidBody above its Wheels or with a
- * Thruster or RotorPilot, or above a Wing. A driver on a DriveSeat or a script writes it.
+/** What a body is asked to do, on the entity with the RigidBody above its Wheels, Wings or
+ * Propeller, or with a RotorPilot. A driver on a DriveSeat or a script writes it.
  */
 ECS_STRUCT(DriveControls, {
     float move;  /**< Drive, from -1 full backward to 1 full forward */
@@ -125,30 +125,14 @@ ECS_STRUCT(Booster, {
     float force; /**< Force of the full boost on its center of mass */
 });
 
-/** Pushes a dynamic body while the move of its DriveControls, which it implies, is set */
-ECS_STRUCT(Thruster, {
-    vec3 place;    /**< Local point it pushes at */
-    float force;   /**< Force forward, along +Z, at a full move */
-    float reverse; /**< Share of the force at a full move backward */
-    float steer;   /**< Angle in radians the push is turned by at a full turn. Behind the center of
-                    *   mass a positive one steers */
-    float radius;  /**< Radius of the propeller, whose wash flows around each Wing, 0 for none */
-    bool wet;      /**< Works only while its place is in the water of the Buoyancy of the body */
-});
-
 /** Makes a dynamic body float with a hull like a box about its origin, in flat water without an
- * end.
- *
- * With lean and rise it moves like a fast boat, which leans into its curves and lifts its bow while
- * a Thruster speeds it up, by up to 0.5 and 0.3 radians.
+ * end. A wet Wing for each part of the bottom lifts the hull of a fast boat out of it.
  */
 ECS_STRUCT(Buoyancy, {
     vec3 size;   /**< Width, height and length of the hull */
     float level; /**< World height of the water */
     vec3 drag;   /**< Share of its speed along each local axis that the water takes per second when
                   *   all of it is under water */
-    float lean;  /**< Angle in radians it leans by when a curve pulls as strong as gravity */
-    float rise;  /**< Angle in radians the bow rises by when it speeds up as fast as it falls */
 });
 
 /** Blades that spin about the local Y axis of the entity, a part of the dynamic RigidBody above it.
@@ -165,6 +149,19 @@ ECS_STRUCT(Rotor, {
     float spin;     /**< Radians per second about its Y axis */
     float pitch;    /**< Radians the blades are pitched by before the RotorPilot */
     float drag;     /**< Drag coefficient of the blades without lift, such as 0.01 */
+    bool wet;       /**< Runs in the water of the Buoyancy of the body, where it is under it */
+});
+
+/** Makes the Rotor of the entity a propeller, which the move of the DriveControls of the body
+ * turns, backward for a negative one. It turns up to the spin of the Rotor as far as the power of
+ * its engine lasts, and freely without a move.
+ *
+ * Turn the entity so that its local Y axis is to the front. Its blades are twisted.
+ */
+ECS_STRUCT(Propeller, {
+    float advance; /**< Distance it screws itself ahead by per turn without a slip */
+    float power;   /**< Power of its engine at a full move, in watts */
+    float reverse; /**< Share of the power at a full move backward */
 });
 
 /** Flies a dynamic body like a helicopter with its DriveControls, which it implies, only by the
@@ -198,7 +195,8 @@ ECS_STRUCT(Wing, {
     float turn;  /**< Radians its ailerons add at a full turn to the half that rises */
     float lift;  /**< Radians its flap adds at a full lift, negative at the tail */
     float yaw;   /**< Radians its flap adds at a full yaw */
-    float wash;  /**< Share of the wash of the Thruster of the body that flows around it */
+    float wash;  /**< Share of the wash of the Propeller of the body that flows around it */
+    bool wet;    /**< Runs in the water of the Buoyancy of the body, where it is under it */
 });
 
 /** Keeps a dynamic body from falling over to a side, such as one with two wheels in a line. Does

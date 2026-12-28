@@ -112,7 +112,10 @@
                 "testcases": [
                     "boat_floats_and_steers",
                     "boat_leans_and_rises",
-                    "wet_thruster_needs_water",
+                    "boat_falls_into_the_water",
+                    "wet_propeller_needs_water",
+                    "propeller_without_size",
+                    "propeller_pushes_by_its_power",
                     "rotor_lifts_by_its_pitch",
                     "rotor_descends_through_its_wake",
                     "rotor_flies_and_lands",

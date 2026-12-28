@@ -1,5 +1,6 @@
-// An open motor boat. The motor at its back pushes it and turns with the steering wheel, so it only
-// steers while it pushes. Its front is +Z.
+// An open motor boat. The water pushes each part of its bottom, its keel, the leg of its motor and
+// the blades of its propeller. The motor turns with the steering wheel, so it steers best while it
+// pushes, and a little by its leg without. Its front is +Z.
 
 include car
 include craft_sounds
@@ -17,8 +18,7 @@ template Boat {
   prop color: rgb = {235, 235, 230}
 
   RigidBody: {density: 420, friction: 0.3}
-  Buoyancy: {size: {2, 0.8, 5}, drag: {12, 14, 0.8}, lean: 0.6, rise: 0.5}
-  Thruster: {place: {0, -0.35, -2.7}, force: 7500, reverse: 0.4, steer: 0.35, wet: true}
+  Buoyancy: {size: {1.9, 0.8, 4.2}, drag: {0.3, 4, 0.1}}
   DriveControls: {brake: 1}
   DriveSeat: {place: {0.45, 1.35, -0.3}, exit: {-0.5, 0.05, -0.9}, reach: 3.5}
 
@@ -31,7 +31,7 @@ template Boat {
     Rgb: {color.r, color.g, color.b}
     Position: {0, 0.1, 2.35}
     Rotation: {-0.45, 0, 0}
-    Box: {1.5, 0.3, 1.5}
+    Box: {1.5, 0.12, 1.5}
   }
   deck : Paint { Rgb: {color.r, color.g, color.b}; Position: {0, 0.3, 1.6}; Box: {1.84, 0.12, 1} }
   stern : Paint {
@@ -39,6 +39,7 @@ template Boat {
     Position: {0, 0.15, -2.45}
     Box: {2, 0.5, 0.12}
   }
+  tank : Trim { Position: {0, 0.1, -1.95}; Box: {1.7, 0.5, 0.9} }
   dashboard : Trim { Position: {0.45, 0.6, 0.75}; Box: {0.8, 0.5, 0.2} }
   windshield {
     Position: {0, 0.62, 1.2}
@@ -72,10 +73,45 @@ template Boat {
     }
   }
 
-  // Turns the way the Thruster does
+  // The bottom, a V whose front is turned up: it lifts the boat out of the water when it is fast
+  // and leans it into its curves
+  for row in 0..4 {
+    for side in 0..2 {
+      "bottom_{row}_{side}" {
+        Position: {0.47 - 0.94 * side, -0.3 + 0.013 * row * row, -1.73 + 1.15 * row}
+        Rotation: {-0.013 * row * row, 0, 0.4 - 0.8 * side}
+        Wing: {span: 1, chord: 1.15, drag: 0.007, wet: true}
+      }
+    }
+  }
+
+  keel {
+    Position: {0, -0.5, -0.6}
+    Rotation: {0, 0, 1.5708}
+    Wing: {span: 0.12, chord: 2.5, drag: 0.01, wet: true}
+  }
+
+  // What the leg and the propeller of the motor do, which turn with it
+  drive {
+    Position: {0, 0.3, -2.7}
+    Rotation: {0, -0.3 * controls.turn, 0}
+
+    fin {
+      Position: {0, -0.85, 0}
+      Rotation: {0, 0, 1.5708}
+      Wing: {span: 0.4, chord: 0.22, drag: 0.02, wet: true}
+    }
+    blades {
+      Position: {0, -1, -0.2}
+      Rotation: {1.5708, 0, 0}
+      Rotor: {radius: 0.2, chord: 0.15, blades: 3, spin: 330, drag: 0.02, wet: true}
+      Propeller: {advance: 0.55, power: 190000, reverse: 0.1}
+    }
+  }
+
   motor {
     Position: {0, 0.3, -2.7}
-    Rotation: {0, -0.35 * controls.turn, 0}
+    Rotation: {0, -0.3 * controls.turn, 0}
     RigidBody: {kind: None}
 
     cowl : Trim { Position: {0, 0.3, 0}; Box: {0.4, 0.5, 0.55} }
