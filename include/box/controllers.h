@@ -114,7 +114,7 @@ ECS_STRUCT(FirstPersonController, {
  * Down shift by a gear, Back brakes and Jump is the handbrake; the default actions have E on both
  * Up and Use, which gets out, so such a seat needs actions of its own. Automatic switches it
  * between shifting by itself and by hand, and Boost fires a Booster. Without a Gearbox, Up and
- * Down are the lift of a Rotor or a Wing. YawLeft and YawRight are the rudder of a Wing. An entity
+ * Down are the lift of a RotorPilot or a Wing. YawLeft and YawRight are the rudder of a Wing. An entity
  * that was left brakes. The controller must not have a parent. Implies DriveControls.
  */
 ECS_STRUCT(DriveSeat, {

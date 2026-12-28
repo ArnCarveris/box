@@ -175,26 +175,119 @@ void Ride_wet_thruster_needs_water(void) {
     ecs_fini(world);
 }
 
+/** Add a rotor to a body.
+ *
+ * @param world The world
+ * @param body The body
+ * @param place Where it is on the body
+ * @param roll Its rotation about the Z axis of the body
+ * @param rotor The Rotor
+ */
+static void ride_rotor(
+    ecs_world_t *world,
+    ecs_entity_t body,
+    const vec3 place,
+    float roll,
+    const Rotor *rotor)
+{
+    ecs_entity_t e = ecs_new_w_pair(world, EcsChildOf, body);
+    ecs_set(world, e, Position, { place[0], place[1], place[2] });
+    ecs_set(world, e, Rotation, { 0, 0, roll });
+    ecs_set_ptr(world, e, Rotor, rotor);
+}
+
+/** Create a helicopter with a rotor that lifts and one at its tail.
+ *
+ * @param world The world
+ * @param y Its height
+ * @return The helicopter
+ */
+static ecs_entity_t ride_helicopter(
+    ecs_world_t *world,
+    double y)
+{
+    ecs_entity_t e = ride_body(world, y, (vec3){ 1.5f, 1.5f, 4 }, 80);
+    ride_rotor(world, e, (vec3){ 0, 1.7f, 0 }, 0, &(Rotor){
+        .radius = 4, .chord = 0.26f, .blades = 4, .spin = 45, .pitch = 0.08f, .drag = 0.01f });
+    ride_rotor(world, e, (vec3){ 0, 0.8f, -4.7f }, GLM_PI_2f, &(Rotor){
+        .radius = 0.65f, .chord = 0.12f, .blades = 4, .spin = 300, .drag = 0.01f });
+    ecs_set(world, e, RotorPilot, { .speed = 25, .climb = 5, .tilt = 0.35f, .turn = 1 });
+
+    return e;
+}
+
+void Ride_rotor_lifts_by_its_pitch(void) {
+    float slope = 0.5f * 1.225f * 2 * GLM_PIf * 100 / 102 * 4 * 0.26f * 45 * 45 * 64;
+    float flux = 2 * 1.225f * GLM_PIf * 16;
+    for (int32_t i = 0; i < RIDE_RATES; i ++) {
+        for (int32_t way = 1; way >= -1; way -= 2) {
+            ecs_world_t *world = ride_world(-20);
+            ecs_singleton_set(world, PhysicsWorld, { .gravity = {0} });
+            ecs_entity_t e = ride_body(world, 0, (vec3){ 10, 10, 10 }, 50);
+            ride_rotor(world, e, (vec3){0}, 0, &(Rotor){ .radius = 4, .chord = 0.26f,
+                .blades = 4, .spin = 45 * (float)way, .pitch = 0.1f, .drag = 0.01f });
+            ride_run(world, ride_rates[i], 1);
+            float before = ecs_get(world, e, RigidBody)->velocity[1];
+            ride_run(world, ride_rates[i], 0.41f);
+            const RigidBody *body = ecs_get(world, e, RigidBody);
+            float climb = (body->velocity[1] + before) / 2, expected = 5000;
+            float force = (body->velocity[1] - before) * 5e4f / 0.4f;
+            for (int32_t k = 0; k < 50; k ++) {
+                float wake = sqrtf(expected / flux);
+                expected = (expected + slope * (0.1f / 3 - (wake + climb) / (45 * 4) / 2)) / 2;
+            }
+
+            test_assert(fabsf(force / expected - 1) < 0.06f);
+            test_assert((float)way * body->angular_velocity[1] < 0);
+            ecs_fini(world);
+        }
+    }
+}
+
+void Ride_rotor_descends_through_its_wake(void) {
+    for (int32_t i = 0; i < RIDE_RATES; i ++) {
+        int32_t rate = ride_rates[i];
+        ecs_world_t *world = ride_world(0);
+        ecs_entity_t e = ride_helicopter(world, 150);
+        vec3 axis;
+        ecs_set(world, e, RotorPilot, { .speed = 25, .climb = 8, .tilt = 0.35f, .turn = 1 });
+        ecs_set(world, e, DriveControls, { .lift = -1, .driven = 1 });
+        ride_run(world, rate, 4);
+        for (int32_t k = 0; k < 6 * rate; k ++) {
+            ride_run(world, rate, 1.01f / (float)rate);
+            test_assert(fabsf(ecs_get(world, e, RigidBody)->velocity[1] + 8) < 1.5f);
+        }
+
+        ride_axis(world, e, 1, axis);
+        test_assert(axis[1] > 0.95f);
+        ecs_set(world, e, DriveControls, { .driven = 1 });
+        ride_run(world, rate, 4);
+        test_assert(fabsf(ecs_get(world, e, RigidBody)->velocity[1]) < 0.5f);
+        ecs_fini(world);
+    }
+}
+
 void Ride_rotor_flies_and_lands(void) {
     for (int32_t i = 0; i < RIDE_RATES; i ++) {
         int32_t rate = ride_rates[i];
         ecs_world_t *world = ride_world(0);
-        ecs_entity_t e = ride_body(world, 0.75, (vec3){ 1.5f, 1.5f, 4 }, 120);
+        ecs_entity_t e = ride_helicopter(world, 0.75);
         vec3 axis;
         ecs_set(world, e, Position, { 0, 0.75, -150 });
-        ecs_set(world, e, Rotor, { .speed = 25, .climb = 5, .tilt = 0.35f, .turn = 1 });
         ride_run(world, rate, 2);
-        test_assert(!ecs_get(world, e, Rotor)->running);
+        test_assert(!ecs_get(world, e, RotorPilot)->running);
         test_assert(ecs_get(world, e, Position)->y < 0.8);
 
         ecs_set(world, e, DriveControls, { .lift = 1, .driven = 1 });
         ride_run(world, rate, 4);
         double y = ecs_get(world, e, Position)->y;
-        test_assert(ecs_get(world, e, Rotor)->running);
+        test_assert(ecs_get(world, e, RotorPilot)->running);
         test_assert(y > 15 && y < 25);
+        ride_axis(world, e, 2, axis);
+        test_assert(axis[2] > 0.9f);
         ecs_set(world, e, DriveControls, { .lift = -1, .driven = 1 });
         ride_run(world, rate, 0.1f);
-        test_assert(ecs_get(world, e, Rotor)->running);
+        test_assert(ecs_get(world, e, RotorPilot)->running);
         ecs_set(world, e, DriveControls, { .driven = 1 });
         ride_run(world, rate, 3);
         test_assert(fabs(ecs_get(world, e, Position)->y - y) < 2.5);
@@ -212,10 +305,28 @@ void Ride_rotor_flies_and_lands(void) {
 
         ecs_set(world, e, DriveControls, { .brake = 1 });
         ride_run(world, rate, 12);
-        test_assert(!ecs_get(world, e, Rotor)->running);
+        test_assert(!ecs_get(world, e, RotorPilot)->running);
         test_assert(fabs(ecs_get(world, e, Position)->y - 0.75) < 0.05);
         ride_axis(world, e, 1, axis);
         test_assert(axis[1] > 0.99f);
+        ecs_fini(world);
+    }
+}
+
+void Ride_rotor_takes_off_after_held_down(void) {
+    for (int32_t i = 0; i < RIDE_RATES; i ++) {
+        int32_t rate = ride_rates[i];
+        ecs_world_t *world = ride_world(0);
+        ecs_entity_t e = ride_helicopter(world, 4);
+        vec3 axis;
+        ecs_set(world, e, DriveControls, { .lift = -1, .driven = 1 });
+        ride_run(world, rate, 6);
+        test_assert(ecs_get(world, e, Position)->y < 0.9);
+        ecs_set(world, e, DriveControls, { .lift = 1, .driven = 1 });
+        ride_run(world, rate, 2);
+        test_assert(ecs_get(world, e, Position)->y > 6);
+        ride_axis(world, e, 1, axis);
+        test_assert(axis[1] > 0.95f);
         ecs_fini(world);
     }
 }

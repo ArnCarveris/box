@@ -9,16 +9,41 @@
 #include <box.h>
 #include <box3d/box3d.h>
 
+/** Density of the air at the sea, in kilograms per cubic meter */
+#define BOX_PHYSICS_AIR (1.225f)
+
 /** Simulation of a world, a private singleton */
 typedef struct PhysicsState {
     b3WorldId world; /**< The Box3D world, null until the first body */
     vec3 gravity;    /**< Gravity the Box3D world has */
-    ecs_query_t *wings; /**< Every Wing */
+    ecs_query_t *wings;  /**< Every Wing */
+    ecs_query_t *rotors; /**< Every Rotor */
+    ecs_query_t *pilots; /**< Every RotorPilot */
     bool missing;    /**< The ground of a Terrain was not there yet in this frame */
     bool waiting;    /**< The last step waited for the ground of a Terrain */
 } PhysicsState;
 
 extern ECS_COMPONENT_DECLARE(PhysicsState);
+
+/** Air around a Rotor, added with it */
+typedef struct PhysicsRotor {
+    float wake; /**< Speed it pulls the air through itself with, against its thrust */
+} PhysicsRotor;
+
+extern ECS_COMPONENT_DECLARE(PhysicsRotor);
+
+/** Pitch in radians a RotorPilot gives to the blades of its rotors, added with it */
+typedef struct PhysicsPilot {
+    float lift;    /**< Of all blades of a rotor that lifts */
+    float pitch;   /**< Of its blades by where they are, to turn the body about its X axis */
+    float roll;    /**< The same about its Z axis */
+    float yaw;     /**< Of all blades of one that turns the body */
+    float twist;   /**< Torque of the rotor that lifts about its axis in the last step */
+    float trim[4]; /**< The part of pitch, roll, yaw and lift that it learned to hold */
+    float lean[2]; /**< Acceleration to its left and front it learned to hold against a push */
+} PhysicsPilot;
+
+extern ECS_COMPONENT_DECLARE(PhysicsPilot);
 
 /** Box3D body of an entity, added with RigidBody */
 typedef struct PhysicsBody {
@@ -236,19 +261,6 @@ float box_physics_push_delta(
 float box_physics_gravity(
     const ecs_world_t *world);
 
-/** Turn a body until its up axis is along a direction.
- *
- * @param id The body
- * @param up The direction in the world
- * @param yaw Radians per second about the Y axis of the world it turns at meanwhile
- * @param amount Share of its angular velocity to replace, from 0 to 1
- */
-void box_physics_align(
-    b3BodyId id,
-    b3Vec3 up,
-    float yaw,
-    float amount);
-
 /** Get the force of a Thruster.
  *
  * @param thruster The Thruster
@@ -273,12 +285,61 @@ void BoxPhysicsThrust(
 void BoxPhysicsFloat(
     ecs_iter_t *it);
 
-/** Fly the bodies with a Rotor.
+/** Get the push of the air on a part of a wing or a blade.
  *
- * @param it Iterator over Rotor, PhysicsBody and DriveControls
+ * @param up Speed of the part through the air along its normal
+ * @param ahead The same along its chord, to its front
+ * @param pitch Radians a flap or the pitch of a blade adds to its angle
+ * @param aspect Span of the whole wing by its chord
+ * @param still Drag coefficient without lift
+ * @param area Area of the part
+ * @param out Receives the force, X along its span, Y along its normal and Z to its front
+ * @return How far it is stalled, from 0 to 1
  */
-void BoxPhysicsHover(
-    ecs_iter_t *it);
+float box_physics_foil(
+    float up,
+    float ahead,
+    float pitch,
+    float aspect,
+    float still,
+    float area,
+    b3Vec3 *out);
+
+/** Find the body an entity is a part of and where it is on it.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param id Receives the body
+ * @param out Receives the pose of the entity on it
+ * @return The entity of the body, 0 when there is none that is awake
+ */
+ecs_entity_t box_physics_part_of(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    b3BodyId *id,
+    b3Transform *out);
+
+/** Push the bodies by the air around the blades of their rotors, for the next step.
+ *
+ * @param world The world
+ * @param rotors Query for Rotor and PhysicsRotor
+ * @param dt Seconds of the step
+ */
+void box_physics_rotors_push(
+    const ecs_world_t *world,
+    const ecs_query_t *rotors,
+    float dt);
+
+/** Set the pitch of the blades of the bodies with a RotorPilot, for the next step.
+ *
+ * @param world The world
+ * @param pilots Query for RotorPilot, PhysicsPilot, PhysicsBody and DriveControls
+ * @param dt Seconds of the step
+ */
+void box_physics_pilots_steer(
+    const ecs_world_t *world,
+    const ecs_query_t *pilots,
+    float dt);
 
 /** Push the bodies by the air around their wings, for the next step.
  *

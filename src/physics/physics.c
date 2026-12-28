@@ -10,6 +10,8 @@
 #include <string.h>
 
 ECS_COMPONENT_DECLARE(PhysicsState);
+ECS_COMPONENT_DECLARE(PhysicsRotor);
+ECS_COMPONENT_DECLARE(PhysicsPilot);
 ECS_COMPONENT_DECLARE(PhysicsBody);
 
 /** Steps per second at least: a longer frame is split into steps of equal length */
@@ -497,8 +499,11 @@ static void BoxPhysicsStep(
         }
 
         for (int32_t i = 0; i < steps; i ++) {
+            float step = dt / (float)steps;
+            box_physics_pilots_steer(it->world, state->pilots, step);
             box_physics_wings_push(it->world, state->wings);
-            b3World_Step(state->world, dt / (float)steps, BOX_PHYSICS_SUBSTEPS);
+            box_physics_rotors_push(it->world, state->rotors, step);
+            b3World_Step(state->world, step, BOX_PHYSICS_SUBSTEPS);
         }
     }
 }
@@ -661,7 +666,7 @@ static void box_physics_push_system(
         .entity = ecs_entity(world, { .name = name }),
         .phase = EcsPreStore,
         .query.terms = {
-            { .id = id, .inout = id == ecs_id(Rotor) ? EcsInOut : EcsIn },
+            { .id = id, .inout = EcsIn },
             { .id = ecs_id(PhysicsBody), .inout = EcsIn }
         },
         .callback = callback
@@ -671,6 +676,36 @@ static void box_physics_push_system(
     }
 
     ecs_system_init(world, &desc);
+}
+
+/** Create the queries for what the air pushes and what steers it.
+ *
+ * @param world The world
+ */
+static void box_physics_air_init(
+    ecs_world_t *world)
+{
+    PhysicsState *state = ecs_singleton_get_mut(world, PhysicsState);
+    state->wings = ecs_query(world, {
+        .entity = ecs_entity(world, { .name = "PhysicsWings" }),
+        .terms = {{ .id = ecs_id(Wing), .inout = EcsIn }}
+    });
+    state->rotors = ecs_query(world, {
+        .entity = ecs_entity(world, { .name = "PhysicsRotors" }),
+        .terms = {
+            { .id = ecs_id(Rotor), .inout = EcsIn },
+            { .id = ecs_id(PhysicsRotor), .inout = EcsInOut }
+        }
+    });
+    state->pilots = ecs_query(world, {
+        .entity = ecs_entity(world, { .name = "PhysicsPilots" }),
+        .terms = {
+            { .id = ecs_id(RotorPilot), .inout = EcsInOut },
+            { .id = ecs_id(PhysicsPilot), .inout = EcsInOut },
+            { .id = ecs_id(PhysicsBody), .inout = EcsIn },
+            { .id = ecs_id(DriveControls), .inout = EcsIn }
+        }
+    });
 }
 
 void BoxPhysicsImport(
@@ -697,6 +732,7 @@ void BoxPhysicsImport(
     ECS_META_COMPONENT(world, Thruster);
     ECS_META_COMPONENT(world, Buoyancy);
     ECS_META_COMPONENT(world, Rotor);
+    ECS_META_COMPONENT(world, RotorPilot);
     ECS_META_COMPONENT(world, Wing);
     ECS_META_COMPONENT(world, Balance);
     ECS_META_COMPONENT(world, Gearbox);
@@ -714,10 +750,10 @@ void BoxPhysicsImport(
         .flags = ECS_TYPE_HOOK_COPY_ILLEGAL | ECS_TYPE_HOOK_MOVE_ILLEGAL
     });
     ecs_singleton_add(world, PhysicsState);
-    ecs_singleton_get_mut(world, PhysicsState)->wings = ecs_query(world, {
-        .entity = ecs_entity(world, { .name = "PhysicsWings" }),
-        .terms = {{ .id = ecs_id(Wing), .inout = EcsIn }}
-    });
+    ECS_COMPONENT_DEFINE(world, PhysicsRotor);
+    ecs_set_hooks(world, PhysicsRotor, { .ctor = flecs_default_ctor });
+    ECS_COMPONENT_DEFINE(world, PhysicsPilot);
+    ecs_set_hooks(world, PhysicsPilot, { .ctor = flecs_default_ctor });
     ECS_COMPONENT_DEFINE(world, PhysicsBody);
     ecs_set_hooks(world, PhysicsBody, {
         .ctor = box_physics_body_ctor,
@@ -736,8 +772,11 @@ void BoxPhysicsImport(
     ecs_add_pair(world, ecs_id(Booster), EcsWith, ecs_id(DriveControls));
     ecs_add_pair(world, ecs_id(Gearbox), EcsWith, ecs_id(DriveControls));
     ecs_add_pair(world, ecs_id(Thruster), EcsWith, ecs_id(DriveControls));
-    ecs_add_pair(world, ecs_id(Rotor), EcsWith, ecs_id(DriveControls));
+    ecs_add_pair(world, ecs_id(Rotor), EcsWith, ecs_id(PhysicsRotor));
+    ecs_add_pair(world, ecs_id(RotorPilot), EcsWith, ecs_id(PhysicsPilot));
+    ecs_add_pair(world, ecs_id(RotorPilot), EcsWith, ecs_id(DriveControls));
     b3SetLogFcn(box_physics_log);
+    box_physics_air_init(world);
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "PhysicsPush" }),
@@ -785,7 +824,6 @@ void BoxPhysicsImport(
 
     box_physics_push_system(world, "PhysicsThrust", ecs_id(Thruster), true, BoxPhysicsThrust);
     box_physics_push_system(world, "PhysicsFloat", ecs_id(Buoyancy), false, BoxPhysicsFloat);
-    box_physics_push_system(world, "PhysicsHover", ecs_id(Rotor), true, BoxPhysicsHover);
     box_physics_push_system(world, "PhysicsBalance", ecs_id(Balance), false, BoxPhysicsBalance);
 
     ecs_system(world, {
