@@ -150,7 +150,7 @@ static ecs_entity_t ride_boat(
     for (int32_t i = 0; i < 8; i ++) {
         float row = (float)(i / 2), side = i % 2 ? -1.0f : 1.0f, rise = 0.013f * row * row;
         ride_wing(world, e, (vec3){ 0.45f * side, rise - 0.3f, 1.15f * row - 1.4f },
-            (vec3){ -rise, 0, 0.4f * side },
+            (vec3){ 0.02f - 0.03f * row - 0.005f * row * row, 0, 0.45f * side },
             &(Wing){ .span = 0.95f, .chord = 1.15f, .drag = 0.007f, .wet = true });
     }
 
@@ -158,7 +158,7 @@ static ecs_entity_t ride_boat(
     ecs_set(world, motor, Position, { 0, -0.6, -2.4 });
     ecs_set(world, motor, RigidBody, { .kind = RigidBodyNone });
     ride_wing(world, motor, (vec3){0}, (vec3){ 0, 0, GLM_PI_2f },
-        &(Wing){ .span = 0.4f, .chord = 0.22f, .drag = 0.02f, .wet = true });
+        &(Wing){ .span = 0.5f, .chord = 0.35f, .drag = 0.02f, .wet = true });
     ride_propeller(world, motor, (vec3){ 0, -0.15f, -0.2f }, &(Rotor){
         .radius = 0.2f, .chord = 0.15f, .blades = 3, .spin = 330, .drag = 0.02f, .wet = true
     }, 0.55f, 190000);
@@ -235,6 +235,14 @@ void Ride_boat_leans_and_rises(void) {
         ride_run(world, rate, 1);
         ride_axis(world, boat, 0, left);
         test_assert(left[1] < -0.15f);
+        float least = 1;
+        for (int32_t k = 0; k < 3 * rate; k ++) {
+            ride_run(world, rate, 1.01f / (float)rate);
+            ride_axis(world, boat, 0, left);
+            least = fminf(least, -left[1]);
+        }
+
+        test_assert(least > 0.2f);
         ride_axis(world, boat, 1, up);
         test_assert(up[1] > 0.8f);
         ride_boat_drive(world, boat, 0, 0);
