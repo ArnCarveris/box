@@ -111,6 +111,7 @@
                 "id": "Ride",
                 "testcases": [
                     "boat_floats_and_steers",
+                    "boat_stays_at_rest",
                     "body_on_floats",
                     "boat_leans_and_rises",
                     "boat_falls_into_the_water",

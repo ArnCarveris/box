@@ -209,11 +209,26 @@ void Ride_boat_floats_and_steers(void) {
     }
 }
 
+void Ride_boat_stays_at_rest(void) {
+    for (int32_t i = 0; i < RIDE_RATES; i ++) {
+        ecs_world_t *world = ride_world(-20);
+        ecs_entity_t boat = ride_boat(world, 0.18);
+        ride_run(world, ride_rates[i], 5);
+        Position moored = *ecs_get(world, boat, Position);
+        ride_run(world, ride_rates[i], 20);
+        const Position *now = ecs_get(world, boat, Position);
+        test_assert(hypot(now->x - moored.x, now->z - moored.z) < 0.05);
+        test_assert(glm_vec3_norm((float*)ecs_get(world, boat, RigidBody)->velocity) < 0.01f);
+        ecs_fini(world);
+    }
+}
+
 void Ride_body_on_floats(void) {
     ecs_world_t *world = ride_world(-20);
     double height[2];
+    ecs_entity_t e = 0;
     for (int32_t i = 0; i < 2; i ++) {
-        ecs_entity_t e = ecs_new(world);
+        e = ecs_new(world);
         ecs_set(world, e, Position, { 10.0 * i, 0.5 + i, 0 });
         ecs_set(world, e, Rotation, { 0.2f, 0, 0.2f });
         ecs_set(world, e, Box, { 2, 0.4f, 3 });
@@ -229,6 +244,9 @@ void Ride_body_on_floats(void) {
     }
 
     test_assert(fabs(height[1] - height[0] - 1) < 0.02);
+    ecs_get_mut(world, e, Buoyancy)->level = 1;
+    ride_run(world, 60, 5);
+    test_assert(fabs(ecs_get(world, e, Position)->y - height[1] - 1) < 0.02);
     ecs_fini(world);
 }
 
