@@ -252,7 +252,9 @@ bool box_seat_update(
         ecs_get_mut(world, fp->seat, DriveSeat) : NULL;
     if (!seat || seat->driver != e) {
         fp->seat = 0;
-        if (use && !was && !fp->flying) {
+        const Grabber *grabber = ecs_get(world, e, Grabber);
+        bool puts = grabber && grabber->held && in->pressed[BoxControllerGrab];
+        if (use && !was && !fp->flying && !puts) {
             box_seat_take(world, e, fp, p);
         }
 

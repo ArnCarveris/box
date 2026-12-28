@@ -329,6 +329,7 @@ void BoxFirstPersonControllerUpdate(
             read = true;
         }
 
+        bool seated = fp[i].seat != 0;
         if (box_seat_update(it->stage, e, &fp[i], &in, &p[i], &r[i], dt)) {
             ecs_modified(it->stage, e, Position);
             ecs_modified(it->stage, e, Rotation);
@@ -347,6 +348,8 @@ void BoxFirstPersonControllerUpdate(
             ecs_modified(it->stage, e, Position);
         }
 
-        box_grab_update(it->stage, e, &fp[i], &in, &p[i], &r[i], dt);
+        if (!seated) {
+            box_grab_update(it->stage, e, &fp[i], &in, &p[i], &r[i], dt);
+        }
     }
 }

@@ -98,6 +98,7 @@
                     "carries_and_puts_down",
                     "charge_throws_farther",
                     "throws_joined_bodies",
+                    "shares_key_with_use",
                     "static_and_far_stay",
                     "wheel_lifts_its_car",
                     "held_body_does_not_block",
