@@ -130,6 +130,7 @@
                     "falls_and_gets_up",
                     "keeps_pose_when_dropped",
                     "waits_for_ground",
+                    "is_knocked_down",
                     "leaves_nothing_behind",
                     "packs_pose"
                 ]

@@ -18,6 +18,12 @@
 /** Seconds it takes to get up by default */
 #define BOX_RAGDOLL_RISE (0.7f)
 
+/** Seconds it lies still after a hit by default */
+#define BOX_RAGDOLL_REST (2.0f)
+
+/** Speed of the hips below which it lies still */
+#define BOX_RAGDOLL_STILL (0.5f)
+
 /** Bones a Ragdoll has at most */
 #define BOX_RAGDOLL_BONES BOX_SKIN_POSE_BONES
 
@@ -32,6 +38,8 @@ typedef struct RagdollState {
     bool carried[BOX_RAGDOLL_BONES]; /**< Bones that a body moves */
     int32_t first;          /**< Bone with the first body, the hips */
     float left;             /**< Seconds left to get up, 0 when it stands */
+    bool knocked;           /**< It was hit and did not get up yet */
+    float still;            /**< Seconds it lay still since it was hit */
     uint32_t serial;        /**< Serial of the bake it was made with */
     uint32_t refused;       /**< Serial of a bake it cannot be made with */
 } RagdollState;
@@ -60,7 +68,7 @@ static void box_ragdoll_ctor(
     (void)ti;
     Ragdoll *ragdolls = ptr;
     for (int32_t i = 0; i < count; i ++) {
-        ragdolls[i] = (Ragdoll){ .rise = BOX_RAGDOLL_RISE };
+        ragdolls[i] = (Ragdoll){ .rise = BOX_RAGDOLL_RISE, .rest = BOX_RAGDOLL_REST };
     }
 }
 
@@ -487,6 +495,73 @@ static void box_ragdoll_blend(
     }
 }
 
+/** Get whether an animated instance is about to be hit by a body.
+ *
+ * @param world The world
+ * @param e The instance
+ * @param bake The bake of its Skin
+ * @param state Its state
+ * @param dt Seconds since the last frame
+ * @return Whether it is
+ */
+static bool box_ragdoll_struck(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    const box_skin_bake_t *bake,
+    const RagdollState *state,
+    float dt)
+{
+    const PhysicsState *physics = ecs_singleton_get(world, PhysicsState);
+    float speed = ecs_get(world, e, Ragdoll)->hit;
+    b3Transform clip[BOX_RAGDOLL_BONES];
+    const b3Transform *bones = clip;
+    b3Vec3 corners[BOX_RAGDOLL_BONES * 8];
+    b3WorldTransform pose;
+    int32_t count = 0;
+    bool result = speed > 0 && dt > 0 && physics && b3World_IsValid(physics->world) &&
+        box_physics_pose(world, e, &pose);
+    if (result && ecs_has(world, e, SkinPose)) {
+        bones = state->bones;
+    } else if (result) {
+        box_ragdoll_clip(world, e, bake, clip);
+    }
+
+    for (int32_t i = 0; result && i < bake->bone_count; i ++) {
+        const box_skin_bone_t *b = &bake->bones[i];
+        b3Transform m = b3MulTransforms(bones[i], box_ragdoll_transform(b->inverse));
+        for (int32_t k = 0; b->min[0] <= b->max[0] && k < 8; k ++) {
+            corners[count ++] = b3RotateVector(pose.q, b3TransformPoint(m, (b3Vec3){
+                (k & 1 ? b->max : b->min)[0], (k & 2 ? b->max : b->min)[1],
+                (k & 4 ? b->max : b->min)[2]
+            }));
+        }
+    }
+
+    return result && count > 0 &&
+        box_physics_hit(physics->world, pose.p, corners, count / 8, speed, dt);
+}
+
+/** Get whether a limp instance that was hit stays down, until it lay still for its rest.
+ *
+ * @param world The world
+ * @param e The instance
+ * @param state Its state, written
+ * @param dt Seconds since the last frame
+ * @return Whether it does
+ */
+static bool box_ragdoll_stays(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    RagdollState *state,
+    float dt)
+{
+    const RigidBody *hips = ecs_get(world, state->nodes[state->first], RigidBody);
+    bool still = glm_vec3_norm(ECS_CONST_CAST(float*, hips->velocity)) < BOX_RAGDOLL_STILL;
+    state->still = still ? state->still + dt : 0;
+
+    return state->still < ecs_get(world, e, Ragdoll)->rest;
+}
+
 /** Update one ragdoll.
  *
  * @param world The world
@@ -517,13 +592,21 @@ static void box_ragdoll_update(
         state.refused = bake->serial;
     }
 
-    if (limp && bake && !state.rig && state.refused != bake->serial) {
+    if (limp) {
+        state.knocked = false;
+    } else if (bake && !state.rig && state.refused != bake->serial) {
+        state.knocked = box_ragdoll_struck(world, e, bake, &state, dt);
+        state.still = 0;
+    }
+
+    if ((limp || state.knocked) && bake && !state.rig && state.refused != bake->serial) {
         box_ragdoll_fall(world, e, bake, &state);
     }
 
     if (state.rig) {
         box_ragdoll_read(world, bake, &state, &pose);
-        if (!limp) {
+        state.knocked = state.knocked && box_ragdoll_stays(world, e, &state, dt);
+        if (!limp && !state.knocked) {
             box_ragdoll_rise(world, e, bake, &state, &pose);
         }
     }

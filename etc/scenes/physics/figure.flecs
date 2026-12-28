@@ -121,7 +121,7 @@ prefab Figure {
   Skin: {rig: FigureRig, clips: [figure_wave], cell: 0.02}
   Rgb: {255, 255, 255}
   Animator: {clip: figure_wave}
-  Ragdoll: {}
+  Ragdoll: {hit: 3}
   Interaction: {
     triggers: [{event: InteractionUse, action: figure_drop, radius: 15}],
     states: [

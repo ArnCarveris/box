@@ -153,6 +153,33 @@ void Ragdoll_waits_for_ground(void) {
     ecs_fini(world);
 }
 
+void Ragdoll_is_knocked_down(void) {
+    for (int32_t i = 0; i < 4; i ++) {
+        ecs_entity_t e, shin = 0;
+        ecs_world_t *world = doll_world(&e);
+        int32_t rate = doll_rates[i % 2];
+        bool fast = i < 2;
+        ecs_get_mut(world, e, Ragdoll)->hit = 3;
+        ecs_entity_t ball = ecs_new(world);
+        ecs_set(world, ball, Position, { 0, fast ? 2.2 : 1.3, 2 });
+        ecs_set(world, ball, Sphere, { .radius = 0.3f });
+        ecs_set(world, ball, RigidBody, { .velocity = { fast ? 15.0f : 2.0f, 0, 0 } });
+        doll_run(world, rate, 0.5f);
+        test_int(doll_hinges(world, &shin), fast);
+        doll_run(world, rate, 1);
+        test_int(doll_hinges(world, &shin), fast);
+        test_assert(!fast || ecs_get(world, e, Position)->x > 3.5);
+        test_bool(ecs_get(world, e, Ragdoll)->limp, false);
+        ecs_delete(world, ball);
+
+        doll_run(world, rate, 8);
+        test_int(doll_hinges(world, &shin), 0);
+        test_assert(!ecs_has(world, e, SkinPose));
+        test_assert(fabs(ecs_get(world, e, Position)->y - 1) < 0.02);
+        ecs_fini(world);
+    }
+}
+
 void Ragdoll_leaves_nothing_behind(void) {
     for (int32_t i = 0; i < 2; i ++) {
         ecs_entity_t e, shin = 0;
