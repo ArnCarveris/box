@@ -5,6 +5,7 @@
 
 #include <box.h>
 #include <bake_test.h>
+#include "../../../../src/physics/physics.h"
 #include <math.h>
 
 /** Frames per second the cases run at */
@@ -223,6 +224,15 @@ void Ride_boat_stays_at_rest(void) {
     }
 }
 
+void Ride_dry_body_sleeps(void) {
+    ecs_world_t *world = ride_world(5);
+    ecs_entity_t e = ride_body(world, 5.5, (vec3){ 1, 1, 1 }, 200);
+    ecs_set(world, e, Buoyancy, { .size = { 1, 1, 1 } });
+    ride_run(world, 60, 5);
+    test_bool(b3Body_IsAwake(ecs_get(world, e, PhysicsBody)->id), false);
+    ecs_fini(world);
+}
+
 void Ride_body_on_floats(void) {
     ecs_world_t *world = ride_world(-20);
     double height[2];
@@ -245,6 +255,7 @@ void Ride_body_on_floats(void) {
 
     test_assert(fabs(height[1] - height[0] - 1) < 0.02);
     ecs_get_mut(world, e, Buoyancy)->level = 1;
+    ecs_modified(world, e, Buoyancy);
     ride_run(world, 60, 5);
     test_assert(fabs(ecs_get(world, e, Position)->y - height[1] - 1) < 0.02);
     ecs_fini(world);

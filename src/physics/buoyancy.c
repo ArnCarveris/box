@@ -15,9 +15,6 @@
 /** Distance of a column from the middle of the hull as a share of its size, 1 / sqrt(12) */
 #define BOX_PHYSICS_COLUMN (0.288675f)
 
-/** Share of its weight the lift of a body may be off before it wakes, as when its water rises */
-#define BOX_PHYSICS_AFLOAT (0.05f)
-
 float box_physics_density(
     const ecs_world_t *world,
     ecs_entity_t root,
@@ -47,7 +44,7 @@ static void box_physics_float(
     float dt)
 {
     float mass = b3Body_GetMass(id) * 0.25f, area = b->size[0] * b->size[2] * 0.25f;
-    float lift[4], total = 0, weight = mass * 4 * gravity;
+    float lift[4];
     b3Vec3 local[4], impulse[4];
     for (int32_t i = 0; i < 4; i ++) {
         local[i] = (b3Vec3){
@@ -66,15 +63,12 @@ static void box_physics_float(
         };
         impulse[i] = b3MulSV(mass, b3Body_GetWorldVector(id, drag));
         lift[i] = BOX_PHYSICS_WATER * area * depth * gravity;
-        total += lift[i];
     }
-
-    bool wake = fabsf(total - weight) > weight * BOX_PHYSICS_AFLOAT;
 
     for (int32_t i = 0; i < 4; i ++) {
         b3Pos at = b3Body_GetWorldPoint(id, local[i]);
         b3Body_ApplyLinearImpulse(id, impulse[i], at, false);
-        b3Body_ApplyForce(id, (b3Vec3){ 0, lift[i], 0 }, at, wake);
+        b3Body_ApplyForce(id, (b3Vec3){ 0, lift[i], 0 }, at, false);
     }
 }
 

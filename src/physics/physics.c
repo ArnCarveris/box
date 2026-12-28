@@ -648,6 +648,21 @@ static void BoxPhysicsChanged(
     }
 }
 
+/** Wake a body whose Buoyancy changed, as one that rests does not notice other water.
+ *
+ * @param it The observer iterator
+ */
+static void BoxPhysicsWatered(
+    ecs_iter_t *it)
+{
+    for (int32_t i = 0; i < it->count; i ++) {
+        const PhysicsBody *body = ecs_get(it->world, it->entities[i], PhysicsBody);
+        if (body && b3Body_IsValid(body->id)) {
+            b3Body_SetAwake(body->id, true);
+        }
+    }
+}
+
 /** Create the queries for what the air and water push and what steers it.
  *
  * @param world The world
@@ -870,6 +885,12 @@ void BoxPhysicsImport(
         .query.terms = {{ .id = EcsDisabled }},
         .events = { EcsOnAdd, EcsOnRemove },
         .callback = BoxPhysicsChanged
+    });
+
+    ecs_observer(world, {
+        .query.terms = {{ .id = ecs_id(Buoyancy) }},
+        .events = { EcsOnSet },
+        .callback = BoxPhysicsWatered
     });
 
     box_ragdoll_import(world);
