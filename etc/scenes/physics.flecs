@@ -17,6 +17,8 @@
 // the up and down arrows raise and lower its nose and the left and right ones are the rudder. It
 // does not level by itself. To turn, roll to a side and hold up. Held up at a low speed it stalls:
 // let go until it is fast again, roll it level, then pull up gently.
+// By the jetty, next to the boat, are a plane and a helicopter on floats. The left and right
+// arrows steer the plane on the water, and S goes back. A and D roll it over there once it is fast.
 
 include physics/cfg
 include physics/island
@@ -139,6 +141,22 @@ jetty : Slope {
   for i in 0..4 {
     "posts_{i}" { Position: {0, -3, i * 7 - 9}; Box: {2, 6, 0.3}; Rgb: {100, 76, 52} }
   }
+}
+
+// Leads to the airplane on floats
+pier : Slope {
+  Position: {-2.75, 0.55, 150.4}
+  Box: {3.1, 0.3, 1.2}
+  Rgb: {130, 100, 70}
+  post { Position: {-1.2, -3, 0}; Box: {0.3, 6, 0.8}; Rgb: {100, 76, 52} }
+}
+
+Plane sea_plane(color: {225, 90, 50}, floats: true) {
+  Position: {-5.9, 1.2, 152}
+}
+
+Helicopter sea_helicopter(color: {200, 60, 50}, floats: true) {
+  Position: {-2.95, 1.25, 141}
 }
 
 Boat boat {
