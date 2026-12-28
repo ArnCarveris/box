@@ -22,7 +22,7 @@
 #define BOX_PHYSICS_WING_SHAPE (0.8f)
 
 /** Height over which a wet wing gets from the air into the water */
-#define BOX_PHYSICS_WING_DIP (0.2f)
+#define BOX_PHYSICS_WING_DIP (0.35f)
 
 /** A Wing and what flows around it */
 typedef struct box_wing_flow_t {
