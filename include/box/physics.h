@@ -106,7 +106,7 @@ ECS_STRUCT(SurfaceFriction, {
 });
 
 /** What a body is asked to do, on the entity with the RigidBody above its Wheels or with a
- * Thruster, Rotor or Wing. A driver on a DriveSeat or a script writes it.
+ * Thruster or Rotor, or above a Wing. A driver on a DriveSeat or a script writes it.
  */
 ECS_STRUCT(DriveControls, {
     float move;  /**< Drive, from -1 full backward to 1 full forward */
@@ -132,6 +132,7 @@ ECS_STRUCT(Thruster, {
     float reverse; /**< Share of the force at a full move backward */
     float steer;   /**< Angle in radians the push is turned by at a full turn. Behind the center of
                     *   mass a positive one steers */
+    float radius;  /**< Radius of the propeller, whose wash flows around each Wing, 0 for none */
     bool wet;      /**< Works only while its place is in the water of the Buoyancy of the body */
 });
 
@@ -161,20 +162,24 @@ ECS_STRUCT(Rotor, {
     bool running; /**< Whether it turns: there is a driver or it has not landed, written */
 });
 
-/** Flies a dynamic body like an airplane with its DriveControls, which it implies. The turn rolls
- * it and lift raises its nose, all the way around while they are held; it stays as it is without
- * them.
+/** A wing, tail or fin of the dynamic RigidBody above it, which the air pushes by how it flows
+ * around it there, with how the body turns. Lengths are in meters and masses in kilograms.
  *
- * It flies to where its nose points, also upside down, and a bank turns it. Below its speed it
- * sinks and the nose falls to where it moves. A Thruster gives it speed, and while the move is set
- * its wash keeps the rudder working without any.
+ * It is flat, its span along its local X axis and its front to +Z. It lifts to its local Y axis by
+ * its angle to the flow and stalls at a lift coefficient of 1.3, by halves. Turn it to give it an
+ * incidence, or upright for a fin. It does not need a shape.
+ *
+ * The DriveControls of the body move its flaps, which add to its angle. A body flies steadily when
+ * the lift of all of its wings together acts behind its center of mass.
  */
 ECS_STRUCT(Wing, {
-    float speed; /**< Speed forward from which it carries the body, below it sinks */
-    float roll;  /**< Radians per second it rolls with at a full turn */
-    float pitch; /**< Radians per second the nose rises with at a full lift */
-    float drag;  /**< Share of its speed the air takes per second */
-    float yaw;   /**< Radians per second the nose turns with at a full yaw */
+    float span;  /**< Size along its X axis */
+    float chord; /**< Size along its Z axis */
+    float drag;  /**< Drag coefficient without lift, such as 0.02 */
+    float turn;  /**< Radians its ailerons add at a full turn to the half that rises */
+    float lift;  /**< Radians its flap adds at a full lift, negative at the tail */
+    float yaw;   /**< Radians its flap adds at a full yaw */
+    float wash;  /**< Share of the wash of the Thruster of the body that flows around it */
 });
 
 /** Keeps a dynamic body from falling over to a side, such as one with two wheels in a line. Does
