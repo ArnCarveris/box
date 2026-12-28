@@ -1,8 +1,8 @@
 // An open car that a first person controller drives from its left seat. Its front is +Z. It has a
 // gearbox to shift by hand, and the sounds of car_sounds.flecs. With drift the back wheels drive
-// it, with more torque than they grip, and take the handbrake. Without, all wheels drive it with
-// less than they grip, the back grips more than the front, it steers less and it starts in
-// automatic.
+// it, with more torque than they grip, and take the handbrake, and the caster of the front wheels
+// holds the angle of a drift. Without, all wheels drive it with less than they grip, the back grips
+// more than the front, it steers less and it starts in automatic.
 
 include car_sounds
 
@@ -152,8 +152,8 @@ template Car {
       Position: {x, -0.2, 1.25}
       RigidBody: {density: 300, friction: 1.5}
       Wheel: {
-        steer: drift ? 0.7 : 0.45, spin: 85, torque: drift ? 0 : 130, brake: 420, handbrake: 0,
-        suspension: 3.5, damping: 0.8, travel: 0.3
+        steer: drift ? 1.05 : 0.45, caster: drift ? 1.8 : 0, spin: 85,
+        torque: drift ? 0 : 130, brake: 420, handbrake: 0, suspension: 3.5, damping: 0.8, travel: 0.3
       }
     }
 

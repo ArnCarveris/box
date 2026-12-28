@@ -229,6 +229,9 @@ ECS_STRUCT(Gearbox, {
 ECS_STRUCT(Wheel, {
     float steer;      /**< Angle in radians at a full turn, negative for a wheel at the back, 0 for
                        *   one that does not steer */
+    float caster;     /**< Share of the angle the body slides at that it turns into by itself, up to
+                       *   its steer angle, 0 by default. Over 1 it holds a drift, turn sets its
+                       *   angle */
     float spin;       /**< Radians per second it is driven to at a full move, 40 by default */
     float torque;     /**< Greatest torque that drives it, 0 for a wheel that is not driven */
     float brake;      /**< Torque of the full brake, 1500 by default */

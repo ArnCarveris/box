@@ -65,7 +65,8 @@
                     "automatic_shifts",
                     "automatic_ignores_wheelspin",
                     "boost_pushes",
-                    "keys_switch_and_boost"
+                    "keys_switch_and_boost",
+                    "caster_steers_into_a_slide"
                 ]
             },
             {

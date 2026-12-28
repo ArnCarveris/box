@@ -13,6 +13,14 @@
  */
 #define BOX_PHYSICS_OVERSPIN (1.02f)
 
+/** Speed forward from which a wheel turns into a slide by its whole caster */
+#define BOX_PHYSICS_CASTER_SPEED (4.0f)
+
+/** Where the slide is taken for the caster, in distances of the wheel ahead of the center: behind
+ * it the turning of the body damps the steering, ahead of it the body swings
+ */
+#define BOX_PHYSICS_CASTER_PLACE (-2.0f)
+
 /** Torque that steers a wheel, more than any contact gives back */
 #define BOX_PHYSICS_STEER_TORQUE (1e5f)
 
@@ -91,6 +99,29 @@ static void box_physics_wheel_join(
     body->joint = b3CreateWheelJoint(world, &def);
 }
 
+/** Get the angle a wheel steers by with its caster, which turns it to where the body moves.
+ *
+ * @param wheel The settings of the wheel
+ * @param above The body above it
+ * @param ahead Distance of the wheel ahead of the center of that body
+ * @param asked The angle its controls ask for
+ * @return The angle
+ */
+static float box_physics_caster_steer(
+    const Wheel *wheel,
+    b3BodyId above,
+    float ahead,
+    float asked)
+{
+    float lock = fabsf(wheel->steer);
+    b3Vec3 place = { 0, 0, BOX_PHYSICS_CASTER_PLACE * ahead };
+    b3Vec3 v = b3InvRotateVector(b3Body_GetTransform(above).q,
+        b3Body_GetLocalPointVelocity(above, place));
+    float share = wheel->caster * glm_clamp(v.z / BOX_PHYSICS_CASTER_SPEED, 0, 1);
+
+    return share > 0 ? glm_clamp(asked + share * atan2f(v.x, v.z), -lock, lock) : asked;
+}
+
 void box_physics_wheel_update(
     ecs_world_t *world,
     ecs_entity_t e,
@@ -130,6 +161,7 @@ void box_physics_wheel_update(
         b3WheelJoint_SetSpinMotorSpeed(body->joint, spin);
         b3WheelJoint_SetMaxSpinTorque(body->joint, torque);
         float angle = glm_clamp(controls.turn, -1, 1) * wheel->steer;
+        angle = box_physics_caster_steer(wheel, above->id, body->anchor.z, angle);
         const Balance *balance = wheel->steer != 0 ? ecs_get(world, root, Balance) : NULL;
         if (balance) {
             angle = box_physics_balance_steer(balance, above->id, angle, body->anchor.z,
