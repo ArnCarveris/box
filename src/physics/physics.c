@@ -497,6 +497,7 @@ static void BoxPhysicsStep(
         }
 
         for (int32_t i = 0; i < steps; i ++) {
+            box_physics_wings_push(it->world, state->wings);
             b3World_Step(state->world, dt / (float)steps, BOX_PHYSICS_SUBSTEPS);
         }
     }
@@ -713,6 +714,10 @@ void BoxPhysicsImport(
         .flags = ECS_TYPE_HOOK_COPY_ILLEGAL | ECS_TYPE_HOOK_MOVE_ILLEGAL
     });
     ecs_singleton_add(world, PhysicsState);
+    ecs_singleton_get_mut(world, PhysicsState)->wings = ecs_query(world, {
+        .entity = ecs_entity(world, { .name = "PhysicsWings" }),
+        .terms = {{ .id = ecs_id(Wing), .inout = EcsIn }}
+    });
     ECS_COMPONENT_DEFINE(world, PhysicsBody);
     ecs_set_hooks(world, PhysicsBody, {
         .ctor = box_physics_body_ctor,
@@ -732,7 +737,6 @@ void BoxPhysicsImport(
     ecs_add_pair(world, ecs_id(Gearbox), EcsWith, ecs_id(DriveControls));
     ecs_add_pair(world, ecs_id(Thruster), EcsWith, ecs_id(DriveControls));
     ecs_add_pair(world, ecs_id(Rotor), EcsWith, ecs_id(DriveControls));
-    ecs_add_pair(world, ecs_id(Wing), EcsWith, ecs_id(DriveControls));
     b3SetLogFcn(box_physics_log);
 
     ecs_system(world, {
@@ -782,7 +786,6 @@ void BoxPhysicsImport(
     box_physics_push_system(world, "PhysicsThrust", ecs_id(Thruster), true, BoxPhysicsThrust);
     box_physics_push_system(world, "PhysicsFloat", ecs_id(Buoyancy), false, BoxPhysicsFloat);
     box_physics_push_system(world, "PhysicsHover", ecs_id(Rotor), true, BoxPhysicsHover);
-    box_physics_push_system(world, "PhysicsGlide", ecs_id(Wing), true, BoxPhysicsGlide);
     box_physics_push_system(world, "PhysicsBalance", ecs_id(Balance), false, BoxPhysicsBalance);
 
     ecs_system(world, {

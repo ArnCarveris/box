@@ -13,6 +13,7 @@
 typedef struct PhysicsState {
     b3WorldId world; /**< The Box3D world, null until the first body */
     vec3 gravity;    /**< Gravity the Box3D world has */
+    ecs_query_t *wings; /**< Every Wing */
     bool missing;    /**< The ground of a Terrain was not there yet in this frame */
     bool waiting;    /**< The last step waited for the ground of a Terrain */
 } PhysicsState;
@@ -279,12 +280,14 @@ void BoxPhysicsFloat(
 void BoxPhysicsHover(
     ecs_iter_t *it);
 
-/** Fly the bodies with a Wing.
+/** Push the bodies by the air around their wings, for the next step.
  *
- * @param it Iterator over Wing, PhysicsBody and DriveControls
+ * @param world The world
+ * @param wings Query for Wing
  */
-void BoxPhysicsGlide(
-    ecs_iter_t *it);
+void box_physics_wings_push(
+    const ecs_world_t *world,
+    const ecs_query_t *wings);
 
 /** Get the angle a wheel of a body with Balance steers by.
  *
