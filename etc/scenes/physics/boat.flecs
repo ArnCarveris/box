@@ -109,9 +109,9 @@ template Boat {
     RigidBody: {kind: None}
 
     cowl : Trim { Position: {0, 0.3, 0}; Box: {0.4, 0.5, 0.55} }
-    leg : Trim { Position: {0, -0.35, 0}; Box: {0.12, 1, 0.22} }
+    leg : Trim { Position: {0, -0.5, 0}; Box: {0.12, 1.3, 0.3} }
     propeller {
-      Position: {0, -0.75, -0.2}
+      Position: {0, -1, -0.24}
       box.movement.AngularVelocity: {0, 0, controls.move * 25}
       blade_a : Trim { Position: {0, 0, 0}; Box: {0.4, 0.08, 0.02} }
       blade_b : Trim { Position: {0, 0, 0}; Box: {0.08, 0.4, 0.02} }
