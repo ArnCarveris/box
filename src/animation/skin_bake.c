@@ -607,6 +607,8 @@ static void box_skin_export_bones(
         glm_mat4_copy(ECS_CONST_CAST(vec4*, bones[i].inverse), b->inverse);
         glm_mat4_copy(ECS_CONST_CAST(vec4*, n->local), local);
         glm_mat4_mul(b->rel, local, b->rest);
+        glm_vec3_copy(ECS_CONST_CAST(float*, bones[i].min), b->min);
+        glm_vec3_copy(ECS_CONST_CAST(float*, bones[i].max), b->max);
         b->path = box_skin_node_path(world, nodes, bones[i].node);
     }
 }

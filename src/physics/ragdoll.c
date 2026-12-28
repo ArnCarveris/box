@@ -127,6 +127,33 @@ static void box_ragdoll_clip(
     }
 }
 
+/** Get the bounds of the bones of an instance.
+ *
+ * @param bake The bake of its Skin
+ * @param bones Its bones relative to it
+ * @param min Receives the minimum
+ * @param max Receives the maximum
+ */
+static void box_ragdoll_bounds(
+    const box_skin_bake_t *bake,
+    const b3Transform *bones,
+    vec3 min,
+    vec3 max)
+{
+    glm_vec3_fill(min, FLT_MAX);
+    glm_vec3_fill(max, -FLT_MAX);
+    for (int32_t i = 0; i < bake->bone_count; i ++) {
+        const box_skin_bone_t *b = &bake->bones[i];
+        b3Transform m = b3MulTransforms(bones[i], box_ragdoll_transform(b->inverse));
+        for (int32_t k = 0; b->min[0] <= b->max[0] && k < 8; k ++) {
+            b3Vec3 corner = b3TransformPoint(m, (b3Vec3){ (k & 1 ? b->max : b->min)[0],
+                (k & 2 ? b->max : b->min)[1], (k & 4 ? b->max : b->min)[2] });
+            glm_vec3_minv(min, &corner.x, min);
+            glm_vec3_maxv(max, &corner.x, max);
+        }
+    }
+}
+
 /** Write the SkinPose of an instance from its bones.
  *
  * @param world The world
@@ -141,20 +168,11 @@ static void box_ragdoll_show(
     const b3Transform *bones)
 {
     SkinPose pose = {0};
-    glm_vec3_fill(pose.min, FLT_MAX);
-    glm_vec3_fill(pose.max, -FLT_MAX);
+    box_ragdoll_bounds(bake, bones, pose.min, pose.max);
     for (int32_t i = 0; i < bake->bone_count; i ++) {
         b3Transform m = b3MulTransforms(bones[i], box_ragdoll_transform(bake->bones[i].inverse));
         const float turn[4] = { m.q.v.x, m.q.v.y, m.q.v.z, m.q.s };
         box_skin_pose_pack(turn, &m.p.x, pose.bones[i]);
-        for (int32_t k = 0; i > 0 && k < 8; k ++) {
-            b3Vec3 corner = b3TransformPoint(m, (b3Vec3){
-                (k & 1 ? bake->max : bake->min)[0], (k & 2 ? bake->max : bake->min)[1],
-                (k & 4 ? bake->max : bake->min)[2]
-            });
-            glm_vec3_minv(pose.min, &corner.x, pose.min);
-            glm_vec3_maxv(pose.max, &corner.x, pose.max);
-        }
     }
 
     ecs_set_ptr(world, e, SkinPose, &pose);
@@ -430,7 +448,8 @@ static void box_ragdoll_rise(
     }
 }
 
-/** Blend the bones of an instance that gets up into those of its clip.
+/** Blend the bones of an instance that gets up into those of its clip, and keep the lowest of them
+ * on the ground.
  *
  * @param world The world
  * @param e The instance
@@ -457,6 +476,14 @@ static void box_ragdoll_blend(
             b3Add(a.p, b3MulSV(share, b3Sub(b.p, a.p))), { { q[0], q[1], q[2] }, q[3] }
         };
         state->bones[i] = parent < 0 ? mixed : b3MulTransforms(state->bones[parent], mixed);
+    }
+
+    vec3 from, to, now, max;
+    box_ragdoll_bounds(bake, state->from, from, max);
+    box_ragdoll_bounds(bake, clip, to, max);
+    box_ragdoll_bounds(bake, state->bones, now, max);
+    for (int32_t i = 0; i < bake->bone_count; i ++) {
+        state->bones[i].p.y += glm_lerp(from[1], to[1], share) - now[1];
     }
 }
 
