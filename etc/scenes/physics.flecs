@@ -15,7 +15,7 @@
 // Plane, on the runway: hold W for thrust and pull up from 16 units per second on. A and D roll it,
 // the up and down arrows raise and lower its nose and the left and right ones are the rudder. It
 // does not level by itself. To turn, roll to a side and hold up. Held up at a low speed it stalls:
-// let go and give thrust.
+// let go until it is fast again, roll it level, then pull up gently.
 
 include physics/cfg
 include physics/island

@@ -106,7 +106,7 @@ ECS_STRUCT(SurfaceFriction, {
 });
 
 /** What a body is asked to do, on the entity with the RigidBody above its Wheels or with a
- * Thruster or Rotor, or above a Wing. A driver on a DriveSeat or a script writes it.
+ * Thruster or RotorPilot, or above a Wing. A driver on a DriveSeat or a script writes it.
  */
 ECS_STRUCT(DriveControls, {
     float move;  /**< Drive, from -1 full backward to 1 full forward */
@@ -116,7 +116,7 @@ ECS_STRUCT(DriveControls, {
                    *   automatic one writes it */
     float boost; /**< Share of the force of a Booster, from 0 to 1 */
     float lift;  /**< Climb, from -1 full down to 1 full up */
-    int32_t driven; /**< 1 while there is a driver, without one a Rotor comes down and stops */
+    int32_t driven; /**< 1 while there is a driver, without one a RotorPilot lands and stops */
     float yaw;   /**< Rudder of a Wing, from -1 full right to 1 full left */
 });
 
@@ -151,15 +151,34 @@ ECS_STRUCT(Buoyancy, {
     float rise;  /**< Angle in radians the bow rises by when it speeds up as fast as it falls */
 });
 
-/** Flies a dynamic body like a helicopter with its DriveControls, which it implies. It keeps its
- * height and place by itself: move leans it forward or back, lift climbs and turn yaws.
+/** Blades that spin about the local Y axis of the entity, a part of the dynamic RigidBody above it.
+ * The air pushes them by how it flows around each, with their spin, how the body moves and the wake
+ * they pull through themselves. Lengths are in meters and masses in kilograms.
+ *
+ * It pushes to +Y at a positive pitch, and the drag of the blades twists the body against the spin.
+ * Without a RotorPilot on the body it keeps its pitch. It has no shape and turns nothing you see.
  */
 ECS_STRUCT(Rotor, {
-    float speed;  /**< World units per second forward at a full move */
+    float radius;   /**< Length of a blade */
+    float chord;    /**< Width of a blade */
+    int32_t blades; /**< Number of blades */
+    float spin;     /**< Radians per second about its Y axis */
+    float pitch;    /**< Radians the blades are pitched by before the RotorPilot */
+    float drag;     /**< Drag coefficient of the blades without lift, such as 0.01 */
+});
+
+/** Flies a dynamic body like a helicopter with its DriveControls, which it implies, only by the
+ * pitch of the blades of its Rotors: one that lifts, and one on its side that turns it.
+ *
+ * It keeps its height and place by itself: move leans it forward or back, lift climbs and turn
+ * yaws, as far as the blades carry it.
+ */
+ECS_STRUCT(RotorPilot, {
+    float speed;  /**< World units per second forward it aims for at a full move */
     float climb;  /**< World units per second up at a full lift */
     float tilt;   /**< Greatest angle in radians it leans by */
     float turn;   /**< Radians per second it yaws with at a full turn */
-    bool running; /**< Whether it turns: there is a driver or it has not landed, written */
+    bool running; /**< Whether the rotors run: there is a driver or it has not landed, written */
 });
 
 /** A wing, tail or fin of the dynamic RigidBody above it, which the air pushes by how it flows
