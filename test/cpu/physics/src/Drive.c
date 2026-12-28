@@ -761,3 +761,43 @@ void Drive_keys_switch_and_boost(void) {
 
     ecs_fini(world);
 }
+
+/** Get the angle a front wheel has after a car went ahead and to its left for a moment.
+ *
+ * @param caster The caster of the wheel
+ * @param speed Speed ahead, half of it to the left
+ * @return The angle, positive to the left
+ */
+static float drive_slide_steer(
+    float caster,
+    float speed)
+{
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    drive_car_t car = drive_car(world);
+    drive_frames(world, 60);
+    for (int32_t i = 0; i < 2; i ++) {
+        ecs_get_mut(world, car.wheel[i], Wheel)->caster = caster;
+    }
+
+    RigidBody body = *ecs_get(world, car.body, RigidBody);
+    glm_vec3_copy((vec3){ speed / 2, 0, speed }, body.velocity);
+    ecs_set_ptr(world, car.body, RigidBody, &body);
+    drive_frames(world, 10);
+    const WorldTransform *t = ecs_get(world, car.body, WorldTransform);
+    const WorldTransform *w = ecs_get(world, car.wheel[0], WorldTransform);
+    float *side = ECS_CONST_CAST(float*, w->basis[0]);
+    float result = atan2f(-glm_vec3_dot(side, ECS_CONST_CAST(float*, t->basis[2])),
+        glm_vec3_dot(side, ECS_CONST_CAST(float*, t->basis[0])));
+    ecs_fini(world);
+
+    return result;
+}
+
+void Drive_caster_steers_into_a_slide(void) {
+    float with = drive_slide_steer(1.8f, 12), back = drive_slide_steer(1.8f, -12);
+
+    test_assert(with > 0.2f && with < 0.55f);
+    test_assert(fabsf(back) < 0.05f);
+    test_assert(fabsf(drive_slide_steer(0, 12)) < 0.05f);
+}
