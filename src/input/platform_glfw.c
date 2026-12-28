@@ -18,6 +18,12 @@
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 
+#ifdef _WIN32
+#define NOGDI
+#define GLFW_EXPOSE_NATIVE_WIN32
+#include <GLFW/glfw3native.h>
+#endif
+
 /** A window whose events go to a world */
 typedef struct box_glfw_window_t {
     GLFWwindow *window;               /**< The glfw window */
@@ -54,9 +60,51 @@ static const int box_glfw_shapes[BOX_GLFW_CURSORS] = {
     [CursorNotAllowed] = GLFW_NOT_ALLOWED_CURSOR
 };
 
+/** Get whether a window has the keyboard focus inside a window of another program.
+ *
+ * Such a window is never the active one, the only one glfw changes the cursor mode of at once.
+ *
+ * @param window The glfw window
+ * @return Whether it has, false on platforms other than Windows
+ */
+static bool box_glfw_embedded(
+    GLFWwindow *window)
+{
+#ifdef _WIN32
+    HWND handle = glfwGetWin32Window(window);
+
+    return GetFocus() == handle && GetActiveWindow() != handle;
+#else
+    (void)window;
+
+    return false;
+#endif
+}
+
+/** Let glfw handle a focus change of an embedded window, where it applies the cursor mode without
+ * a look at the active window.
+ *
+ * @param window The glfw window
+ * @param focused Whether it gains the focus
+ */
+static void box_glfw_refocus(
+    GLFWwindow *window,
+    bool focused)
+{
+#ifdef _WIN32
+    SendMessageW(glfwGetWin32Window(window), focused ? WM_SETFOCUS : WM_KILLFOCUS, 0, 0);
+#else
+    (void)window;
+    (void)focused;
+#endif
+}
+
 /** Capture or release the cursor in the windows of a surface: glfw's disabled cursor, which
  * hides it, keeps it in the window and reports unbounded positions, with raw motion when the
  * platform supports it, the backend capture callback.
+ *
+ * An embedded window gets no raw motion, which
+ * goes to the program in front.
  *
  * @param world The world
  * @param surface The surface, 0 for every window of the world
@@ -80,11 +128,20 @@ static bool box_glfw_capture(
             continue;
         }
 
+        bool embedded = box_glfw_embedded(windows[i].window);
+        if (embedded && !captured) {
+            box_glfw_refocus(windows[i].window, false);
+        }
+
         glfwSetInputMode(windows[i].window, GLFW_CURSOR,
             captured ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
         if (glfwRawMouseMotionSupported()) {
             glfwSetInputMode(windows[i].window, GLFW_RAW_MOUSE_MOTION,
-                captured ? GLFW_TRUE : GLFW_FALSE);
+                captured && !embedded ? GLFW_TRUE : GLFW_FALSE);
+        }
+
+        if (embedded) {
+            box_glfw_refocus(windows[i].window, true);
         }
 
         result = captured;
