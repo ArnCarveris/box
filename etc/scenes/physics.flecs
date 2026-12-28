@@ -1,6 +1,6 @@
-// Rigid bodies on an island: a yard with crates, balls and ramps, a road around the island, and a
-// runway and a jetty by the south beach. Asphalt, gravel, rock, grass and sand each have a friction
-// of their own.
+// Rigid bodies on an island: a yard with crates, balls and ramps, a wide asphalt pad for drifting
+// behind it, a road around the island, and a runway and a jetty by the south beach. Asphalt,
+// gravel, rock, grass and sand each have a friction of their own.
 // Walk with WASD (Shift to run, Space to jump) and click to look around with the mouse, Escape lets
 // go of it. F picks up the body in the middle of the view, also a car, and puts it down. Hold the
 // left mouse button to charge a throw of it.
