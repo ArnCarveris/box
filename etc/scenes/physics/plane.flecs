@@ -103,6 +103,11 @@ template Plane {
           Wing: {span: 0.42, chord: 1.1, drag: 0.01, wet: true}
         }
       }
+      // Holds the float on its course, so that the plane goes where it points
+      "keel_{side}" {
+        Position: {x, -1.4, -0.1}; Rotation: {0, 0, 1.5708}
+        Wing: {span: 0.3, chord: 1.6, drag: 0.01, wet: true}
+      }
       // Keeps the tip of the wing out of the water when A or D rolls it there
       "tip_{side}" : Paint {
         Rgb: {color.r, color.g, color.b}
