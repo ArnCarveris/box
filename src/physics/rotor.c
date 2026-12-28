@@ -1,6 +1,6 @@
 /**
  * @file physics/rotor.c
- * @brief Pushes bodies by the air that flows around the blades of their rotors.
+ * @brief Pushes bodies by the air or water that flows around the blades of their rotors.
  */
 
 #include "physics.h"
@@ -24,6 +24,16 @@
 /** Share of its speed at rest the air at least flows through a rotor with: one that sinks into its
  * own wake stirs it */
 #define BOX_PHYSICS_ROTOR_STIR (0.5f)
+
+/** A Rotor and what flows around it */
+typedef struct box_rotor_flow_t {
+    const Rotor *rotor;         /**< The Rotor */
+    const Propeller *propeller; /**< Its Propeller, NULL for none */
+    PhysicsPilot *pilot;        /**< What a RotorPilot adds to it, NULL for none */
+    b3BodyId body;              /**< The body */
+    b3Transform place;          /**< Pose of the rotor on the body */
+    float density;              /**< Density of what flows around it */
+} box_rotor_flow_t;
 
 /** Get the pitch a RotorPilot gives to a blade. A rotor on its side also gets what makes up for the
  * twist of the one that lifts and for its own wake.
@@ -62,58 +72,103 @@ static float box_rotor_pitch(
 
 /** Push a body by the flow around the blades of a rotor.
  *
- * shortcut: the blades weigh nothing, do not bend and keep their speed whatever they take; give the
- * rotor an inertia and an engine when one is to coast down without power.
+ * shortcut: the blades weigh nothing, do not bend and the ones without a Propeller keep their speed
+ * whatever they take; give the rotor an inertia when one is to coast down without power.
  *
- * @param rotor The Rotor
+ * @param flow The rotor
  * @param state Its PhysicsRotor
- * @param pilot The PhysicsPilot, NULL for none
- * @param id The body
- * @param place Pose of the rotor on the body
  * @param dt Seconds of the step
  */
 static void box_rotor_push(
-    const Rotor *rotor,
+    const box_rotor_flow_t *flow,
     PhysicsRotor *state,
-    PhysicsPilot *pilot,
-    b3BodyId id,
-    b3Transform place,
     float dt)
 {
-    b3Quat q = b3MulQuat(b3Body_GetTransform(id).q, place.q);
-    b3Vec3 v = b3InvRotateVector(q, b3Body_GetLocalPointVelocity(id, place.p));
+    const Rotor *rotor = flow->rotor;
+    b3BodyId id = flow->body;
+    b3Quat q = b3MulQuat(b3Body_GetTransform(id).q, flow->place.q);
+    b3Vec3 v = b3InvRotateVector(q, b3Body_GetLocalPointVelocity(id, flow->place.p));
     b3Vec3 w = b3InvRotateVector(q, b3Body_GetAngularVelocity(id));
-    b3Vec3 arm = b3Sub(place.p, b3Body_GetLocalCenter(id)), force = {0}, torque = {0};
+    b3Vec3 arm = b3Sub(flow->place.p, b3Body_GetLocalCenter(id)), force = {0}, torque = {0};
     float area = rotor->radius * rotor->chord * (float)rotor->blades /
         (BOX_PHYSICS_ROTOR_WAYS * BOX_PHYSICS_ROTOR_PLACES);
+    float hand = rotor->spin < 0 ? -1.0f : 1.0f;
+    float advance = flow->propeller ? flow->propeller->advance : 0;
     for (int32_t i = 0; i < BOX_PHYSICS_ROTOR_WAYS; i ++) {
         float angle = 2 * GLM_PIf * (float)i / BOX_PHYSICS_ROTOR_WAYS;
         b3Vec3 way = { cosf(angle), 0, sinf(angle) };
-        b3Vec3 ahead = b3MulSV(rotor->spin < 0 ? -1.0f : 1.0f, b3Cross(b3Vec3_axisY, way));
-        float pitch = rotor->pitch +
-            (pilot ? box_rotor_pitch(pilot, rotor, state->wake, place, arm, way) : 0);
+        b3Vec3 ahead = b3MulSV(hand, b3Cross(b3Vec3_axisY, way));
+        float pitch = rotor->pitch + (flow->pilot ?
+            box_rotor_pitch(flow->pilot, rotor, state->wake, flow->place, arm, way) : 0);
         for (int32_t k = 0; k < BOX_PHYSICS_ROTOR_PLACES; k ++) {
             float out = rotor->radius * ((float)k + 0.5f) / BOX_PHYSICS_ROTOR_PLACES;
-            b3Vec3 at = b3MulSV(out, way), flow = b3Add(v, b3Cross(w, at)), push;
-            float up = flow.y + state->wake;
-            float along = b3Dot(flow, ahead) + fabsf(rotor->spin) * out;
-            box_physics_foil(up, along, pitch, BOX_PHYSICS_ROTOR_ASPECT, rotor->drag, area, &push);
+            b3Vec3 at = b3MulSV(out, way), wind = b3Add(v, b3Cross(w, at)), push;
+            float up = wind.y + state->wake;
+            float along = b3Dot(wind, ahead) + state->spin * out;
+            box_physics_foil(up, along, pitch + atanf(advance / (2 * GLM_PIf * out)),
+                BOX_PHYSICS_ROTOR_ASPECT, rotor->drag, flow->density * area, &push);
             push = b3Add((b3Vec3){ 0, push.y, 0 }, b3MulSV(push.z, ahead));
             force = b3Add(force, push);
             torque = b3Add(torque, b3Cross(at, push));
         }
     }
 
-    float flux = 2 * BOX_PHYSICS_AIR * GLM_PIf * rotor->radius * rotor->radius;
+    float flux = 2 * flow->density * GLM_PIf * rotor->radius * rotor->radius;
     float still = sqrtf(fabsf(force.y) / flux);
     float through = fmaxf(fabsf(v.y + state->wake), BOX_PHYSICS_ROTOR_STIR * still);
     float speed = fmaxf(sqrtf(v.x * v.x + v.z * v.z + through * through), 1);
     state->wake += (force.y / (flux * speed) - state->wake) *
         (1 - expf(-dt / BOX_PHYSICS_ROTOR_LAG));
-    b3Body_ApplyForce(id, b3RotateVector(q, force), b3Body_GetWorldPoint(id, place.p), false);
+    state->ahead = v.y;
+    state->twist = -hand * torque.y;
+    b3Body_ApplyForce(id, b3RotateVector(q, force), b3Body_GetWorldPoint(id, flow->place.p), false);
     b3Body_ApplyTorque(id, b3RotateVector(q, torque), false);
-    if (pilot && b3RotateVector(place.q, b3Vec3_axisY).y > BOX_PHYSICS_ROTOR_UPRIGHT) {
-        pilot->twist = torque.y;
+    if (flow->pilot &&
+        b3RotateVector(flow->place.q, b3Vec3_axisY).y > BOX_PHYSICS_ROTOR_UPRIGHT)
+    {
+        flow->pilot->twist = torque.y;
+    }
+}
+
+/** Push the body above a Rotor, and turn its Propeller.
+ *
+ * @param world The world
+ * @param e The entity of the rotor
+ * @param rotor The Rotor
+ * @param state Its PhysicsRotor
+ * @param dt Seconds of the step
+ */
+static void box_rotor_fly(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    const Rotor *rotor,
+    PhysicsRotor *state,
+    float dt)
+{
+    box_rotor_flow_t flow = { .rotor = rotor, .propeller = ecs_get(world, e, Propeller) };
+    ecs_entity_t root = box_physics_part_of(world, e, &flow.body, &flow.place);
+    const DriveControls *controls = root && flow.propeller ?
+        ecs_get(world, root, DriveControls) : NULL;
+    const RotorPilot *pilot = root && !flow.propeller ? ecs_get(world, root, RotorPilot) : NULL;
+    float move = controls ? glm_clamp(controls->move, -1, 1) : 0;
+    if (move != 0) {
+        b3Body_SetAwake(flow.body, true);
+    }
+
+    bool turns = rotor->radius > 0 && (!pilot || pilot->running);
+    if (root && b3Body_IsAwake(flow.body) && turns) {
+        flow.pilot = pilot ? ecs_get_mut(world, root, PhysicsPilot) : NULL;
+        flow.density = box_physics_density(world, root, rotor->wet,
+            b3Body_GetWorldPoint(flow.body, flow.place.p).y, 2 * rotor->radius);
+        state->spin = !flow.propeller ? fabsf(rotor->spin) :
+            box_physics_propeller_spin(flow.propeller, move, state->ahead, fabsf(rotor->spin),
+                state->spin, state->twist, dt);
+        box_rotor_push(&flow, state, dt);
+        if (flow.propeller) {
+            ecs_get_mut(world, root, PhysicsBody)->wash = fmaxf(2 * state->wake, 0);
+        }
+    } else {
+        *state = (PhysicsRotor){0};
     }
 }
 
@@ -127,16 +182,7 @@ void box_physics_rotors_push(
         const Rotor *rotor = ecs_field(&it, Rotor, 0);
         PhysicsRotor *state = ecs_field(&it, PhysicsRotor, 1);
         for (int32_t i = 0; i < it.count; i ++) {
-            b3BodyId id;
-            b3Transform place;
-            ecs_entity_t root = box_physics_part_of(world, it.entities[i], &id, &place);
-            const RotorPilot *pilot = root ? ecs_get(world, root, RotorPilot) : NULL;
-            if (root && (!pilot || pilot->running)) {
-                box_rotor_push(&rotor[i], &state[i],
-                    pilot ? ecs_get_mut(world, root, PhysicsPilot) : NULL, id, place, dt);
-            } else {
-                state[i].wake = 0;
-            }
+            box_rotor_fly(world, it.entities[i], &rotor[i], &state[i], dt);
         }
     }
 }

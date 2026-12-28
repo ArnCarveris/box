@@ -1,6 +1,6 @@
 /**
  * @file physics/wing.c
- * @brief Pushes bodies by the air that flows around each of their wings, tails and fins.
+ * @brief Pushes bodies by the air or water that flows around each of their wings, tails and fins.
  */
 
 #include "physics.h"
@@ -21,10 +21,15 @@
 /** Share of the lift of a wing of the same size with the best shape that has the same drag */
 #define BOX_PHYSICS_WING_SHAPE (0.8f)
 
+/** Height over which a wet wing gets from the air into the water */
+#define BOX_PHYSICS_WING_DIP (0.2f)
+
 /** A Wing and what flows around it */
 typedef struct box_wing_flow_t {
     const Wing *wing;               /**< The Wing */
     const DriveControls *controls;  /**< The controls of the body, NULL for none */
+    const ecs_world_t *world;       /**< The world */
+    ecs_entity_t root;              /**< The entity of the body */
     b3BodyId body;                  /**< The body */
     b3Transform place;              /**< Pose of the wing on the body */
     b3Vec3 wash;                    /**< Flow the propeller adds, in the frame of the wing */
@@ -62,10 +67,10 @@ float box_physics_foil(
     float pitch,
     float aspect,
     float still,
-    float area,
+    float mass,
     b3Vec3 *out)
 {
-    float lift, drag, push = BOX_PHYSICS_AIR / 2 * hypotf(up, ahead) * area;
+    float lift, drag, push = mass / 2 * hypotf(up, ahead);
     float stalled = box_wing_coefficients(atan2f(-up, ahead) + pitch, aspect, &lift, &drag);
     drag += still;
     *out = (b3Vec3){ 0, push * (lift * ahead - drag * up), -push * (lift * up + drag * ahead) };
@@ -80,10 +85,16 @@ ecs_entity_t box_physics_part_of(
     b3Transform *out)
 {
     ecs_entity_t root = box_physics_body_above(world, e);
+    const RigidBody *kind = root ? ecs_get(world, root, RigidBody) : NULL;
+    while (kind && kind->kind == RigidBodyNone) {
+        root = box_physics_body_above(world, root);
+        kind = root ? ecs_get(world, root, RigidBody) : NULL;
+    }
+
     const PhysicsBody *body = root ? ecs_get(world, root, PhysicsBody) : NULL;
     b3WorldTransform from, to;
-    bool found = body && b3Body_IsValid(body->id) && b3Body_IsAwake(body->id) &&
-        box_physics_pose(world, root, &from) && box_physics_pose(world, e, &to);
+    bool found = body && b3Body_IsValid(body->id) && box_physics_pose(world, root, &from) &&
+        box_physics_pose(world, e, &to);
     if (found) {
         *id = body->id;
         *out = b3InvMulWorldTransforms(from, to);
@@ -92,55 +103,61 @@ ecs_entity_t box_physics_part_of(
     return found ? root : 0;
 }
 
-/** Push a body by the flow around a part of a wing.
+/** Get how much of a push a body takes over a step, as the push gets weaker while the body gives
+ * way to it.
  *
- * shortcut: the push stays the same over a step, so a wing shakes a body too light for it at a high
- * speed; push within the substeps of Box3D when one is needed.
+ * @param id The body
+ * @param at Point of the push on the body
+ * @param way Direction of the push in the world
+ * @param give Loss of force by the speed of the body along it, times the seconds of the step
+ * @return The share, from 0 to 1
+ */
+static float box_wing_give(
+    b3BodyId id,
+    b3Vec3 at,
+    b3Vec3 way,
+    float give)
+{
+    b3Vec3 arm = b3Body_GetWorldVector(id, b3Sub(at, b3Body_GetLocalCenter(id)));
+    b3Vec3 turn = b3Cross(arm, way);
+    float light = b3Body_GetInverseMass(id) +
+        b3Dot(turn, b3MulMV(b3Body_GetWorldInverseRotationalInertia(id), turn));
+
+    return 1 / (1 + give * light);
+}
+
+/** Push a body by the flow around a part of a wing. The next part sees what this one did.
  *
  * @param flow The wing
  * @param x Middle of the part along the span
+ * @param dt Seconds of the step
  */
 static void box_wing_push(
     const box_wing_flow_t *flow,
-    float x)
+    float x,
+    float dt)
 {
     const Wing *wing = flow->wing;
     b3Vec3 at = b3TransformPoint(flow->place, (b3Vec3){ x, 0, 0 }), force;
     b3Quat q = b3MulQuat(b3Body_GetTransform(flow->body).q, flow->place.q);
     b3Vec3 v = b3Add(flow->wash,
         b3InvRotateVector(q, b3Body_GetLocalPointVelocity(flow->body, at)));
-    float flap = 0;
+    float mass = wing->span * wing->chord / BOX_PHYSICS_WING_PLACES *
+        box_physics_density(flow->world, flow->root, wing->wet,
+            b3Body_GetWorldPoint(flow->body, at).y, BOX_PHYSICS_WING_DIP);
+    float flap = 0, aspect = wing->span / wing->chord;
     if (flow->controls) {
         flap = glm_clamp(flow->controls->turn, -1, 1) * (x > 0 ? -wing->turn : wing->turn) +
             glm_clamp(flow->controls->lift, -1, 1) * wing->lift +
             glm_clamp(flow->controls->yaw, -1, 1) * wing->yaw;
     }
 
-    float stalled = box_physics_foil(v.y, v.z, flap, wing->span / wing->chord, wing->drag,
-        wing->span * wing->chord / BOX_PHYSICS_WING_PLACES, &force);
+    float stalled = box_physics_foil(v.y, v.z, flap, aspect, wing->drag, mass, &force);
     at = b3TransformPoint(flow->place, (b3Vec3){ x, 0, wing->chord * (1 - stalled) / 4 });
-    b3Body_ApplyForce(flow->body, b3RotateVector(q, force),
+    float give = GLM_PIf * aspect / (aspect + 2) * mass * hypotf(v.y, v.z) * dt;
+    float share = box_wing_give(flow->body, at, b3RotateVector(q, b3Vec3_axisY), give);
+    b3Body_ApplyLinearImpulse(flow->body, b3RotateVector(q, b3MulSV(share * dt, force)),
         b3Body_GetWorldPoint(flow->body, at), false);
-}
-
-/** Get the speed the propeller of a body adds to the air behind it, from the momentum its thrust
- * gives to the air through its disc.
- *
- * @param thruster The Thruster
- * @param controls Its controls
- * @param speed Speed of the body forward
- * @return The speed backward
- */
-static float box_wing_wash(
-    const Thruster *thruster,
-    const DriveControls *controls,
-    float speed)
-{
-    float disc = GLM_PIf * thruster->radius * thruster->radius;
-    float thrust = fmaxf(box_physics_thrust(thruster, controls), 0);
-    speed = fmaxf(speed, 0);
-
-    return disc > 0 ? sqrtf(speed * speed + 2 * thrust / (BOX_PHYSICS_AIR * disc)) - speed : 0;
 }
 
 /** Push the body above a Wing by the flow around it.
@@ -148,43 +165,37 @@ static float box_wing_wash(
  * @param world The world
  * @param e The entity of the wing
  * @param wing The Wing
+ * @param dt Seconds of the step
  */
 static void box_wing_fly(
     const ecs_world_t *world,
     ecs_entity_t e,
-    const Wing *wing)
+    const Wing *wing,
+    float dt)
 {
-    b3BodyId id;
-    b3Transform place;
-    ecs_entity_t root = box_physics_part_of(world, e, &id, &place);
-    if (root && wing->span > 0 && wing->chord > 0) {
-        const Thruster *thruster = ecs_get(world, root, Thruster);
-        box_wing_flow_t flow = {
-            .wing = wing, .controls = ecs_get(world, root, DriveControls), .body = id,
-            .place = place
-        };
-        if (thruster && flow.controls && wing->wash > 0) {
-            float ahead = b3InvRotateVector(b3Body_GetTransform(id).q,
-                b3Body_GetLinearVelocity(id)).z;
-            float wash = wing->wash * box_wing_wash(thruster, flow.controls, ahead);
-            flow.wash = b3InvRotateVector(flow.place.q, (b3Vec3){ 0, 0, wash });
-        }
-
+    box_wing_flow_t flow = { .wing = wing, .world = world };
+    flow.root = box_physics_part_of(world, e, &flow.body, &flow.place);
+    if (flow.root && b3Body_IsAwake(flow.body) && wing->span > 0 && wing->chord > 0) {
+        float wash = wing->wash * ecs_get(world, flow.root, PhysicsBody)->wash;
+        flow.controls = ecs_get(world, flow.root, DriveControls);
+        flow.wash = b3InvRotateVector(flow.place.q, (b3Vec3){ 0, 0, wash });
         for (int32_t i = 0; i < BOX_PHYSICS_WING_PLACES; i ++) {
-            box_wing_push(&flow, wing->span * (((float)i + 0.5f) / BOX_PHYSICS_WING_PLACES - 0.5f));
+            float x = ((float)i + 0.5f) / BOX_PHYSICS_WING_PLACES - 0.5f;
+            box_wing_push(&flow, wing->span * x, dt);
         }
     }
 }
 
 void box_physics_wings_push(
     const ecs_world_t *world,
-    const ecs_query_t *wings)
+    const ecs_query_t *wings,
+    float dt)
 {
     ecs_iter_t it = ecs_query_iter(world, wings);
     while (ecs_query_next(&it)) {
         const Wing *wing = ecs_field(&it, Wing, 0);
         for (int32_t i = 0; i < it.count; i ++) {
-            box_wing_fly(world, it.entities[i], &wing[i]);
+            box_wing_fly(world, it.entities[i], &wing[i], dt);
         }
     }
 }

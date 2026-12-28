@@ -501,7 +501,8 @@ static void BoxPhysicsStep(
         for (int32_t i = 0; i < steps; i ++) {
             float step = dt / (float)steps;
             box_physics_pilots_steer(it->world, state->pilots, step);
-            box_physics_wings_push(it->world, state->wings);
+            box_physics_bodies_float(it->world, state->floats, step);
+            box_physics_wings_push(it->world, state->wings, step);
             box_physics_rotors_push(it->world, state->rotors, step);
             b3World_Step(state->world, step, BOX_PHYSICS_SUBSTEPS);
         }
@@ -647,38 +648,7 @@ static void BoxPhysicsChanged(
     }
 }
 
-/** Create a system that pushes the bodies with a component, before the step.
- *
- * @param world The world
- * @param name Name of the system
- * @param id The component, its first field, before PhysicsBody
- * @param controls Whether DriveControls is a third field
- * @param callback The system
- */
-static void box_physics_push_system(
-    ecs_world_t *world,
-    const char *name,
-    ecs_id_t id,
-    bool controls,
-    ecs_iter_action_t callback)
-{
-    ecs_system_desc_t desc = {
-        .entity = ecs_entity(world, { .name = name }),
-        .phase = EcsPreStore,
-        .query.terms = {
-            { .id = id, .inout = EcsIn },
-            { .id = ecs_id(PhysicsBody), .inout = EcsIn }
-        },
-        .callback = callback
-    };
-    if (controls) {
-        desc.query.terms[2] = (ecs_term_t){ .id = ecs_id(DriveControls), .inout = EcsIn };
-    }
-
-    ecs_system_init(world, &desc);
-}
-
-/** Create the queries for what the air pushes and what steers it.
+/** Create the queries for what the air and water push and what steers it.
  *
  * @param world The world
  */
@@ -706,6 +676,13 @@ static void box_physics_air_init(
             { .id = ecs_id(DriveControls), .inout = EcsIn }
         }
     });
+    state->floats = ecs_query(world, {
+        .entity = ecs_entity(world, { .name = "PhysicsFloats" }),
+        .terms = {
+            { .id = ecs_id(Buoyancy), .inout = EcsIn },
+            { .id = ecs_id(PhysicsBody), .inout = EcsIn }
+        }
+    });
 }
 
 void BoxPhysicsImport(
@@ -729,9 +706,9 @@ void BoxPhysicsImport(
     ECS_META_COMPONENT(world, DriveControls);
     ECS_META_COMPONENT(world, DriveStatus);
     ECS_META_COMPONENT(world, Booster);
-    ECS_META_COMPONENT(world, Thruster);
     ECS_META_COMPONENT(world, Buoyancy);
     ECS_META_COMPONENT(world, Rotor);
+    ECS_META_COMPONENT(world, Propeller);
     ECS_META_COMPONENT(world, RotorPilot);
     ECS_META_COMPONENT(world, Wing);
     ECS_META_COMPONENT(world, Balance);
@@ -771,7 +748,6 @@ void BoxPhysicsImport(
     ecs_add_pair(world, ecs_id(DriveControls), EcsWith, ecs_id(DriveStatus));
     ecs_add_pair(world, ecs_id(Booster), EcsWith, ecs_id(DriveControls));
     ecs_add_pair(world, ecs_id(Gearbox), EcsWith, ecs_id(DriveControls));
-    ecs_add_pair(world, ecs_id(Thruster), EcsWith, ecs_id(DriveControls));
     ecs_add_pair(world, ecs_id(Rotor), EcsWith, ecs_id(PhysicsRotor));
     ecs_add_pair(world, ecs_id(RotorPilot), EcsWith, ecs_id(PhysicsPilot));
     ecs_add_pair(world, ecs_id(RotorPilot), EcsWith, ecs_id(DriveControls));
@@ -822,9 +798,15 @@ void BoxPhysicsImport(
         .callback = BoxPhysicsBoost
     });
 
-    box_physics_push_system(world, "PhysicsThrust", ecs_id(Thruster), true, BoxPhysicsThrust);
-    box_physics_push_system(world, "PhysicsFloat", ecs_id(Buoyancy), false, BoxPhysicsFloat);
-    box_physics_push_system(world, "PhysicsBalance", ecs_id(Balance), false, BoxPhysicsBalance);
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "PhysicsBalance" }),
+        .phase = EcsPreStore,
+        .query.terms = {
+            { .id = ecs_id(Balance), .inout = EcsIn },
+            { .id = ecs_id(PhysicsBody), .inout = EcsIn }
+        },
+        .callback = BoxPhysicsBalance
+    });
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "PhysicsKeep" }),

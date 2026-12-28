@@ -1,6 +1,6 @@
 /**
  * @file Ride.c
- * @brief Bodies that float, fly and keep their balance: Buoyancy, Thruster, Rotor, Wing, Balance.
+ * @brief Bodies that float, fly and keep their balance: Buoyancy, Propeller, Rotor, Wing, Balance.
  */
 
 #include <box.h>
@@ -86,7 +86,56 @@ static void ride_axis(
     glm_vec3_copy(ECS_CONST_CAST(float*, t->basis[axis]), out);
 }
 
-/** Create a boat of a quarter of the density of water with a motor at its back.
+/** Add a wing to a body.
+ *
+ * @param world The world
+ * @param body The body
+ * @param place Where it is on the body
+ * @param rotation Its rotation on the body
+ * @param wing The Wing
+ */
+static void ride_wing(
+    ecs_world_t *world,
+    ecs_entity_t body,
+    const vec3 place,
+    const vec3 rotation,
+    const Wing *wing)
+{
+    ecs_entity_t e = ecs_new_w_pair(world, EcsChildOf, body);
+    ecs_set(world, e, Position, { place[0], place[1], place[2] });
+    ecs_set(world, e, Rotation, { rotation[0], rotation[1], rotation[2] });
+    ecs_set_ptr(world, e, Wing, wing);
+}
+
+/** Add a propeller that pushes to the front to a body.
+ *
+ * @param world The world
+ * @param body The body
+ * @param place Where it is on the body
+ * @param rotor The Rotor
+ * @param advance Distance it screws itself ahead by per turn
+ * @param power Power of its engine
+ * @return Its entity
+ */
+static ecs_entity_t ride_propeller(
+    ecs_world_t *world,
+    ecs_entity_t body,
+    const vec3 place,
+    const Rotor *rotor,
+    float advance,
+    float power)
+{
+    ecs_entity_t e = ecs_new_w_pair(world, EcsChildOf, body);
+    ecs_set(world, e, Position, { place[0], place[1], place[2] });
+    ecs_set(world, e, Rotation, { GLM_PI_2f, 0, 0 });
+    ecs_set_ptr(world, e, Rotor, rotor);
+    ecs_set(world, e, Propeller, { .advance = advance, .power = power, .reverse = 0.5f });
+
+    return e;
+}
+
+/** Create a boat of a quarter of the density of water with a V for a bottom and a motor at its
+ * back.
  *
  * @param world The world
  * @param y Its height
@@ -97,12 +146,41 @@ static ecs_entity_t ride_boat(
     double y)
 {
     ecs_entity_t e = ride_body(world, y, (vec3){ 1.8f, 0.8f, 4.4f }, 250);
-    ecs_set(world, e, Buoyancy, { .size = { 1.8f, 0.8f, 4.4f }, .drag = { 2, 3, 0.3f } });
-    ecs_set(world, e, Thruster, {
-        .place = { 0, -0.4f, -2.2f }, .force = 8000, .reverse = 0.5f, .steer = 0.5f, .wet = true
-    });
+    ecs_set(world, e, Buoyancy, { .size = { 1.8f, 0.8f, 4 }, .drag = { 0.3f, 4, 0.1f } });
+    for (int32_t i = 0; i < 8; i ++) {
+        float row = (float)(i / 2), side = i % 2 ? -1.0f : 1.0f, rise = 0.013f * row * row;
+        ride_wing(world, e, (vec3){ 0.45f * side, rise - 0.3f, 1.15f * row - 1.4f },
+            (vec3){ -rise, 0, 0.4f * side },
+            &(Wing){ .span = 0.95f, .chord = 1.15f, .drag = 0.007f, .wet = true });
+    }
+
+    ecs_entity_t motor = ecs_entity(world, { .name = "motor", .parent = e });
+    ecs_set(world, motor, Position, { 0, -0.6, -2.4 });
+    ecs_set(world, motor, RigidBody, { .kind = RigidBodyNone });
+    ride_wing(world, motor, (vec3){0}, (vec3){ 0, 0, GLM_PI_2f },
+        &(Wing){ .span = 0.4f, .chord = 0.22f, .drag = 0.02f, .wet = true });
+    ride_propeller(world, motor, (vec3){ 0, -0.15f, -0.2f }, &(Rotor){
+        .radius = 0.2f, .chord = 0.15f, .blades = 3, .spin = 330, .drag = 0.02f, .wet = true
+    }, 0.55f, 190000);
 
     return e;
+}
+
+/** Drive a boat.
+ *
+ * @param world The world
+ * @param boat The boat
+ * @param move Share of its power
+ * @param turn Angle its motor is turned by, positive to steer to the left
+ */
+static void ride_boat_drive(
+    ecs_world_t *world,
+    ecs_entity_t boat,
+    float move,
+    float turn)
+{
+    ecs_set(world, boat, DriveControls, { .move = move });
+    ecs_set(world, ecs_lookup_child(world, boat, "motor"), Rotation, { 0, -turn, 0 });
 }
 
 void Ride_boat_floats_and_steers(void) {
@@ -113,14 +191,14 @@ void Ride_boat_floats_and_steers(void) {
         vec3 axis;
         ecs_set(world, boat, Rotation, { 0.2f, 0, 0.6f });
         ride_run(world, rate, 8);
-        test_assert(fabs(ecs_get(world, boat, Position)->y - 0.2) < 0.02);
+        test_assert(fabs(ecs_get(world, boat, Position)->y - 0.18) < 0.03);
         ride_axis(world, boat, 1, axis);
         test_assert(axis[1] > 0.999f);
 
-        ecs_set(world, boat, DriveControls, { .move = 1 });
+        ride_boat_drive(world, boat, 1, 0);
         ride_run(world, rate, 5);
         test_assert(ecs_get(world, boat, DriveStatus)->speed > 8);
-        ecs_set(world, boat, DriveControls, { .move = 1, .turn = 1 });
+        ride_boat_drive(world, boat, 1, 0.35f);
         ride_run(world, rate, 1);
         ride_axis(world, boat, 2, axis);
         test_assert(axis[0] > 0.2f);
@@ -137,42 +215,121 @@ void Ride_boat_leans_and_rises(void) {
         ecs_world_t *world = ride_world(-20);
         ecs_entity_t boat = ride_boat(world, 0.2);
         vec3 up, ahead, left;
-        Buoyancy *b = ecs_get_mut(world, boat, Buoyancy);
-        glm_vec3_copy((vec3){ 12, 14, 0.8f }, b->drag);
-        b->lean = 0.6f;
-        b->rise = 0.5f;
+        float bow = 0;
         ride_run(world, rate, 2);
-        ecs_set(world, boat, DriveControls, { .move = 1 });
-        ride_run(world, rate, 1);
-        ride_axis(world, boat, 2, ahead);
-        float bow = ahead[1];
+        double still = ecs_get(world, boat, Position)->y;
+        ride_boat_drive(world, boat, 1, 0);
+        for (int32_t k = 0; k < 3 * rate; k ++) {
+            ride_run(world, rate, 1.01f / (float)rate);
+            ride_axis(world, boat, 2, ahead);
+            bow = fmaxf(bow, ahead[1]);
+        }
+
         test_assert(bow > 0.08f);
         ride_run(world, rate, 20);
         ride_axis(world, boat, 2, ahead);
         test_assert(ahead[1] < bow * 0.5f);
+        test_assert(ecs_get(world, boat, Position)->y > still + 0.1);
 
-        ecs_set(world, boat, DriveControls, { .move = 1, .turn = 0.3f });
+        ride_boat_drive(world, boat, 1, 0.3f);
         ride_run(world, rate, 1);
         ride_axis(world, boat, 0, left);
         test_assert(left[1] < -0.15f);
         ride_axis(world, boat, 1, up);
         test_assert(up[1] > 0.8f);
-        ecs_set(world, boat, DriveControls, { 0 });
+        ride_boat_drive(world, boat, 0, 0);
         ride_run(world, rate, 12);
         ride_axis(world, boat, 1, up);
-        test_assert(up[1] > 0.999f);
+        test_assert(up[1] > 0.995f);
         ecs_fini(world);
     }
 }
 
-void Ride_wet_thruster_needs_water(void) {
+void Ride_boat_falls_into_the_water(void) {
+    for (int32_t i = 0; i < RIDE_RATES; i ++) {
+        ecs_world_t *world = ride_world(-20);
+        ecs_entity_t boat = ride_boat(world, 20);
+        vec3 axis;
+        double high = 0;
+        ecs_set(world, boat, Rotation, { 0.2f, 0, 0.3f });
+        ride_run(world, ride_rates[i], 2.5f);
+        for (int32_t k = 0; k < 6 * ride_rates[i]; k ++) {
+            ride_run(world, ride_rates[i], 1.01f / (float)ride_rates[i]);
+            high = fmax(high, ecs_get(world, boat, Position)->y);
+        }
+
+        test_assert(high < 2);
+        test_assert(fabs(ecs_get(world, boat, Position)->y - 0.18) < 0.05);
+        test_assert(glm_vec3_norm(ecs_get_mut(world, boat, RigidBody)->angular_velocity) < 0.1f);
+        ride_axis(world, boat, 1, axis);
+        test_assert(axis[1] > 0.99f);
+        ecs_fini(world);
+    }
+}
+
+void Ride_wet_propeller_needs_water(void) {
     ecs_world_t *world = ride_world(5);
     ecs_entity_t boat = ride_boat(world, 5.4);
-    ecs_set(world, boat, DriveControls, { .move = 1 });
+    ride_boat_drive(world, boat, 1, 0);
     ride_run(world, 60, 2);
     test_assert(fabs(ecs_get(world, boat, Position)->z) < 0.01);
 
     ecs_fini(world);
+}
+
+void Ride_propeller_without_size(void) {
+    ecs_world_t *world = ride_world(-20);
+    ecs_entity_t e = ride_body(world, 0, (vec3){ 1, 1, 1 }, 100);
+    ride_propeller(world, e, (vec3){0}, &(Rotor){0}, 0, 0);
+    ecs_set(world, e, DriveControls, { .move = 1 });
+    ride_run(world, 60, 1);
+    test_assert(fabs(ecs_get(world, e, Position)->y + 4.9) < 0.2);
+
+    ecs_fini(world);
+}
+
+/** Get the thrust of a propeller with a radius of 0.8 and an engine of 45 kW, once it has its spin.
+ *
+ * @param rate Frames per second
+ * @param speed Speed of the body forward
+ * @param move Share of the power
+ * @return The force forward
+ */
+static float ride_thrust(
+    int32_t rate,
+    float speed,
+    float move)
+{
+    ecs_world_t *world = ride_world(-20);
+    ecs_singleton_set(world, PhysicsWorld, { .gravity = {0} });
+    ecs_entity_t e = ride_body(world, 0, (vec3){ 2, 2, 2 }, 300);
+    ride_propeller(world, e, (vec3){0}, &(Rotor){
+        .radius = 0.8f, .chord = 0.14f, .blades = 2, .spin = 280, .drag = 0.012f
+    }, 1.5f, 45000);
+    ecs_set(world, e, DriveControls, { .move = move });
+    ecs_get_mut(world, e, RigidBody)->velocity[2] = speed;
+    ecs_modified(world, e, RigidBody);
+    ride_run(world, rate, 3);
+    float before = ecs_get(world, e, RigidBody)->velocity[2];
+    ride_run(world, rate, 2);
+    float result = (ecs_get(world, e, RigidBody)->velocity[2] - before) * 2400 / 2;
+    ecs_fini(world);
+
+    return result;
+}
+
+void Ride_propeller_pushes_by_its_power(void) {
+    float ideal = cbrtf(2 * 1.225f * GLM_PIf * 0.64f * 45000 * 45000);
+    for (int32_t i = 0; i < RIDE_RATES; i ++) {
+        float still = ride_thrust(ride_rates[i], 0, 1), fast = ride_thrust(ride_rates[i], 40, 1);
+        test_assert(still > 0.5f * ideal && still < ideal);
+        test_assert(fast < 0.7f * still);
+        test_assert(fast * 40 > 0.6f * 45000 && fast * 40 < 45000);
+        test_assert(fabsf(ride_thrust(ride_rates[i], 0, 0.5f) / still - 0.63f) < 0.08f);
+        float back = ride_thrust(ride_rates[i], 0, -1);
+        test_assert(back < -0.1f * still && back > -still);
+        test_assert(fabsf(ride_thrust(ride_rates[i], 40, 0)) < 0.1f * fast);
+    }
 }
 
 /** Add a rotor to a body.
@@ -331,37 +488,16 @@ void Ride_rotor_takes_off_after_held_down(void) {
     }
 }
 
-/** Add a wing to a body.
- *
- * @param world The world
- * @param body The body
- * @param place Where it is on the body
- * @param rotation Its rotation on the body
- * @param wing The Wing
- */
-static void ride_wing(
-    ecs_world_t *world,
-    ecs_entity_t body,
-    const vec3 place,
-    const vec3 rotation,
-    const Wing *wing)
-{
-    ecs_entity_t e = ecs_new_w_pair(world, EcsChildOf, body);
-    ecs_set(world, e, Position, { place[0], place[1], place[2] });
-    ecs_set(world, e, Rotation, { rotation[0], rotation[1], rotation[2] });
-    ecs_set_ptr(world, e, Wing, wing);
-}
-
 /** Create a world with an airplane that flies forward, high up.
  *
  * @param e Receives the airplane
- * @param force Force of its propeller, 280 holds its speed
+ * @param power Power of its engine, 14000 holds its speed
  * @param speed Its speed
  * @return The world
  */
 static ecs_world_t* ride_plane(
     ecs_entity_t *e,
-    float force,
+    float power,
     float speed)
 {
     ecs_world_t *world = ride_world(0);
@@ -372,7 +508,9 @@ static ecs_world_t* ride_plane(
         &(Wing){ .span = 3.2f, .chord = 0.8f, .drag = 0.015f, .lift = -0.25f, .wash = 0.3f });
     ride_wing(world, *e, (vec3){ 0, 0, -3.4f }, (vec3){ 0, 0, GLM_PI_2f },
         &(Wing){ .span = 1.1f, .chord = 0.8f, .drag = 0.015f, .yaw = 0.3f, .wash = 0.6f });
-    ecs_set(world, *e, Thruster, { .force = force, .radius = 0.8f });
+    ride_propeller(world, *e, (vec3){ 0, 0, 2 }, &(Rotor){
+        .radius = 0.8f, .chord = 0.14f, .blades = 2, .spin = 280, .drag = 0.012f
+    }, 1.5f, power);
     ecs_set(world, *e, DriveControls, { .move = 1 });
     ecs_get_mut(world, *e, RigidBody)->velocity[2] = speed;
     ecs_modified(world, *e, RigidBody);
@@ -431,7 +569,7 @@ void Ride_wing_lifts_by_its_angle(void) {
 void Ride_wings_fly_steadily(void) {
     for (int32_t i = 0; i < RIDE_RATES; i ++) {
         ecs_entity_t e;
-        ecs_world_t *world = ride_plane(&e, 200, 28);
+        ecs_world_t *world = ride_plane(&e, 11000, 34);
         vec3 axis;
         glm_vec3_copy((vec3){ -0.5f, 0.3f, 0 }, ecs_get_mut(world, e, RigidBody)->angular_velocity);
         ecs_modified(world, e, RigidBody);
@@ -443,7 +581,7 @@ void Ride_wings_fly_steadily(void) {
         ride_run(world, ride_rates[i], 10);
         ride_axis(world, e, 1, axis);
         test_assert(axis[1] > 0.95f);
-        test_assert(fabsf(glm_vec3_norm(ecs_get_mut(world, e, RigidBody)->velocity) - 28) < 6);
+        test_assert(fabsf(glm_vec3_norm(ecs_get_mut(world, e, RigidBody)->velocity) - 34) < 4);
         test_assert(fabs(ecs_get(world, e, Position)->y - 300) < 40);
         ecs_fini(world);
     }
@@ -454,7 +592,7 @@ void Ride_wings_roll_around(void) {
         int32_t rate = ride_rates[i];
         for (int32_t way = 1; way >= -1; way -= 2) {
             ecs_entity_t e;
-            ecs_world_t *world = ride_plane(&e, 280, 38);
+            ecs_world_t *world = ride_plane(&e, 14000, 38);
             vec3 axis;
             float least = 1, most = -1;
             ecs_set(world, e, DriveControls, { .move = 1, .turn = (float)way });
@@ -484,7 +622,7 @@ void Ride_wings_loop(void) {
         int32_t rate = ride_rates[i];
         for (int32_t way = 1; way >= -1; way -= 2) {
             ecs_entity_t e;
-            ecs_world_t *world = ride_plane(&e, 1400, 38);
+            ecs_world_t *world = ride_plane(&e, 75000, 38);
             vec3 axis;
             float least = 1, most = -1;
             double high = 0;
@@ -508,7 +646,7 @@ void Ride_wings_loop(void) {
 void Ride_fin_turns_with_rudder(void) {
     for (int32_t i = 0; i < RIDE_RATES; i ++) {
         ecs_entity_t e;
-        ecs_world_t *world = ride_plane(&e, 280, 38);
+        ecs_world_t *world = ride_plane(&e, 14000, 38);
         vec3 axis;
         ecs_set(world, e, DriveControls, { .move = 1, .yaw = 1 });
         ride_run(world, ride_rates[i], 1);
@@ -521,18 +659,17 @@ void Ride_fin_turns_with_rudder(void) {
 void Ride_wash_reaches_the_fin(void) {
     for (int32_t i = 0; i < RIDE_RATES; i ++) {
         ecs_entity_t e;
-        ecs_world_t *world = ride_plane(&e, 1400, 0);
+        ecs_world_t *world = ride_plane(&e, 75000, 0);
         ecs_singleton_set(world, PhysicsWorld, { .gravity = {0} });
         ecs_set(world, e, DriveControls, { .move = 1, .yaw = 1 });
-        ride_run(world, ride_rates[i], 0.2f);
+        ride_run(world, ride_rates[i], 0.5f);
         float turn = ecs_get(world, e, RigidBody)->angular_velocity[1];
         ecs_fini(world);
 
-        world = ride_plane(&e, 1400, 0);
+        world = ride_plane(&e, 0, 0);
         ecs_singleton_set(world, PhysicsWorld, { .gravity = {0} });
-        ecs_get_mut(world, e, Thruster)->radius = 0;
         ecs_set(world, e, DriveControls, { .move = 1, .yaw = 1 });
-        ride_run(world, ride_rates[i], 0.2f);
+        ride_run(world, ride_rates[i], 0.5f);
         test_assert(turn > 0.05f);
         test_assert(turn > 10 * fabsf(ecs_get(world, e, RigidBody)->angular_velocity[1]));
         ecs_fini(world);

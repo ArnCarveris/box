@@ -12,6 +12,9 @@
 /** Density of the air at the sea, in kilograms per cubic meter */
 #define BOX_PHYSICS_AIR (1.225f)
 
+/** The same of water */
+#define BOX_PHYSICS_WATER (1000.0f)
+
 /** Simulation of a world, a private singleton */
 typedef struct PhysicsState {
     b3WorldId world; /**< The Box3D world, null until the first body */
@@ -19,15 +22,19 @@ typedef struct PhysicsState {
     ecs_query_t *wings;  /**< Every Wing */
     ecs_query_t *rotors; /**< Every Rotor */
     ecs_query_t *pilots; /**< Every RotorPilot */
+    ecs_query_t *floats; /**< Every Buoyancy */
     bool missing;    /**< The ground of a Terrain was not there yet in this frame */
     bool waiting;    /**< The last step waited for the ground of a Terrain */
 } PhysicsState;
 
 extern ECS_COMPONENT_DECLARE(PhysicsState);
 
-/** Air around a Rotor, added with it */
+/** Air or water around a Rotor, added with it */
 typedef struct PhysicsRotor {
-    float wake; /**< Speed it pulls the air through itself with, against its thrust */
+    float wake;  /**< Speed it pulls the air through itself with, against its thrust */
+    float spin;  /**< Radians per second the blades turn with, negative backward */
+    float ahead; /**< Speed along its axis in the last step */
+    float twist; /**< Torque that held the blades back in the last step */
 } PhysicsRotor;
 
 extern ECS_COMPONENT_DECLARE(PhysicsRotor);
@@ -58,6 +65,7 @@ typedef struct PhysicsBody {
     b3Vec3 anchor;         /**< Where its joint is in the frame of the body above it */
     b3JointId joint;       /**< Joint to the body above, null until it has one */
     b3WorldTransform before; /**< Pose of a dynamic body before the step */
+    float wash;            /**< Speed the Propeller adds to the air behind it */
     float revs;            /**< Sum of the speeds of its driven wheels as shares of Wheel.spin */
     int32_t driven;        /**< Number of wheels in revs */
     float slip;            /**< Greatest speed at which one of its wheels slides */
@@ -261,38 +269,63 @@ float box_physics_push_delta(
 float box_physics_gravity(
     const ecs_world_t *world);
 
-/** Get the force of a Thruster.
+/** Get the spin of a propeller after a step. Its engine turns it as fast as its power allows, and
+ * without a move it turns with what flows through it.
  *
- * @param thruster The Thruster
- * @param controls Its controls
- * @return The force forward
+ * @param propeller The Propeller
+ * @param move Share of the power, negative to turn it backward
+ * @param ahead Speed along its axis
+ * @param top Highest spin of the engine
+ * @param spin Its spin
+ * @param twist Torque that holds the blades back
+ * @param dt Seconds of the step
+ * @return Radians per second, negative backward
  */
-float box_physics_thrust(
-    const Thruster *thruster,
-    const DriveControls *controls);
+float box_physics_propeller_spin(
+    const Propeller *propeller,
+    float move,
+    float ahead,
+    float top,
+    float spin,
+    float twist,
+    float dt);
 
-/** Push the bodies with a Thruster.
+/** Get the density of what flows around a part of a body: air, or for a wet part the water of the
+ * Buoyancy of the body where it is under it.
  *
- * @param it Iterator over Thruster, PhysicsBody and DriveControls
+ * @param world The world
+ * @param root The body
+ * @param wet Whether the part is wet
+ * @param y World height of the middle of the part
+ * @param height Height of the part, which gets into the water bit by bit
+ * @return Kilograms per cubic meter
  */
-void BoxPhysicsThrust(
-    ecs_iter_t *it);
+float box_physics_density(
+    const ecs_world_t *world,
+    ecs_entity_t root,
+    bool wet,
+    double y,
+    float height);
 
-/** Lift the bodies with Buoyancy out of the water and slow them down in it.
+/** Lift the bodies with Buoyancy out of the water and slow them down in it, for the next step.
  *
- * @param it Iterator over Buoyancy and PhysicsBody
+ * @param world The world
+ * @param floats Query for Buoyancy and PhysicsBody
+ * @param dt Seconds of the step
  */
-void BoxPhysicsFloat(
-    ecs_iter_t *it);
+void box_physics_bodies_float(
+    const ecs_world_t *world,
+    const ecs_query_t *floats,
+    float dt);
 
-/** Get the push of the air on a part of a wing or a blade.
+/** Get the push of the air or water on a part of a wing or a blade.
  *
  * @param up Speed of the part through the air along its normal
  * @param ahead The same along its chord, to its front
  * @param pitch Radians a flap or the pitch of a blade adds to its angle
  * @param aspect Span of the whole wing by its chord
  * @param still Drag coefficient without lift
- * @param area Area of the part
+ * @param mass Area of the part times the density of what flows around it
  * @param out Receives the force, X along its span, Y along its normal and Z to its front
  * @return How far it is stalled, from 0 to 1
  */
@@ -302,7 +335,7 @@ float box_physics_foil(
     float pitch,
     float aspect,
     float still,
-    float area,
+    float mass,
     b3Vec3 *out);
 
 /** Find the body an entity is a part of and where it is on it.
@@ -311,7 +344,7 @@ float box_physics_foil(
  * @param e The entity
  * @param id Receives the body
  * @param out Receives the pose of the entity on it
- * @return The entity of the body, 0 when there is none that is awake
+ * @return The entity of the body, 0 when there is none
  */
 ecs_entity_t box_physics_part_of(
     const ecs_world_t *world,
@@ -341,14 +374,16 @@ void box_physics_pilots_steer(
     const ecs_query_t *pilots,
     float dt);
 
-/** Push the bodies by the air around their wings, for the next step.
+/** Push the bodies by the air or water around their wings, for the next step.
  *
  * @param world The world
  * @param wings Query for Wing
+ * @param dt Seconds of the step
  */
 void box_physics_wings_push(
     const ecs_world_t *world,
-    const ecs_query_t *wings);
+    const ecs_query_t *wings,
+    float dt);
 
 /** Get the angle a wheel of a body with Balance steers by.
  *
