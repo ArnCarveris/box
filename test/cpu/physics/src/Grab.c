@@ -167,6 +167,34 @@ void Grab_throws_joined_bodies(void) {
     ecs_fini(world);
 }
 
+void Grab_shares_key_with_use(void) {
+    ecs_entity_t e;
+    ecs_world_t *world = grab_world(&e);
+    ecs_entity_t crate = grab_crate(world);
+    ecs_entity_t actions = ecs_get(world, e, FirstPersonController)->actions;
+    ecs_set(world, ecs_lookup_child(world, actions, "Use"), Binding, { .key = KeyG });
+    grab_frames(world, 10);
+    grab_key(world, KeyG, 2);
+    test_uint(ecs_get(world, e, Grabber)->held, crate);
+
+    ecs_entity_t cart = grab_box(world, RigidBodyDynamic, (vec3){ 1.6f, 1, 0 },
+        (vec3){ 1, 2, 1 });
+    ecs_set(world, cart, DriveSeat, { .exit = { -1.6f, -1, 0 }, .reach = 2.5f });
+    grab_frames(world, 10);
+    grab_key(world, KeyG, 2);
+    test_uint(ecs_get(world, e, Grabber)->held, 0);
+    test_uint(ecs_get(world, e, FirstPersonController)->seat, 0);
+    grab_key(world, KeyG, 2);
+    test_uint(ecs_get(world, e, FirstPersonController)->seat, cart);
+    test_uint(ecs_get(world, e, Grabber)->held, 0);
+
+    ecs_get_mut(world, cart, DriveSeat)->look[1] = -1.5708f;
+    grab_key(world, KeyG, 2);
+    test_uint(ecs_get(world, e, FirstPersonController)->seat, 0);
+    test_uint(ecs_get(world, e, Grabber)->held, 0);
+    ecs_fini(world);
+}
+
 void Grab_static_and_far_stay(void) {
     ecs_entity_t e;
     ecs_world_t *world = grab_world(&e);

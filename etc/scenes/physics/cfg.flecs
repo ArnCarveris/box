@@ -50,7 +50,7 @@ walk_keys {
   Fast { Action: {description: "Run while held"}; Binding: {key: ShiftLeft}; right { Binding: {key: ShiftRight} } }
   Look { Action: {description: "Turn with the cursor while held"}; Binding: {key: MouseRight} }
   Capture { Action: {description: "Turn with the mouse"}; Binding: {key: MouseLeft} }
-  Grab { Action: {description: "Pick up a body or put it down"}; Binding: {key: E} }
+  Grab { Action: {description: "Pick up a body or put it down"}; Binding: {key: F} }
   Throw { Action: {description: "Charge a throw while held"}; Binding: {key: MouseLeft} }
   Release { Action: {description: "Let go of the mouse"}; Binding: {key: Escape} }
   Jump { Action: {description: "Jump or pull the handbrake"}; Binding: {key: Space} }

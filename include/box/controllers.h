@@ -130,7 +130,8 @@ ECS_STRUCT(DriveSeat, {
  *
  * Grab picks up the body that the view is on, or puts down the one it carries. Throw charges while
  * it is held and throws when it is let go of. The carried body keeps its rotation, does not block
- * its carrier, and is put down when the way to it is blocked or the controller takes a seat.
+ * its carrier, and is put down when the way to it is blocked or the controller takes a seat. Grab
+ * and Use can share a key: it puts down what is carried, else takes a seat in reach, else picks up.
  */
 ECS_STRUCT(Grabber, {
     float reach;         /**< Distance from the eye within which it picks up, 3 by default */
