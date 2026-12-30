@@ -8,6 +8,7 @@
 #include <bake_test.h>
 #include <math.h>
 #include "../../../../src/controllers/controllers.h"
+#include "../../../../src/geometry/mesh_cache.h"
 
 /** Seconds of one frame */
 #define FOLLOWER_DT (1.0f / 30)
@@ -327,6 +328,16 @@ void RouteFollower_volume_alone_stays_dry(void) {
 
     ecs_remove(world, ship, DryVolume);
     follower_run(world, 1);
+    test_bool(ecs_get(world, fp, FirstPersonController)->swimming, true);
+
+    // What a Cutout takes out of the sea is only not drawn: it holds who is under it all the same
+    ecs_entity_t sea = ecs_lookup(world, "sea");
+    ecs_entity_t cut = ecs_new(world);
+    ecs_set(world, cut, Position, { 1, -20, 4 });
+    ecs_set(world, cut, Box, { 6, 0.1f, 6 });
+    ecs_set(world, cut, Cutout, { .target = sea, .mode = CutProjected, .axis = CutY });
+    follower_run(world, 1);
+    test_assert(ecs_get(world, sea, ShapeMesh)->cuts != 0);
     test_bool(ecs_get(world, fp, FirstPersonController)->swimming, true);
 
     ecs_fini(world);

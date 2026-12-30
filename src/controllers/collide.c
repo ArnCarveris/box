@@ -253,7 +253,7 @@ void box_collider_resolve(
     vec3 c, e3;
     int32_t i, j;
     const ShapeMesh *mesh = ecs_get(world, shape->entity, ShapeMesh);
-    out->cuts = mesh ? mesh->cuts : 0;
+    out->cuts = mesh && !ecs_has(world, shape->entity, Water) ? mesh->cuts : 0;
     out->world = world;
     for (i = 0; i < 3; i ++) {
         out->origin[i] = origin[i];

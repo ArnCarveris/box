@@ -231,6 +231,8 @@ extern ECS_COMPONENT_DECLARE(ControllerScratch);
  * A Box, Quad, Sphere, IcoSphere, Cylinder or Capsule is that solid while its transform keeps it
  * so, any other shape the faces of its unit mesh placed by its transform and scale, exact
  * under any rotation, scale or shear. Terrain tiles are not indexed: bodies use the height field.
+ * The Cutouts of a shape open it, but those of a Water, which only change how it is drawn: a
+ * DryVolume keeps water off a body.
  *
  * @param world The world
  * @param scratch The scratch that keeps the faces of the meshes
