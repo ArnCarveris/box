@@ -213,6 +213,8 @@ static uint32_t box_variants_module(
 
 /** Add a shader to a scene.
  *
+ * Of the transmissive shaders only that of a Water keeps alpha_cutout, for the Cutouts of it.
+ *
  * @param world The world
  * @param s The scene
  * @param entity The entity with the MeshShader, 0 for the implicit shader
@@ -240,7 +242,8 @@ static void box_variants_add(
     }
 
     if (v->features & BOX_RENDER_FEATURE_TRANSMISSIVE) {
-        v->features &= ~(BOX_RENDER_FEATURE_BLEND_MODES | BOX_RENDER_FEATURE_ALPHA_CUTOUT);
+        v->features &= v->features & BOX_RENDER_FEATURE_WATER ? ~BOX_RENDER_FEATURE_BLEND_MODES :
+            ~(BOX_RENDER_FEATURE_BLEND_MODES | BOX_RENDER_FEATURE_ALPHA_CUTOUT);
         v->blend = Opaque;
     }
 
@@ -523,7 +526,7 @@ static bool box_variants_usable(
         !(transmissive && !wanted);
     *lost = request & ~v->features & ~BOX_RENDER_FEATURE_BLEND_MODES;
     if (transmissive) {
-        *lost &= ~BOX_RENDER_FEATURE_ALPHA_CUTOUT;
+        *lost &= v->features & BOX_RENDER_FEATURE_WATER ? ~0u : ~BOX_RENDER_FEATURE_ALPHA_CUTOUT;
     } else if (result && blend != v->blend) {
         result = v->blend == Opaque;
         *lost |= BOX_RENDER_FEATURE_BLEND_MODES;

@@ -711,7 +711,8 @@ ECS_ENUM(BlendMode, {
  * texture_blend, texture_layers, vertex_data and impostors have to match exactly.
  */
 ECS_STRUCT(MeshShader, {
-    bool alpha_cutout;      /**< AlphaCutoff and VertexReveal, else the shapes are not tested */
+    bool alpha_cutout;      /**< AlphaCutoff, VertexReveal and Cutout, else the shapes are not
+                             *   tested; for water only Cutout */
     BlendMode blend;        /**< The blend mode of its shapes: a shape with a BlendMode or an
                              *   alpha below 1 needs a shader with its mode, Opaque for the
                              *   others */

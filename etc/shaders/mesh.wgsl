@@ -1615,6 +1615,11 @@ fn water_clipped(f: VertexOut) -> bool {
 // A back face draws only for an eye in the water, a front face not under the water line of a
 // camera half in it, or of the window a sector sees it through (height_fog_water_line).
 fn water_fragment(f: VertexOut, front: bool) -> vec4f {
+#ifdef BOX_CUTOUT
+    if (cut_discard(vertex_cut(f), cut_world(f.world, view.origin))) {
+        discard;
+    }
+#endif
     if (water_clipped(f) || (!front && view.height_fog.mode.y == 0u)) {
         discard;
     }

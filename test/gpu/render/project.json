@@ -341,7 +341,8 @@
                     "pool_same_body_from_below",
                     "pool_splits_at_the_water_line",
                     "pool_hides_the_sea",
-                "pool_mirrors_its_bottom"
+                "pool_mirrors_its_bottom",
+                "cutout_opens_water"
                 ]
             },
             {

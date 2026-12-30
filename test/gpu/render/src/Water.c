@@ -1112,3 +1112,29 @@ void Water_pool_mirrors_its_bottom(void) {
         test_assert(abs((int32_t)mirrored[c] - (int32_t)seen[c]) <= 6);
     }
 }
+
+void Water_cutout_opens_water(void) {
+    ecs_world_t *world = water_world((rgba){0, 0, 0, 255});
+    ecs_set(world, ecs_new(world), MeshShader, {.water = true, .alpha_cutout = true});
+    water_glow(world, -2, -2, 2, 255, 0, 0);
+    water_glow(world, 2, -2, 2, 255, 0, 0);
+    Water w = water_default();
+    ecs_entity_t sea = water_plane(world, &w);
+
+    // The glow at x = 2, a box like the floor of a boat, takes the water above it away
+    ecs_entity_t floor = ecs_new(world);
+    ecs_set(world, floor, Position, {2, -4, 0});
+    ecs_set(world, floor, Box, {2, 0.1f, 2});
+    ecs_set(world, floor, Cutout, {.target = sea, .mode = CutProjected, .axis = CutY,
+        .depth = 10});
+    unsigned char *px = water_render(world, "water_cutout.png");
+    const unsigned char *open = water_px(px, water_col(2, 0));
+    const unsigned char *closed = water_px(px, water_col(-2, 0));
+    printf("open %d %d %d, closed %d %d %d\n", open[0], open[1], open[2], closed[0], closed[1],
+        closed[2]);
+    test_assert(open[0] > 150 && open[2] < 60);
+    test_assert(closed[0] < 60 && closed[2] > 60);
+
+    stbi_image_free(px);
+    ecs_fini(world);
+}
