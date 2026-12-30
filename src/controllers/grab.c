@@ -3,11 +3,13 @@
  * @brief Picks up a rigid body in front of a first person controller, carries it and throws it.
  *
  * The body stays a part of the simulation: every frame it gets the velocity that takes it to where
- * it is carried, so it still stops at walls and pushes what it hits.
+ * it is carried, so it still stops at walls and pushes what it hits. The carrier and the body go
+ * through a warp one after the other: in between, the body is held through the opening.
  */
 
 #include "controllers.h"
 #include "mover_space.h"
+#include "../portal/portal.h"
 #include <math.h>
 
 /** Distance from the eye within which a constructed Grabber picks up */
@@ -169,6 +171,41 @@ static void box_grab_throw(
     }
 }
 
+/** Take what a carrier holds a body with through the warp between the two, while only one of them
+ * has passed it.
+ *
+ * @param world The world
+ * @param e The carrier
+ * @param held The body
+ * @param eye The eye of the carrier, written
+ * @param forward Where it looks, written
+ * @param velocity Its velocity, written
+ */
+static void box_grab_through(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    ecs_entity_t held,
+    Position *eye,
+    vec3 forward,
+    vec3 velocity)
+{
+    bool actors = ecs_has(world, e, PortalActor) && ecs_has(world, held, PortalActor);
+    const box_portal_index_t *index = actors ? box_portal_index(world) : NULL;
+    if (index) {
+        int32_t from = box_sector_index_of(index->sector, ecs_get_target(world, e, InSector, 0));
+        int32_t to = box_sector_index_of(index->sector, ecs_get_target(world, held, InSector, 0));
+        const box_portal_portal_t *p = from == to ? NULL : box_portal_index_warp_between(index,
+            from, to, (vec3){ (float)eye->x, (float)eye->y, (float)eye->z });
+        if (p) {
+            double at[3];
+            box_portal_warp_point(&p->warp, &eye->x, at);
+            *eye = (Position){ at[0], at[1], at[2] };
+            box_portal_warp_vector(&p->warp, forward, forward);
+            box_portal_warp_vector(&p->warp, velocity, velocity);
+        }
+    }
+}
+
 void box_grab_update(
     ecs_world_t *stage,
     ecs_entity_t e,
@@ -201,14 +238,18 @@ void box_grab_update(
 
     if (B3_IS_NON_NULL(id)) {
         box_mover_space_t space;
+        Position from = *eye;
+        vec3 speed;
+        glm_vec3_copy(ECS_CONST_CAST(float*, fp->velocity), speed);
+        box_grab_through(world, e, grabber->held, &from, forward, speed);
         box_mover_space_get(world, ecs_get(world, grabber->held, PhysicsBody)->spaces[0], &space);
         float size = box_grab_size(id);
         float distance = fp->radius + BOX_GRAB_GAP + size;
         b3Vec3 ahead = b3InvRotateVector(space.frame.q,
             (b3Vec3){ forward[0], forward[1], forward[2] });
         b3Vec3 own = b3InvRotateVector(space.frame.q,
-            (b3Vec3){ fp->velocity[0], fp->velocity[1], fp->velocity[2] });
-        b3Pos at = b3OffsetPos(box_mover_space_enter(&space, eye), b3MulSV(distance, ahead));
+            (b3Vec3){ speed[0], speed[1], speed[2] });
+        b3Pos at = b3OffsetPos(box_mover_space_enter(&space, &from), b3MulSV(distance, ahead));
         b3Vec3 way = b3SubPos(at, b3Body_GetWorldCenter(id));
         bool thrown = box_grab_charge(grabber, in, dt);
         float away = b3Length(way);

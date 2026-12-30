@@ -6,6 +6,7 @@
 
 #include "portal.h"
 #include "../physics/physics.h"
+#include <float.h>
 
 /** Write the axes of a portal as the columns of a matrix: right, up and normal.
  *
@@ -192,6 +193,33 @@ int32_t box_portal_index_warp_crossed(
         {
             result = i;
             nearest = t;
+        }
+    }
+
+    return result;
+}
+
+const box_portal_portal_t* box_portal_index_warp_between(
+    const box_portal_index_t *index,
+    int32_t from,
+    int32_t to,
+    const vec3 at)
+{
+    const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
+    const box_portal_portal_t *result = NULL;
+    int32_t i, count = ecs_vec_count(&index->portals);
+    float nearest = FLT_MAX;
+
+    for (i = 0; i < count; i ++) {
+        const box_portal_portal_t *p = &portals[i];
+        float distance = glm_vec3_distance2(ECS_CONST_CAST(float*, at),
+            ECS_CONST_CAST(float*, p->center));
+
+        if (p->link >= 0 && p->front == from && p->back == to && p->open > BOX_PORTAL_SHUT &&
+            distance < nearest)
+        {
+            result = p;
+            nearest = distance;
         }
     }
 

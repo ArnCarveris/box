@@ -98,6 +98,7 @@
                 "id": "Grab",
                 "testcases": [
                     "carries_and_puts_down",
+                    "carries_through_a_warp",
                     "charge_throws_farther",
                     "throws_joined_bodies",
                     "shares_key_with_use",

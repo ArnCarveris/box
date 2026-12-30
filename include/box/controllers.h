@@ -111,7 +111,8 @@ ECS_STRUCT(FirstPersonController, {
     float swim_step;       /**< Height of the ledges a swimmer climbs out onto, 3.2 by default */
     bool climbing;         /**< Climbing a Climbable shape, written by the controller */
     bool swimming;         /**< Swimming in water, written by the controller */
-    float depth;           /**< Depth of the feet in water, 0 when dry, written */
+    float depth;           /**< Depth of the feet in water, 0 when dry, in flight too, written: the
+                            *   eye is under water where it is more than height */
     ecs_entity_t carrier;  /**< Mover the feet stand on or whose room it flies in, written */
     float carrier_pose[16]; /**< World transform of the carrier at the last update, written */
     float eye_lag;         /**< Eye below, if negative, or above its height after a step, written */
@@ -143,8 +144,9 @@ ECS_STRUCT(DriveSeat, {
  *
  * Grab picks up the body that the view is on, or puts down the one it carries. Throw charges while
  * it is held and throws when it is let go of. The carried body keeps its rotation, does not block
- * its carrier, and is put down when the way to it is blocked or the controller takes a seat. Grab
- * and Use can share a key: it puts down what is carried, else takes a seat in reach, else picks up.
+ * its carrier, stays where it is held as either of the two goes through a warp (PortalLink), and is
+ * put down when the way to it is blocked or the controller takes a seat. Grab and Use can share a
+ * key: it puts down what is carried, else takes a seat in reach, else picks up.
  */
 ECS_STRUCT(Grabber, {
     float reach;         /**< Distance from the eye within which it picks up, 3 by default */
@@ -218,7 +220,7 @@ ECS_STRUCT(RouteBackoff, {
 });
 
 /** A volume that stays dry: the Path2D of outline in local x and z, from bottom up to top. Water
- * outside does not reach a body in it, such as one in an open hold or in a dry basin.
+ * outside does not reach a body or an eye in it, such as one in an open hold or in a dry basin.
  */
 ECS_STRUCT(DryVolume, {
     ecs_entity_t outline; /**< Entity with the Path2D of its outline */

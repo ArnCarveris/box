@@ -877,6 +877,20 @@ int32_t box_portal_index_warp_crossed(
     const float *from,
     const float *to);
 
+/** Find the open warp from one sector to another that is nearest to a point.
+ *
+ * @param index The index
+ * @param from Sector the warp leads out of
+ * @param to Sector it leads to
+ * @param at The point, in world space
+ * @return The end in from, NULL when no open warp leads there
+ */
+const box_portal_portal_t* box_portal_index_warp_between(
+    const box_portal_index_t *index,
+    int32_t from,
+    int32_t to,
+    const vec3 at);
+
 /** Take an entity through a warp: its Position, Rotation (yaw), Velocity and the velocity of its
  * controller go through the transform of the warp, and its InSector becomes the sector the warp
  * leads to.
