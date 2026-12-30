@@ -38,6 +38,7 @@ template ShipEngineInterior : ConstructionPart {
   prop_90 : BunkerModel_barrel { Position: {58.2, 0, -5.4} }
 
   BunkerEngineSound engine_sound(ship: ship) { Position: {56.5, 1.5, 1.5} }
+  BunkerAuxiliarySound auxiliary_sound { Position: {53, 1.5, 3} }
   BunkerVentSound generator_sound(volume: 0.25) { Position: {51.6, 1, 4.5} }
 
   // Lights

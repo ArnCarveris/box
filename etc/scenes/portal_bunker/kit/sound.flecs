@@ -3,6 +3,7 @@ using flecs.script.math
 using box.audio
 using box.transform
 using box.portal
+using box.physics
 using box.controllers
 
 // Sounds that follow the state of a thing (assets/sounds.flecs has what they sound like). Each is
@@ -33,14 +34,23 @@ template BunkerGeneratorSound {
 // The main engine of a ship, at the speed of its shaft
 template BunkerEngineSound {
   prop ship: entity = 0               // Entity with the PortalShipStatus
-  prop volume: f32 = 0.4              // At full ahead, half of that as it idles
+  prop volume: f32 = 1                // At full ahead, most of that as it idles
+  prop near: f32 = 9                  // Distance up to which it is as loud as that
 
   const rpm: f32 = ship[PortalShipStatus].rpm
-  Spatial: {min_distance: 3, max_distance: 60, cutoff: 400}
+  Spatial: {min_distance: near, max_distance: 80, cutoff: 200}
   Source: {
-    sound: BunkerSfx_engine, loop: true, playing: rpm > 2, volume: volume * (0.5 + 0.5 * min(rpm / 120, 1)),
-    pitch: 0.45 + 0.55 * rpm / 120
+    sound: BunkerSfx_engine, loop: true, playing: rpm > 2,
+    volume: volume * (0.65 + 0.35 * min(rpm / 120, 1)), pitch: 0.55 + 0.45 * rpm / 120
   }
+}
+
+// The auxiliary diesel of a ship, which gives it power at the quay as at sea
+template BunkerAuxiliarySound {
+  prop volume: f32 = 0.6
+
+  Spatial: {min_distance: 6, max_distance: 60, cutoff: 300}
+  Source: {sound: BunkerSfx_generator, loop: true, volume: volume, pitch: 0.8}
 }
 
 // What is heard of a ship outside: the wash at its stern, louder with its speed, the sea on its
@@ -99,7 +109,7 @@ template BunkerHelmSound {
   const knots: f32 = ship[PortalShipStatus].speed
   const over: f32 = abs(ship[PortalShipStatus].rudder) / 35
 
-  BunkerEngineSound engine(ship: ship, volume: 0.17) { Position: {0, -1, 0} }
+  BunkerEngineSound engine(ship: ship, volume: 0.3, near: 3) { Position: {0, -1, 0} }
   BunkerVentSound vent { Position: {0, 1.5, -1} }
 
   bow {
@@ -181,5 +191,44 @@ template BunkerGateSound {
     }
 
     last = end
+  }
+}
+
+// What a body sounds like as it hits something or falls into water, the harder the louder
+template BunkerImpactSound {
+  prop hit: entity = 0                // Sound of a hit
+  prop full: f32 = 7                  // Speed of a hit or splash at full volume
+
+  mut hits: i32 = 0                   // Those of BodyImpacts when it was last written
+  mut splashes: i32 = 0
+
+  BodyImpacts: {threshold: 1.2}
+
+  hitting {
+    Position: {0, 0, 0}
+    Spatial: {min_distance: 2, max_distance: 40, cutoff: 2500}
+    Source: {sound: hit, playing: false}
+  }
+  splashing {
+    Position: {0, 0, 0}
+    Spatial: {min_distance: 3, max_distance: 50, cutoff: 2500}
+    Source: {sound: BunkerSfx_splash, playing: false}
+  }
+
+  // Started again by each write of BodyImpacts
+  async {
+    const now = this[BodyImpacts]
+
+    if now.hits != hits {
+      hits = now.hits
+      hitting[Source].volume = 0.1 + 0.8 * min(now.hit_speed / full, 1)
+      hitting[Source].playing = true
+    }
+
+    if now.splashes != splashes {
+      splashes = now.splashes
+      splashing[Source].volume = 0.15 + 0.8 * min(now.splash_speed / full, 1)
+      splashing[Source].playing = true
+    }
   }
 }

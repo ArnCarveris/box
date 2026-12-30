@@ -45,6 +45,9 @@ template BunkerWalkerSound {
 
   async {
     mut way: f32 = 0
+    mut fall: f32 = 0                 // Speed it fell at in the last frame
+    mut wet = false
+    mut stood = true
     mut last: f64 = box.app.Status[box.app.Status].elapsed
 
     while true {
@@ -67,6 +70,18 @@ template BunkerWalkerSound {
       const swims = walker[FirstPersonController].swimming
       const stands = walker[FirstPersonController].grounded
       const aboard = walker[FirstPersonController].carrier != 0
+      const under = walker[FirstPersonController].depth > 0.3
+
+      if under && !wet && fall > 1.5 {
+        const splash = box.audio.play(BunkerSfx_splash, 0.15 + 0.8 * min(fall / 7, 1))
+      } else if stands && !stood && fall > 2 {
+        const thud = box.audio.play(BunkerSfx_land, 0.1 + 0.6 * min(fall / 9, 1))
+      }
+
+      fall = -v.y
+      wet = under
+      stood = stands
+
       const walks = (stands || climbs || swims) && walker[FirstPersonController].seat == 0
       const speed: f32 = walks ? (climbs ? abs(v.y) : sqrt(v.x * v.x + v.z * v.z)) : 0
 

@@ -48,24 +48,37 @@ prefab BunkerSfx_vent {
   hum { Oscillator: {wave: Triangle, frequency: 100, level: 0.12} }
 }
 
-// A diesel generator at its rated 1500 rpm
+// A diesel at its rated 1500 rpm: four cylinders fire 50 times a second, every other harder, over
+// the clatter of the injection and the hum of what it drives. The auxiliary engines of the ships
+// too
 prefab BunkerSfx_generator {
   Sound: {seed: 26}
   Envelope: {sustain: 1, hold: 2}
-  Filter: {kind: LowPass, cutoff: 520, resonance: 0.1}
-  fire { Oscillator: {wave: Saw, frequency: 50, level: 0.45} }
-  half { Oscillator: {wave: Square, frequency: 12.5, level: 0.15} }
-  whine { Oscillator: {wave: Triangle, frequency: 300, level: 0.1} }
+  Filter: {kind: LowPass, cutoff: 320, resonance: 0.1}
+  fire { Oscillator: {wave: Saw, frequency: 50, level: 0.4} }
+  uneven { Oscillator: {wave: Saw, frequency: 25, level: 0.35} }
+  crank { Oscillator: {wave: Sine, frequency: 12.5, level: 0.2} }
+  clatter {
+    Oscillator: {wave: Noise, color: NoisePink, level: 0.35}
+    Lfo: {wave: LfoSaw, rate: 50, amplitude: 0.9}
+  }
 }
 
-// The main engine of a ship at full ahead: slow heavy strokes
+// The main engine of a ship at full ahead, a big slow diesel: six cylinders fire 12 times a second,
+// each a thump of the hull with a burst of combustion noise. The harmonics from 60 to 150 Hz carry
+// it on small speakers
 prefab BunkerSfx_engine {
   Sound: {seed: 27}
-  Envelope: {sustain: 1, hold: 2}
-  Filter: {kind: LowPass, cutoff: 750, resonance: 0.15}
-  stroke { Oscillator: {wave: Saw, frequency: 11, level: 0.6} }
-  body { Oscillator: {wave: Triangle, frequency: 44, level: 0.45} }
-  rods { Oscillator: {wave: Square, frequency: 88, level: 0.25} }
+  Envelope: {sustain: 1, hold: 4}
+  Filter: {kind: LowPass, cutoff: 210, resonance: 0.2}
+  fire { Oscillator: {wave: Saw, frequency: 12, level: 0.75} }
+  uneven { Oscillator: {wave: Saw, frequency: 6, level: 0.25} }
+  hull { Oscillator: {wave: Sine, frequency: 36, level: 0.45} }
+  frame { Oscillator: {wave: Triangle, frequency: 72, level: 0.3} }
+  combustion {
+    Oscillator: {wave: Noise, color: NoiseBrown, level: 0.8}
+    Lfo: {wave: LfoSaw, rate: 12, amplitude: 0.95}
+  }
 }
 
 // The water a ship throws up
@@ -175,4 +188,62 @@ prefab BunkerSfx_step_water {
   Envelope: {attack: 0.03, decay: 0.4}
   Filter: {kind: BandPass, cutoff: 700, resonance: 0.4}
   stroke { Oscillator: {wave: Noise, level: 0.7} }
+}
+
+// Hits of what is thrown or falls: a wooden crate, an empty steel drum, a rubber ball, and the
+// walker as it lands
+prefab BunkerSfx_hit_crate {
+  Sound: {seed: 45, pitch_variance: 0.12, level_variance: 0.2}
+  Envelope: {attack: 0.001, decay: 0.16}
+  Filter: {kind: LowPass, cutoff: 1800}
+  thud { Oscillator: {wave: Sine, frequency: 190, frequency_end: 85, sweep: 0.06, level: 0.8} }
+  board {
+    Oscillator: {wave: Triangle, frequency: 410, level: 0.2}
+    Envelope: {attack: 0.001, decay: 0.07}
+  }
+  crack { Oscillator: {wave: Noise, level: 0.45}; Envelope: {attack: 0.001, decay: 0.03} }
+}
+
+prefab BunkerSfx_hit_barrel {
+  Sound: {seed: 46, pitch_variance: 0.1, level_variance: 0.2}
+  Envelope: {attack: 0.001, decay: 0.7}
+  boom { Oscillator: {wave: Sine, frequency: 118, frequency_end: 96, sweep: 0.1, level: 0.6} }
+  shell { Oscillator: {wave: Triangle, frequency: 347, level: 0.22} }
+  ring {
+    Oscillator: {wave: Sine, frequency: 913, level: 0.12}
+    Envelope: {attack: 0.001, decay: 0.4}
+  }
+  clang { Oscillator: {wave: Noise, level: 0.3}; Envelope: {attack: 0.001, decay: 0.03} }
+}
+
+prefab BunkerSfx_hit_ball {
+  Sound: {seed: 47, pitch_variance: 0.08, level_variance: 0.2}
+  Envelope: {attack: 0.001, decay: 0.12}
+  Filter: {kind: LowPass, cutoff: 1200}
+  bounce { Oscillator: {wave: Sine, frequency: 260, frequency_end: 150, sweep: 0.05, level: 0.8} }
+  slap { Oscillator: {wave: Noise, level: 0.25}; Envelope: {attack: 0.001, decay: 0.02} }
+}
+
+prefab BunkerSfx_land {
+  Sound: {seed: 48, pitch_variance: 0.1, level_variance: 0.2}
+  Envelope: {attack: 0.001, decay: 0.18}
+  Filter: {kind: LowPass, cutoff: 900}
+  feet { Oscillator: {wave: Sine, frequency: 110, frequency_end: 55, sweep: 0.08, level: 0.9} }
+  scuff { Oscillator: {wave: Noise, level: 0.4}; Envelope: {attack: 0.001, decay: 0.06} }
+}
+
+// Something falls into water: the slap, then what it threw up as that comes down
+prefab BunkerSfx_splash {
+  Sound: {seed: 49, pitch_variance: 0.15, level_variance: 0.2}
+  Envelope: {attack: 0.004, decay: 0.9}
+  Filter: {kind: LowPass, cutoff: 2600, resonance: 0.1}
+  slap { Oscillator: {wave: Noise, level: 0.8}; Envelope: {attack: 0.002, decay: 0.14} }
+  spray {
+    Oscillator: {wave: Noise, color: NoisePink, level: 0.6}
+    Envelope: {attack: 0.12, decay: 0.8}
+  }
+  gulp {
+    Oscillator: {wave: Sine, frequency: 170, frequency_end: 70, sweep: 0.2, level: 0.45}
+    Envelope: {attack: 0.01, decay: 0.25}
+  }
 }

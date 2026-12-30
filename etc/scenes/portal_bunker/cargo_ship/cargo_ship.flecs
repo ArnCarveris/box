@@ -25,14 +25,13 @@ using box.physics
 // aft (deckhouse.flecs) with the funnel and a tripod mast; the hull (hull.flecs) is generated.
 //
 // Positions are in the ship's space (x across, z toward the bow, the waterline at y -1.2). Its
-// VesselRoute lies at the quay, then sails round the island (voyage.flecs); a swimmer boards
+// RouteFollower has it lie at the quay, then sail round the island (voyage.flecs); a swimmer boards
 // it by the pilot ladder on the side toward the island. The bridge has the helm.
 template CargoShip {
   Rotation: {0, 0, 0}
   DynamicTransform
   texture.Frame
 
-  const controls = this[DriveControls]
 
   // The hull, one mesh each: the bottom is what the ground and the quay meet and has the mass, the
   // others collide by their triangles, as they are hollow
@@ -46,23 +45,16 @@ template CargoShip {
   deck { TriangleCollider }
 
   // The rudder, and what it and the screw before it do in the water
-  steering {
-    Position: {0, -5.2, -50.8}
-    Rotation: {0, -0.6 * controls.turn, 0}
-    RigidBody: {kind: None}
-
-    rudder : CargoShipMat_bottom { Box: {0.5, 6.2, 3.6} }
-    fin {
-      Rotation: {0, 0, 1.5708}
-      Wing: {span: 6.2, chord: 8, drag: 0.02, wash: 1, wet: true}
-    }
+  ShipScrew screw(
+    ship: this, size: 1.9, shaft: 2.4, radius: 2.8, chord: 3, spin: 14, advance: 5.5,
+    power: 12000000, thrust: {0, 0.3, 3}
+  ) {
+    Position: {0, -5.5, -49}
   }
-
-  screw {
-    Position: {0, -5.2, -46}
-    Rotation: {1.5708, 0, 0}
-    Rotor: {radius: 2.8, chord: 3, blades: 4, spin: 14, drag: 0.02, wet: true}
-    Propeller: {advance: 5.5, power: 12000000, reverse: 0.5}
+  ShipRudder steering(
+    ship: this, size: {0.45, 5.6, 2.8}, middle: {0, 0.1, -0.7}, span: 6.2, chord: 8
+  ) {
+    Position: {0, -5.2, -50.8}
   }
 
   // The things on deck, which the outdoors owns (deck.flecs)
@@ -175,41 +167,24 @@ template CargoShip {
     Position: {1.9, -5, -23.2}
   }
 
-  helm_wheel {
+  ShipWheel helm_wheel(ship: this) {
     (box.view.InSector, bridge.wheelhouse)
     Position: {0, 11.7, -18.03}
-    Rotation: {0, 0, -2.6 * controls.turn}  // Against the turn of the ship
-    DynamicTransform
-    texture.Frame
-    box.picking.PickRange: {distance: 2.5}
-    box.picking.ActionTrigger: {action: box.controllers.first_person.Use}
-    RigidBody: {kind: None}
-    rim : BunkerMat_metal { Rotation: {1.5708, 0, 0}; Torus: {radius: 0.34, tube: 0.025} }
-    spoke_across : BunkerMat_metal { Box: {0.66, 0.03, 0.03} }
-    spoke_along : BunkerMat_metal { Box: {0.03, 0.66, 0.03} }
-    hub : BunkerMat_steel { Position: {0, 0, -0.03}; Box: {0.08, 0.08, 0.08} }
-    BunkerHelmSound helm_sound(ship: this) { Position: {0, 0, 0} }
   }
-
-  helm_lever {
+  ShipLever helm_lever(ship: this) {
     (box.view.InSector, bridge.wheelhouse)
     Position: {0.55, 11.6, -17.8}
-    Rotation: {0.6 * controls.move, 0, 0}
-    DynamicTransform
-    RigidBody: {kind: None}
-    texture.Frame
-    stick : BunkerMat_steel { Position: {0, 0.2, 0}; Box: {0.04, 0.4, 0.04} }
-    knob : BunkerMat_metal { Position: {0, 0.42, 0}; Box: {0.08, 0.08, 0.08} }
   }
 
   // At the quay at the first waypoint of its route, then round the island. The box that floats is
   // shorter than the hull, so that the water lets so long a ship turn
   RigidBody: {density: 397}
   Buoyancy: {size: {18, 9, 36}, place: {0, -3.7, -3.99}, level: -1.2, drag: {0.7, 1, 0.02}}
-  VesselRoute: {
-    path: cargo_ship_voyage.route, stop: 0, wait: 180, cruise: 6, accel: 0.25, lookahead: 45
-  }
-  VesselHull: {outline: cargo_ship_voyage.outline, bottom: -8.34, top: 4}
+  RouteFollower: {path: cargo_ship_voyage.route, cruise: 6, accel: 0.25, lookahead: 45}
+  RouteStop: {wait: 180}
+  Mooring
+  RouteBackoff
+  DryVolume: {outline: cargo_ship_voyage.outline, bottom: -8.34, top: 4}
   DriveSeat: {place: {0, 12.15, -19.2}, exit: {0, 10.5, -19.2}, reach: 1.6, lever: 0.35}
 
   // What the bridge's screens show (portal/ship_chart.flecs), written by its feed

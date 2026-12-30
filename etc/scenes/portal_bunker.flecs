@@ -8,9 +8,9 @@
 // Rooms, openings and occluders are Sector, Portal and Occluder (include/box/portal.h),
 // the doors PortalDoor templates (portal/door.flecs); what is behind closed or unseen portals is
 // not drawn. Walk with WASD (Shift runs, Space jumps, W/S climb ladders). E or F takes the helm of
-// a ship beside it and lets go; F flies anywhere else.
+// a ship beside it and lets go. The command `fly` in the console flies where the camera looks.
 //
-// In water W swims where the camera looks, Space rises and Ctrl sinks. E picks up what is loose and
+// In water W swims where the camera looks, Space rises and Ctrl sinks. F picks up what is loose and
 // puts it down; hold the left button and let go to throw it.
 //
 // The doors open for the camera. The access control screen on the control room console
@@ -43,6 +43,7 @@ include portal_bunker/assets/models
 include portal_bunker/assets/furniture
 include portal_bunker/assets/sounds
 include portal_bunker/kit/sound
+include portal_bunker/kit/ship
 include portal_bunker/kit/loose
 include portal_bunker/kit/construction
 include portal_bunker/kit/lamp
@@ -203,11 +204,9 @@ camera {
 
 BunkerWalkerSound walker_sound(walker: camera)
 
-// F at a helm takes it, as E does
+// F at a helm takes it, as E does; anywhere else it picks up what is loose and puts it down, and
+// the left button, held, charges a throw
 helm_key { box.input.Binding: {action: box.controllers.first_person.Use, key: F} }
-
-// E also picks up what is loose and puts it down; the left button, held, charges a throw
-grab_key { box.input.Binding: {action: box.controllers.first_person.Grab, key: E} }
 throw_key { box.input.Binding: {action: box.controllers.first_person.Throw, key: MouseLeft} }
 
 // What lies about to be picked up (portal_bunker/kit/loose), in rooms that templates make, so they

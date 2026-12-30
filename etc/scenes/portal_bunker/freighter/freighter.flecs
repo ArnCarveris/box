@@ -33,13 +33,12 @@ using box.physics
 // Sector that owns what it holds, and beside it its exterior (its exterior faces, roofs and
 // openings), which the outdoors owns; a room whose screens show the ship gets it and its route.
 // Each opening is a Portal, with a PortalDoor (portal/door.flecs) on the doors. Its
-// VesselRoute sails it on the voyage of voyage.flecs.
+// RouteFollower sails it on the voyage of voyage.flecs.
 template Freighter {
   Rotation: {0, 0, 0}
   DynamicTransform
   texture.Frame
 
-  const controls = this[DriveControls]
 
   // The hull, one mesh each
   FreighterHull hull
@@ -164,50 +163,28 @@ template Freighter {
   // The bridge's sector is made by its template, so it is declared here for InSector to name it
   ship_bridge { interior {} }
 
-  helm_wheel {
+  ShipWheel helm_wheel(ship: this) {
     (box.view.InSector, ship_bridge.interior)
     Position: {55, 9.2, 1.82}
-    Rotation: {0, 0, -2.6 * controls.turn}  // Against the turn of the ship
-    DynamicTransform
-    texture.Frame
-    box.picking.PickRange: {distance: 2.5}
-    box.picking.ActionTrigger: {action: box.controllers.first_person.Use}
-    RigidBody: {kind: None}
-    rim : BunkerMat_metal { Rotation: {1.5708, 0, 0}; Torus: {radius: 0.34, tube: 0.025} }
-    spoke_across : BunkerMat_metal { Box: {0.66, 0.03, 0.03} }
-    spoke_along : BunkerMat_metal { Box: {0.03, 0.66, 0.03} }
-    hub : BunkerMat_steel { Position: {0, 0, -0.03}; Box: {0.08, 0.08, 0.08} }
-    BunkerHelmSound helm_sound(ship: this) { Position: {0, 0, 0} }
   }
-
-  helm_lever {
+  ShipLever helm_lever(ship: this) {
     (box.view.InSector, ship_bridge.interior)
     Position: {55.55, 9.1, 2.05}
-    Rotation: {0.6 * controls.move, 0, 0}
-    DynamicTransform
-    RigidBody: {kind: None}
-    texture.Frame
-    stick : BunkerMat_steel { Position: {0, 0.2, 0}; Box: {0.04, 0.4, 0.04} }
-    knob : BunkerMat_metal { Position: {0, 0.42, 0}; Box: {0.08, 0.08, 0.08} }
   }
 
-  // The rudder and the screw, in the water at the stern
-  steering {
-    Position: {55, -3.2, -7}
-    Rotation: {0, -0.6 * controls.turn, 0}
-    RigidBody: {kind: None}
-
-    fin {
-      Rotation: {0, 0, 1.5708}
-      Wing: {span: 3, chord: 5, drag: 0.02, wash: 1, wet: true}
-    }
+  // The rudder and the screw, in the water behind the flat stern, under a shelf that holds them
+  ShipScrew screw(ship: this, size: 1.45, shaft: 1.6, thrust: {0, 0, 5.4}) {
+    Position: {55, -3.2, -9.4}
   }
-
-  screw {
-    Position: {55, -3.2, -4}
-    Rotation: {1.5708, 0, 0}
-    Rotor: {radius: 1.6, chord: 1.6, blades: 4, spin: 25, drag: 0.02, wet: true}
-    Propeller: {advance: 3.5, power: 4000000, reverse: 0.5}
+  ShipRudder steering(
+    ship: this, size: {0.35, 3.2, 2}, middle: {0, 0, -0.6}, force: {0, 0, 4.2}
+  ) {
+    Position: {55, -3.2, -11.2}
+  }
+  stern_shelf : BunkerMat_hullpaint {
+    Position: {55, -1.4, -10.1}
+    RigidBody: {kind: None}
+    Box: {2.6, 0.35, 4.4}
   }
 
   // The voyage of the original (scenario vehicles.freighter): round the island on the route of
@@ -215,14 +192,16 @@ template Freighter {
   // shorter than the hull, so that the water lets so long a ship turn
   RigidBody: {density: 291}
   Buoyancy: {size: {10, 6, 24}, place: {54.98, -2, 25.89}, level: -1.2, drag: {0.7, 1, 0.02}}
-  VesselRoute: {
-    path: freighter_voyage.route, stop: 0, wait: 30, cruise: 7, accel: 0.3, lookahead: 45,
-    pivot: {55, -1.2, 29}
+  RouteFollower: {
+    path: freighter_voyage.route, cruise: 7, accel: 0.3, lookahead: 45, pivot: {55, -1.2, 29}
   }
-  VesselHull: {outline: freighter_voyage.outline, bottom: -5, top: 5}
+  RouteStop: {wait: 30}
+  Mooring
+  RouteBackoff
+  DryVolume: {outline: freighter_voyage.outline, bottom: -5, top: 5}
   DriveSeat: {place: {55, 9.65, 0.65}, exit: {55, 8, 0.65}, reach: 1.6, lever: 0.35}
 
-  // What the ship's screens show (portal/ship_chart.flecs): its VesselRoute runs it, and ship_feed
+  // What the ship's screens show (portal/ship_chart.flecs): its RouteFollower runs it, and ship_feed
   // writes this PortalShipStatus from it; the screens follow
   PortalShipStatus: {
     x: 115, z: 40, heading: 90, speed: 0, rudder: 0, telegraph: 0, rpm: 38, load: 0.04,
