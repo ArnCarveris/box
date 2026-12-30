@@ -87,12 +87,32 @@ typedef struct PhysicsBody {
     float shift;           /**< Seconds since its Gearbox began to shift */
     Position position;     /**< Local position the body was last given or written with */
     Rotation rotation;     /**< Local rotation the body was last given or written with */
+    float hit;             /**< Hardest hit of the frame, with BodyImpacts */
+    bool wet;              /**< It was in the water after the last step, with BodyImpacts */
+    float sinks;             /**< Speed it sank at in the last frame, for BodyImpacts */
     vec3 velocity;         /**< RigidBody.velocity as last exchanged with the body */
     vec3 angular_velocity; /**< RigidBody.angular_velocity as last exchanged with the body */
     WorldTransform world;  /**< World transform a static body was built with */
 } PhysicsBody;
 
 extern ECS_COMPONENT_DECLARE(PhysicsBody);
+
+/** Keep the hits of a step for the bodies with BodyImpacts, before the next step drops them
+ * (physics/impact.c).
+ *
+ * @param world The world
+ * @param space The Box3D world that was stepped
+ */
+void box_physics_hits_read(
+    ecs_world_t *world,
+    b3WorldId space);
+
+/** Write the hits and splashes of the frame to BodyImpacts (physics/impact.c).
+ *
+ * @param it Iterator over BodyImpacts, PhysicsBody and an optional Buoyancy
+ */
+void BoxPhysicsImpacts(
+    ecs_iter_t *it);
 
 /** Destroy the body and free its triangles and ground, which must outlive its shapes. The anchor of
  * a wheel is kept.

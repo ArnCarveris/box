@@ -71,9 +71,12 @@ ECS_STRUCT(PortalCover, {
     float open;             /**< How far it is open, 0 shut to 1 open, default 1 */
     PortalSlide slide;      /**< Way it slid when it is partly open: light passes the part it left
                              *   clear */
+    float sound;            /**< Share of the sound that passes it while it is shut, muffled, 0 for
+                             *   none, the default, to 1 for all of it */
 });
 
-/** A pane that fills a Portal and colors the light through it */
+/** A pane that fills a Portal and colors the light through it. Sound passes it as it does a shut
+ * PortalCover. */
 ECS_STRUCT(PortalGlass, {
     vec4 tint;              /**< Tint in x, y, z and opacity in w, 0 for the default pane */
 });

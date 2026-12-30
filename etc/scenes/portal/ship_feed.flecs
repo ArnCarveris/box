@@ -1,6 +1,6 @@
-// What the ship screens show of a ship of the physics with a VesselRoute (box.controllers): a
+// What the ship screens show of a ship of the physics with a RouteFollower (box.controllers): a
 // PortalShipFeed writes the PortalShipStatus (portal/ship_chart.flecs) of a ship from its
-// VesselStatus four times a second, the engine room's numbers made up from the throttle.
+// RouteStatus four times a second, the engine room's numbers made up from the throttle.
 //
 //   PortalShipFeed ship_feed(ship: freighter)
 
@@ -11,7 +11,7 @@ using box.physics
 using box.transform
 
 template PortalShipFeed {
-  prop ship: entity = 0               // Entity with the VesselRoute and the PortalShipStatus
+  prop ship: entity = 0               // Entity with the RouteFollower and the PortalShipStatus
   prop period: f32 = 0.25             // Seconds between two writes
 
   async {
@@ -24,10 +24,10 @@ template PortalShipFeed {
 
       mut throttle: f32 = ship[DriveControls].move
       mut speed: f32 = ship[DriveStatus].speed
-      mut docked = ship[VesselStatus].mode == VesselStopped
+      mut docked = ship[RouteStatus].mode == RouteStopped
       mut ahead: f32 = throttle < 0 ? -throttle : throttle
       mut moving: f32 = speed < 0 ? -speed : speed
-      mut heading: f32 = ship[VesselStatus].heading * 57.29578
+      mut heading: f32 = ship[RouteStatus].heading * 57.29578
       mut astern: i32 = throttle < -0.3 ? -2 : -1
       mut order: i32 = throttle < 0.45 ? 1 : throttle < 0.8 ? 2 : 3
       mut turning: f32 = docked && ahead < 0.03 ? 0 : 22 + 98 * ahead
@@ -36,8 +36,8 @@ template PortalShipFeed {
       load = load + (ahead - load) * 0.15
       exhaust = exhaust + (160 + 280 * ahead - exhaust) * 0.04
 
-      ship[PortalShipStatus].x = ship[VesselStatus].x
-      ship[PortalShipStatus].z = ship[VesselStatus].z
+      ship[PortalShipStatus].x = ship[RouteStatus].x
+      ship[PortalShipStatus].z = ship[RouteStatus].z
       ship[PortalShipStatus].heading = heading < -0.5 ? heading + 360 : heading < 0 ? 0 : heading
       ship[PortalShipStatus].speed = moving * 1.9438
       ship[PortalShipStatus].rudder = 0 - ship[DriveControls].turn * 35
@@ -47,10 +47,10 @@ template PortalShipFeed {
       ship[PortalShipStatus].exhaust = exhaust
       ship[PortalShipStatus].heel = ship[Rotation].z * 57.29578
       ship[PortalShipStatus].trim = ship[Rotation].x * -57.29578
-      ship[PortalShipStatus].eta = docked ? -1 : ship[VesselStatus].to_stop / max(moving, 0.5)
-      ship[PortalShipStatus].sails = docked ? ship[VesselStatus].wait : -1
+      ship[PortalShipStatus].eta = docked ? -1 : ship[RouteStatus].to_stop / max(moving, 0.5)
+      ship[PortalShipStatus].sails = docked ? ship[RouteStatus].wait : -1
       ship[PortalShipStatus].moored = docked
-      ship[PortalShipStatus].manual = ship[VesselStatus].mode == VesselSteered
+      ship[PortalShipStatus].manual = ship[RouteStatus].mode == RouteDriven
     }
   }
 }

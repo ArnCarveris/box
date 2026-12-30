@@ -19,21 +19,40 @@ static bool CaptureGrant(ecs_world_t *world, ecs_entity_t surface, bool captured
     return captured;
 }
 
+/** Run a shell command that must not fail.
+ *
+ * @param world The world
+ * @param command The command
+ */
+static void first_person_command(
+    ecs_world_t *world,
+    const char *command)
+{
+    bool error = true;
+    char *out = box_command_run(world, ecs_shell_session_init(world, NULL), command, &error);
+    if (error) {
+        printf("%s: %s\n", command, out);
+    }
+
+    test_bool(error, false);
+    ecs_os_free(out);
+}
+
 void FirstPerson_default_bindings(void) {
     // controllers/first_person
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
     const char *names[] = {
-        "Forward", "Back", "Left", "Right", "Up", "Down", "Fast", "Look", "Jump", "Crouch", "Fly",
+        "Forward", "Back", "Left", "Right", "Fast", "Look", "Jump", "Crouch", "Use", "Grab",
         "TurnLeft", "TurnRight", "TurnUp", "TurnDown"
     };
     Key keys[] = {
-        KeyW, KeyS, KeyA, KeyD, KeyE, KeyQ, KeyShiftLeft, KeyMouseRight, KeySpace, KeyCtrlLeft,
+        KeyW, KeyS, KeyA, KeyD, KeyShiftLeft, KeyMouseRight, KeySpace, KeyCtrlLeft, KeyE,
             KeyF, KeyLeft, KeyRight, KeyUp, KeyDown
     };
     ecs_entity_t scope = ecs_lookup(world, "box.controllers.first_person");
-    for (int32_t i = 0; i < 15; i ++) {
+    for (int32_t i = 0; i < 14; i ++) {
         ecs_entity_t action = ecs_lookup_child(world, scope, names[i]);
         test_assert(action != 0);
         const Action *a = ecs_get(world, action, Action);
@@ -44,6 +63,11 @@ void FirstPerson_default_bindings(void) {
         test_assert(b != NULL);
         test_int(b->key, keys[i]);
         test_uint(b->action, 0);
+    }
+
+    const char *gone[] = { "Up", "Down", "Fly" };
+    for (int32_t i = 0; i < 3; i ++) {
+        test_uint(ecs_lookup_child(world, scope, gone[i]), 0);
     }
 
     ecs_fini(world);
@@ -689,7 +713,7 @@ void FirstPerson_fly_toggle(void) {
     ecs_add(world, fp, FirstPersonController);
     ecs_progress(world, 0.5f);
 
-    box_input_key_press(world, KeyF, 1);
+    first_person_command(world, "fly");
     ecs_progress(world, 0.5f);
     const FirstPersonController *c = ecs_get(world, fp, FirstPersonController);
     test_bool(c->flying, true);
@@ -697,8 +721,10 @@ void FirstPerson_fly_toggle(void) {
 
     ecs_progress(world, 0.5f);
     test_bool(ecs_get(world, fp, FirstPersonController)->flying, true);
+    first_person_command(world, "fly on");
+    test_bool(ecs_get(world, fp, FirstPersonController)->flying, true);
 
-    box_input_key_press(world, KeyF, 1);
+    first_person_command(world, "fly");
     ecs_progress(world, 0.5f);
     c = ecs_get(world, fp, FirstPersonController);
     test_bool(c->flying, false);
@@ -730,28 +756,34 @@ void FirstPerson_fly_no_gravity(void) {
     ecs_fini(world);
 }
 
-void FirstPerson_fly_up_down(void) {
+void FirstPerson_fly_along_view(void) {
     // controllers/first_person
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
     ecs_entity_t fp = ecs_new(world);
+    ecs_set(world, fp, Position, { 0, 20, 0 });
+    ecs_set(world, fp, Rotation, { 0.5f, 0.3f, 0 });
     ecs_add(world, fp, FirstPersonController);
     ecs_get_mut(world, fp, FirstPersonController)->flying = true;
-    ecs_progress(world, 0.5f);
-    test_flt(ecs_get(world, fp, Position)->y, 1.7f);
 
-    box_input_key_press(world, KeyE, 2);
+    /* Forward climbs with the view, sideways stays level, and E and Q do nothing */
+    box_input_key_press(world, KeyW, 1);
+    ecs_progress(world, 0.5f);
+    const Position *p = ecs_get(world, fp, Position);
+    test_assert(fabs(p->x + 5 * cosf(0.5f) * sinf(0.3f)) < 0.001);
+    test_assert(fabs(p->y - 20 - 5 * sinf(0.5f)) < 0.001);
+    test_assert(fabs(p->z + 5 * cosf(0.5f) * cosf(0.3f)) < 0.001);
+    double y = p->y;
+    box_input_key_press(world, KeyD, 1);
+    box_input_key_press(world, KeyE, 1);
     ecs_progress(world, 0.5f);
     ecs_progress(world, 0.5f);
-    test_assert(fabsf(ecs_get(world, fp, Position)->y - 11.7f) < 0.0001f);
+    test_assert(fabs(ecs_get(world, fp, Position)->y - y) < 0.001);
 
-    box_input_key_press(world, KeyQ, 1);
-    ecs_progress(world, 0.5f);
-    test_assert(fabsf(ecs_get(world, fp, Position)->y - 6.7f) < 0.0001f);
-
-    box_input_key_press(world, KeyQ, 4);
-    for (int32_t i = 0; i < 4; i ++) {
+    /* Back sinks away from where it looks up to, as far as the ground */
+    box_input_key(world, KeyS, true);
+    for (int32_t i = 0; i < 20; i ++) {
         ecs_progress(world, 0.5f);
     }
 
@@ -768,7 +800,6 @@ void FirstPerson_fly_moves_like_camera(void) {
 
     ecs_entity_t fp = ecs_new(world);
     ecs_set(world, fp, Position, { 0, 5, 0 });
-    ecs_set(world, fp, Rotation, { 0.5f, 0, 0 });
     ecs_add(world, fp, FirstPersonController);
     ecs_get_mut(world, fp, FirstPersonController)->flying = true;
 
@@ -825,19 +856,16 @@ void FirstPerson_fly_exit_falls(void) {
     ECS_IMPORT(world, Box);
 
     ecs_entity_t fp = ecs_new(world);
+    ecs_set(world, fp, Position, { 0, 6.7, 0 });
     ecs_add(world, fp, FirstPersonController);
-    ecs_progress(world, 0.1f);
-
-    box_input_key_press(world, KeyF, 1);
-    ecs_progress(world, 0.1f);
-    box_input_key_press(world, KeyE, 5);
+    first_person_command(world, "fly on");
     for (int32_t i = 0; i < 5; i ++) {
         ecs_progress(world, 0.1f);
     }
 
     test_assert(fabsf(ecs_get(world, fp, Position)->y - 6.7f) < 0.0001f);
 
-    box_input_key_press(world, KeyF, 1);
+    first_person_command(world, "fly off");
     ecs_progress(world, 0.1f);
     const FirstPersonController *c = ecs_get(world, fp, FirstPersonController);
     test_bool(c->flying, false);
@@ -862,17 +890,17 @@ void FirstPerson_remap_binding(void) {
 
     ecs_entity_t fp = ecs_new(world);
     ecs_add(world, fp, FirstPersonController);
-    ecs_entity_t fly = ecs_lookup(world, "box.controllers.first_person.Fly");
-    ecs_set(world, fly, Binding, { .key = KeyV });
+    ecs_entity_t crouch = ecs_lookup(world, "box.controllers.first_person.Crouch");
+    ecs_set(world, crouch, Binding, { .key = KeyV });
     ecs_progress(world, 0.5f);
 
-    box_input_key_press(world, KeyF, 1);
+    box_input_key_press(world, KeyCtrlLeft, 1);
     ecs_progress(world, 0.5f);
-    test_bool(ecs_get(world, fp, FirstPersonController)->flying, false);
+    test_bool(ecs_get(world, fp, FirstPersonController)->crouched, false);
 
     box_input_key_press(world, KeyV, 1);
     ecs_progress(world, 0.5f);
-    test_bool(ecs_get(world, fp, FirstPersonController)->flying, true);
+    test_bool(ecs_get(world, fp, FirstPersonController)->crouched, true);
 
     ecs_fini(world);
 }
@@ -1031,23 +1059,14 @@ void FirstPerson_command_action(void) {
 
     bool error = true;
     ecs_os_free(box_command_run(world, s,
-        "action_press box.controllers.first_person.Fly", &error));
-    test_bool(error, false);
-    ecs_progress(world, 0.5f);
-    test_bool(ecs_get(world, fp, FirstPersonController)->flying, true);
-
-    ecs_os_free(box_command_run(world, s,
-        "action_press box.controllers.first_person.Up 2", &error));
+        "action_press box.controllers.first_person.Forward 2", &error));
     test_bool(error, false);
     ecs_progress(world, 0.5f);
     ecs_progress(world, 0.5f);
-    test_assert(fabs(ecs_get(world, fp, Position)->y - 11.7f) < 0.0001f);
+    test_assert(fabs(ecs_get(world, fp, Position)->z + 4) < 0.0001f);
 
     ecs_os_free(box_command_run(world, s,
         "action_down box.controllers.first_person.Crouch", &error));
-    test_bool(error, false);
-    ecs_os_free(box_command_run(world, s,
-        "action_press box.controllers.first_person.Fly", &error));
     test_bool(error, false);
     for (int32_t i = 0; i < 20; i ++) {
         ecs_progress(world, 0.1f);

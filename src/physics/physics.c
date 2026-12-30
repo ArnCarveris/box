@@ -311,6 +311,7 @@ static b3BodyId box_physics_body_create(
         def.userData = (void*)(uintptr_t)(uint32_t)e;
         result = b3CreateBody(box_physics_space_world(world, space), &def);
         box_physics_shapes_add(world, e, rb, space, result, body);
+        b3Body_EnableHitEvents(result, ecs_has(world, e, BodyImpacts));
         if (!b3Body_GetShapeCount(result)) {
             b3DestroyBody(result);
             result = b3_nullBodyId;
@@ -611,6 +612,7 @@ static void BoxPhysicsStep(
             for (int32_t k = 0; k < count; k ++) {
                 if (b3World_IsValid(spaces[k].world)) {
                     b3World_Step(spaces[k].world, step, BOX_PHYSICS_SUBSTEPS);
+                    box_physics_hits_read(it->world, spaces[k].world);
                 }
             }
         }
@@ -813,6 +815,24 @@ static void BoxPhysicsWatered(
     }
 }
 
+/** Construct BodyImpacts with its defaults.
+ *
+ * @param ptr The values
+ * @param count Number of values
+ * @param ti Type info
+ */
+static void box_body_impacts_ctor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    BodyImpacts *values = ptr;
+    (void)ti;
+    for (int32_t i = 0; i < count; i ++) {
+        values[i] = (BodyImpacts){ .threshold = 1 };
+    }
+}
+
 /** Create the queries for the shapes, what the air and water push and what steers it.
  *
  * @param world The world
@@ -880,6 +900,12 @@ static void box_physics_observers_init(
     });
 
     ecs_observer(world, {
+        .query.terms = {{ .id = ecs_id(BodyImpacts) }},
+        .events = { EcsOnAdd },
+        .callback = BoxPhysicsChanged
+    });
+
+    ecs_observer(world, {
         .query.terms = {{ .id = ecs_pair(InSector, EcsWildcard) }},
         .events = { EcsOnAdd, EcsOnRemove },
         .callback = BoxPhysicsOwned
@@ -915,6 +941,8 @@ void BoxPhysicsImport(
     ECS_META_COMPONENT(world, DriveStatus);
     ECS_META_COMPONENT(world, Booster);
     ECS_META_COMPONENT(world, Buoyancy);
+    ECS_META_COMPONENT(world, BodyImpacts);
+    ecs_set_hooks(world, BodyImpacts, { .ctor = box_body_impacts_ctor });
     ECS_META_COMPONENT(world, Rotor);
     ECS_META_COMPONENT(world, Propeller);
     ECS_META_COMPONENT(world, RotorPilot);
@@ -1051,6 +1079,17 @@ void BoxPhysicsImport(
             { .id = ecs_id(Rotation), .inout = EcsInOut }
         },
         .callback = BoxPhysicsPull
+    });
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "PhysicsImpacts" }),
+        .phase = EcsPreStore,
+        .query.terms = {
+            { .id = ecs_id(BodyImpacts), .inout = EcsInOut },
+            { .id = ecs_id(PhysicsBody), .inout = EcsInOut },
+            { .id = ecs_id(Buoyancy), .inout = EcsIn, .oper = EcsOptional }
+        },
+        .callback = BoxPhysicsImpacts
     });
 
     ecs_system(world, {

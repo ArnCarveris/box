@@ -143,6 +143,18 @@ ECS_STRUCT(Buoyancy, {
     bool find;   /**< Floats in the Water shape it is in, whose height is written to level */
 });
 
+/** Tells how hard a dynamic body hits what it collides with and, with a Buoyancy, the water it falls
+ * into. Each hit or splash counts one up and sets the component, for a sound or a script to follow.
+ * What rests, rolls or slides on something does not hit it.
+ */
+ECS_STRUCT(BodyImpacts, {
+    float threshold;    /**< Least speed that counts, 1 by default, and no hit counts below 1 */
+    int32_t hits;       /**< Hits so far, at most one a frame, written */
+    float hit_speed;    /**< Speed at which it met what it last hit, written */
+    int32_t splashes;   /**< Times it fell into water so far, written */
+    float splash_speed; /**< Speed it last fell into water with, written */
+});
+
 /** Blades that spin about the local Y axis of the entity, a part of the dynamic RigidBody above it.
  * The air pushes them by how it flows around each, with their spin, how the body moves and the wake
  * they pull through themselves. Lengths are in meters and masses in kilograms.

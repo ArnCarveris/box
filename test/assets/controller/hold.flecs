@@ -1,4 +1,4 @@
-// A ship with an open hold, in the sea: the route, screw and rudder of vessel.flecs, the floor
+// A ship with an open hold, in the sea: the route, screw and rudder of route.flecs, the floor
 // of the hold 2 m below the surface of the sea, deeper than water floats the feet of a walker, and
 // no deck over it, so the sky is open above the floor. The sea is a Water box around the route.
 using box.transform
@@ -45,8 +45,11 @@ template Ship {
   Rotation: {0, 0, 0}
   RigidBody: {density: 3300}
   Buoyancy: {size: {6, 4.4, 14}, drag: {1.8, 3, 0.1}}
-  VesselRoute: {path: route, stop: 0, wait: 1, cruise: 6, accel: 0.3, lookahead: 25}
-  VesselHull: {outline: hull_outline, bottom: -3, top: 2}
+  RouteFollower: {path: route, cruise: 6, accel: 0.3, lookahead: 25}
+  RouteStop: {wait: 1}
+  Mooring
+  RouteBackoff
+  DryVolume: {outline: hull_outline, bottom: -3, top: 2}
 
   const controls = this[DriveControls]
 

@@ -1,7 +1,8 @@
 /**
  * @file audio/sectors.c
- * @brief How the listener hears what is in another sector: along the shortest way through the
- * portals, from the opening of its own sector that way starts at, muffled by the covers on it.
+ * @brief How the listener hears what is in another sector: along the best way through the
+ * portals, from the opening of its own sector that way starts at. The covers on it that are shut
+ * let through as much as PortalCover.sound says, muffled.
  *
  * Without a way it does not hear a sector that shares its position with one of its place, nor an
  * apart one (box_portal_place). A room beside it that no portal leads to is heard as without
@@ -10,9 +11,6 @@
 
 #include "module.h"
 #include <math.h>
-
-/** Gain left of what is heard through a cover that is shut */
-#define BOX_AUDIO_SHUT_GAIN (0.5f)
 
 /** Cutoff in Hz of what is heard through a cover that is shut */
 #define BOX_AUDIO_SHUT_CUTOFF (2200.0f)
@@ -127,7 +125,7 @@ float box_audio_sectors_place(
     const WorldTransform *listener = &state->listener.t;
     vec3 to = { (float)position[0], (float)position[1], (float)position[2] };
     dvec3 at = { position[0], position[1], position[2] };
-    box_portal_heard_t path = { .open = 1.0f };
+    box_portal_heard_t path = { .open = 1.0f, .pass = 1.0f };
     bool other = s->index && sector >= 0 && sector < ecs_vec_count(&s->place) &&
         sector != s->paths.sector;
     bool led = other && box_portal_paths_to(s->index, &s->paths, sector, to, &path);
@@ -156,7 +154,7 @@ float box_audio_sectors_place(
         float muffled = BOX_AUDIO_SPATIAL_OPEN *
             powf(BOX_AUDIO_SHUT_CUTOFF / BOX_AUDIO_SPATIAL_OPEN, shut);
 
-        result *= 1.0f - shut * (1.0f - BOX_AUDIO_SHUT_GAIN);
+        result *= path.pass;
         *cutoff = *cutoff > 0 ? glm_min(*cutoff, muffled) : muffled;
     }
 

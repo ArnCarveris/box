@@ -188,7 +188,7 @@ static void box_seat_control(
         controls->turn += glm_clamp(turn - controls->turn, -step, step);
         controls->brake = held[BoxControllerJump] ? 1.0f : (rolls ? 0 : BOX_SEAT_BRAKE_IDLE);
         controls->boost = held[BoxControllerBoost];
-        float lift = geared ? 0 : (float)(held[BoxControllerUp] - held[BoxControllerDown]);
+        float lift = geared ? 0 : (float)(held[BoxControllerRaise] - held[BoxControllerLower]);
         float yaw = (float)(held[BoxControllerYawLeft] - held[BoxControllerYawRight]);
         controls->lift += glm_clamp(lift - controls->lift, -step, step);
         controls->yaw += glm_clamp(yaw - controls->yaw, -step, step);
@@ -199,7 +199,8 @@ static void box_seat_control(
         }
 
         if (geared && !gearbox->automatic && !in->pressed[BoxControllerUse]) {
-            controls->gear += in->pressed[BoxControllerUp] - in->pressed[BoxControllerDown];
+            controls->gear += in->pressed[BoxControllerRaise] -
+                in->pressed[BoxControllerLower];
         }
 
         if (memcmp(&last, controls, sizeof(DriveControls))) {

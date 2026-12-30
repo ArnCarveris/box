@@ -1,7 +1,7 @@
 /**
  * @file controllers/cast.c
  * @brief Rays against one shape and the shapes that block controllers, for the queries that are
- * not a move: the ground below a body and the hull of a vessel.
+ * not a move: the ground below a body and the volumes that stay dry.
  */
 
 #include "controllers.h"

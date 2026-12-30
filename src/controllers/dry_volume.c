@@ -1,6 +1,6 @@
 /**
- * @file controllers/hull.c
- * @brief What points a hull holds.
+ * @file controllers/dry_volume.c
+ * @brief What points a DryVolume holds.
  */
 
 #include "controllers.h"
@@ -8,16 +8,16 @@
 #include <float.h>
 
 /** Most corners of an outline that count */
-#define BOX_HULL_CORNERS (64)
+#define BOX_DRY_VOLUME_CORNERS (64)
 
-/** Read the corners of the outline of a hull.
+/** Read the corners of the outline of a volume.
  *
  * @param world The world
  * @param outline The entity with the Path2D
  * @param corners Receives the corners, x and local z
  * @return Number of corners
  */
-static int32_t box_hull_corners(
+static int32_t box_dry_volume_corners(
     const ecs_world_t *world,
     ecs_entity_t outline,
     vec2 *corners)
@@ -32,21 +32,21 @@ static int32_t box_hull_corners(
 
     const PathSegment2D *segments = path ? ecs_vec_first(&path->segments) : NULL;
     int32_t n = path ? ecs_vec_count(&path->segments) : 0;
-    for (int32_t i = 0; i < n && count < BOX_HULL_CORNERS; i ++) {
+    for (int32_t i = 0; i < n && count < BOX_DRY_VOLUME_CORNERS; i ++) {
         glm_vec2_copy(ECS_CONST_CAST(float*, segments[i].end), corners[count ++]);
     }
 
     return count;
 }
 
-bool box_hull_holds(
+bool box_dry_volume_holds(
     const ecs_world_t *world,
     ecs_entity_t e,
-    const VesselHull *hull,
+    const DryVolume *volume,
     const vec3 point)
 {
-    vec2 corners[BOX_HULL_CORNERS];
-    int32_t count = box_hull_corners(world, hull->outline, corners);
+    vec2 corners[BOX_DRY_VOLUME_CORNERS];
+    int32_t count = box_dry_volume_corners(world, volume->outline, corners);
     WorldTransform buf;
     const WorldTransform *w = count > 2 ? box_transform_world(world, e, &buf) : NULL;
     vec3 local = { 0, -FLT_MAX, 0 };
@@ -67,5 +67,5 @@ bool box_hull_holds(
         }
     }
 
-    return inside && local[1] >= hull->bottom && local[1] <= hull->top;
+    return inside && local[1] >= volume->bottom && local[1] <= volume->top;
 }

@@ -81,6 +81,8 @@ typedef struct box_portal_portal_t {
     PortalSides sides;      /**< Its sides when the index was built */
     ecs_entity_t other;     /**< Its PortalLink when the index was built */
     float cover;            /**< PortalCover.open, before a side that is not Loaded shuts it */
+    float sound;            /**< PortalCover.sound */
+    bool glazed;            /**< It has PortalGlass, which is shut for sound */
     bool pass_through;      /**< It does not narrow the frustum */
     bool sky_only;          /**< It lets the sky through, not what stands outdoors */
     int32_t mover;          /**< Slot of the mover that carries it, -1 when it does not move */
@@ -213,17 +215,23 @@ bool box_portal_place_admits(
  * that nothing jumps as a listener passes the opening */
 #define BOX_PORTAL_PATH_BLEND (2.0f)
 
-/** The shortest way to a portal from where paths start */
+/** Detour a sound takes round a cover that halves it. One that lets the share s through is worth
+ * this times 1 / s - 1 */
+#define BOX_PORTAL_PATH_SHUT (10.0f)
+
+/** The best way to a portal from where paths start */
 typedef struct box_portal_step_t {
     float distance;         /**< Length to the center of the portal */
+    float cost;             /**< The length and what its covers add, the least of all ways */
     float open;             /**< How far the cover that is shut the most on it is open, that of the
                              *   portal included, 0 to 1 */
+    float pass;             /**< Share of the sound that passes the covers on it, 0 to 1 */
     int32_t first;          /**< First portal on it, the portal itself in the sector it starts in,
                              *   -1 when nothing leads to the portal */
     int32_t second;         /**< Portal after the first one, -1 for none */
 } box_portal_step_t;
 
-/** The shortest ways from a point through the portals of its scene */
+/** The best ways from a point through the portals of its scene */
 typedef struct box_portal_paths_t {
     ecs_entity_t scene;     /**< The scene, 0 for the default scene */
     int32_t sector;         /**< Sector they start in, 0 for the outdoors */
@@ -237,9 +245,11 @@ typedef struct box_portal_heard_t {
                              *   itself in the same sector */
     float distance;         /**< Its length */
     float open;             /**< How far the cover that is shut the most on it is open, 0 to 1 */
+    float pass;             /**< Share of the sound that passes the covers on it, 0 to 1 */
 } box_portal_heard_t;
 
-/** Find the shortest ways from a point through the plain portals of its scene, open or shut.
+/** Find the best ways from a point through the plain portals of its scene: the shortest, but
+ * round a cover that shuts sound out where an open way leads there too.
  *
  * Warps lead nowhere here, as in box_portal_place.
  *
@@ -256,7 +266,7 @@ void box_portal_paths_find(
     const float *from,
     box_portal_paths_t *out);
 
-/** Get the shortest way to a point.
+/** Get the best way to a point.
  *
  * Within BOX_PORTAL_PATH_BLEND of its first opening it comes from between the center of that and
  * the next one, or the point, as the listener is about to hear it from there.

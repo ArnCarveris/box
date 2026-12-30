@@ -24,9 +24,9 @@ const box_controller_action_t box_controller_actions[BoxControllerActionCount] =
     [BoxControllerRight] = { "Right",
         { "Move the camera right", "Walk right" }, KeyD, KeyNone },
     [BoxControllerUp] = { "Up",
-        { "Move the camera up", "Move up in free flight" }, KeyE, KeyNone },
+        { "Move the camera up", NULL }, KeyE, KeyNone },
     [BoxControllerDown] = { "Down",
-        { "Move the camera down", "Move down in free flight" }, KeyQ, KeyNone },
+        { "Move the camera down", NULL }, KeyQ, KeyNone },
     [BoxControllerFast] = { "Fast",
         { "Move the camera faster while held", "Run, or fly faster, while held" },
         KeyShiftLeft, KeyShiftRight },
@@ -50,8 +50,6 @@ const box_controller_action_t box_controller_actions[BoxControllerActionCount] =
         { NULL, "Jump from the ground" }, KeySpace, KeyNone },
     [BoxControllerCrouch] = { "Crouch",
         { NULL, "Lower the eye and walk slower while held" }, KeyCtrlLeft, KeyNone },
-    [BoxControllerFly] = { "Fly",
-        { NULL, "Toggle free flight" }, KeyF, KeyNone },
     [BoxControllerUse] = { "Use",
         { NULL, "Take a seat near it, or get out" }, KeyE, KeyNone },
     [BoxControllerAutomatic] = { "Automatic",
@@ -59,13 +57,17 @@ const box_controller_action_t box_controller_actions[BoxControllerActionCount] =
     [BoxControllerBoost] = { "Boost",
         { NULL, "Boost in a seat while held" }, KeyNone, KeyNone },
     [BoxControllerGrab] = { "Grab",
-        { NULL, "Pick up a body or put it down" }, KeyNone, KeyNone },
+        { NULL, "Pick up a body or put it down" }, KeyF, KeyNone },
     [BoxControllerThrow] = { "Throw",
         { NULL, "Charge while held, then throw the body" }, KeyNone, KeyNone },
     [BoxControllerYawLeft] = { "YawLeft",
         { NULL, "Rudder to the left in a seat while held" }, KeyNone, KeyNone },
     [BoxControllerYawRight] = { "YawRight",
-        { NULL, "Rudder to the right in a seat while held" }, KeyNone, KeyNone }
+        { NULL, "Rudder to the right in a seat while held" }, KeyNone, KeyNone },
+    [BoxControllerRaise] = { "Raise",
+        { NULL, "Shift up, or lift while held, in a seat" }, KeyNone, KeyNone },
+    [BoxControllerLower] = { "Lower",
+        { NULL, "Shift down, or sink while held, in a seat" }, KeyNone, KeyNone }
 };
 
 /** The component of a kind of controller and where it holds the scope of its actions */
@@ -103,6 +105,10 @@ void box_controller_actions_create(
     map->count = count;
     for (i = 0; i < count; i ++) {
         const box_controller_action_t *a = &box_controller_actions[i];
+        if (!a->description[kind]) {
+            continue;
+        }
+
         ecs_entity_t action = ecs_entity(world, { .name = a->name, .parent = scope });
         ecs_entity_t alt = 0;
         ecs_set(world, action, Action, {
@@ -135,7 +141,7 @@ static void box_controller_actions_enable(
 {
     int32_t i;
     for (i = 0; i < map->count; i ++) {
-        ActionState *state = ecs_is_alive(world, map->actions[i])
+        ActionState *state = map->actions[i] && ecs_is_alive(world, map->actions[i])
             ? ecs_get_mut(world, map->actions[i], ActionState)
             : NULL;
         if (state) {
@@ -441,6 +447,7 @@ void BoxControllersImport(
     box_controllers_ctor(world, ecs_id(FirstPersonController), box_first_person_controller_ctor,
         first_person->scope);
 
+    box_controller_commands_init(world);
     ecs_function(world, {
         .name = "viewpoint",
         .return_type = ecs_id(WorldTransform),
@@ -479,18 +486,24 @@ void BoxControllersImport(
         .callback = BoxCameraControllerUpdate
     });
 
-    ECS_META_COMPONENT(world, VesselMode);
-    ECS_META_COMPONENT(world, VesselStatus);
-    ecs_add_id(world, ecs_id(VesselStatus), RuntimeState);
-    ecs_add_id(world, ecs_id(VesselStatus), GameState);
-    ECS_META_COMPONENT(world, VesselHull);
-    ECS_META_COMPONENT(world, VesselRoute);
-    ecs_set_hooks(world, VesselRoute, { .ctor = box_vessel_route_ctor });
-    ecs_add_pair(world, ecs_id(VesselRoute), EcsWith, ecs_id(VesselStatus));
-    ecs_add_pair(world, ecs_id(VesselRoute), EcsWith, ecs_id(DriveControls));
-    ecs_add_pair(world, ecs_id(VesselRoute), EcsWith, ecs_id(Position));
-    ecs_add_pair(world, ecs_id(VesselRoute), EcsWith, ecs_id(Rotation));
-    ecs_add_pair(world, ecs_id(VesselRoute), EcsWith, DynamicTransform);
+    ECS_META_COMPONENT(world, RouteMode);
+    ECS_META_COMPONENT(world, RouteStatus);
+    ecs_add_id(world, ecs_id(RouteStatus), RuntimeState);
+    ecs_add_id(world, ecs_id(RouteStatus), GameState);
+    ECS_META_COMPONENT(world, DryVolume);
+    ECS_META_COMPONENT(world, RouteFollower);
+    ecs_set_hooks(world, RouteFollower, { .ctor = box_route_follower_ctor });
+    ECS_META_COMPONENT(world, RouteStop);
+    ecs_set_hooks(world, RouteStop, { .ctor = box_route_stop_ctor });
+    ECS_META_COMPONENT(world, Mooring);
+    ecs_set_hooks(world, Mooring, { .ctor = box_mooring_ctor });
+    ECS_META_COMPONENT(world, RouteBackoff);
+    ecs_set_hooks(world, RouteBackoff, { .ctor = box_route_backoff_ctor });
+    ecs_add_pair(world, ecs_id(RouteFollower), EcsWith, ecs_id(RouteStatus));
+    ecs_add_pair(world, ecs_id(RouteFollower), EcsWith, ecs_id(DriveControls));
+    ecs_add_pair(world, ecs_id(RouteFollower), EcsWith, ecs_id(Position));
+    ecs_add_pair(world, ecs_id(RouteFollower), EcsWith, ecs_id(Rotation));
+    ecs_add_pair(world, ecs_id(RouteFollower), EcsWith, DynamicTransform);
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "DriveSeatRelease" }),
@@ -503,16 +516,16 @@ void BoxControllersImport(
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "VesselUpdate" }),
+        .entity = ecs_entity(world, { .name = "RouteFollow" }),
         .phase = EcsOnUpdate,
         .query.terms = {
-            { .id = ecs_id(VesselRoute), .inout = EcsIn },
-            { .id = ecs_id(VesselStatus), .inout = EcsInOut },
+            { .id = ecs_id(RouteFollower), .inout = EcsIn },
+            { .id = ecs_id(RouteStatus), .inout = EcsInOut },
             { .id = ecs_id(DriveControls), .inout = EcsInOut },
             { .id = ecs_id(Position), .inout = EcsInOut },
             { .id = ecs_id(Rotation), .inout = EcsInOut }
         },
-        .callback = BoxVesselUpdate
+        .callback = BoxRouteFollow
     });
 
     ecs_system(world, {

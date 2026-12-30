@@ -1,7 +1,7 @@
 /**
  * @file portal/path.c
- * @brief The shortest ways from a sector through its portals, such as those a sound takes to a
- * listener: how long they are, the opening they are heard from and how far shut they are.
+ * @brief The best ways from a sector through its portals, such as those a sound takes to a
+ * listener: how long they are, the opening they are heard from and what their covers let through.
  *
  * A way runs from center to center of its openings. It is found once per place it starts from, for
  * every portal; where it ends then only looks at the portals of its sector.
@@ -12,6 +12,23 @@
 
 #include "portal.h"
 #include <float.h>
+
+/** Lead a way through the cover of a portal.
+ *
+ * @param portal The portal
+ * @param step The way to it, its cost, open and pass are written
+ */
+static void box_portal_path_cover(
+    const box_portal_portal_t *portal,
+    box_portal_step_t *step)
+{
+    float open = portal->glazed ? 0 : glm_clamp(portal->cover, 0, 1);
+    float pass = glm_lerp(glm_clamp(portal->sound, 0, 1), 1, open);
+
+    step->open = glm_min(step->open, open);
+    step->pass *= pass;
+    step->cost += BOX_PORTAL_PATH_SHUT * (1 / glm_max(pass, 1e-3f) - 1);
+}
 
 /** Start the ways at the portals of the sector they start in, and make every other portal unknown.
  *
@@ -31,7 +48,9 @@ static void box_portal_paths_start(
     box_portal_step_t *steps = ecs_vec_first_t(&paths->steps, box_portal_step_t);
 
     for (i = 0; i < count; i ++) {
-        steps[i] = (box_portal_step_t){ .distance = FLT_MAX, .first = -1, .second = -1 };
+        steps[i] = (box_portal_step_t){
+            .distance = FLT_MAX, .cost = FLT_MAX, .open = 1, .pass = 1, .first = -1, .second = -1
+        };
     }
 
     for (i = 0; i < near.count; i ++) {
@@ -40,13 +59,14 @@ static void box_portal_paths_start(
         if (portals[portal].scene == paths->scene) {
             steps[portal].distance = glm_vec3_distance(paths->from,
                 ECS_CONST_CAST(float*, portals[portal].center));
-            steps[portal].open = portals[portal].cover;
+            steps[portal].cost = steps[portal].distance;
+            box_portal_path_cover(&portals[portal], &steps[portal]);
             steps[portal].first = portal;
         }
     }
 }
 
-/** Lengthen the way to a portal to the other portals of its two sectors, where that is shorter than
+/** Lengthen the way to a portal to the other portals of its two sectors, where that is better than
  * the way they have.
  *
  * @param index The index
@@ -70,16 +90,16 @@ static void box_portal_paths_extend(
         for (k = 0; k < near.count; k ++) {
             int32_t next = links[near.first + k];
             const box_portal_portal_t *q = &portals[next];
-            float distance = steps[at].distance + glm_vec3_distance(
+            float length = glm_vec3_distance(
                 ECS_CONST_CAST(float*, p->center), ECS_CONST_CAST(float*, q->center));
+            box_portal_step_t step = steps[at];
+            step.distance += length;
+            step.cost += length;
+            step.second = step.second >= 0 ? step.second : next;
+            box_portal_path_cover(q, &step);
 
-            if (q->scene == paths->scene && distance < steps[next].distance) {
-                steps[next] = (box_portal_step_t){
-                    .distance = distance,
-                    .open = glm_min(steps[at].open, q->cover),
-                    .first = steps[at].first,
-                    .second = steps[at].second >= 0 ? steps[at].second : next
-                };
+            if (q->scene == paths->scene && step.cost < steps[next].cost) {
+                steps[next] = step;
             }
         }
     }
@@ -105,7 +125,7 @@ void box_portal_paths_find(
 
         for (i = 0, at = -1; i < count; i ++) {
             if (!done[i] && steps[i].first >= 0 &&
-                (at < 0 || steps[i].distance < steps[at].distance))
+                (at < 0 || steps[i].cost < steps[at].cost))
             {
                 at = i;
             }
@@ -154,26 +174,27 @@ bool box_portal_paths_to(
     float straight = glm_vec3_distance(ECS_CONST_CAST(float*, paths->from),
         ECS_CONST_CAST(float*, to));
     const box_portal_step_t *best = NULL;
+    float least = FLT_MAX;
     int32_t i;
 
-    *out = (box_portal_heard_t){ .distance = straight, .open = 1.0f };
+    *out = (box_portal_heard_t){ .distance = straight, .open = 1.0f, .pass = 1.0f };
     glm_vec3_copy(ECS_CONST_CAST(float*, to), out->at);
 
     if (sector == paths->sector) {
         goto done;
     }
 
-    out->distance = FLT_MAX;
-
     for (i = 0; i < near.count; i ++) {
         int32_t portal = links[near.first + i];
-        float distance = steps[portal].distance + glm_vec3_distance(
+        float length = glm_vec3_distance(
             ECS_CONST_CAST(float*, portals[portal].center), ECS_CONST_CAST(float*, to));
 
-        if (steps[portal].first >= 0 && distance < out->distance) {
+        if (steps[portal].first >= 0 && steps[portal].cost + length < least) {
             best = &steps[portal];
-            out->distance = distance;
+            least = best->cost + length;
+            out->distance = best->distance + length;
             out->open = best->open;
+            out->pass = best->pass;
         }
     }
 

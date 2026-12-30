@@ -327,6 +327,39 @@ void Ride_boat_falls_into_the_water(void) {
     }
 }
 
+void Ride_impacts_and_splashes(void) {
+    for (int32_t i = 0; i < RIDE_RATES; i ++) {
+        /* Onto the floor, where it then lies still */
+        ecs_world_t *world = ride_world(0);
+        ecs_entity_t e = ride_body(world, 3.25, (vec3){ 0.5f, 0.5f, 0.5f }, 250);
+        ecs_add(world, e, BodyImpacts);
+        ride_run(world, ride_rates[i], 5);
+        const BodyImpacts *hits = ecs_get(world, e, BodyImpacts);
+        test_int(hits->hits, 1);
+        test_int(hits->splashes, 0);
+        test_assert(fabsf(hits->hit_speed - sqrtf(2 * 9.81f * 3)) < 0.5f);
+        ecs_fini(world);
+
+        /* Into the water: it may leap out and fall back, but floating it makes no splash */
+        world = ride_world(-20);
+        e = ride_body(world, 5.25, (vec3){ 0.5f, 0.5f, 0.5f }, 250);
+        ecs_set(world, e, Buoyancy, { .size = { 0.5f, 0.5f, 0.5f }, .drag = { 2, 4, 2 } });
+        ecs_add(world, e, BodyImpacts);
+        ride_run(world, ride_rates[i], 1.2f);
+        hits = ecs_get(world, e, BodyImpacts);
+        test_int(hits->hits, 0);
+        test_int(hits->splashes, 1);
+        test_assert(fabsf(hits->splash_speed - sqrtf(2 * 9.81f * 5)) < 1);
+        ride_run(world, ride_rates[i], 10);
+        int32_t splashes = ecs_get(world, e, BodyImpacts)->splashes;
+        test_assert(splashes < 6);
+        ride_run(world, ride_rates[i], 5);
+        test_int(ecs_get(world, e, BodyImpacts)->splashes, splashes);
+        test_int(ecs_get(world, e, BodyImpacts)->hits, 0);
+        ecs_fini(world);
+    }
+}
+
 void Ride_wet_propeller_needs_water(void) {
     ecs_world_t *world = ride_world(5);
     ecs_entity_t boat = ride_boat(world, 5.4);

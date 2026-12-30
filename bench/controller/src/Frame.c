@@ -13,11 +13,15 @@
 /** Seconds of a frame */
 #define BENCH_FRAME_DT (1.0f / 60.0f)
 
-/** Names of the first person actions, a superset of the camera actions */
+/** Names of the actions of the camera and of walking */
 static const char *bench_frame_actions[] = {
-    "Forward", "Back", "Left", "Right", "Up", "Down", "Fast", "Look", "Jump", "Crouch", "Fly",
+    "Forward", "Back", "Left", "Right", "Up", "Down", "Fast", "Look", "Jump", "Crouch",
     "TurnLeft", "TurnRight", "TurnUp", "TurnDown"
 };
+
+/** Number of names */
+#define BENCH_FRAME_ACTIONS \
+    ((int32_t)(sizeof(bench_frame_actions) / sizeof(bench_frame_actions[0])))
 
 /** Run frames of a world with a first person controller and a camera controller.
  *
@@ -38,7 +42,7 @@ static void bench_frame_run(
     ecs_add(world, cam, CameraController);
     if (custom) {
         ecs_entity_t scope = ecs_entity(world, { .name = "keys" });
-        for (i = 0; i < 15; i ++) {
+        for (i = 0; i < BENCH_FRAME_ACTIONS; i ++) {
             ecs_entity_t a = ecs_entity(world, { .name = bench_frame_actions[i], .parent = scope });
             char *name = ECS_CONST_CAST(char*, bench_frame_actions[i]);
             ecs_set(world, a, Action, { .description = name });
@@ -81,13 +85,13 @@ void Frame_scope_lookups(
     ecs_entity_t found = 0;
     double run = 0;
     int32_t i;
-    for (i = 0; i < 15; i ++) {
+    for (i = 0; i < BENCH_FRAME_ACTIONS; i ++) {
         ecs_entity(world, { .name = bench_frame_actions[i], .parent = scope });
     }
 
     while (bench_iter(b)) {
         for (i = 0; i < 27; i ++) {
-            found ^= ecs_lookup_child(world, scope, bench_frame_actions[i % 15]);
+            found ^= ecs_lookup_child(world, scope, bench_frame_actions[i % BENCH_FRAME_ACTIONS]);
         }
 
         run ++;

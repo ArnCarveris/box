@@ -62,7 +62,8 @@ ECS_STRUCT(CameraController, {
 
 /** First person controller that walks its entity and writes its Position (the eye, above the
  * feet) and Rotation. WASD walk along the yaw, Fast runs, Look and the turn actions turn like a
- * camera controller, Jump leaves the ground, Crouch lowers the eye and Fly toggles free flight.
+ * camera controller, Jump leaves the ground, Crouch lowers the eye. The fly command toggles free
+ * flight, in which Forward and Back move along the view.
  *
  * Gravity pulls the feet down. With climb set, Jump pressed while falling against a surface too
  * steep to stand on, but no steeper than climb_slope, jumps again, up to climb times before the
@@ -100,7 +101,7 @@ ECS_STRUCT(FirstPersonController, {
     float height;          /**< Height of the eye above the feet, written by the controller */
     bool grounded;         /**< The feet stand on the ground, written by the controller */
     bool crouched;         /**< Crouch is held or there is no room to stand, written */
-    bool flying;           /**< Free flight, toggled by the Fly action */
+    bool flying;           /**< Free flight along the view, toggled by the fly command */
     bool climbable;        /**< The body touches a surface it can climb, written */
     int32_t climbed;       /**< Climbing jumps since the feet last stood, written */
     float ladder_speed;    /**< Units per second Forward and Back climb a Climbable shape, 2 */
@@ -121,12 +122,11 @@ ECS_STRUCT(FirstPersonController, {
  *
  * Use takes the nearest free seat within reach. Then Forward, Back, Left and Right write the
  * DriveControls, Jump brakes, the view turns with the entity, whose forward is +Z, and Use gets
- * out: at exit, on the opposite side or on top, wherever there is room. With a Gearbox, Up and
- * Down shift by a gear, Back brakes and Jump is the handbrake; the default actions have E on both
- * Up and Use, which gets out, so such a seat needs actions of its own. Automatic switches it
- * between shifting by itself and by hand, and Boost fires a Booster. Without a Gearbox, Up and
- * Down are the lift of a RotorPilot or a Wing. YawLeft and YawRight are the rudder of a Wing. An entity
- * that was left brakes. The controller must not have a parent. Implies DriveControls.
+ * out: at exit, on the opposite side or on top, wherever there is room. With a Gearbox, Raise
+ * and Lower shift by a gear, Back brakes and Jump is the handbrake. Automatic switches it between
+ * shifting by itself and by hand, and Boost fires a Booster. Without a Gearbox, Raise and Lower
+ * are the lift of a RotorPilot or a Wing. YawLeft and YawRight are the rudder of a Wing. The
+ * actions a seat adds have no key by default. An entity that was left brakes. The controller must not have a parent. Implies DriveControls.
  */
 ECS_STRUCT(DriveSeat, {
     vec3 place;           /**< Local point of the eye of the driver */
@@ -168,66 +168,86 @@ extern ECS_TAG_DECLARE(Climbable);
  */
 extern ECS_TAG_DECLARE(TriangleCollider);
 
-/** What steers an entity with a VesselRoute */
-ECS_ENUM(VesselMode, {
-    VesselStopped,   /**< At rest at the stop of its route, waiting to leave */
-    VesselCruising,  /**< The autopilot follows the route and halts at the stop */
-    VesselSteered    /**< A driver has its DriveControls */
+/** What an entity with a RouteFollower does */
+ECS_ENUM(RouteMode, {
+    RouteStopped,    /**< It waits at its RouteStop */
+    RouteCruising,   /**< It steers along the route */
+    RouteDriven      /**< A driver has its DriveControls */
 });
 
-/** Drives a body of the physics along a closed route with a stop.
+/** Steers a body along a closed route with its DriveControls, as a driver would.
  *
- * It starts at rest with its pivot on waypoint stop of the closed Path3D of path, in the space of
- * its parent. It waits, steers with its DriveControls to a point ahead on the route, brakes to rest
- * at the stop, where it is moored, waits and leaves again. While DriveControls.driven is set the
- * driver has the controls; let go, it steers back onto the route.
+ * It steers to a point ahead on the closed Path3D of path, in the space of its parent. While
+ * DriveControls.driven is set the driver has the controls; let go, it steers back onto the route.
+ * RouteStop, Mooring and RouteBackoff add what they say, each by itself.
  *
- * What the controls do comes from the parts of the body, such as a Rotor with a Propeller and a
- * Wing as the rudder of one with Buoyancy. While path has no valid closed Path3D it stays as it is.
- * Implies DriveControls, VesselStatus, Position, Rotation and DynamicTransform.
+ * What the controls do comes from the parts of the body: Wheels, Propellers, Wings. While path has
+ * no valid closed Path3D it stays as it is. Implies DriveControls, RouteStatus, Position, Rotation
+ * and DynamicTransform.
+ *
+ * shortcut: it steers in the horizontal plane; have it write lift too for a route that climbs.
  */
-ECS_STRUCT(VesselRoute, {
-    ecs_entity_t path;    /**< Entity with the closed Path3D to cruise, its waypoints the anchors */
-    int32_t stop;         /**< Waypoint of the route it halts at, 0 by default */
-    float wait;           /**< Seconds at the stop before it leaves, 0 by default */
+ECS_STRUCT(RouteFollower, {
+    ecs_entity_t path;    /**< Entity with the closed Path3D to follow */
     vec3 pivot;           /**< Local point that follows the route */
     float cruise;         /**< Units per second it cruises at, 5 by default */
     float accel;          /**< Units per second squared it can brake with, 0.3 by default */
     float lookahead;      /**< How far ahead along the route it steers to, 10 by default */
+    float turn;           /**< Turn per radian it is off its course, 3 by default */
+    float damping;        /**< Turn per radian per second it turns slower than the route, 8 */
+    float throttle;       /**< Share of cruise it is too slow by at a full move, 0.1 by default */
 });
 
-/** The hull of a vessel: the Path2D of outline in local x and z, from bottom up to top. Water
- * outside does not reach a body the hull holds, such as one in the open hold of a ship or in a dry
- * basin.
+/** Halts a RouteFollower at a waypoint of its route. It starts there at rest, waits, goes round and
+ * brakes to rest there again. */
+ECS_STRUCT(RouteStop, {
+    int32_t waypoint;     /**< The waypoint, 0 by default */
+    float wait;           /**< Seconds before it leaves, 0 by default */
+    float reach;          /**< Distance along the route from it at which it has arrived, 3 */
+});
+
+/** Pulls a body to its RouteStop while it waits there, so that nothing drives it away */
+ECS_STRUCT(Mooring, {
+    float rate;           /**< Rate per second at which it closes in on the stop, 0.4 by default */
+});
+
+/** Backs a RouteFollower away from what holds it up, steering the other way */
+ECS_STRUCT(RouteBackoff, {
+    float after;          /**< Seconds it is held up before it does, 15 by default */
+    float time;           /**< Seconds it backs away for, 10 by default */
+});
+
+/** A volume that stays dry: the Path2D of outline in local x and z, from bottom up to top. Water
+ * outside does not reach a body in it, such as one in an open hold or in a dry basin.
  */
-ECS_STRUCT(VesselHull, {
-    ecs_entity_t outline; /**< Entity with the Path2D of the hull */
+ECS_STRUCT(DryVolume, {
+    ecs_entity_t outline; /**< Entity with the Path2D of its outline */
     float bottom;         /**< Local height of its bottom */
     float top;            /**< Local height of its top */
 });
 
-/** The state of an entity with a VesselRoute, written every frame. */
-ECS_STRUCT(VesselStatus, {
-    VesselMode mode;      /**< What steers it */
+/** The state of an entity with a RouteFollower, written every frame. */
+ECS_STRUCT(RouteStatus, {
+    RouteMode mode;       /**< What it does */
     float distance;       /**< Distance along the route */
     float wait;           /**< Seconds left at the stop, 0 when not stopped */
-    float to_stop;        /**< Distance along the route to the stop */
+    float to_stop;        /**< Distance along the route to its RouteStop, 0 without one */
     float heading;        /**< Heading in radians, 0 along +Z, positive toward +X */
     float x;              /**< X of the pivot in the parent space */
     float z;              /**< Z of the pivot in the parent space */
     float stuck;          /**< Seconds something has held it up */
     float backoff;        /**< Seconds it still backs away from that */
-    bool placed;          /**< It was put at its stop; false to do so again */
+    bool placed;          /**< It was put on its route; false to do so again */
 });
 
 /** Register the box.controllers module and the default controller actions.
  *
  * Both box.controllers.camera and box.controllers.first_person bind Forward/Back/Left/Right to
- * WASD, Up/Down to E/Q, Fast to either Shift, Look to MouseRight, TurnLeft/Right/Up/Down to the
- * arrows, Capture to MouseLeft and Release to Escape.
+ * WASD, Fast to either Shift, Look to MouseRight, TurnLeft/Right/Up/Down to the
+ * arrows, Capture to MouseLeft and Release to Escape. The camera scope adds Up/Down (E/Q).
  *
- * The first person scope adds Jump (Space), Crouch (CtrlLeft), Fly (F) and Use (E), and Automatic,
- * Boost, Grab, Throw, YawLeft and YawRight without a key. The actions of a scope stay disabled while
+ * The first person scope adds Jump (Space), Crouch (CtrlLeft), Use (E) and Grab (F), and Throw,
+ * Automatic, Boost, Raise, Lower, YawLeft and YawRight without a key. The actions of a scope stay disabled while
  * no controller uses them, so they only bind in worlds that do.
  *
  * @param world The world

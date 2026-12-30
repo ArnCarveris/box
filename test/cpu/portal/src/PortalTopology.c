@@ -332,7 +332,7 @@ static const char *topology_row =
     "alone { Sector; AreaVolume: {shape: [{0, 20}, {10, 20}, {10, 30}, {0, 30}], height: 3} }\n"
     "ab {\n"
     "  Position: {10, 1, 5}; Portal; AreaRect: {size: {2, 2}, normal: {1, 0, 0}}\n"
-    "  PortalCover: {open: 0.5}\n"
+    "  PortalCover: {open: 0.5, sound: 0.2}\n"
     "}\n"
     "bc { Position: {20, 1, 5}; Portal; AreaRect: {size: {2, 2}, normal: {1, 0, 0}} }\n";
 
@@ -365,6 +365,7 @@ void PortalTopology_paths_through_portals(void) {
     test_flt(path.at[0], 10);
     test_flt(path.at[2], 5);
     test_flt(path.open, 0.5f);
+    test_flt(path.pass, 0.6f);
 
     /* No door leads to the room alone */
     test_bool(box_portal_paths_to(index, &paths, alone, (vec3){ 5, 1, 25 }, &path), false);
@@ -381,5 +382,58 @@ void PortalTopology_paths_through_portals(void) {
     test_assert(path.at[0] > 11.5f && path.at[0] < 12.5f);
 
     ecs_vec_fini_t(NULL, &paths.steps, box_portal_step_t);
+    ecs_fini(world);
+}
+
+/** Get the way from the room a to the room b of topology_row.
+ *
+ * @param world The world
+ * @return The way
+ */
+static box_portal_heard_t topology_heard(
+    ecs_world_t *world)
+{
+    const box_portal_index_t *index = box_portal_index(world);
+    box_portal_paths_t paths;
+    box_portal_heard_t result;
+    ecs_vec_init_t(NULL, &paths.steps, box_portal_step_t, 0);
+    box_portal_paths_find(index, 0, box_sector_index_of(index->sector, ecs_lookup(world, "a")),
+        (vec3){ 2, 1, 5 }, &paths);
+    test_bool(box_portal_paths_to(index, &paths,
+        box_sector_index_of(index->sector, ecs_lookup(world, "b")), (vec3){ 14, 1, 5 }, &result),
+        true);
+    ecs_vec_fini_t(NULL, &paths.steps, box_portal_step_t);
+
+    return result;
+}
+
+void PortalTopology_paths_round_a_shut_door(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "row", topology_row, NULL), 0);
+    test_int(ecs_script_run(world, "round",
+        "using box.transform\n"
+        "using box.view\n"
+        "using box.portal\n"
+        "side { Position: {10, 1, 9}; Portal; AreaRect: {size: {1, 2}, normal: {1, 0, 0}} }\n",
+        NULL), 0);
+    ecs_entity_t ab = ecs_lookup(world, "ab"), side = ecs_lookup(world, "side");
+    float round = sqrtf(8 * 8 + 4 * 4) + sqrtf(4 * 4 + 4 * 4);
+
+    /* Straight through the open door, round it once it is shut */
+    ecs_set(world, ab, PortalCover, { .open = 1 });
+    ecs_progress(world, 0.1f);
+    test_flt(topology_heard(world).distance, 12);
+    ecs_set(world, ab, PortalCover, { .open = 0 });
+    ecs_progress(world, 0.1f);
+    test_flt(topology_heard(world).distance, round);
+    test_flt(topology_heard(world).pass, 1);
+
+    /* A pane in the other door shuts that too, and the shorter way is as good again */
+    ecs_add(world, side, PortalGlass);
+    ecs_progress(world, 0.1f);
+    test_flt(topology_heard(world).distance, 12);
+    test_flt(topology_heard(world).pass, 0);
+
     ecs_fini(world);
 }

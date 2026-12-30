@@ -118,6 +118,7 @@
                     "body_on_floats",
                     "boat_leans_and_rises",
                     "boat_falls_into_the_water",
+                    "impacts_and_splashes",
                     "wet_propeller_needs_water",
                     "propeller_without_size",
                     "propeller_pushes_by_its_power",

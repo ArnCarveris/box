@@ -2,7 +2,7 @@
  * @file controllers/pose.c
  * @brief The world transform of a mover as its Position, Rotation and Scale are now.
  *
- * The WorldTransform of a mover, and of a mover on it (a hatch of a Vessel), is written after the
+ * The WorldTransform of a mover, and of a mover on it (a hatch of a ship), is written after the
  * controllers have run, so a mover moved earlier in the frame would carry its riders a frame late.
  * Its colliders keep that last pose until then, so a rider moves among them before it rides.
  *

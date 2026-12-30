@@ -306,6 +306,8 @@ void Drive_take_seat_and_drive(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     drive_car_t car = drive_car(world);
+    ecs_set(world, ecs_lookup(world, "box.controllers.first_person.Lower"), Binding,
+        { .key = KeyQ });
     ecs_entity_t walker = drive_walker(world, 6, 0);
 
     drive_frames(world, 30);
@@ -578,7 +580,7 @@ void Drive_keys_shift_gears(void) {
     drive_gears(world, &car);
     ecs_entity_t walker = drive_walker(world, 2, 0);
     ecs_entity_t keys = ecs_entity(world, { .name = "keys" });
-    const char *names[] = { "Use", "Up", "Down" };
+    const char *names[] = { "Use", "Raise", "Lower" };
     const Key codes[] = { KeyF, KeyE, KeyQ };
     for (int32_t i = 0; i < 3; i ++) {
         ecs_entity_t action = ecs_entity(world, { .name = names[i], .parent = keys });
@@ -737,6 +739,7 @@ void Drive_keys_switch_and_boost(void) {
     ecs_entity_t scope = ecs_lookup(world, "box.controllers.first_person");
     ecs_set(world, ecs_lookup_child(world, scope, "Automatic"), Binding, { .key = KeyM });
     ecs_set(world, ecs_lookup_child(world, scope, "Boost"), Binding, { .key = KeyN });
+    ecs_set(world, ecs_lookup_child(world, scope, "Lower"), Binding, { .key = KeyQ });
 
     drive_frames(world, 30);
     drive_press(world, KeyM);

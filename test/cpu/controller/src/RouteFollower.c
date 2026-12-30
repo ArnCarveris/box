@@ -1,5 +1,5 @@
 /**
- * @file Vessel.c
+ * @file RouteFollower.c
  * @brief A ship of the physics cruises its route and docks, a quay holds it up, a driver steers it at
  * the helm, and a walker rides it, on the ships of test/assets/controller.
  */
@@ -10,14 +10,14 @@
 #include "../../../../src/controllers/controllers.h"
 
 /** Seconds of one frame */
-#define VESSEL_DT (1.0f / 30)
+#define FOLLOWER_DT (1.0f / 30)
 
 /** Load a scene with a ship into a new world.
  *
  * @param name The scene, in test/assets/controller
  * @return The world
  */
-static ecs_world_t* vessel_world(
+static ecs_world_t* follower_world(
     const char *name)
 {
     ecs_world_t *world = ecs_init();
@@ -37,10 +37,10 @@ static ecs_world_t* vessel_world(
  * @param world The world
  * @return The state
  */
-static const VesselStatus* vessel_status(
+static const RouteStatus* follower_status(
     ecs_world_t *world)
 {
-    const VesselStatus *s = ecs_get(world, ecs_lookup(world, "ship"), VesselStatus);
+    const RouteStatus *s = ecs_get(world, ecs_lookup(world, "ship"), RouteStatus);
     test_assert(s != NULL);
 
     return s;
@@ -51,13 +51,13 @@ static const VesselStatus* vessel_status(
  * @param world The world
  * @param seconds The seconds
  */
-static void vessel_run(
+static void follower_run(
     ecs_world_t *world,
     float seconds)
 {
-    int32_t frames = (int32_t)(seconds / VESSEL_DT + 0.5f);
+    int32_t frames = (int32_t)(seconds / FOLLOWER_DT + 0.5f);
     for (int32_t i = 0; i < frames; i ++) {
-        ecs_progress(world, VESSEL_DT);
+        ecs_progress(world, FOLLOWER_DT);
     }
 }
 
@@ -66,10 +66,10 @@ static void vessel_run(
  * @param world The world
  * @return The distance
  */
-static float vessel_off(
+static float follower_off(
     ecs_world_t *world)
 {
-    const VesselStatus *s = vessel_status(world);
+    const RouteStatus *s = follower_status(world);
     box_route_t route;
     vec3 at, place = { s->x, 0, s->z };
     float heading;
@@ -88,19 +88,19 @@ static float vessel_off(
  * @param dt Seconds of a frame
  * @return How far it was from its route at most
  */
-static float vessel_until(
+static float follower_until(
     ecs_world_t *world,
-    VesselMode mode,
+    RouteMode mode,
     float seconds,
     float dt)
 {
     float most = 0;
-    for (float t = 0; t < seconds && vessel_status(world)->mode != mode; t += dt) {
+    for (float t = 0; t < seconds && follower_status(world)->mode != mode; t += dt) {
         ecs_progress(world, dt);
-        most = fmaxf(most, vessel_off(world));
+        most = fmaxf(most, follower_off(world));
     }
 
-    test_int(vessel_status(world)->mode, mode);
+    test_int(follower_status(world)->mode, mode);
 
     return most;
 }
@@ -109,12 +109,12 @@ static float vessel_until(
  *
  * @param world The world
  */
-static void vessel_docked(
+static void follower_docked(
     ecs_world_t *world)
 {
-    const VesselStatus *s = vessel_status(world);
+    const RouteStatus *s = follower_status(world);
     const Position *p = ecs_get(world, ecs_lookup(world, "ship"), Position);
-    test_int(s->mode, VesselStopped);
+    test_int(s->mode, RouteStopped);
     test_assert(fabsf(s->x) < 0.2f && fabsf(s->z) < 0.2f);
     test_assert(fabsf(s->heading) < 0.02f);
     test_assert(fabs(p->y) < 0.05);
@@ -124,37 +124,37 @@ static void vessel_docked(
  *
  * @param dt Seconds of a frame
  */
-static void vessel_round(
+static void follower_round(
     float dt)
 {
-    ecs_world_t *world = vessel_world("vessel");
+    ecs_world_t *world = follower_world("route");
     ecs_entity_t ship = ecs_lookup(world, "ship");
     ecs_progress(world, dt);
-    vessel_docked(world);
-    vessel_until(world, VesselCruising, 3, dt);
-    ecs_ensure(world, ship, VesselRoute)->wait = 30;
+    follower_docked(world);
+    follower_until(world, RouteCruising, 3, dt);
+    ecs_ensure(world, ship, RouteStop)->wait = 30;
 
-    float off = vessel_until(world, VesselStopped, 300, dt);
+    float off = follower_until(world, RouteStopped, 300, dt);
     test_assert(off < 8);
     for (int32_t i = 0; i < (int32_t)(20 / dt); i ++) {
         ecs_progress(world, dt);
     }
 
-    vessel_docked(world);
+    follower_docked(world);
 
     ecs_fini(world);
 }
 
-void Vessel_cruises_and_docks(void) {
-    vessel_round(VESSEL_DT);
+void RouteFollower_cruises_and_docks(void) {
+    follower_round(FOLLOWER_DT);
 }
 
-void Vessel_cruises_at_few_frames(void) {
-    vessel_round(1.0f / 15);
+void RouteFollower_cruises_at_few_frames(void) {
+    follower_round(1.0f / 15);
 }
 
-void Vessel_quay_ahead_stops(void) {
-    ecs_world_t *world = vessel_world("vessel");
+void RouteFollower_quay_ahead_stops(void) {
+    ecs_world_t *world = follower_world("route");
     ecs_entity_t quay = ecs_insert(world, ecs_value(Position, { 0, 0, 50 }),
         ecs_value(Box, { 40, 6, 10 }));
     ecs_entity_t ship = ecs_lookup(world, "ship");
@@ -163,9 +163,9 @@ void Vessel_quay_ahead_stops(void) {
     double most = 0;
     bool backs = false;
     for (int32_t i = 0; i < 1500; i ++) {
-        ecs_progress(world, VESSEL_DT);
+        ecs_progress(world, FOLLOWER_DT);
         most = fmax(most, ecs_get(world, ship, Position)->z);
-        backs |= vessel_status(world)->backoff > 0;
+        backs |= follower_status(world)->backoff > 0;
     }
 
     test_assert(most > 34 && most < 35.2);
@@ -182,7 +182,7 @@ void Vessel_quay_ahead_stops(void) {
  * @param z Z of the eye
  * @return The controller
  */
-static ecs_entity_t vessel_walker(
+static ecs_entity_t follower_walker(
     ecs_world_t *world,
     double x,
     double y,
@@ -202,7 +202,7 @@ static ecs_entity_t vessel_walker(
  * @param fp The controller
  * @param out Receives the eye
  */
-static void vessel_local(
+static void follower_local(
     ecs_world_t *world,
     ecs_entity_t fp,
     vec3 out)
@@ -215,56 +215,56 @@ static void vessel_local(
     glm_mat4_mulv3(inverse, (vec3){ (float)p->x, (float)p->y, (float)p->z }, 1, out);
 }
 
-void Vessel_driver_steers_and_lets_go(void) {
-    ecs_world_t *world = vessel_world("vessel");
+void RouteFollower_driver_steers_and_lets_go(void) {
+    ecs_world_t *world = follower_world("route");
     ecs_entity_t ship = ecs_lookup(world, "ship");
     ecs_entity_t fp = ecs_insert(world, ecs_value(Position, { 0.5, 3.8, -6 }));
     FirstPersonController *c = ecs_ensure(world, fp, FirstPersonController);
     c->ground = -20;
     c->physics = true;
-    vessel_run(world, 1);
+    follower_run(world, 1);
     box_input_key_press(world, KeyE, 1);
-    vessel_run(world, 0.2f);
+    follower_run(world, 0.2f);
     test_uint(ecs_get(world, fp, FirstPersonController)->seat, ship);
-    test_int(vessel_status(world)->mode, VesselSteered);
+    test_int(follower_status(world)->mode, RouteDriven);
 
     box_input_key(world, KeyW, true);
-    vessel_run(world, 2.2f);
+    follower_run(world, 2.2f);
     box_input_key(world, KeyW, false);
-    vessel_run(world, 10);
+    follower_run(world, 10);
     test_flt(ecs_get(world, ship, DriveControls)->move, 1);
     test_assert(ecs_get(world, ship, DriveStatus)->speed > 3);
 
     box_input_key(world, KeyA, true);
-    vessel_run(world, 12);
+    follower_run(world, 12);
     box_input_key(world, KeyA, false);
-    test_assert(vessel_status(world)->heading > 0.5f);
-    test_assert(vessel_off(world) > 10);
+    test_assert(follower_status(world)->heading > 0.5f);
+    test_assert(follower_off(world) > 10);
 
     box_input_key_press(world, KeyE, 1);
-    vessel_run(world, 1);
+    follower_run(world, 1);
     vec3 at;
-    vessel_local(world, fp, at);
+    follower_local(world, fp, at);
     test_uint(ecs_get(world, fp, FirstPersonController)->seat, 0);
     test_uint(ecs_get(world, fp, FirstPersonController)->carrier, ship);
     test_assert(fabsf(at[0] - 1.5f) < 0.2f && fabsf(at[2] + 6) < 0.2f);
-    test_int(vessel_status(world)->mode, VesselCruising);
-    vessel_run(world, 60);
-    test_assert(vessel_off(world) < 6);
+    test_int(follower_status(world)->mode, RouteCruising);
+    follower_run(world, 60);
+    test_assert(follower_off(world) < 6);
 
     ecs_fini(world);
 }
 
-void Vessel_helm_on_the_fly_key(void) {
-    ecs_world_t *world = vessel_world("vessel");
+void RouteFollower_helm_on_the_grab_key(void) {
+    ecs_world_t *world = follower_world("route");
     ecs_entity_t ship = ecs_lookup(world, "ship");
-    ecs_entity_t fp = vessel_walker(world, 0.5, 3.8, -6);
+    ecs_entity_t fp = follower_walker(world, 0.5, 3.8, -6);
     ecs_entity_t use = ecs_lookup(world, "box.controllers.first_person.Use");
     ecs_insert(world, ecs_value(Binding, { .action = use, .key = KeyF }));
-    vessel_run(world, 1);
+    follower_run(world, 1);
     for (int32_t i = 0; i < 2; i ++) {
         box_input_key_press(world, KeyF, 1);
-        vessel_run(world, 1);
+        follower_run(world, 1);
         const FirstPersonController *c = ecs_get(world, fp, FirstPersonController);
         test_uint(c->seat, i == 0 ? ship : 0);
         test_bool(c->flying, false);
@@ -274,75 +274,75 @@ void Vessel_helm_on_the_fly_key(void) {
     ecs_fini(world);
 }
 
-void Vessel_walker_rides(void) {
-    ecs_world_t *world = vessel_world("vessel");
-    ecs_entity_t fp = vessel_walker(world, 1, 3.8, 4);
+void RouteFollower_walker_rides(void) {
+    ecs_world_t *world = follower_world("route");
+    ecs_entity_t fp = follower_walker(world, 1, 3.8, 4);
     vec3 start, end;
-    vessel_run(world, 1);
-    vessel_local(world, fp, start);
-    vessel_run(world, 60);
-    vessel_local(world, fp, end);
+    follower_run(world, 1);
+    follower_local(world, fp, start);
+    follower_run(world, 60);
+    follower_local(world, fp, end);
 
     const FirstPersonController *c = ecs_get(world, fp, FirstPersonController);
     test_bool(c->grounded, true);
     test_uint(c->carrier, ecs_lookup(world, "ship"));
-    test_assert(vessel_status(world)->distance > 200);
+    test_assert(follower_status(world)->distance > 200);
     test_assert(glm_vec3_distance(start, end) < 0.1f);
 
     ecs_fini(world);
 }
 
-void Vessel_hold_stays_dry(void) {
-    ecs_world_t *world = vessel_world("hold");
-    vessel_run(world, 0.3f);
-    ecs_entity_t fp = vessel_walker(world, 1, -0.3, 4);
-    ecs_entity_t swimmer = vessel_walker(world, 20, 0, 0);
-    vessel_run(world, 0.5f);
+void RouteFollower_hold_stays_dry(void) {
+    ecs_world_t *world = follower_world("hold");
+    follower_run(world, 0.3f);
+    ecs_entity_t fp = follower_walker(world, 1, -0.3, 4);
+    ecs_entity_t swimmer = follower_walker(world, 20, 0, 0);
+    follower_run(world, 0.5f);
 
     /* The floor of the hold is deeper than the sea would float the feet, under an open sky */
     for (int32_t i = 0; i < 450; i ++) {
-        ecs_progress(world, VESSEL_DT);
+        ecs_progress(world, FOLLOWER_DT);
         const FirstPersonController *c = ecs_get(world, fp, FirstPersonController);
         test_bool(c->swimming, false);
         test_bool(c->grounded, true);
     }
 
-    test_int(vessel_status(world)->mode, VesselCruising);
-    test_assert(vessel_status(world)->distance > 20);
+    test_int(follower_status(world)->mode, RouteCruising);
+    test_assert(follower_status(world)->distance > 20);
     test_bool(ecs_get(world, swimmer, FirstPersonController)->swimming, true);
 
     ecs_fini(world);
 }
 
-void Vessel_hull_alone_stays_dry(void) {
-    ecs_world_t *world = vessel_world("hold");
+void RouteFollower_volume_alone_stays_dry(void) {
+    ecs_world_t *world = follower_world("hold");
     ecs_entity_t ship = ecs_lookup(world, "ship");
-    ecs_remove(world, ship, VesselRoute);
-    vessel_run(world, 0.3f);
+    ecs_remove(world, ship, RouteFollower);
+    follower_run(world, 0.3f);
 
-    ecs_entity_t fp = vessel_walker(world, 1, -0.3, 4);
-    vessel_run(world, 1);
+    ecs_entity_t fp = follower_walker(world, 1, -0.3, 4);
+    follower_run(world, 1);
     test_bool(ecs_get(world, fp, FirstPersonController)->swimming, false);
     test_bool(ecs_get(world, fp, FirstPersonController)->grounded, true);
 
-    ecs_remove(world, ship, VesselHull);
-    vessel_run(world, 1);
+    ecs_remove(world, ship, DryVolume);
+    follower_run(world, 1);
     test_bool(ecs_get(world, fp, FirstPersonController)->swimming, true);
 
     ecs_fini(world);
 }
 
-void Vessel_invalid_route_stays(void) {
-    ecs_world_t *world = vessel_world("vessel");
+void RouteFollower_invalid_route_stays(void) {
+    ecs_world_t *world = follower_world("route");
     ecs_entity_t e = ecs_insert(world, ecs_value(Position, { 60, 0, 0 }),
-        ecs_value(VesselRoute, { .wait = 1, .cruise = 5 }));
-    vessel_run(world, 1);
-    test_bool(ecs_get(world, e, VesselStatus)->placed, false);
+        ecs_value(RouteFollower, { .cruise = 5 }), ecs_value(RouteStop, { .wait = 1 }));
+    follower_run(world, 1);
+    test_bool(ecs_get(world, e, RouteStatus)->placed, false);
     test_assert(fabs(ecs_get(world, e, Position)->x - 60) < 1e-6);
 
-    ecs_get_mut(world, e, VesselRoute)->path = ecs_lookup(world, "route");
-    ecs_progress(world, VESSEL_DT);
-    test_int(ecs_get(world, e, VesselStatus)->mode, VesselStopped);
+    ecs_get_mut(world, e, RouteFollower)->path = ecs_lookup(world, "route");
+    ecs_progress(world, FOLLOWER_DT);
+    test_int(ecs_get(world, e, RouteStatus)->mode, RouteStopped);
     test_assert(fabs(ecs_get(world, e, Position)->x) < 1e-4);
 
     ecs_fini(world);

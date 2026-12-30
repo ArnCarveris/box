@@ -119,12 +119,13 @@ no Doppler/HRTF. `Emitter` plays a sound at random times and places: `sound`, `i
 ### Sound in sectors
 
 In a scene with sectors ([sectors.md](sectors.md)) a spatial sound from another sector than that of
-the listener takes the shortest way through the portals:
+the listener takes the shortest way through the portals, round a shut one where an open way leads:
 
 - It comes from the center of the first opening on the way, from as far as the way is long. Within
   2 units of that opening it moves over to where the sound is, so nothing jumps in the doorway.
-- A shut `PortalCover` on the way halves the gain and cuts what is above 2200 Hz; one that is partly
-  open does so in part.
+- A shut `PortalCover` on the way lets `PortalCover.sound` of the sound through, 0 for none (the default) to 1
+  for all of it, and cuts what is above 2200 Hz; one that is partly open does so in part. A portal
+  with `PortalGlass` counts as shut.
 - Without a way, a sector at the position of the listener's own, or an apart one, is not heard. A
   room beside it is heard as if there were no sectors.
 - Warps carry no sound.

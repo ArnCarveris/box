@@ -26,7 +26,10 @@ template Ship {
   Rotation: {0, 0, 0}
   RigidBody: {density: 233}
   Buoyancy: {size: {6, 3, 14}, place: {0, 0.5, 0}, drag: {1.8, 3, 0.1}}
-  VesselRoute: {path: route, stop: 0, wait: 2, cruise: 6, accel: 0.3, lookahead: 25}
+  RouteFollower: {path: route, cruise: 6, accel: 0.3, lookahead: 25}
+  RouteStop: {wait: 2}
+  Mooring
+  RouteBackoff
   DriveSeat: {place: {0, 3.7, -6}, exit: {1.5, 2, -6}, reach: 1.5, lever: 0.5}
 
   const controls = this[DriveControls]

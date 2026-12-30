@@ -188,6 +188,27 @@ static float box_first_person_wet(
     return free && fp->swim_depth > 0 ? fp->depth / fp->swim_depth : 0;
 }
 
+/** Get where a move forward and to the right points. Sideways is level.
+ *
+ * @param forward How much forward, negative back
+ * @param right How much to the right, negative left
+ * @param pitch Pitch that forward follows, 0 for level
+ * @param yaw Yaw
+ * @param out Receives the direction, longer than 1 for a move both ways
+ */
+static void box_first_person_heading(
+    float forward,
+    float right,
+    float pitch,
+    float yaw,
+    vec3 out)
+{
+    float s = sinf(yaw), c = cosf(yaw), level = forward * cosf(pitch);
+    glm_vec3_copy((vec3){
+        right * c - level * s, forward * sinf(pitch), -level * c - right * s
+    }, out);
+}
+
 /** Push the velocity of a controller in water toward that of its strokes against the drag. It
  * swims to where it looks, up while Jump is held and down while Crouch is, but not out of the
  * water; without strokes the drag slows it down, also as it falls in.
@@ -206,10 +227,9 @@ static void box_first_person_stroke(
     const bool *held = in->held;
     float forward = (float)(held[BoxControllerForward] - held[BoxControllerBack]);
     float right = (float)(held[BoxControllerRight] - held[BoxControllerLeft]);
-    float up = (float)((held[BoxControllerJump] || held[BoxControllerUp]) -
-        (held[BoxControllerCrouch] || held[BoxControllerDown]));
-    float s = sinf(r->y), c = cosf(r->y), level = forward * cosf(r->x);
-    vec3 v = { right * c - level * s, forward * sinf(r->x) + up, -level * c - right * s };
+    vec3 v;
+    box_first_person_heading(forward, right, r->x, r->y, v);
+    v[1] += (float)(held[BoxControllerJump] - held[BoxControllerCrouch]);
     v[1] = fp->depth > fp->swim_depth ? v[1] : fminf(v[1], 0);
     glm_vec3_scale_as(v, glm_vec3_norm(v) > 0 ? box_first_person_speed(fp, in) : 0, v);
     float rate = BOX_FIRST_PERSON_SWIM_DRAG + glm_vec3_distance(v, fp->velocity);
@@ -220,7 +240,7 @@ static void box_first_person_stroke(
 /** Move the velocity of a controller towards what the movement actions ask for.
  *
  * Walking eases the XZ velocity only, its Y velocity belongs to the jump and the gravity.
- * Flight eases all three, with Up and Down along the Y axis. Water has its own strokes.
+ * Flight eases all three, along the view. Water has its own strokes.
  *
  * Climbing turns Forward and Back into a velocity up the shape climbed, which tilts with a mover
  * that carries it, and only lets Forward walk on at the top, to step off, rising no higher.
@@ -258,10 +278,9 @@ static void box_first_person_accelerate(
         fp->velocity[1] = climb * axis[1];
     }
 
-    float up = fp->flying ? (float)(held[BoxControllerUp] - held[BoxControllerDown]) : 0;
-    float s = sinf(r->y), c = cosf(r->y);
-    vec3 dir = { right * c - forward * s, up, -forward * c - right * s };
-    float len = sqrtf(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
+    vec3 dir;
+    box_first_person_heading(forward, right, fp->flying ? r->x : 0, r->y, dir);
+    float len = glm_vec3_norm(dir);
     float speed = box_first_person_speed(fp, in);
     float alpha = fp->acceleration > 0 ? 1.0f - expf(-fp->acceleration * dt) : 1.0f;
     int32_t i;
@@ -276,7 +295,7 @@ done:
     return;
 }
 
-/** Apply the flight toggle, the jump, the climb, the gravity and the lift of the water of a frame.
+/** Apply the jump, the climb, the gravity and the lift of the water of a frame.
  * The lift is the weight of the water its body takes the place of, all of it once under.
  *
  * A climb jumps off the steep surface the body touched in the last frame, only once the body
@@ -284,20 +303,13 @@ done:
  *
  * @param fp The controller, its velocity and state are written
  * @param in The input of the frame
- * @param left The controller got out of a seat this frame, with a key that may also be that of Fly
  * @param dt Seconds the frame took
  */
 static void box_first_person_state(
     FirstPersonController *fp,
     const box_controller_input_t *in,
-    bool left,
     float dt)
 {
-    if (in->pressed[BoxControllerFly] && !left) {
-        fp->flying = !fp->flying;
-        fp->velocity[1] = 0;
-    }
-
     if (fp->flying) {
         fp->grounded = false;
     }
@@ -721,7 +733,7 @@ void BoxFirstPersonControllerUpdate(
         vec3 up;
         float below = 0;
         bool top = box_first_person_climb(it->world, e, &fp[i], &in, &p[i], r[i].y, up, &below);
-        box_first_person_state(&fp[i], &in, seated, dt);
+        box_first_person_state(&fp[i], &in, dt);
         box_first_person_crouch(it->world, e, &fp[i], &in, &p[i]);
         box_first_person_accelerate(&fp[i], &in, &r[i], top, up, below, dt);
         if (box_first_person_step(it->world, e, &fp[i], &rest[i], &p[i], top, dt)) {

@@ -248,6 +248,7 @@ static void box_portal_index_portals(
         const PortalCover *covers = ecs_field(&it, PortalCover, 4);
         bool pass_through = ecs_table_has_id(ecs_get_world(world), it.table, PortalPassThrough);
         bool sky_only = ecs_table_has_id(ecs_get_world(world), it.table, PortalSkyOnly);
+        bool glazed = ecs_table_has_id(ecs_get_world(world), it.table, ecs_id(PortalGlass));
         int32_t i, k;
 
         for (i = 0; i < it.count; i ++) {
@@ -293,6 +294,8 @@ static void box_portal_index_portals(
             p.sides = sides[i];
             p.other = links[i].portal;
             p.cover = covers[i].open;
+            p.sound = covers[i].sound;
+            p.glazed = glazed;
             p.pass_through = pass_through;
             p.sky_only = sky_only;
             glm_vec3_fill(p.min, FLT_MAX);
@@ -709,6 +712,7 @@ static void BoxPortalIndexCoverChanged(
             box_portal_portal_t *p = ecs_vec_get_t(&index->portals, box_portal_portal_t, at);
             p->cover = it->event == EcsOnSet ? covers[i].open : 1.0f;
             p->slide = covers[i].slide;
+            p->sound = covers[i].sound;
             p->open = box_portal_index_open(index, p, p->cover);
         }
     }
@@ -777,6 +781,7 @@ void box_portal_index_import(
         { "PortalChanged", Portal, BoxPortalIndexChanged, EcsOnAdd },
         { "PassThroughChanged", PortalPassThrough, BoxPortalIndexChanged, EcsOnAdd },
         { "SkyOnlyChanged", PortalSkyOnly, BoxPortalIndexChanged, EcsOnAdd },
+        { "GlassChanged", ecs_id(PortalGlass), BoxPortalIndexChanged, EcsOnAdd },
         { "OccluderChanged", Occluder, BoxPortalIndexChanged, EcsOnAdd },
         { "FaceViewerChanged", OccluderFaceViewer, BoxPortalIndexChanged, EcsOnAdd },
         { "RectChanged", ecs_id(AreaRect), BoxPortalIndexOpeningChanged, EcsOnSet },

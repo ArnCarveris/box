@@ -657,10 +657,7 @@ void Collision_first_person_thin_wall_boost(void) {
     ecs_get_mut(world, fp, FirstPersonController)->fly_speed = 100;
     ecs_progress(world, 0.1f);
 
-    box_input_key(world, KeyF, true);
-    ecs_progress(world, 0.1f);
-    test_bool(ecs_get(world, fp, FirstPersonController)->flying, true);
-    box_input_key(world, KeyF, false);
+    ecs_get_mut(world, fp, FirstPersonController)->flying = true;
     box_input_key(world, KeyW, true);
     box_input_key(world, KeyShiftLeft, true);
     for (int32_t i = 0; i < 6; i ++) {

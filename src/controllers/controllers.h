@@ -18,8 +18,8 @@ typedef enum box_controller_action_id_t {
     BoxControllerBack,       /**< Move against the yaw in the XZ plane */
     BoxControllerLeft,       /**< Strafe left in the XZ plane */
     BoxControllerRight,      /**< Strafe right in the XZ plane */
-    BoxControllerUp,         /**< Move up along Y */
-    BoxControllerDown,       /**< Move down along Y */
+    BoxControllerUp,         /**< Move a camera up along Y */
+    BoxControllerDown,       /**< Move a camera down along Y */
     BoxControllerFast,       /**< Move faster while held */
     BoxControllerLook,       /**< Turn with the cursor while held */
     BoxControllerTurnLeft,   /**< Turn left while held */
@@ -30,7 +30,6 @@ typedef enum box_controller_action_id_t {
     BoxControllerRelease,    /**< Release a captured cursor when pressed */
     BoxControllerJump,       /**< Leave the ground when pressed */
     BoxControllerCrouch,     /**< Lower the eye and walk slower while held */
-    BoxControllerFly,        /**< Toggle free flight when pressed */
     BoxControllerUse,        /**< Take a DriveSeat or get out of it when pressed */
     BoxControllerAutomatic,  /**< Switch the Gearbox of a DriveSeat to automatic or back */
     BoxControllerBoost,      /**< Boost from a DriveSeat while held */
@@ -38,6 +37,8 @@ typedef enum box_controller_action_id_t {
     BoxControllerThrow,      /**< Charge a throw with a Grabber while held */
     BoxControllerYawLeft,    /**< Rudder to the left in a DriveSeat while held */
     BoxControllerYawRight,   /**< Rudder to the right in a DriveSeat while held */
+    BoxControllerRaise,      /**< Shift up, or lift, in a DriveSeat */
+    BoxControllerLower,      /**< Shift down, or sink, in a DriveSeat */
     BoxControllerActionCount /**< Number of controller actions */
 } box_controller_action_id_t;
 
@@ -49,7 +50,7 @@ typedef enum box_controller_kind_t {
 } box_controller_kind_t;
 
 /** Most actions a kind of controller reads */
-#define BOX_CONTROLLER_ACTIONS_MAX (24)
+#define BOX_CONTROLLER_ACTIONS_MAX (25)
 
 /** Name, descriptions and default keys of one controller action */
 typedef struct box_controller_action_t {
@@ -66,7 +67,8 @@ extern const box_controller_action_t box_controller_actions[BoxControllerActionC
 typedef struct box_controller_map_t {
     ecs_entity_t scope;                            /**< box.controllers.camera or first_person */
     int32_t count;                                 /**< Actions the kind reads */
-    ecs_entity_t actions[BOX_CONTROLLER_ACTIONS_MAX]; /**< The actions, by action id */
+    ecs_entity_t actions[BOX_CONTROLLER_ACTIONS_MAX]; /**< The actions, by action id, 0 for one the
+                                                   *   kind does not have */
     ecs_entity_t alts[BOX_CONTROLLER_ACTIONS_MAX]; /**< Their child bindings, 0 for none */
     bool active;                                   /**< The actions are enabled */
     bool capturing;                                /**< A controller of the kind with
@@ -758,7 +760,7 @@ bool box_controller_ladder(
  *
  * The water is open, no solid shape above the feet: a room dug below its level stays dry, and
  * so does covered water, a sea plane under an island. A body that was afloat stays in the water as
- * it dives under a ship. Water outside a VesselHull does not reach a body the hull holds
+ * it dives under a ship. Water outside a DryVolume does not reach a body in it
  * either, the sea under an open hatch in the hold.
  *
  * @param world The world
@@ -861,30 +863,55 @@ float box_route_waypoint(
     const box_route_t *route,
     int32_t index);
 
-/** Test whether a point lies in a hull: inside its outline and between its bottom and its top, in
- * the frame of the WorldTransform of its entity (controllers/hull.c).
+/** Test whether a point lies in a volume: inside its outline and between its bottom and its top, in
+ * the frame of the WorldTransform of its entity (controllers/dry_volume.c).
  *
  * @param world The world
- * @param e The entity with the hull
- * @param hull The hull
+ * @param e The entity with the volume
+ * @param volume The volume
  * @param point The point in world space
- * @return true when the hull holds the point, false for a hull without an outline
+ * @return true when the volume holds the point, false for one without an outline
  */
-bool box_hull_holds(
+bool box_dry_volume_holds(
     const ecs_world_t *world,
     ecs_entity_t e,
-    const VesselHull *hull,
+    const DryVolume *volume,
     const vec3 point);
 
-/** Constructor of VesselRoute with its defaults (controllers/vessel.c). */
-void box_vessel_route_ctor(
+/** Constructor of RouteFollower with its defaults (controllers/route_follower.c). */
+void box_route_follower_ctor(
     void *ptr,
     int32_t count,
     const ecs_type_info_t *ti);
 
-/** Steer what has a VesselRoute along it (controllers/vessel.c). */
-void BoxVesselUpdate(
+/** Constructor of RouteStop with its defaults (controllers/route_follower.c). */
+void box_route_stop_ctor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti);
+
+/** Constructor of Mooring with its defaults (controllers/route_follower.c). */
+void box_mooring_ctor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti);
+
+/** Constructor of RouteBackoff with its defaults (controllers/route_follower.c). */
+void box_route_backoff_ctor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti);
+
+/** Steer what has a RouteFollower along its route (controllers/route_follower.c). */
+void BoxRouteFollow(
     ecs_iter_t *it);
+
+/** Register the fly command (controllers/commands.c).
+ *
+ * @param world The world
+ */
+void box_controller_commands_init(
+    ecs_world_t *world);
 
 /** Get the Position the first person controller of an entity puts its eye at: the feet below
  * the Position settled as a frame of the controller settles them, the eye above them.

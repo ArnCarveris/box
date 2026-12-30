@@ -103,7 +103,7 @@
                     "run_crouched",
                     "fly_toggle",
                     "fly_no_gravity",
-                    "fly_up_down",
+                    "fly_along_view",
                     "fly_moves_like_camera",
                     "fly_speed_boost",
                     "fly_exit_falls",
@@ -247,16 +247,16 @@
                 ]
             },
             {
-                "id": "Vessel",
+                "id": "RouteFollower",
                 "testcases": [
                     "cruises_and_docks",
                     "cruises_at_few_frames",
                     "quay_ahead_stops",
                     "driver_steers_and_lets_go",
-                    "helm_on_the_fly_key",
+                    "helm_on_the_grab_key",
                     "walker_rides",
                     "hold_stays_dry",
-                    "hull_alone_stays_dry",
+                    "volume_alone_stays_dry",
                     "invalid_route_stays"
                 ]
             },

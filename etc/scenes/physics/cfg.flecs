@@ -40,7 +40,7 @@ sun {
   Atmosphere: {sun: sun, aerial_intensity: 1}
 }
 
-// The default keys, but with Use on F instead of Fly, and the arrows shift the gears of the cars,
+// The default keys, but with Use on F, and the arrows shift the gears of the cars,
 // climb and descend and move the rudder instead of turning the view
 walk_keys {
   Forward { Action: {description: "Walk forward or throttle"}; Binding: {key: W} }
@@ -56,8 +56,8 @@ walk_keys {
   Jump { Action: {description: "Jump or pull the handbrake"}; Binding: {key: Space} }
   Crouch { Action: {description: "Crouch while held"}; Binding: {key: CtrlLeft} }
   Use { Action: {description: "Get in or out"}; Binding: {key: F} }
-  Up { Action: {description: "Shift up or climb"}; Binding: {key: Up} }
-  Down { Action: {description: "Shift down or descend"}; Binding: {key: Down} }
+  Raise { Action: {description: "Shift up or climb"}; Binding: {key: Up} }
+  Lower { Action: {description: "Shift down or descend"}; Binding: {key: Down} }
   Automatic { Action: {description: "Shift automatically or by hand"}; Binding: {key: M} }
   Boost { Action: {description: "Nitro while held"}; Binding: {key: N} }
   YawLeft { Action: {description: "Rudder left"}; Binding: {key: Left} }

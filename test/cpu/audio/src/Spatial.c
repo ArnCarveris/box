@@ -1290,7 +1290,7 @@ void Spatial_sector_shut_door_muffles(void) {
 
         float level[3];
         for (int32_t k = 0; k < 3; k ++) {
-            ecs_set(world, door, PortalCover, {.open = k == 1 ? 0.0f : 1.0f});
+            ecs_set(world, door, PortalCover, {.open = k == 1 ? 0.0f : 1.0f, .sound = 0.5f});
             audio_run(world, 12);
             level[k] = audio_peak(audio_tap_r, audio_tap_count - AUDIO_FRAME, audio_tap_count);
         }
@@ -1305,13 +1305,16 @@ void Spatial_sector_shut_door_muffles(void) {
         ecs_fini(world);
     }
 
-    /* What is low passes at half the gain */
+    /* What is low passes as far as the cover lets sound through, nothing by default */
     ecs_world_t *world = spatial_rooms(true);
     float l, r;
     spatial_in_room(world, "b", -4, 2);
     ecs_set(world, ecs_lookup(world, "door"), PortalCover, {.open = 0});
     audio_run(world, 12);
-    spatial_pan(1, 0.5f * spatial_expected(9, 1, 100, 1), &l, &r);
+    spatial_expect(0, 0);
+    ecs_set(world, ecs_lookup(world, "door"), PortalCover, {.open = 0, .sound = 0.25f});
+    audio_run(world, 12);
+    spatial_pan(1, 0.25f * spatial_expected(9, 1, 100, 1), &l, &r);
     spatial_expect(l, r);
     ecs_fini(world);
 }

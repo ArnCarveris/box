@@ -295,6 +295,7 @@ template PortalDoor {
   prop lift: f32 = 0                  // Distance the panel lifts off the plane as it starts to open
   prop speed: f32 = 1.2               // Openings per second
   prop thickness: f32 = 0.06          // Thickness of the panel
+  prop sound: f32 = 0                 // Share of the sound that passes it shut, muffled, 0 to 1
   prop material: entity = 0           // Material prefab of the panel, 0 for the default
   prop gear_material: entity = 0      // Material prefab of the gears of an iris
   prop status_lamp: bool = false      // A lamp over the door shows the portal's StreamingStatus
@@ -325,7 +326,7 @@ template PortalDoor {
   const travel: f32 = (sideways * width + (1 - sideways) * height) * 0.97
   const axis = sideways > 0 ? "x" : "y"
 
-  PortalCover = {slide: slide}
+  PortalCover = {slide: slide, sound: sound}
   PortalSensor: {radius: auto_open ? radius : 0}
   PortalDoorSound: {sound: iris ? PortalSfx_iris : (ship > 0 ? PortalSfx_ship : PortalSfx_slide)}
 
