@@ -1115,7 +1115,10 @@ void Water_pool_mirrors_its_bottom(void) {
 
 void Water_cutout_opens_water(void) {
     ecs_world_t *world = water_world((rgba){0, 0, 0, 255});
-    ecs_set(world, ecs_new(world), MeshShader, {.water = true, .alpha_cutout = true});
+
+    // With texture_scroll the shader has no inter stage variable left for the cut
+    ecs_set(world, ecs_new(world), MeshShader, {.water = true, .texture_scroll = true,
+        .alpha_cutout = true});
     water_glow(world, -2, -2, 2, 255, 0, 0);
     water_glow(world, 2, -2, 2, 255, 0, 0);
     Water w = water_default();

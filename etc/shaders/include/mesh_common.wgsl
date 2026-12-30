@@ -250,15 +250,19 @@ struct VertexOut {
     @location(14) object_normal: vec4f,
 #ifdef BOX_TEXTURE_SCROLL
     // Wrapped TextureScroll.normal_velocity offset of the material, added to the UVs of the
-    // normal map only (normal_uv), 0 without BOX_TEXTURE_SCROLL
-    @location(15) @interpolate(flat) normal_offset: vec2f,
+    // normal map only (normal_uv), 0 without BOX_TEXTURE_SCROLL; z the bits of the cut
+    // (vertex_cut) with BOX_CUTOUT and without BOX_PARALLAX, as a Water that scrolls has no inter
+    // stage variable left
+    @location(15) @interpolate(flat) normal_offset: vec3f,
 #endif
 #ifdef BOX_PARALLAX
     // ParallaxOcclusion depth (0 without one), steps and fade distance of the material
     @location(10) @interpolate(flat) parallax: vec4f,
 #else
 #ifdef BOX_CUTOUT
+#ifndef BOX_TEXTURE_SCROLL
     @location(10) @interpolate(flat) cut: u32,
+#endif
 #endif
 #endif
 #ifdef BOX_VO_FRESNEL
@@ -352,7 +356,7 @@ fn vertex_range(slot: u32) -> u32 {
 // with BOX_TEXTURE_SCROLL, else the UVs.
 fn normal_uv(f: VertexOut, uv: vec2f) -> vec2f {
 #ifdef BOX_TEXTURE_SCROLL
-    return uv + f.normal_offset;
+    return uv + f.normal_offset.xy;
 #else
     return uv;
 #endif
@@ -361,7 +365,7 @@ fn normal_uv(f: VertexOut, uv: vec2f) -> vec2f {
 // TextureScroll.normal_velocity offset of the normal map of a fragment, 0 without one.
 fn vo_normal_offset(f: VertexOut) -> vec2f {
 #ifdef BOX_TEXTURE_SCROLL
-    return f.normal_offset;
+    return f.normal_offset.xy;
 #else
     return vec2f(0.0);
 #endif
@@ -772,7 +776,7 @@ fn vertex_out(p: Placed, material: Material, frame: ModelFrame, s: VertexShading
     o.object_normal = vec4f(s.object_normal, REVEAL_NONE);
     o.uv = vec4f(s.uv, s.material);
 #ifdef BOX_TEXTURE_SCROLL
-    o.normal_offset = material.normal_offset;
+    o.normal_offset = vec3f(material.normal_offset, 0.0);
 #endif
 #ifdef BOX_PARALLAX
     o.parallax = vec4f(material.parallax.xyz, 0.0);
@@ -894,7 +898,11 @@ fn vertex_cut(f: VertexOut) -> u32 {
 #ifdef BOX_PARALLAX
     return bitcast<u32>(f.parallax.w);
 #else
+#ifdef BOX_TEXTURE_SCROLL
+    return bitcast<u32>(f.normal_offset.z);
+#else
     return f.cut;
+#endif
 #endif
 }
 
@@ -981,7 +989,11 @@ fn mesh_vertex(v: VertexIn) -> VertexOut {
 #ifdef BOX_PARALLAX
     o.parallax.w = bitcast<f32>(u32(transforms[slot_of(v.slot)].cell.w) >> 1u);
 #else
+#ifdef BOX_TEXTURE_SCROLL
+    o.normal_offset.z = bitcast<f32>(u32(transforms[slot_of(v.slot)].cell.w) >> 1u);
+#else
     o.cut = u32(transforms[slot_of(v.slot)].cell.w) >> 1u;
+#endif
 #endif
 #endif
     vertex_range_out(&o, v);
