@@ -50,7 +50,6 @@ template ShipMessInterior : ConstructionPart {
   prop_100 : BunkerModel_messTable { Position: {57, 0, 2.6} }
   prop_101 : BunkerModel_bunk { Position: {51.6, 0, -3.6} }
   prop_102 : BunkerModel_bunk { Position: {58.4, 0, -3.6} }
-  prop_103 : BunkerModel_ladder { Position: {56.5, 0, -1.95}; Scale: {1, 0.86, 1} }
 
   // Lights
   light_53 : BunkerModel_bulb { Position: {53, 2.4, 2}; Rgb: {255, 204, 140}; PointLight: {intensity: 7.2, range: 4.5} }
@@ -226,6 +225,9 @@ template ShipMessExterior : ConstructionPart {
     p_ship_hatch_up_frame_2 : BunkerMat_frame { Position: {0.555, 0, 0}; Box: {0.13, 0.3, 1} }
     p_ship_hatch_up_frame_3 : BunkerMat_frame { Position: {0, 0, 0.555}; Box: {1.24, 0.3, 0.13} }
     p_ship_hatch_up_frame_4 : BunkerMat_frame { Position: {0, 0, -0.555}; Box: {1.24, 0.3, 0.13} }
+
+    // Part of the hatch, so that a climber keeps hold of it on both sides
+    ladder : BunkerModel_ladder { Position: {0, -3, 0.55}; Scale: {1, 0.86, 1} }
   }
 
   p_ship_hatch_down {
@@ -244,6 +246,8 @@ template ShipMessExterior : ConstructionPart {
     p_ship_hatch_down_frame_2 : BunkerMat_frame { Position: {0.555, 0, 0}; Box: {0.13, 0.3, 1} }
     p_ship_hatch_down_frame_3 : BunkerMat_frame { Position: {0, 0, 0.555}; Box: {1.24, 0.3, 0.13} }
     p_ship_hatch_down_frame_4 : BunkerMat_frame { Position: {0, 0, -0.555}; Box: {1.24, 0.3, 0.13} }
+
+    ladder : BunkerModel_ladder { Position: {0, -7, 0.55}; Scale: {1, 2, 1} }  // As that of hatch_up
   }
 }
 

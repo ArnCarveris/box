@@ -34,7 +34,6 @@ template ShipEngineInterior : ConstructionPart {
   prop_85 : BunkerModel_engineBlock { Position: {56.5, 0, 1.5} }
   prop_86 : BunkerModel_generator { Position: {51.6, 0, 4.5}; Rotation: {0, 1.5708, 0} }
   prop_87 : BunkerModel_pipeRun { Position: {59.4, 5.8, 0.5}; Scale: {1, 1, 0.7} }
-  prop_88 : BunkerModel_ladder { Position: {53, 0, -2.45}; Scale: {1, 2, 1} }
   prop_89 : BunkerModel_barrel { Position: {59, 0, -5.2} }
   prop_90 : BunkerModel_barrel { Position: {58.2, 0, -5.4} }
 

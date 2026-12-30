@@ -39,7 +39,6 @@ template BunkerControlInterior : ConstructionPart {
   // Screen: cctv
   prop_23 : BunkerModel_console { Position: {-2.2, 0, 14.3}; Rotation: {0, 1.5708, 0} }
   prop_24 : BunkerModel_desk { Position: {-4, 0, 14.5} }
-  prop_25 : BunkerModel_ladder { Position: {-6, 0, 16.75} }
 
   // Lights
   BunkerLamp light_12(
