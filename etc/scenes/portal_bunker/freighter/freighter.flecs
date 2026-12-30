@@ -229,4 +229,10 @@ template Freighter {
   }
 
   PortalShipFeed ship_feed(ship: this)
+
+  BunkerShipSound ship_sound(
+    ship: this, stern: {55, -1, -7}, middle: {55, -1, 28}, funnel: {55, 14, -2.5}
+  ) {
+    Position: {0, 0, 0}
+  }
 }

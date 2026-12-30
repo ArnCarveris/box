@@ -1,0 +1,85 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.audio
+using box.controllers
+using box.view
+
+// What is heard everywhere: the sea and gulls round the island, the wind and the walker's steps.
+// Machines, ships and doors sound where they are, heard in other rooms through the openings that
+// lead there (docs/audio.md).
+
+// The surf, at points along the shore
+const shore: box.types.vec2[] = [
+  {43, 20}, {44, 49}, {32, 84}, {-6, 62}, {-47, 91}, {-57, 50}, {-53, 20}, {-56, -9}, {-43, -45},
+  {-6, -36}, {35, -50}, {46, -10}
+]
+
+for i in 0..shore.count() {
+  "surf_{i}" {
+    Position: {shore[i].x, -1, shore[i].y}
+    Spatial: {min_distance: 7, max_distance: 70, cutoff: 900}
+    Source: {sound: BunkerSfx_surf, loop: true, volume: 0.3}
+  }
+}
+
+gulls {
+  Position: {25, 14, 30}
+  Spatial: {min_distance: 12, max_distance: 140, cutoff: 2500}
+  Emitter: {
+    sound: BunkerSfx_gull, interval_min: 3, interval_max: 11, shape: EmitterHemisphere, radius: 45,
+    volume_min: 0.25, volume_max: 0.6, pitch_min: 0.85, pitch_max: 1.2, max_active: 3
+  }
+}
+
+// What a walker hears of itself, one step a stride, longer as it runs, a rung a shorter one, and
+// the wind, which fades as it goes in
+template BunkerWalkerSound {
+  prop walker: entity = 0             // Entity with the FirstPersonController
+
+  mut air: f32 = 0                    // 1 outdoors, 0 in a room, in between for a moment
+
+  wind {
+    Source: {sound: BunkerSfx_wind, loop: true, volume: 0.02 + 0.3 * air}
+  }
+
+  async {
+    mut way: f32 = 0
+    mut last: f64 = box.app.Status[box.app.Status].elapsed
+
+    while true {
+      await next_frame()
+
+      const now: f64 = box.app.Status[box.app.Status].elapsed
+      const fixed: f64 = box.app.App[box.app.App].delta_time
+      const dt: f32 = fixed > 0 ? fixed : clamp(now - last, 0, 0.1)
+      last = now
+
+      const outdoors = walker.target(InSector) == 0
+      const goal: f32 = outdoors ? 1 : 0
+
+      if air != goal {
+        air = air + clamp(goal - air, -2 * dt, 2 * dt)
+      }
+
+      const v = walker[FirstPersonController].velocity
+      const climbs = walker[FirstPersonController].climbing
+      const swims = walker[FirstPersonController].swimming
+      const stands = walker[FirstPersonController].grounded
+      const aboard = walker[FirstPersonController].carrier != 0
+      const walks = (stands || climbs || swims) && walker[FirstPersonController].seat == 0
+      const speed: f32 = walks ? (climbs ? abs(v.y) : sqrt(v.x * v.x + v.z * v.z)) : 0
+
+      if speed > 0.3 {
+        way = way + speed * dt
+      }
+
+      if way > (climbs ? 0.6 : 1.3 + 0.16 * speed) {
+        way = 0
+        const dry: entity = outdoors ? BunkerSfx_step_ground : BunkerSfx_step_floor
+        const steel: entity = climbs || aboard ? BunkerSfx_step_steel : dry
+        const played = box.audio.play(swims ? BunkerSfx_step_water : steel, 0.3)
+      }
+    }
+  }
+}

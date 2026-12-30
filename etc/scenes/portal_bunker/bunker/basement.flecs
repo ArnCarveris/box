@@ -14,6 +14,8 @@ template BunkerBasementInterior : ConstructionPart {
   Sector
   AreaVolume: {}
   AmbientLight: {sky: {222, 233, 255}, ground: {147, 155, 170}, intensity: 0.011}
+
+  BunkerVentSound vent(sector: room) { Position: {-19, 3.2, 3} }
   SectorFog: {color: {0.02, 0.025, 0.03}, density: 0.035}
 
   // Walls, floor and ceiling, facing into the room

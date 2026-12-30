@@ -1,0 +1,118 @@
+using flecs.script
+using flecs.script.math
+using box.audio
+using box.transform
+using box.portal
+
+// Sounds that follow the state of a thing (assets/sounds.flecs has what they sound like). Each is
+// where its entity is, so it belongs to the room that owns that.
+
+// Air from a duct, while the breaker of its room feeds the fan
+template BunkerVentSound {
+  prop sector: entity = 0             // Entity with the PortalBreaker, 0 for always on
+  prop volume: f32 = 0.07
+
+  const dark = sector != 0 && sector[PortalBreaker].dark
+  Spatial: {min_distance: 2.5, max_distance: 22}
+  Source: {sound: BunkerSfx_vent, loop: true, playing: !dark, volume: volume}
+}
+
+// A generator unit, at its speed
+template BunkerGeneratorSound {
+  prop unit: entity = 0               // Entity with the PortalGenerator
+
+  const rpm: f32 = unit[PortalGenerator].rpm
+  Spatial: {min_distance: 2, max_distance: 35, cutoff: 500}
+  Source: {
+    sound: BunkerSfx_generator, loop: true, playing: rpm > 60, volume: 0.28 * min(rpm / 1200, 1),
+    pitch: 0.3 + 0.7 * rpm / 1500
+  }
+}
+
+// The main engine of a ship, at the speed of its shaft
+template BunkerEngineSound {
+  prop ship: entity = 0               // Entity with the PortalShipStatus
+
+  const rpm: f32 = ship[PortalShipStatus].rpm
+  Spatial: {min_distance: 3, max_distance: 60, cutoff: 400}
+  Source: {
+    sound: BunkerSfx_engine, loop: true, playing: rpm > 2, volume: 0.25 + 0.25 * min(rpm / 120, 1),
+    pitch: 0.45 + 0.55 * rpm / 120
+  }
+}
+
+// What is heard of a ship outside: the wash at its stern, louder with its speed, the sea on its
+// hull and its horn, a blast as it leaves its berth
+template BunkerShipSound {
+  prop ship: entity = 0               // Entity with the PortalShipStatus
+  prop stern: box.types.vec3 = {0, 0, 0}
+  prop middle: box.types.vec3 = {0, 0, 0}
+  prop funnel: box.types.vec3 = {0, 0, 0}
+
+  mut berthed = false                 // It was moored when its status was last written
+
+  const knots: f32 = ship[PortalShipStatus].speed
+
+  wash {
+    Position: {stern.x, stern.y, stern.z}
+    Spatial: {min_distance: 8, max_distance: 120, cutoff: 900}
+    Source: {
+      sound: BunkerSfx_wash, loop: true, playing: knots > 0.5, volume: 0.7 * min(knots / 12, 1)
+    }
+  }
+
+  lapping {
+    Position: {middle.x, middle.y, middle.z}
+    Spatial: {min_distance: 8, max_distance: 55, cutoff: 900}
+    Source: {sound: BunkerSfx_surf, loop: true, volume: 0.2, pitch: 1.2}
+  }
+
+  horn {
+    Position: {funnel.x, funnel.y, funnel.z}
+    Spatial: {min_distance: 25, max_distance: 400, cutoff: 700}
+    Source: {sound: BunkerSfx_horn, playing: false, volume: 0.35}
+  }
+
+  // Started again by each write of the status
+  async {
+    const moored = ship[PortalShipStatus].moored
+
+    if berthed && !moored {
+      horn[Source].playing = true
+    }
+
+    berthed = moored
+  }
+}
+
+// The gate: a rush as it links to a place, and its hum while it is linked
+template BunkerGateSound {
+  prop gate: entity = 0               // Entity with the PortalLink
+
+  mut last: entity = 0                // The end it was linked to before
+
+  const linked = gate[PortalLink].portal != 0
+
+  hum {
+    Position: {0, 0, 0}
+    Spatial: {min_distance: 1.5, max_distance: 20}
+    Source: {sound: BunkerSfx_gate, loop: true, playing: linked, volume: 0.12}
+  }
+
+  rush {
+    Position: {0, 0, 0}
+    Spatial: {min_distance: 2.5, max_distance: 40}
+    Source: {sound: BunkerSfx_dial, playing: false, volume: 0.7}
+  }
+
+  // Started again by each write of the link
+  async {
+    const end: entity = gate[PortalLink].portal
+
+    if last != 0 && end != 0 && end != last {
+      rush[Source].playing = true
+    }
+
+    last = end
+  }
+}

@@ -119,6 +119,8 @@ template BunkerGeneratorScreens {
   }
 
   prop_53 {
+    BunkerGeneratorSound sound(unit: g1) { Position: {0, 1, 0} }
+
     PortalGeneratorScreen screen(
       width: 1.42,
       height: 0.62,
@@ -131,6 +133,8 @@ template BunkerGeneratorScreens {
   }
 
   prop_54 {
+    BunkerGeneratorSound sound(unit: g2) { Position: {0, 1, 0} }
+
     PortalGeneratorScreen screen(
       width: 1.42,
       height: 0.62,

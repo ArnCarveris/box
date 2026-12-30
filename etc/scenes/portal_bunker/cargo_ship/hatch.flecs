@@ -169,6 +169,15 @@ template CargoShipHatch {
       Box: {width, 1.1, 0.3}
     }
 
+    motor {
+      Position: {0, 0, 0}
+      box.audio.Spatial: {min_distance: 5, max_distance: 60}
+      box.audio.Source: {
+        sound: BunkerSfx_motor, loop: true, pitch: 0.7, volume: 0.6,
+        playing: fore ? cargo_ship_fore_moving : cargo_ship_aft_moving
+      }
+    }
+
     // The pair of leaves at each end (s -1 aft, 1 fore): the near leaf turns up about its hinge on
     // the coaming's end by fold, the far leaf about the near one's free edge back by twice that, so
     // that its free end stays on the coaming

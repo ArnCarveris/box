@@ -227,6 +227,8 @@ template CargoShipEngineRoom {
 
   // The machinery, the engine aft of the lift
   engine : BunkerModel_engineBlock { Position: {0, 0, -30.5}; Scale: {1.6, 1.6, 1.6} }
+  BunkerEngineSound engine_sound(ship: ship) { Position: {0, 2, -30.5} }
+  BunkerVentSound generator_sound(volume: 0.25) { Position: {0, 1, -37.5} }
   generator_0 : BunkerModel_generator { Position: {-3.8, 0, -37.5} }
   generator_1 : BunkerModel_generator { Position: {3.8, 0, -37.5} }
 

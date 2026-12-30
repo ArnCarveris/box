@@ -14,6 +14,8 @@ template BunkerControlInterior : ConstructionPart {
   AreaVolume: {}
   AmbientLight: {sky: {188, 225, 255}, ground: {124, 149, 170}, intensity: 0.02}
 
+  BunkerVentSound vent(sector: room) { Position: {-6.75, 3.2, 17.5} }
+
   // Walls, floor and ceiling, facing into the room
   wall_1 : BunkerMat_panel { Position: {-6.75, 1.75, 13.1}; Quad: {10.5, 3.5} }
   wall_2 : BunkerMat_panel { Position: {-1.6, 2.95, 17.5}; Rotation: {0, -1.5708, 0}; Quad: {9, 1.1} }

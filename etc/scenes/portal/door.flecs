@@ -247,6 +247,42 @@ template PortalDoorShipFace {
   }
 }
 
+// The sounds of the doors, loops for as long as a door moves: a panel on its rail, a ship's door with
+// its gear, the pinions of an iris
+prefab PortalSfx_slide {
+  box.audio.synth.Sound: {seed: 51}
+  box.audio.synth.Envelope: {attack: 0.03, sustain: 1, hold: 4, release: 0.03}
+  box.audio.synth.Filter: {kind: LowPass, cutoff: 1100}
+  rail { box.audio.synth.Oscillator: {wave: Noise, color: NoisePink, level: 0.6} }
+  motor { box.audio.synth.Oscillator: {wave: Saw, frequency: 95, level: 0.2} }
+}
+
+prefab PortalSfx_ship {
+  box.audio.synth.Sound: {seed: 52}
+  box.audio.synth.Envelope: {attack: 0.03, sustain: 1, hold: 4, release: 0.03}
+  box.audio.synth.Filter: {kind: LowPass, cutoff: 700, resonance: 0.3}
+  scrape { box.audio.synth.Oscillator: {wave: Noise, color: NoiseBrown, level: 0.9} }
+  gear { box.audio.synth.Oscillator: {wave: Square, frequency: 41, level: 0.25} }
+}
+
+prefab PortalSfx_iris {
+  box.audio.synth.Sound: {seed: 53}
+  box.audio.synth.Envelope: {attack: 0.03, sustain: 1, hold: 4, release: 0.03}
+  box.audio.synth.Filter: {kind: BandPass, cutoff: 1300, resonance: 0.3}
+  blades { box.audio.synth.Oscillator: {wave: Noise, level: 0.5} }
+  pinions { box.audio.synth.Oscillator: {wave: Square, frequency: 27, level: 0.5} }
+}
+
+// The sound of the door on the same entity while it moves, a template of its own as it follows the
+// cover every frame
+template PortalDoorSound {
+  prop sound: entity = PortalSfx_slide
+
+  const open: f32 = this[PortalCover].open
+  box.audio.Spatial: {min_distance: 1.5, max_distance: 22}
+  box.audio.Source: {sound: sound, loop: true, playing: open > 0.01 && open < 0.99, volume: 0.5}
+}
+
 template PortalDoor {
   prop style: string = "Plain"         // "Plain", a bare panel, "Ship", a watertight panel with
                                       // a raised frame, a wheel and dogs on both faces, or
@@ -291,6 +327,7 @@ template PortalDoor {
 
   PortalCover = {slide: slide}
   PortalSensor: {radius: auto_open ? radius : 0}
+  PortalDoorSound: {sound: iris ? PortalSfx_iris : (ship > 0 ? PortalSfx_ship : PortalSfx_slide)}
 
   motion {
     Clip: {duration: duration}

@@ -38,6 +38,8 @@ include portal_bunker/assets/textures
 include portal_bunker/assets/materials
 include portal_bunker/assets/models
 include portal_bunker/assets/furniture
+include portal_bunker/assets/sounds
+include portal_bunker/kit/sound
 include portal_bunker/kit/construction
 include portal_bunker/kit/lamp
 include portal_bunker/kit/opening
@@ -59,6 +61,7 @@ include portal_bunker/worlds/town
 include spaceship/parts
 include portal_bunker/worlds/cosmos
 include portal_bunker/sky
+include portal_bunker/sounds
 include portal_bunker/views
 
 using box.transform
@@ -190,7 +193,10 @@ camera {
     turn: {speed: 1.8, sensitivity: 0.0022}, ground: -12
   }
   box.view.PortalActor
+  box.audio.Listener                  // The first View is that of the security cameras
 }
+
+BunkerWalkerSound walker_sound(walker: camera)
 
 // F at a helm takes it, as E does
 helm_key { box.input.Binding: {action: box.controllers.first_person.Use, key: F} }

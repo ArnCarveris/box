@@ -271,6 +271,8 @@ template Bunker {
     GateFrame housing(depth: 0.35, iris: true) {
       Position: {0, 0, 0}
     }
+
+    BunkerGateSound sound(gate: warp_gate) { Position: {0, 0, 0} }
   }
 
   // The dial (portal/gate_screen.flecs) on a bezel beside the gate, owned by the corridor

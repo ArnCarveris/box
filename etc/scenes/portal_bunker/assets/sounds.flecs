@@ -1,0 +1,170 @@
+using box.audio
+using box.audio.synth
+
+// The sounds of the bunker, its island and its ships, made by the synth. The loops of machines hold
+// whole cycles of every wave, so they start over unheard; those of noise last long and fade.
+
+// The sea on the shore and round the hulls, each wave of its own length
+prefab BunkerSfx_surf {
+  Sound: {seed: 21}
+  Envelope: {attack: 0.5, sustain: 1, hold: 58, release: 0.5}
+  Filter: {kind: LowPass, cutoff: 1100, resonance: 0.05}
+  body { Oscillator: {wave: Noise, color: NoisePink, level: 0.8} }
+  foam { Oscillator: {wave: Noise, level: 0.12} }
+  waves { Lfo: {wave: LfoSine, rate: 0.13, random_phase: true, amplitude: 0.75, cutoff: 0.8} }
+}
+
+prefab BunkerSfx_wind {
+  Sound: {seed: 22}
+  Envelope: {attack: 0.5, sustain: 1, hold: 58, release: 0.5}
+  Filter: {kind: BandPass, cutoff: 420, resonance: 0.25}
+  air { Oscillator: {wave: Noise, color: NoisePink, level: 0.9} }
+  gusts { Lfo: {wave: LfoTriangle, rate: 0.09, random_phase: true, amplitude: 0.5, cutoff: 0.6} }
+}
+
+prefab BunkerSfx_gull {
+  Sound: {seed: 23, pitch_variance: 0.12, level_variance: 0.3}
+  Envelope: {attack: 0.03, decay: 0.1, sustain: 0.6, hold: 0.15, release: 0.2}
+  Filter: {kind: BandPass, cutoff: 1900, resonance: 0.35}
+  cry { Oscillator: {wave: Saw, frequency: 1250, frequency_end: 820, sweep: 0.35, level: 0.5} }
+  rasp { Oscillator: {wave: Noise, level: 0.06} }
+}
+
+// Water that laps at the edge of a pool
+prefab BunkerSfx_pool {
+  Sound: {seed: 24}
+  Envelope: {attack: 0.2, sustain: 1, hold: 39, release: 0.2}
+  Filter: {kind: BandPass, cutoff: 900, resonance: 0.35}
+  lap { Oscillator: {wave: Noise, color: NoisePink, level: 0.7} }
+  slosh { Lfo: {wave: LfoSine, rate: 0.55, random_phase: true, amplitude: 0.7, cutoff: 0.7} }
+}
+
+// Air in the ducts, over the hum of the mains
+prefab BunkerSfx_vent {
+  Sound: {seed: 25}
+  Envelope: {attack: 0.2, sustain: 1, hold: 39, release: 0.2}
+  Filter: {kind: LowPass, cutoff: 380}
+  air { Oscillator: {wave: Noise, color: NoisePink, level: 0.6} }
+  hum { Oscillator: {wave: Triangle, frequency: 100, level: 0.12} }
+}
+
+// A diesel generator at its rated 1500 rpm
+prefab BunkerSfx_generator {
+  Sound: {seed: 26}
+  Envelope: {sustain: 1, hold: 2}
+  Filter: {kind: LowPass, cutoff: 520, resonance: 0.1}
+  fire { Oscillator: {wave: Saw, frequency: 50, level: 0.45} }
+  half { Oscillator: {wave: Square, frequency: 12.5, level: 0.15} }
+  whine { Oscillator: {wave: Triangle, frequency: 300, level: 0.1} }
+}
+
+// The main engine of a ship at full ahead: slow heavy strokes
+prefab BunkerSfx_engine {
+  Sound: {seed: 27}
+  Envelope: {sustain: 1, hold: 2}
+  Filter: {kind: LowPass, cutoff: 420, resonance: 0.15}
+  stroke { Oscillator: {wave: Saw, frequency: 11, level: 0.6} }
+  body { Oscillator: {wave: Triangle, frequency: 44, level: 0.45} }
+  rods { Oscillator: {wave: Square, frequency: 88, level: 0.12} }
+}
+
+// The water a ship throws up
+prefab BunkerSfx_wash {
+  Sound: {seed: 28}
+  Envelope: {attack: 0.2, sustain: 1, hold: 39, release: 0.2}
+  Filter: {kind: LowPass, cutoff: 1500}
+  foam { Oscillator: {wave: Noise, color: NoisePink, level: 0.8} }
+  churn { Lfo: {wave: LfoTriangle, rate: 1.7, amplitude: 0.2} }
+}
+
+prefab BunkerSfx_horn {
+  Sound: {seed: 29}
+  Envelope: {attack: 0.12, sustain: 1, hold: 2.6, release: 0.7}
+  Filter: {kind: LowPass, cutoff: 750, resonance: 0.1}
+  low { Oscillator: {wave: Saw, frequency: 98, level: 0.4} }
+  high { Oscillator: {wave: Saw, frequency: 123, level: 0.3} }
+}
+
+// The motor of the lift and of the hatch covers
+prefab BunkerSfx_motor {
+  Sound: {seed: 30}
+  Envelope: {sustain: 1, hold: 2}
+  Filter: {kind: LowPass, cutoff: 800}
+  drive { Oscillator: {wave: Saw, frequency: 60, level: 0.35} }
+  gears { Oscillator: {wave: Square, frequency: 180, level: 0.1} }
+  beat { Oscillator: {wave: Triangle, frequency: 121, level: 0.25} }
+}
+
+prefab BunkerSfx_chime {
+  Sound: {seed: 31}
+  Envelope: {attack: 0.002, decay: 0.9}
+  first { Oscillator: {wave: Sine, frequency: 784, level: 0.45} }
+  over { Oscillator: {wave: Sine, frequency: 1568, level: 0.12} }
+}
+
+// The gate while it is open: two tones that beat
+prefab BunkerSfx_gate {
+  Sound: {seed: 32}
+  Envelope: {sustain: 1, hold: 2}
+  Filter: {kind: LowPass, cutoff: 600, resonance: 0.3}
+  low { Oscillator: {wave: Saw, frequency: 55, level: 0.35} }
+  beat { Oscillator: {wave: Saw, frequency: 55.5, level: 0.35} }
+  shimmer { Oscillator: {wave: Sine, frequency: 440, level: 0.06} }
+}
+
+// The gate as it links to a place
+prefab BunkerSfx_dial {
+  Sound: {seed: 33}
+  Envelope: {attack: 0.25, decay: 1.4}
+  Filter: {kind: BandPass, cutoff: 900, resonance: 0.3}
+  rush { Oscillator: {wave: Noise, level: 0.7} }
+  rise { Oscillator: {wave: Saw, frequency: 70, frequency_end: 420, sweep: 0.9, level: 0.4} }
+}
+
+// A station in space, felt through its deck
+prefab BunkerSfx_station {
+  Sound: {seed: 34}
+  Envelope: {sustain: 1, hold: 4}
+  Filter: {kind: LowPass, cutoff: 260}
+  hum { Oscillator: {wave: Triangle, frequency: 48, level: 0.6} }
+  beat { Oscillator: {wave: Triangle, frequency: 72.25, level: 0.3} }
+}
+
+prefab BunkerSfx_bird {
+  Sound: {seed: 35, pitch_variance: 0.2, level_variance: 0.3}
+  Envelope: {attack: 0.01, decay: 0.04, sustain: 0.6, hold: 0.07, release: 0.06}
+  tone { Oscillator: {wave: Sine, frequency: 2900, frequency_end: 3900, sweep: 0.1, level: 0.35} }
+  warble { Lfo: {wave: LfoSine, rate: 24, pitch: 60} }
+}
+
+// The steps of the walker: on the floors of the bunker, on the steel of a ship, on the ground and
+// in water
+prefab BunkerSfx_step_floor {
+  Sound: {seed: 41, pitch_variance: 0.1, level_variance: 0.2}
+  Envelope: {attack: 0.001, decay: 0.09}
+  Filter: {kind: LowPass, cutoff: 1500}
+  heel { Oscillator: {wave: Sine, frequency: 140, frequency_end: 70, sweep: 0.05, level: 0.7} }
+  scuff { Oscillator: {wave: Noise, level: 0.3}; Envelope: {attack: 0.001, decay: 0.04} }
+}
+
+prefab BunkerSfx_step_steel {
+  Sound: {seed: 42, pitch_variance: 0.08, level_variance: 0.2}
+  Envelope: {attack: 0.001, decay: 0.16}
+  heel { Oscillator: {wave: Sine, frequency: 160, frequency_end: 95, sweep: 0.05, level: 0.6} }
+  ring { Oscillator: {wave: Triangle, frequency: 610, level: 0.09} }
+  scuff { Oscillator: {wave: Noise, level: 0.12}; Envelope: {attack: 0.001, decay: 0.03} }
+}
+
+prefab BunkerSfx_step_ground {
+  Sound: {seed: 43, pitch_variance: 0.12, level_variance: 0.3}
+  Envelope: {attack: 0.006, decay: 0.12}
+  Filter: {kind: BandPass, cutoff: 1100, resonance: 0.1}
+  grit { Oscillator: {wave: Noise, color: NoisePink, level: 0.9} }
+}
+
+prefab BunkerSfx_step_water {
+  Sound: {seed: 44, pitch_variance: 0.15, level_variance: 0.3}
+  Envelope: {attack: 0.03, decay: 0.4}
+  Filter: {kind: BandPass, cutoff: 700, resonance: 0.4}
+  stroke { Oscillator: {wave: Noise, level: 0.7} }
+}

@@ -218,4 +218,10 @@ template CargoShip {
   }
 
   PortalShipFeed ship_feed(ship: this)
+
+  BunkerShipSound ship_sound(
+    ship: this, stern: {0, -1, -52}, middle: {0, -1, 5}, funnel: {0, 20, -34}
+  ) {
+    Position: {0, 0, 0}
+  }
 }

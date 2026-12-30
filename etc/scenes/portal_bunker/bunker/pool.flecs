@@ -59,6 +59,12 @@ template BunkerPoolInterior : ConstructionPart {
     NoShadow
   }
 
+  lapping {
+    Position: {-19, 2.5, 18.5}
+    box.audio.Spatial: {min_distance: 3, max_distance: 25}
+    box.audio.Source: {sound: BunkerSfx_pool, loop: true, volume: 0.35}
+  }
+
   // Props
   bench_1 : BunkerModel_bench { Position: {-14.6, 2.5, 16.5}; Rotation: {0, 1.5708, 0} }
   bench_2 : BunkerModel_bench { Position: {-14.6, 2.5, 20.5}; Rotation: {0, 1.5708, 0} }

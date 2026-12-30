@@ -409,6 +409,18 @@ template Lift {
       }
 
       top : BunkerMat_shipwhite { Position: {0, car_height + 0.08, 0}; Box: {car_w, 0.04, car_d} }
+      motor {
+        Position: {0, car_height, 0}
+        box.audio.Spatial: {min_distance: 2, max_distance: 25}
+        box.audio.Source: {sound: BunkerSfx_motor, loop: true, playing: moving, volume: 0.3}
+      }
+
+      chime {
+        Position: {0, car_height, 0}
+        box.audio.Spatial: {min_distance: 2, max_distance: 20}
+        box.audio.Source: {sound: BunkerSfx_chime, playing: false, volume: 0.5}
+      }
+
       handrail : BunkerMat_steel { Position: {0, 0.95, -front + 0.07}; Box: {car_w - 0.2, 0.05, 0.05} }
 
       light {
@@ -515,6 +527,7 @@ template Lift {
           t = 0
           stop = target
           moving = false
+          shaft.car.chime[box.audio.Source].playing = true
         }
       }
     }

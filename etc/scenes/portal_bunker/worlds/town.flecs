@@ -60,6 +60,15 @@ template TownWorld {
     fog_volumes: true, fog_distance: 100, environment: {source: town_sky, intensity: 1}
   }
 
+  birds {
+    Position: {0, 5, 0}
+    box.audio.Spatial: {min_distance: 8, max_distance: 90, cutoff: 3000}
+    box.audio.Emitter: {
+      sound: BunkerSfx_bird, interval_min: 0.6, interval_max: 5, shape: EmitterHemisphere, radius: 40,
+      volume_min: 0.2, volume_max: 0.6, pitch_min: 0.8, pitch_max: 1.3, max_active: 4
+    }
+  }
+
   // The meadow around the town, out to the sector's outline
   meadow {
     Position: {0, 0.74, 0}
