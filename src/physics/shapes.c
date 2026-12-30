@@ -3,7 +3,7 @@
  * @brief Collision shapes of a body, from the meshes its entity and its descendants resolved to.
  */
 
-#include "physics.h"
+#include "space.h"
 #include "../geometry/mesh_cache.h"
 #include <math.h>
 
@@ -20,8 +20,9 @@
 typedef struct box_physics_shapes_t {
     const ecs_world_t *world; /**< The world */
     ecs_entity_t root;        /**< Entity with the RigidBody */
-    PhysicsBody *body;        /**< Its body */
-    b3WorldTransform pose;    /**< Pose of the body */
+    b3BodyId id;              /**< The Box3D body */
+    PhysicsBody *body;        /**< Its body, which keeps the triangles */
+    b3WorldTransform pose;    /**< Pose of the body in world space */
     b3ShapeDef def;           /**< Surface and density of its shapes */
     bool dynamic;             /**< Not static, so that every shape must be convex */
 } box_physics_shapes_t;
@@ -76,7 +77,7 @@ static bool box_physics_round_add(
         glm_vec3_scale(axis, ball ? 0 : half[1] - half[0], axis);
         glm_vec3_sub(center, axis, a);
         glm_vec3_add(center, axis, b);
-        b3CreateCapsuleShape(s->body->id, &s->def,
+        b3CreateCapsuleShape(s->id, &s->def,
             &(b3Capsule){ box_physics_vec(a), box_physics_vec(b), half[0] });
     }
 
@@ -101,7 +102,7 @@ static bool box_physics_hull_add(
     }
 
     if (hull) {
-        b3CreateHullShape(s->body->id, &s->def, hull);
+        b3CreateHullShape(s->id, &s->def, hull);
         b3DestroyHull(hull);
     }
 
@@ -139,7 +140,7 @@ static bool box_physics_triangles_add(
     ecs_os_free(indices);
     if (data) {
         *ecs_vec_append_t(NULL, &s->body->meshes, b3MeshData*) = data;
-        b3CreateMeshShape(s->body->id, &s->def, data, b3Vec3_one);
+        b3CreateMeshShape(s->id, &s->def, data, b3Vec3_one);
     }
 
     return data != NULL;
@@ -248,13 +249,16 @@ void box_physics_shapes_add(
     const ecs_world_t *world,
     ecs_entity_t e,
     const RigidBody *rb,
+    int32_t space,
+    b3BodyId id,
     PhysicsBody *body)
 {
     box_physics_shapes_t s = {
         .world = world,
         .root = e,
+        .id = id,
         .body = body,
-        .pose = b3Body_GetTransform(body->id),
+        .pose = box_physics_pose_world(world, space, false, b3Body_GetTransform(id)),
         .def = b3DefaultShapeDef(),
         .dynamic = rb->kind != RigidBodyStatic
     };
@@ -262,7 +266,7 @@ void box_physics_shapes_add(
     s.def.baseMaterial.friction = rb->friction;
     s.def.baseMaterial.restitution = rb->restitution;
     if (box_physics_terrain_is(world, e, rb)) {
-        box_physics_terrain_add(world, e, &s.def, body);
+        box_physics_terrain_add(world, e, &s.def, id, body);
     } else {
         if (ecs_id(Terrain) && ecs_has(world, e, Terrain)) {
             ecs_err("RigidBody: a Terrain collides when static, with an extent below %d query "

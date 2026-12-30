@@ -8,6 +8,7 @@
 
 #include <box.h>
 #include <box3d/box3d.h>
+#include "../view/sector.h"
 
 /** Density of the air at the sea, in kilograms per cubic meter */
 #define BOX_PHYSICS_AIR (1.225f)
@@ -17,14 +18,20 @@
 
 /** Simulation of a world, a private singleton */
 typedef struct PhysicsState {
-    b3WorldId world; /**< The Box3D world, null until the first body */
-    vec3 gravity;    /**< Gravity the Box3D world has */
+    ecs_vec_t spaces;    /**< box_physics_space_t, the Box3D worlds, the first for the outdoors */
+    ecs_vec_t sectors;   /**< box_physics_sector_t, by the slots of the sector index */
+    const box_sector_index_t *index; /**< The sector index of this frame, NULL without one */
+    int32_t builds;      /**< Builds of the index the sectors were given spaces for */
+    bool used;           /**< There was a body, so that changes are noticed */
+    vec3 gravity;        /**< Gravity the Box3D worlds have */
     ecs_query_t *wings;  /**< Every Wing */
     ecs_query_t *rotors; /**< Every Rotor */
     ecs_query_t *pilots; /**< Every RotorPilot */
     ecs_query_t *floats; /**< Every Buoyancy */
     bool missing;    /**< The ground of a Terrain was not there yet in this frame */
-    bool waiting;    /**< The last step waited for the ground of a Terrain */
+    bool waiting;    /**< The last step waited for the ground of a Terrain. shortcut: every space
+                      *   waits for one in any of them; let each wait for its own when one is loaded
+                      *   while bodies move in the others */
 } PhysicsState;
 
 extern ECS_COMPONENT_DECLARE(PhysicsState);
@@ -55,6 +62,9 @@ extern ECS_COMPONENT_DECLARE(PhysicsPilot);
 /** Box3D body of an entity, added with RigidBody */
 typedef struct PhysicsBody {
     b3BodyId id;           /**< The body, null when it has no shapes or is not built */
+    b3BodyId twin;         /**< The same on the other side of the opening that owns it, null when
+                            *   both sides are in one space */
+    int32_t spaces[2];     /**< Spaces of the body and its twin, the second -1 without one */
     ecs_vec_t meshes;      /**< b3MeshData*, the triangles its shapes refer to */
     b3HeightFieldData *field; /**< Ground of a Terrain its shape refers to, NULL for none */
     uint64_t version;      /**< box_physics_terrain_version of the ground */
@@ -89,13 +99,38 @@ extern ECS_COMPONENT_DECLARE(PhysicsBody);
 void box_physics_body_clear(
     PhysicsBody *body);
 
-/** Get the pose of an entity as Box3D keeps it, from its world position, its Rotation and the
- * rotation of its parent, without scale.
+/** Move the world transform of an entity by what the step moved the dynamic body it is part of.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param transform Its world transform before the step, written in place
+ */
+void box_physics_carry(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    WorldTransform *transform);
+
+/** Get the pose of an entity in the frame of a space, from its world position, its Rotation and
+ * the rotation of its parent, without scale.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param space The space
+ * @param out Receives the pose
+ * @return false when the entity has no world transform or its parent is scaled to nothing
+ */
+bool box_physics_pose_in(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    int32_t space,
+    b3WorldTransform *out);
+
+/** Get the pose of an entity as Box3D keeps it, in the frame of its first space.
  *
  * @param world The world
  * @param e The entity
  * @param out Receives the pose
- * @return false when the entity has no world transform or its parent is scaled to nothing
+ * @return As box_physics_pose_in
  */
 bool box_physics_pose(
     const ecs_world_t *world,
@@ -124,12 +159,16 @@ bool box_physics_local(
  * @param world The world
  * @param e The entity
  * @param rb The RigidBody of the entity
+ * @param space The space of the Box3D body
+ * @param id The Box3D body
  * @param body The body, which keeps the triangles
  */
 void box_physics_shapes_add(
     const ecs_world_t *world,
     ecs_entity_t e,
     const RigidBody *rb,
+    int32_t space,
+    b3BodyId id,
     PhysicsBody *body);
 
 /** Query tiles along an edge of the extent of a Terrain whose ground collides at the most */
@@ -175,12 +214,14 @@ b3Pos box_physics_terrain_corner(
  * @param world The world
  * @param e The terrain, with a version
  * @param def The surface where a material has no SurfaceFriction
- * @param body The body, which keeps the ground and has no shape when a height is not known
+ * @param id The Box3D body, without a shape when a height is not known
+ * @param body The body, which keeps the ground
  */
 void box_physics_terrain_add(
     const ecs_world_t *world,
     ecs_entity_t e,
     const b3ShapeDef *def,
+    b3BodyId id,
     PhysicsBody *body);
 
 /** Find the nearest ancestor of an entity with a RigidBody.

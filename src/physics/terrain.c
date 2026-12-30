@@ -196,6 +196,7 @@ void box_physics_terrain_add(
     const ecs_world_t *world,
     ecs_entity_t e,
     const b3ShapeDef *def,
+    b3BodyId id,
     PhysicsBody *body)
 {
     box_physics_ground_t g;
@@ -220,7 +221,7 @@ void box_physics_terrain_add(
             .globalMinimumHeight = range[0],
             .globalMaximumHeight = range[1]
         });
-        b3CreateHeightFieldShape(body->id, &ground, body->field);
+        b3CreateHeightFieldShape(id, &ground, body->field);
     }
 
     ecs_os_free(cells);

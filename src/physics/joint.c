@@ -73,7 +73,7 @@ void BoxPhysicsJoints(
     for (int32_t i = 0; i < it->count; i ++) {
         const PhysicsBody *above = box_physics_joint_above(it->world, it->entities[i], &body[i]);
         if (above && !b3Joint_IsValid(body[i].joint)) {
-            b3WorldId world = ecs_singleton_get(it->world, PhysicsState)->world;
+            b3WorldId world = b3Body_GetWorld(above->id);
             if (hinge) {
                 box_physics_hinge_join(world, &hinge[i], &body[i], above);
             } else {

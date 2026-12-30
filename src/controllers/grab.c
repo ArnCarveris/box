@@ -7,7 +7,7 @@
  */
 
 #include "controllers.h"
-#include "../physics/physics.h"
+#include "mover_space.h"
 #include <math.h>
 
 /** Distance from the eye within which a constructed Grabber picks up */
@@ -75,6 +75,7 @@ static float box_grab_size(
 /** Find the dynamic body in front of an eye. For a wheel it is the body the wheel is on.
  *
  * @param world The world
+ * @param e The entity of the eye
  * @param eye The eye
  * @param forward Where it looks
  * @param reach Distance to look at
@@ -82,17 +83,18 @@ static float box_grab_size(
  */
 static ecs_entity_t box_grab_find(
     ecs_world_t *world,
+    ecs_entity_t e,
     const Position *eye,
     const vec3 forward,
     float reach)
 {
-    const PhysicsState *state = ecs_singleton_get(world, PhysicsState);
+    box_mover_space_t space;
     b3RayResult ray = {0};
     ecs_entity_t result = 0;
-    if (b3World_IsValid(state->world)) {
-        ray = b3World_CastRayClosest(state->world, (b3Pos){ eye->x, eye->y, eye->z },
-            (b3Vec3){ forward[0] * reach, forward[1] * reach, forward[2] * reach },
-            b3DefaultQueryFilter());
+    if (box_mover_space_find(world, e, eye, &space)) {
+        b3Vec3 ahead = { forward[0] * reach, forward[1] * reach, forward[2] * reach };
+        ray = b3World_CastRayClosest(space.world, box_mover_space_enter(&space, eye),
+            b3InvRotateVector(space.frame.q, ahead), b3DefaultQueryFilter());
     }
 
     if (ray.hit) {
@@ -185,7 +187,7 @@ void box_grab_update(
     box_transform_local(&(Position){0}, r, NULL, &view);
     glm_vec3_negate_to(view.basis[2], forward);
     if (B3_IS_NULL(id)) {
-        grabber->held = grab ? box_grab_find(world, eye, forward, grabber->reach) : 0;
+        grabber->held = grab ? box_grab_find(world, e, eye, forward, grabber->reach) : 0;
         grabber->charge = 0;
         id = box_grab_body(world, grabber->held);
     } else if (grab) {
@@ -193,11 +195,15 @@ void box_grab_update(
     }
 
     if (B3_IS_NON_NULL(id)) {
+        box_mover_space_t space;
+        box_mover_space_get(world, ecs_get(world, grabber->held, PhysicsBody)->spaces[0], &space);
         float size = box_grab_size(id);
         float distance = fp->radius + BOX_GRAB_GAP + size;
-        b3Vec3 ahead = { forward[0], forward[1], forward[2] };
-        b3Vec3 own = { fp->velocity[0], fp->velocity[1], fp->velocity[2] };
-        b3Pos at = b3OffsetPos((b3Pos){ eye->x, eye->y, eye->z }, b3MulSV(distance, ahead));
+        b3Vec3 ahead = b3InvRotateVector(space.frame.q,
+            (b3Vec3){ forward[0], forward[1], forward[2] });
+        b3Vec3 own = b3InvRotateVector(space.frame.q,
+            (b3Vec3){ fp->velocity[0], fp->velocity[1], fp->velocity[2] });
+        b3Pos at = b3OffsetPos(box_mover_space_enter(&space, eye), b3MulSV(distance, ahead));
         b3Vec3 way = b3SubPos(at, b3Body_GetWorldCenter(id));
         bool thrown = box_grab_charge(grabber, in, dt);
         float away = b3Length(way);

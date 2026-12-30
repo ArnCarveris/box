@@ -565,7 +565,7 @@ bool box_controller_mover_move(
  * @return true when it overlaps none
  */
 bool box_controller_mover_fits(
-    const ecs_world_t *world,
+    ecs_world_t *world,
     const box_controller_body_t *body,
     const Position *feet);
 
@@ -577,7 +577,7 @@ bool box_controller_mover_fits(
  * @return true when there is one
  */
 bool box_controller_mover_ground_below(
-    const ecs_world_t *world,
+    ecs_world_t *world,
     const box_controller_body_t *body,
     const Position *feet);
 

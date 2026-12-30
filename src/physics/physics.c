@@ -4,7 +4,7 @@
  */
 
 #define BOX_PHYSICS_IMPL
-#include "physics.h"
+#include "space.h"
 #include "../geometry/mesh_cache.h"
 #include <math.h>
 #include <string.h>
@@ -32,6 +32,10 @@ void box_physics_body_clear(
 {
     if (b3Body_IsValid(body->id)) {
         b3DestroyBody(body->id);
+    }
+
+    if (b3Body_IsValid(body->twin)) {
+        b3DestroyBody(body->twin);
     }
 
     for (int32_t i = 0; i < ecs_vec_count(&body->meshes); i ++) {
@@ -125,7 +129,26 @@ static void box_physics_body_move(
     }
 }
 
-/** Destroy the Box3D world.
+/** Construct states.
+ *
+ * @param ptr The states
+ * @param count Number of states
+ * @param ti The type info
+ */
+static void box_physics_state_ctor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    (void)ti;
+    PhysicsState *states = ptr;
+    for (int32_t i = 0; i < count; i ++) {
+        states[i] = (PhysicsState){0};
+        box_physics_spaces_init(&states[i]);
+    }
+}
+
+/** Destroy the Box3D worlds.
  *
  * @param ptr The states
  * @param count Number of states
@@ -139,9 +162,7 @@ static void box_physics_state_dtor(
     (void)ti;
     PhysicsState *states = ptr;
     for (int32_t i = 0; i < count; i ++) {
-        if (b3World_IsValid(states[i].world)) {
-            b3DestroyWorld(states[i].world);
-        }
+        box_physics_spaces_fini(&states[i]);
     }
 }
 
@@ -255,34 +276,26 @@ float box_physics_gravity(
     return -ecs_singleton_get(world, PhysicsWorld)->gravity[1];
 }
 
-/** Build the body of an entity again from its RigidBody, pose and shapes.
+/** Create the body of an entity in a space, with its shapes.
  *
  * @param world The world
  * @param e The entity
  * @param rb The RigidBody
- * @param body The body
+ * @param body The body, which keeps the triangles
+ * @param space The space
+ * @return The Box3D body, null without a pose or shapes
  */
-static void box_physics_body_build(
+static b3BodyId box_physics_body_create(
     ecs_world_t *world,
     ecs_entity_t e,
     const RigidBody *rb,
-    PhysicsBody *body)
+    PhysicsBody *body,
+    int32_t space)
 {
-    PhysicsState *state = ecs_singleton_get_mut(world, PhysicsState);
     b3BodyDef def = b3DefaultBodyDef();
+    b3BodyId result = b3_nullBodyId;
     b3WorldTransform pose;
-    box_physics_body_clear(body);
-    if (!b3World_IsValid(state->world)) {
-        b3WorldDef world_def = b3DefaultWorldDef();
-        world_def.workerCount = 1;
-        glm_vec3_copy(ecs_singleton_get(world, PhysicsWorld)->gravity, state->gravity);
-        world_def.gravity = (b3Vec3){ state->gravity[0], state->gravity[1], state->gravity[2] };
-        state->world = b3CreateWorld(&world_def);
-    }
-
-    if (rb->kind == RigidBodyNone) {
-        body->stale = false;
-    } else if (box_physics_pose(world, e, &pose)) {
+    if (box_physics_pose_in(world, e, space, &pose)) {
         def.type = rb->kind == RigidBodyStatic ? b3_staticBody :
             rb->kind == RigidBodyKinematic ? b3_kinematicBody : b3_dynamicBody;
         bool ground = box_physics_terrain_is(world, e, rb);
@@ -293,16 +306,44 @@ static void box_physics_body_build(
             def.safetyFactor = BOX_PHYSICS_WHEEL_SAFETY;
         }
 
-        body->id = b3CreateBody(state->world, &def);
-        body->stale = false;
+        result = b3CreateBody(box_physics_space_world(world, space), &def);
+        box_physics_shapes_add(world, e, rb, space, result, body);
+        if (!b3Body_GetShapeCount(result)) {
+            b3DestroyBody(result);
+            result = b3_nullBodyId;
+        }
     }
 
-    if (b3Body_IsValid(body->id)) {
-        box_physics_shapes_add(world, e, rb, body);
-        if (!b3Body_GetShapeCount(body->id)) {
-            box_physics_body_clear(body);
-            body->stale = false;
+    return result;
+}
+
+/** Build the body of an entity again from its RigidBody, pose and shapes.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param rb The RigidBody
+ * @param body The body
+ * @param spaces The spaces of the entity. A dynamic body is only in the first.
+ */
+static void box_physics_body_build(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    const RigidBody *rb,
+    PhysicsBody *body,
+    const int32_t spaces[2])
+{
+    b3WorldTransform pose;
+    box_physics_body_clear(body);
+    ecs_os_memcpy_n(body->spaces, spaces, int32_t, 2);
+    ecs_singleton_get_mut(world, PhysicsState)->used = true;
+    if (rb->kind != RigidBodyNone) {
+        body->stale = !box_physics_pose(world, e, &pose);
+        body->id = box_physics_body_create(world, e, rb, body, spaces[0]);
+        if (spaces[1] >= 0 && rb->kind != RigidBodyDynamic) {
+            body->twin = box_physics_body_create(world, e, rb, body, spaces[1]);
         }
+    } else {
+        body->stale = false;
     }
 }
 
@@ -353,6 +394,7 @@ static void box_physics_dynamic_push(
  * @param rb The RigidBody
  * @param body The body, its version is written
  * @param t World transform of a static body, NULL for others
+ * @param spaces The spaces of the entity
  * @return Whether to build it
  */
 static bool box_physics_body_due(
@@ -360,9 +402,11 @@ static bool box_physics_body_due(
     ecs_entity_t e,
     const RigidBody *rb,
     PhysicsBody *body,
-    const WorldTransform *t)
+    const WorldTransform *t,
+    const int32_t spaces[2])
 {
-    bool due = body->stale || (t && !box_transform_equal(t, &body->world));
+    bool due = body->stale || (t && !box_transform_equal(t, &body->world)) ||
+        memcmp(spaces, body->spaces, sizeof(body->spaces));
     if (box_physics_terrain_is(world, e, rb)) {
         uint64_t version = box_physics_terrain_version(world, e);
         due = version && (due || version != body->version);
@@ -393,13 +437,15 @@ static void BoxPhysicsPush(
         WorldTransform buf;
         b3WorldTransform pose;
         bool replaced = false;
+        int32_t spaces[2];
+        box_physics_spaces_of(it->world, e, spaces);
         const WorldTransform *t = rb[i].kind == RigidBodyStatic ?
             box_transform_world(it->world, e, &buf) : NULL;
-        if (box_physics_body_due(it->world, e, &rb[i], &body[i], t)) {
+        if (box_physics_body_due(it->world, e, &rb[i], &body[i], t, spaces)) {
             uint64_t version = body[i].version;
             replaced = memcmp(&p[i], &body[i].position, sizeof(Position)) ||
                 memcmp(&r[i], &body[i].rotation, sizeof(Rotation));
-            box_physics_body_build(it->world, e, &rb[i], &body[i]);
+            box_physics_body_build(it->world, e, &rb[i], &body[i], spaces);
             body[i].position = p[i];
             body[i].rotation = r[i];
             body[i].world = t ? *t : (WorldTransform){0};
@@ -417,6 +463,12 @@ static void BoxPhysicsPush(
                 body[i].moved |= replaced;
             } else if (type == b3_kinematicBody && box_physics_pose(it->world, e, &pose)) {
                 b3Body_SetTargetTransform(body[i].id, pose, dt, true);
+            }
+
+            if (type == b3_kinematicBody && b3Body_IsValid(body[i].twin) &&
+                box_physics_pose_in(it->world, e, spaces[1], &pose))
+            {
+                b3Body_SetTargetTransform(body[i].twin, pose, dt, true);
             }
         }
     }
@@ -472,7 +524,6 @@ static void BoxPhysicsKeep(
 }
 
 /** Step the simulation by the time of the frame, once every Terrain with a body has its ground.
- *
  * Toggling sleep wakes every body, so that resting ones notice other gravity.
  *
  * shortcut: the length of a step follows the frame rate, so runs only repeat with a fixed frame
@@ -488,13 +539,20 @@ static void BoxPhysicsStep(
     float dt = box_physics_delta(it->world);
     state->waiting = state->missing;
     state->missing = false;
-    if (dt > 0 && !state->waiting && b3World_IsValid(state->world)) {
+    if (dt > 0 && !state->waiting && state->used) {
         const float *g = settings->gravity;
+        const box_physics_space_t *spaces = ecs_vec_first_t(&state->spaces, box_physics_space_t);
+        int32_t count = ecs_vec_count(&state->spaces);
         int32_t steps = (int32_t)fmaxf(ceilf(dt * BOX_PHYSICS_RATE - 0.01f), 1);
         if (memcmp(g, state->gravity, sizeof(vec3))) {
-            b3World_SetGravity(state->world, (b3Vec3){ g[0], g[1], g[2] });
-            b3World_EnableSleeping(state->world, false);
-            b3World_EnableSleeping(state->world, true);
+            for (int32_t i = 0; i < count; i ++) {
+                if (b3World_IsValid(spaces[i].world)) {
+                    b3World_SetGravity(spaces[i].world, (b3Vec3){ g[0], g[1], g[2] });
+                    b3World_EnableSleeping(spaces[i].world, false);
+                    b3World_EnableSleeping(spaces[i].world, true);
+                }
+            }
+
             ecs_os_memcpy(state->gravity, g, sizeof(vec3));
         }
 
@@ -504,7 +562,11 @@ static void BoxPhysicsStep(
             box_physics_bodies_float(it->world, state->floats, step);
             box_physics_wings_push(it->world, state->wings, step);
             box_physics_rotors_push(it->world, state->rotors, step);
-            b3World_Step(state->world, step, BOX_PHYSICS_SUBSTEPS);
+            for (int32_t k = 0; k < count; k ++) {
+                if (b3World_IsValid(spaces[k].world)) {
+                    b3World_Step(spaces[k].world, step, BOX_PHYSICS_SUBSTEPS);
+                }
+            }
         }
     }
 }
@@ -629,7 +691,7 @@ static void BoxPhysicsChanged(
     bool gone = (id == ecs_id(RigidBody) && it->event == EcsOnRemove) ||
         (id == EcsDisabled && it->event == EcsOnAdd);
     const PhysicsState *state = ecs_singleton_get(it->world, PhysicsState);
-    bool used = state && b3World_IsValid(state->world);
+    bool used = state && state->used;
     for (int32_t i = 0; used && i < it->count; i ++) {
         ecs_entity_t e = it->entities[i];
         PhysicsBody *body = ecs_get_mut(it->world, e, PhysicsBody);
@@ -707,6 +769,7 @@ void BoxPhysicsImport(
     ECS_IMPORT(world, BoxTypes);
     ECS_IMPORT(world, BoxTransform);
     ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxView);
     ECS_IMPORT(world, BoxAnimation);
 
     ecs_set_name_prefix(world, "RigidBody");
@@ -737,7 +800,7 @@ void BoxPhysicsImport(
 
     ECS_COMPONENT_DEFINE(world, PhysicsState);
     ecs_set_hooks(world, PhysicsState, {
-        .ctor = flecs_default_ctor,
+        .ctor = box_physics_state_ctor,
         .dtor = box_physics_state_dtor,
         .flags = ECS_TYPE_HOOK_COPY_ILLEGAL | ECS_TYPE_HOOK_MOVE_ILLEGAL
     });
@@ -768,6 +831,12 @@ void BoxPhysicsImport(
     ecs_add_pair(world, ecs_id(RotorPilot), EcsWith, ecs_id(DriveControls));
     b3SetLogFcn(box_physics_log);
     box_physics_air_init(world);
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "PhysicsSpaces" }),
+        .phase = EcsPreStore,
+        .callback = BoxPhysicsSpaces
+    });
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "PhysicsPush" }),

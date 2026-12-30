@@ -7,7 +7,7 @@
  */
 
 #include "controllers.h"
-#include "../physics/physics.h"
+#include "mover_space.h"
 #include <float.h>
 #include <math.h>
 
@@ -42,6 +42,7 @@
 /** State of one move */
 typedef struct box_mover_t {
     b3WorldId world;    /**< The Box3D world */
+    box_mover_space_t space; /**< The same with its frame, which the move is in */
     b3BodyId own;       /**< Body of the controlled entity itself, which is ignored */
     b3BodyId held;      /**< Body it carries with a Grabber, which is ignored */
     b3Capsule capsule;  /**< The capsule relative to the feet */
@@ -64,13 +65,17 @@ typedef struct box_mover_ground_t {
  *
  * @param world The world
  * @param body The body
+ * @param feet The bottom of the body
  * @param m The move, written
+ * @return The feet in the frame of the space of the body
  */
-static void box_mover_init(
-    const ecs_world_t *world,
+static b3Pos box_mover_init(
+    ecs_world_t *world,
     const box_controller_body_t *body,
+    const Position *feet,
     box_mover_t *m)
 {
+    Position center = { feet->x, feet->y + (double)body->radius, feet->z };
     const PhysicsBody *own = ecs_get(world, body->entity, PhysicsBody);
     const Grabber *grabber = ecs_get(world, body->entity, Grabber);
     const PhysicsBody *held = grabber && grabber->held && ecs_is_alive(world, grabber->held) ?
@@ -78,12 +83,15 @@ static void box_mover_init(
     float low = body->step + body->radius;
     float high = fmaxf(body->height - body->radius, low);
     *m = (box_mover_t){
-        .world = ecs_singleton_get(world, PhysicsState)->world,
         .own = own ? own->id : b3_nullBodyId,
         .held = held ? held->id : b3_nullBodyId,
         .capsule = { { 0, low, 0 }, { 0, high, 0 }, body->radius },
         .upright = body->upright
     };
+    box_mover_space_find(world, body->entity, &center, &m->space);
+    m->world = m->space.world;
+
+    return box_mover_space_enter(&m->space, feet);
 }
 
 /** Accept the shapes that are not of the controlled entity itself or carried by it.
@@ -251,8 +259,9 @@ static void box_mover_wall(
         b3Vec3 n = m->touched[i].plane.normal;
         bool steep = n.y >= 0 && n.y < BOX_CONTROLLER_WALKABLE;
         if (steep && (!hit->steep || n.y > hit->wall[1])) {
+            b3Vec3 wall = b3RotateVector(m->space.frame.q, n);
             hit->steep = true;
-            glm_vec3_copy((vec3){ n.x, n.y, n.z }, hit->wall);
+            glm_vec3_copy((vec3){ wall.x, wall.y, wall.z }, hit->wall);
         }
     }
 }
@@ -264,7 +273,7 @@ bool box_controller_mover_used(
     const PhysicsState *state = body->physics && body->radius > 0 ?
         ecs_singleton_get(world, PhysicsState) : NULL;
 
-    return state && b3World_IsValid(state->world);
+    return state && state->used;
 }
 
 bool box_controller_mover_move(
@@ -279,15 +288,16 @@ bool box_controller_mover_move(
         glm_vec3_zero(velocity);
     }
 
-    b3Pos start = { feet->x, feet->y, feet->z };
-    b3Vec3 v = { velocity[0], velocity[1], velocity[2] };
+    box_mover_t m;
+    b3Pos start = box_mover_init(world, body, feet, &m);
+    b3Vec3 v = b3InvRotateVector(m.space.frame.q,
+        (b3Vec3){ velocity[0], velocity[1], velocity[2] });
     b3Vec3 motion = b3MulSV(dt, v), moved = b3Vec3_zero;
     b3QueryFilter filter = b3DefaultQueryFilter();
+    float rise = v.y;
     bool finite = isfinite(motion.x + motion.y + motion.z);
     bool done = !finite;
     b3Pos at = start;
-    box_mover_t m;
-    box_mover_init(world, body, &m);
     ecs_os_zeromem(hit);
     for (int32_t i = 0; i < BOX_MOVER_ITERATIONS && !done; i ++) {
         at = b3OffsetPos(start, moved);
@@ -306,7 +316,7 @@ bool box_controller_mover_move(
         box_mover_push(&m, at, v, dt);
         box_mover_wall(&m, hit);
         v = b3ClipVector(v, m.planes, m.count);
-        v.y = fminf(v.y, fmaxf(velocity[1], 0));
+        v.y = fminf(v.y, fmaxf(rise, 0));
         at = b3OffsetPos(start, moved);
         hit->grounded = falls &&
             box_mover_ground(&m, at, body->probe + BOX_MOVER_SKIN, &height);
@@ -320,13 +330,13 @@ bool box_controller_mover_move(
         }
 
         v.y = hit->grounded ? 0 : v.y;
+        v = b3RotateVector(m.space.frame.q, v);
         glm_vec3_copy((vec3){ v.x, v.y, v.z }, velocity);
     }
 
     bool result = b3Length(moved) >= BOX_MOVER_EPS;
     if (result) {
-        at = b3OffsetPos(start, moved);
-        *feet = (Position){ at.x, at.y, at.z };
+        *feet = box_mover_space_leave(&m.space, b3OffsetPos(start, moved));
     }
 
     return result;
@@ -349,27 +359,26 @@ static bool box_mover_overlap(
 }
 
 bool box_controller_mover_fits(
-    const ecs_world_t *world,
+    ecs_world_t *world,
     const box_controller_body_t *body,
     const Position *feet)
 {
     box_mover_t m;
-    box_mover_init(world, body, &m);
+    b3Pos at = box_mover_init(world, body, feet, &m);
     b3ShapeProxy proxy = { &m.capsule.center1, 2, fmaxf(body->radius - BOX_MOVER_FIT, 0) };
-    b3World_OverlapShape(m.world, (b3Pos){ feet->x, feet->y, feet->z }, &proxy,
-        b3DefaultQueryFilter(), box_mover_overlap, &m);
+    b3World_OverlapShape(m.world, at, &proxy, b3DefaultQueryFilter(), box_mover_overlap, &m);
 
     return m.count == 0;
 }
 
 bool box_controller_mover_ground_below(
-    const ecs_world_t *world,
+    ecs_world_t *world,
     const box_controller_body_t *body,
     const Position *feet)
 {
     box_mover_t m;
-    box_mover_init(world, body, &m);
-    b3Pos from = { feet->x, feet->y + (double)m.capsule.center1.y, feet->z };
+    b3Pos at = box_mover_init(world, body, feet, &m);
+    b3Pos from = b3OffsetPos(at, m.capsule.center1);
 
     return ecs_singleton_get(world, PhysicsState)->waiting ||
         b3World_CastRayClosest(m.world, from, (b3Vec3){ 0, -BOX_MOVER_DEPTH, 0 },

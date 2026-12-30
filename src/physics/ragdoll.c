@@ -7,7 +7,7 @@
  * the pose is blended into that of the clip.
  */
 
-#include "physics.h"
+#include "space.h"
 #include "../animation/skin.h"
 #include <float.h>
 #include <math.h>
@@ -434,7 +434,7 @@ static void box_ragdoll_rise(
     const b3WorldTransform *pose)
 {
     box_ragdoll_ray_t ray = { .world = world, .state = state };
-    b3World_CastRay(ecs_singleton_get(world, PhysicsState)->world, pose->p,
+    b3World_CastRay(box_physics_world_of(world, e), pose->p,
         (b3Vec3){ 0, -BOX_RAGDOLL_GROUND, 0 }, b3DefaultQueryFilter(), box_ragdoll_hit, &ray);
     if (ray.hit) {
         b3Quat turn = b3MulQuat(state->bones[state->first].q,
@@ -511,14 +511,14 @@ static bool box_ragdoll_struck(
     const RagdollState *state,
     float dt)
 {
-    const PhysicsState *physics = ecs_singleton_get(world, PhysicsState);
+    b3WorldId physics = box_physics_world_of(world, e);
     float speed = ecs_get(world, e, Ragdoll)->hit;
     b3Transform clip[BOX_RAGDOLL_BONES];
     const b3Transform *bones = clip;
     b3Vec3 corners[BOX_RAGDOLL_BONES * 8];
     b3WorldTransform pose;
     int32_t count = 0;
-    bool result = speed > 0 && dt > 0 && physics && b3World_IsValid(physics->world) &&
+    bool result = speed > 0 && dt > 0 && b3World_IsValid(physics) &&
         box_physics_pose(world, e, &pose);
     if (result && ecs_has(world, e, SkinPose)) {
         bones = state->bones;
@@ -538,7 +538,7 @@ static bool box_ragdoll_struck(
     }
 
     return result && count > 0 &&
-        box_physics_hit(physics->world, pose.p, corners, count / 8, speed, dt);
+        box_physics_hit(physics, pose.p, corners, count / 8, speed, dt);
 }
 
 /** Get whether a limp instance that was hit stays down, until it lay still for its rest.

@@ -6,30 +6,39 @@
  * that of its entity with the X axis flipped, so that it stays a rotation.
  */
 
-#include "physics.h"
+#include "space.h"
 #include "../transform/transform.h"
 #include <float.h>
 #include <math.h>
 
-/** Move the world transform of the parent of an entity by what the step moved the dynamic body
- * it is part of.
- *
- * @param world The world
- * @param e The entity
- * @param transform The world transform of the parent before the step, written in place
- */
-static void box_physics_carry(
+b3WorldTransform box_physics_pose_world(
+    const ecs_world_t *world,
+    int32_t space,
+    bool stepped,
+    b3WorldTransform pose)
+{
+    b3WorldTransform frame;
+    bool moving = box_physics_space_frame(world, space, stepped, &frame);
+
+    return moving ? b3MulWorldTransforms(frame,
+        b3InvMulWorldTransforms(b3WorldTransform_identity, pose)) : pose;
+}
+
+void box_physics_carry(
     const ecs_world_t *world,
     ecs_entity_t e,
     WorldTransform *transform)
 {
-    ecs_entity_t above = box_physics_body_above(world, e);
-    const PhysicsBody *body = above ? ecs_get(world, above, PhysicsBody) : NULL;
+    ecs_entity_t root = ecs_has(world, e, RigidBody) ? e : box_physics_body_above(world, e);
+    const PhysicsBody *body = root ? ecs_get(world, root, PhysicsBody) : NULL;
     if (body && b3Body_IsValid(body->id) && b3Body_GetType(body->id) == b3_dynamicBody) {
-        b3WorldTransform now = b3Body_GetTransform(body->id);
-        b3Quat turn = b3MulQuat(now.q, b3Conjugate(body->before.q));
+        int32_t space = body->spaces[0];
+        b3WorldTransform now = box_physics_pose_world(world, space, true,
+            b3Body_GetTransform(body->id));
+        b3WorldTransform before = box_physics_pose_world(world, space, false, body->before);
+        b3Quat turn = b3MulQuat(now.q, b3Conjugate(before.q));
         b3Vec3 offset = b3RotateVector(turn, b3SubPos((b3Pos){ transform->position[0],
-            transform->position[1], transform->position[2] }, body->before.p));
+            transform->position[1], transform->position[2] }, before.p));
         b3Pos p = b3OffsetPos(now.p, offset);
         mat3 m;
         glm_quat_mat3((versor){ turn.v.x, turn.v.y, turn.v.z, turn.s }, m);
@@ -67,8 +76,8 @@ static float box_physics_parent(
         *transform = (WorldTransform){ .basis = GLM_MAT3_IDENTITY_INIT };
     }
 
-    if (stepped) {
-        box_physics_carry(world, e, transform);
+    if (stepped && parent) {
+        box_physics_carry(world, parent, transform);
     }
 
     det = glm_mat3_det(transform->basis);
@@ -83,12 +92,14 @@ static float box_physics_parent(
     return sign;
 }
 
-bool box_physics_pose(
+bool box_physics_pose_in(
     const ecs_world_t *world,
     ecs_entity_t e,
+    int32_t space,
     b3WorldTransform *out)
 {
     WorldTransform buf, parent, local;
+    b3WorldTransform frame;
     mat3 axes, turned;
     versor q;
     const WorldTransform *t = box_transform_world(world, e, &buf);
@@ -102,9 +113,24 @@ bool box_physics_pose(
         glm_quat_normalize(q);
         out->p = (b3Pos){ t->position[0], t->position[1], t->position[2] };
         out->q = (b3Quat){ { q[0], q[1], q[2] }, q[3] };
+        if (box_physics_space_frame(world, space, false, &frame)) {
+            *out = b3MulWorldTransforms(b3WorldTransform_identity,
+                b3InvMulWorldTransforms(frame, *out));
+        }
     }
 
     return result;
+}
+
+bool box_physics_pose(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    b3WorldTransform *out)
+{
+    int32_t spaces[2];
+    box_physics_spaces_of(world, e, spaces);
+
+    return box_physics_pose_in(world, e, spaces[0], out);
 }
 
 bool box_physics_local(
@@ -114,12 +140,15 @@ bool box_physics_local(
     Position *p,
     Rotation *r)
 {
+    int32_t spaces[2];
+    box_physics_spaces_of(world, e, spaces);
+    b3WorldTransform at = box_physics_pose_world(world, spaces[0], true, *pose);
     WorldTransform parent, placed = {
-        .position = { pose->p.x, pose->p.y, pose->p.z },
+        .position = { at.p.x, at.p.y, at.p.z },
         .basis = GLM_MAT3_IDENTITY_INIT
     };
     mat3 axes, turned;
-    versor q = { pose->q.v.x, pose->q.v.y, pose->q.v.z, pose->q.s };
+    versor q = { at.q.v.x, at.q.v.y, at.q.v.z, at.q.s };
     float sign = box_physics_parent(world, e, true, &parent, axes);
     if (sign != 0) {
         box_transform_inverse(&parent, &parent);

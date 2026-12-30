@@ -136,6 +136,12 @@
                 ]
             },
             {
+                "id": "Sectors",
+                "testcases": [
+                    "overlapping_rooms_apart",
+                    "body_changes_room"
+                ]
+            }, {
                 "id": "Ragdoll",
                 "testcases": [
                     "falls_and_gets_up",

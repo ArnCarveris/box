@@ -134,8 +134,7 @@ void box_physics_wheel_update(
     DriveControls controls = set ? *set : (DriveControls){0};
     if (above) {
         if (!b3Joint_IsValid(body->joint)) {
-            box_physics_wheel_join(ecs_singleton_get(world, PhysicsState)->world, wheel, body,
-                above);
+            box_physics_wheel_join(b3Body_GetWorld(above->id), wheel, body, above);
         }
 
         const Gearbox *gearbox = ecs_get(world, root, Gearbox);
