@@ -7,8 +7,8 @@
 
 // Rooms, openings and occluders are Sector, Portal and Occluder (include/box/portal.h),
 // the doors PortalDoor templates (portal/door.flecs); what is behind closed or unseen portals is
-// not drawn. Walk with WASD (Shift runs, Space jumps, W/S climb ladders, swim in the sea, F
-// flies).
+// not drawn. Walk with WASD (Shift runs, Space jumps, W/S climb ladders, swim in the sea). E or F
+// takes the helm of a ship beside it and lets go; F flies anywhere else.
 //
 // The doors open for the camera. The access control screen on the control room console
 // (portal_bunker/bunker/control) locks and unlocks them: aim the cursor at it within 3 m and click.
@@ -191,6 +191,9 @@ camera {
   }
   box.view.PortalActor
 }
+
+// F at a helm takes it, as E does
+helm_key { box.input.Binding: {action: box.controllers.first_person.Use, key: F} }
 
 view {
   // The exposure scales the image before the bloom, so the threshold is in exposed values: the

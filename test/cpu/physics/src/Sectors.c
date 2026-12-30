@@ -235,6 +235,28 @@ void Sectors_walker_rides_in_a_room(void) {
     ecs_fini(world);
 }
 
+void Sectors_flyer_rides_in_a_room(void) {
+    ecs_world_t *world = sectors_world(sectors_ship);
+    ecs_entity_t walker = ecs_lookup(world, "walker");
+    dvec3 before, after;
+    sectors_frames(world, 30);
+    ecs_get_mut(world, walker, FirstPersonController)->flying = true;
+    sectors_frames(world, 1);
+    sectors_aboard(world, before);
+    sectors_sail(world);
+    sectors_aboard(world, after);
+    test_assert(glm_vec3_distance((vec3){ (float)before[0], (float)before[1], (float)before[2] },
+        (vec3){ (float)after[0], (float)after[1], (float)after[2] }) < 0.05f);
+
+    /* Outdoors the ship sails on without it */
+    ecs_remove_pair(world, walker, InSector, EcsWildcard);
+    ecs_set(world, walker, Position, { 60, 30, 0 });
+    sectors_sail(world);
+    test_assert(fabs(ecs_get(world, walker, Position)->x - 60) < 0.05);
+
+    ecs_fini(world);
+}
+
 void Sectors_walker_rides_on_a_deck(void) {
     ecs_world_t *world = sectors_world(sectors_ship);
     ecs_entity_t walker = ecs_lookup(world, "walker");

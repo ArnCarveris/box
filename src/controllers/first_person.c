@@ -210,14 +210,16 @@ static void box_first_person_accelerate(
  *
  * @param fp The controller, its velocity and state are written
  * @param in The input of the frame
+ * @param left The controller got out of a seat this frame, with a key that may also be that of Fly
  * @param dt Seconds the frame took
  */
 static void box_first_person_state(
     FirstPersonController *fp,
     const box_controller_input_t *in,
+    bool left,
     float dt)
 {
-    if (in->pressed[BoxControllerFly]) {
+    if (in->pressed[BoxControllerFly] && !left) {
         fp->flying = !fp->flying;
         fp->velocity[1] = 0;
     }
@@ -472,8 +474,8 @@ static float box_first_person_ease(
 
 /** Move the feet of a controller over the frame and put its eye above them.
  *
- * The ground plane only holds the feet when no shape is below them. The body rides the mover
- * of the shape it stands on, even on an edge over a hole, as at an open hatch of a ship.
+ * The ground plane only holds the feet when no shape is below them. The body rides the mover of
+ * the shape it stands on, also on the edge of a hatch, or of the room it flies in, none outdoors.
  * Standing on the ground, a ladder or in water gives the climbs back.
  *
  * At the top of a Climbable shape the body steps onto the floor ahead, or settles onto one just
@@ -526,7 +528,8 @@ static bool box_first_person_step(
     if (fp->grounded) {
         box_controller_board(world, hit.ground, &fp->carrier, fp->carrier_pose);
     } else if (fp->swimming || fp->flying) {
-        box_controller_board(world, 0, &fp->carrier, fp->carrier_pose);
+        ecs_entity_t room = fp->flying && InSector ? ecs_get_target(world, e, InSector, 0) : 0;
+        box_controller_board(world, room, &fp->carrier, fp->carrier_pose);
     }
 
     bool held = fp->grounded || fp->flying || fp->climbing || fp->swimming;
@@ -644,7 +647,7 @@ void BoxFirstPersonControllerUpdate(
         vec3 up;
         float below = 0;
         bool top = box_first_person_climb(it->world, e, &fp[i], &in, &p[i], r[i].y, up, &below);
-        box_first_person_state(&fp[i], &in, dt);
+        box_first_person_state(&fp[i], &in, seated, dt);
         box_first_person_crouch(it->world, e, &fp[i], &in, &p[i]);
         box_first_person_accelerate(&fp[i], &in, r[i].y, top, up, below, dt);
         if (box_first_person_step(it->world, e, &fp[i], &rest[i], &p[i], top, dt)) {

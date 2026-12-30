@@ -255,6 +255,25 @@ void Vessel_driver_steers_and_lets_go(void) {
     ecs_fini(world);
 }
 
+void Vessel_helm_on_the_fly_key(void) {
+    ecs_world_t *world = vessel_world("vessel");
+    ecs_entity_t ship = ecs_lookup(world, "ship");
+    ecs_entity_t fp = vessel_walker(world, 0.5, 3.8, -6);
+    ecs_entity_t use = ecs_lookup(world, "box.controllers.first_person.Use");
+    ecs_insert(world, ecs_value(Binding, { .action = use, .key = KeyF }));
+    vessel_run(world, 1);
+    for (int32_t i = 0; i < 2; i ++) {
+        box_input_key_press(world, KeyF, 1);
+        vessel_run(world, 1);
+        const FirstPersonController *c = ecs_get(world, fp, FirstPersonController);
+        test_uint(c->seat, i == 0 ? ship : 0);
+        test_bool(c->flying, false);
+        test_uint(i == 0 ? ship : c->carrier, ship);
+    }
+
+    ecs_fini(world);
+}
+
 void Vessel_walker_rides(void) {
     ecs_world_t *world = vessel_world("vessel");
     ecs_entity_t fp = vessel_walker(world, 1, 3.8, 4);

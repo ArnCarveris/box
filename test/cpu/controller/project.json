@@ -252,6 +252,7 @@
                     "cruises_at_few_frames",
                     "quay_ahead_stops",
                     "driver_steers_and_lets_go",
+                    "helm_on_the_fly_key",
                     "walker_rides",
                     "hold_stays_dry",
                     "hull_alone_stays_dry",
