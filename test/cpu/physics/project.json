@@ -147,7 +147,8 @@
                     "walker_rides_on_a_deck",
                     "sensor_notices_its_sides",
                     "sensor_is_not_solid",
-                    "hollow_body_carries"
+                    "hollow_body_carries",
+                    "kinematic_keeps_hole"
                 ]
             }, {
                 "id": "Ragdoll",

@@ -36,11 +36,11 @@ ECS_ENUM(RigidBodyKind, {
 
 /** Body of the physics simulation, with the shapes of the entity and its descendants.
  *
- * A Box, Sphere, IcoSphere and Capsule collide as they are. Of other shapes a static body has the
- * triangles, so it can be hollow, and other bodies the convex hull, or the triangles of a flat
- * shape. The holes of a Cutout are not seen. A body without shapes does nothing.
+ * A Box, Sphere, IcoSphere and Capsule collide as they are. Of other shapes a dynamic body has the
+ * convex hull, or the triangles of a flat shape, and other bodies the triangles, so they can be
+ * hollow. The holes of a Cutout are not seen. A body without shapes does nothing.
  *
- * A shape with a TriangleCollider has its triangles on a body that moves too, such as the deck and
+ * A shape with a TriangleCollider has its triangles on a dynamic body too, such as the deck and
  * the sides of a ship. Triangles there have no mass and don't touch those of other bodies.
  *
  * A kinematic body passes through the bodies above it, as a door through its frame.

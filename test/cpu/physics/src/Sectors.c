@@ -361,3 +361,25 @@ void Sectors_hollow_body_carries(void) {
 
     ecs_fini(world);
 }
+
+/** A round of a door that a script moves: a square with a square hole in it */
+static const char *sectors_ring =
+    "outer { Path2D: {start: {-4, -4}, closed: true, segments: [{kind: Line, end: {4, -4}},\n"
+    "  {kind: Line, end: {4, 4}}, {kind: Line, end: {-4, 4}}]} }\n"
+    "bore { Path2D: {start: {-1, -1}, closed: true, segments: [{kind: Line, end: {1, -1}},\n"
+    "  {kind: Line, end: {1, 1}}, {kind: Line, end: {-1, 1}}]} }\n"
+    "side { Profile2D: {outer: outer, holes: [bore]} }\n"
+    "ground { Position: {0, -0.5, 0}; Box: {200, 1, 200}; RigidBody: {kind: Static} }\n"
+    "ring { Position: {0, 2, 0}; RigidBody: {kind: Kinematic}\n"
+    "  ProfileExtrusion: {profile: side, depth: 0.2, cap_start: true, cap_end: true} }\n"
+    "through { Position: {0, 4, 0}; Sphere: {radius: 0.5}; RigidBody }\n"
+    "caught { Position: {2.5, 4, 0}; Box: {0.5, 0.5, 0.5}; RigidBody }\n";
+
+void Sectors_kinematic_keeps_hole(void) {
+    ecs_world_t *world = sectors_world(sectors_ring);
+    sectors_frames(world, 180);
+    test_assert(fabs(sectors_height(world, "through") - 0.5) < 0.05);
+    test_assert(fabs(sectors_height(world, "caught") - 2.35) < 0.15);
+
+    ecs_fini(world);
+}

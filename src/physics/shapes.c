@@ -28,7 +28,7 @@ typedef struct box_physics_shapes_t {
     PhysicsBody *body;        /**< Its body, which keeps the triangles */
     b3WorldTransform pose;    /**< Pose of the body in world space */
     b3ShapeDef def;           /**< Surface and density of its shapes */
-    bool dynamic;             /**< Not static: convex, but for a TriangleCollider */
+    bool dynamic;             /**< Has a mass: convex, but for a TriangleCollider */
 } box_physics_shapes_t;
 
 /** A mesh placed in the frame of a body */
@@ -329,7 +329,7 @@ void box_physics_shapes_add(
         .body = body,
         .pose = box_physics_pose_world(world, space, false, b3Body_GetTransform(id)),
         .def = box_physics_surface(rb),
-        .dynamic = rb->kind != RigidBodyStatic
+        .dynamic = rb->kind == RigidBodyDynamic
     };
     s.def.filter.groupIndex = box_physics_group(world, e);
     if (box_physics_terrain_is(world, e, rb)) {
