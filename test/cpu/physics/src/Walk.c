@@ -259,9 +259,9 @@ void Walk_does_not_leave_seat_into_wall(void) {
     for (int32_t i = 0; i < 2; i ++) {
         box_input_key(world, KeyE, true);
         walk_frames(world, 1);
-        test_uint(ecs_get(world, e, FirstPersonController)->seat, i ? 0 : cart);
         box_input_key(world, KeyE, false);
-        walk_frames(world, 30);
+        walk_frames(world, 60);
+        test_uint(ecs_get(world, e, FirstPersonController)->seat, i ? 0 : cart);
     }
 
     test_assert(fabs(ecs_get(world, e, Position)->x + 2) < 0.05);

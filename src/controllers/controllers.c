@@ -12,6 +12,7 @@ ECS_COMPONENT_DECLARE(ControllerActionMap);
 ECS_TAG_DECLARE(Climbable);
 ECS_TAG_DECLARE(TriangleCollider);
 ECS_COMPONENT_DECLARE(ControllerRest);
+ECS_COMPONENT_DECLARE(ControllerSeat);
 ECS_COMPONENT_DECLARE(ControllerScratch);
 
 const box_controller_action_t box_controller_actions[BoxControllerActionCount] = {
@@ -410,6 +411,8 @@ void BoxControllersImport(
 
     ECS_COMPONENT_DEFINE(world, ControllerRest);
     ecs_set_hooks(world, ControllerRest, { .ctor = flecs_default_ctor });
+    ECS_COMPONENT_DEFINE(world, ControllerSeat);
+    ecs_set_hooks(world, ControllerSeat, { .ctor = flecs_default_ctor });
     ECS_COMPONENT_DEFINE(world, ControllerScratch);
     ecs_set_hooks(world, ControllerScratch, {
         .ctor = box_controller_scratch_ctor,
@@ -435,6 +438,7 @@ void BoxControllersImport(
     ecs_add_pair(world, ecs_id(FirstPersonController), EcsWith, ecs_id(Position));
     ecs_add_pair(world, ecs_id(FirstPersonController), EcsWith, ecs_id(Rotation));
     ecs_add_pair(world, ecs_id(FirstPersonController), EcsWith, ecs_id(ControllerRest));
+    ecs_add_pair(world, ecs_id(FirstPersonController), EcsWith, ecs_id(ControllerSeat));
 
     ControllerActionMap *maps = ecs_singleton_ensure(world, ControllerActionMap);
     box_controller_map_t *camera = &maps->maps[BoxControllerCamera];
@@ -546,6 +550,7 @@ void BoxControllersImport(
             { .id = ecs_id(Position), .inout = EcsInOut },
             { .id = ecs_id(Rotation), .inout = EcsInOut },
             { .id = ecs_id(ControllerRest), .inout = EcsInOut },
+            { .id = ecs_id(ControllerSeat), .inout = EcsInOut },
             { .id = UnscaledTime, .oper = EcsOptional, .inout = EcsInOutNone }
         },
         .callback = BoxFirstPersonControllerUpdate

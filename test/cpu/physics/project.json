@@ -53,6 +53,7 @@
                     "prefab_seat_not_taken",
                     "view_follows_seat",
                     "get_out_and_walk",
+                    "seat_without_a_jump",
                     "blocked_side_exit",
                     "driver_deleted",
                     "car_deleted",

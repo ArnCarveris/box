@@ -703,10 +703,11 @@ void BoxFirstPersonControllerUpdate(
     Position *p = ecs_field(it, Position, 1);
     Rotation *r = ecs_field(it, Rotation, 2);
     ControllerRest *rest = ecs_field(it, ControllerRest, 3);
+    ControllerSeat *way = ecs_field(it, ControllerSeat, 4);
     const ControllerActionMap *maps = ecs_singleton_get(it->world, ControllerActionMap);
     const box_controller_map_t *map = &maps->maps[BoxControllerFirstPerson];
     box_controller_input_t in = { 0 };
-    float dt = fminf(ecs_field_is_set(it, 4) ? it->delta_time : box_game_delta(it->world),
+    float dt = fminf(ecs_field_is_set(it, 5) ? it->delta_time : box_game_delta(it->world),
         BOX_CONTROLLER_DT_MAX);
     bool read = false;
     int32_t i;
@@ -718,7 +719,7 @@ void BoxFirstPersonControllerUpdate(
         }
 
         bool seated = fp[i].seat != 0;
-        if (box_seat_update(it->stage, e, &fp[i], &in, &p[i], &r[i], dt)) {
+        if (box_seat_update(it->stage, e, &fp[i], &way[i], &in, &p[i], &r[i], dt)) {
             ecs_modified(it->stage, e, Position);
             ecs_modified(it->stage, e, Rotation);
             box_grab_update(it->stage, e, &fp[i], &in, &p[i], &r[i], dt);

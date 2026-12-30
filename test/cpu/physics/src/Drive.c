@@ -362,6 +362,7 @@ void Drive_view_follows_seat(void) {
 
     drive_frames(world, 30);
     drive_press(world, KeyE);
+    drive_frames(world, 30);
     box_input_key(world, KeyW, true);
     box_input_key(world, KeyA, true);
     for (int32_t i = 0; i < 180; i ++) {
@@ -391,7 +392,9 @@ void Drive_get_out_and_walk(void) {
 
     drive_frames(world, 30);
     drive_press(world, KeyE);
+    drive_frames(world, 30);
     drive_press(world, KeyE);
+    drive_frames(world, 30);
     test_uint(ecs_get(world, walker, FirstPersonController)->seat, 0);
     test_uint(ecs_get(world, car.body, DriveSeat)->driver, 0);
     test_flt(ecs_get(world, car.body, DriveControls)->brake, 1);
@@ -409,6 +412,40 @@ void Drive_get_out_and_walk(void) {
     ecs_fini(world);
 }
 
+void Drive_seat_without_a_jump(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    drive_car_t car = drive_car(world);
+    ecs_entity_t walker = drive_walker(world, 2, 0);
+    Position last;
+    vec3 ahead;
+    float step = 0, turn = 1;
+
+    drive_frames(world, 30);
+    last = *ecs_get(world, walker, Position);
+    glm_vec3_copy(ecs_get_mut(world, walker, WorldTransform)->basis[2], ahead);
+    for (int32_t i = 0; i < 120; i ++) {
+        box_input_key(world, KeyE, i % 60 == 0);
+        drive_frames(world, 1);
+        const Position *p = ecs_get(world, walker, Position);
+        float *now = ecs_get_mut(world, walker, WorldTransform)->basis[2];
+        step = fmaxf(step, glm_vec3_norm((vec3){
+            (float)(p->x - last.x), (float)(p->y - last.y), (float)(p->z - last.z)
+        }));
+        turn = fminf(turn, glm_vec3_dot(ahead, now));
+        glm_vec3_copy(now, ahead);
+        last = *p;
+        test_uint(ecs_get(world, car.body, DriveSeat)->driver, i < 80 ? walker : i > 90 ? 0 :
+            ecs_get(world, car.body, DriveSeat)->driver);
+    }
+
+    test_assert(step < 0.15f);
+    test_assert(turn > cosf(0.25f));
+    test_assert(fabs(last.x - 1.8) < 0.1);
+
+    ecs_fini(world);
+}
+
 void Drive_blocked_side_exit(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
@@ -420,8 +457,9 @@ void Drive_blocked_side_exit(void) {
     ecs_entity_t wall = ecs_new(world);
     ecs_set(world, wall, Position, { 1.9, 1, 0 });
     ecs_set(world, wall, Box, { 1, 2, 6 });
-    drive_frames(world, 2);
+    drive_frames(world, 30);
     drive_press(world, KeyE);
+    drive_frames(world, 30);
     test_uint(ecs_get(world, walker, FirstPersonController)->seat, 0);
     test_assert(fabs(ecs_get(world, walker, Position)->x + 1.8) < 0.1);
 
@@ -609,6 +647,7 @@ void Drive_keys_shift_gears(void) {
     test_int(ecs_get(world, car.body, DriveControls)->gear, -1);
     test_int(told, -1);
     drive_press(world, KeyF);
+    drive_frames(world, 30);
     test_uint(ecs_get(world, walker, FirstPersonController)->seat, 0);
     test_int(ecs_get(world, car.body, DriveControls)->gear, 0);
 

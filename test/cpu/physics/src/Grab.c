@@ -296,8 +296,9 @@ void Grab_shares_key_with_use(void) {
     test_uint(ecs_get(world, e, FirstPersonController)->seat, cart);
     test_uint(ecs_get(world, e, Grabber)->held, 0);
 
+    grab_frames(world, 30);
     ecs_get_mut(world, cart, DriveSeat)->look[1] = -1.5708f;
-    grab_key(world, KeyG, 2);
+    grab_key(world, KeyG, 30);
     test_uint(ecs_get(world, e, FirstPersonController)->seat, 0);
     test_uint(ecs_get(world, e, Grabber)->held, 0);
     ecs_fini(world);

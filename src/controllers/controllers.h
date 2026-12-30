@@ -216,6 +216,20 @@ typedef struct ControllerRest {
 
 extern ECS_COMPONENT_DECLARE(ControllerRest);
 
+/** How a first person controller gets into a seat or out of it. Added with
+ * FirstPersonController.
+ */
+typedef struct ControllerSeat {
+    float left;    /**< Share of the way that is left, 0 when it is through */
+    vec3 at;       /**< Into the seat: where the eye was, from the place in the frame of the seat */
+    vec3 look;     /**< Into the seat: pitch, yaw and roll of the view, from those in the seat */
+    bool leaves;   /**< It gets out */
+    int32_t exit;  /**< Out of the seat: which exit it takes, box_seat_feet */
+    float raise;   /**< Out of the seat: height the feet come out above the exit */
+} ControllerSeat;
+
+extern ECS_COMPONENT_DECLARE(ControllerSeat);
+
 /** Scratch of the controller moves of a world, a private singleton */
 typedef struct ControllerScratch {
     ecs_vec_t found;    /**< box_spatial_shape_t, the shapes a read of the shapes overlaps */
@@ -1001,11 +1015,13 @@ void box_drive_seat_ctor(
     int32_t count,
     const ecs_type_info_t *ti);
 
-/** Take a seat or leave it when Use is pressed, and drive from the seat of a controller.
+/** Take a seat or leave it when Use is pressed, and drive from the seat of a controller. The eye
+ * and the view go there and back smoothly; it is out of the seat when they arrive.
  *
  * @param stage The stage of the system
  * @param e The controlled entity
  * @param fp The controller, its seat is written
+ * @param way How it gets in or out, written
  * @param in The input of the frame
  * @param p The position of its eye, written in a seat and by leaving it
  * @param r Its rotation, written in a seat and by leaving it
@@ -1016,6 +1032,7 @@ bool box_seat_update(
     ecs_world_t *stage,
     ecs_entity_t e,
     FirstPersonController *fp,
+    ControllerSeat *way,
     const box_controller_input_t *in,
     Position *p,
     Rotation *r,
