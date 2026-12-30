@@ -6,10 +6,11 @@ using box.physics
 using box.audio
 using flecs.script.math
 
-// An open workboat, whose well has its floor 1.4 m under the sea and only the sky above. The well
-// is no Sector: its DryVolume keeps the sea off who stands in it, and the Cutout of its floor takes
-// the surface of the sea out of it, which would show there. Its Position is on the waterline at the
-// middle of the boat, its front +Z.
+// An open workboat, whose well has its floor 1.4 m under the sea and only the sky above. Its
+// Position is on the waterline at the middle of the boat, its front +Z.
+//
+// The well is no Sector: its DryVolume keeps the sea off who stands in it. The Cutout of its floor
+// only stops the sea from being drawn there.
 //
 // shortcut: an eye under the waterline, as one that crouches in the well, sees as under water;
 // when that matters, make the well a Sector or let the view ask for a DryVolume.
