@@ -113,9 +113,20 @@ typedef struct BoxCutTable {
     ecs_vec_t masks;            /**< Retained projection masks */
     ecs_vec_t pages;            /**< Change revisions by page */
     uint64_t revision;          /**< Revision of the published table */
+    struct box_cut_scan_t *scan; /**< State of the collection, owned by CollectCuts */
 } BoxCutTable;
 
 extern ECS_COMPONENT_DECLARE(BoxCutTable);
+
+/** Collect the cutouts below an entity again, whose Position or Rotation was written without an
+ * event, as those of a RigidBody are.
+ *
+ * @param w The world
+ * @param e The entity that moved
+ */
+void box_cut_moved(
+    const ecs_world_t *w,
+    ecs_entity_t e);
 
 /** Test whether a point has been cut out of a target.
  *

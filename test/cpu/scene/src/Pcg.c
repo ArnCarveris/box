@@ -2642,3 +2642,36 @@ void Pcg_claim_output_order(void) {
     test_assert(!ecs_has_id(world, ecs_lookup(world, part_b), occupied));
     ecs_fini(world);
 }
+
+void Pcg_cutout_follows_body(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t sea = ecs_new(world);
+    ecs_set(world, sea, Position, {0, 0, 0});
+    ecs_set(world, sea, Box, {40, 0.1f, 40});
+
+    // A hull that drifts along x, with a part that cuts the sea above and below it
+    ecs_entity_t hull = ecs_new(world);
+    ecs_set(world, hull, Position, {0, 20, 0});
+    ecs_set(world, hull, Box, {2, 1, 2});
+    ecs_set(world, hull, RigidBody, {.velocity = {6, 0, 0}});
+    ecs_entity_t part = ecs_new_w_pair(world, EcsChildOf, hull);
+    ecs_set(world, part, Position, {0, 0, 0});
+    ecs_set(world, part, Box, {2, 1, 2});
+    ecs_set(world, part, Cutout, {.target = sea, .mode = CutProjected, .axis = CutY});
+    ecs_progress(world, 1.0f / 60);
+    ecs_progress(world, 1.0f / 60);
+    test_assert(box_cut_contains(world, ecs_get(world, sea, ShapeMesh)->cuts, (vec3){0, 0, 0}));
+
+    for (int32_t i = 0; i < 60; i ++) {
+        ecs_progress(world, 1.0f / 60);
+    }
+
+    float x = (float)ecs_get(world, hull, Position)->x;
+    uint32_t at = ecs_get(world, sea, ShapeMesh)->cuts;
+    test_assert(x > 4);
+    test_assert(box_cut_contains(world, at, (vec3){x, 0, 0}));
+    test_assert(!box_cut_contains(world, at, (vec3){0, 0, 0}));
+
+    ecs_fini(world);
+}

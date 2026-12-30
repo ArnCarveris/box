@@ -646,7 +646,15 @@ static void BoxPhysicsPull(
                     .angular = b3Body_GetAngularVelocity(body[i].id)
                 });
             b3Vec3 v = motion.linear, w = motion.angular;
+            Position from = p[i];
+            Rotation turned = r[i];
             box_physics_local(it->world, e, &pose, &p[i], &r[i]);
+            if (memcmp(&from, &p[i], sizeof(Position)) ||
+                memcmp(&turned, &r[i], sizeof(Rotation)))
+            {
+                box_cut_moved(it->world, e);
+            }
+
             glm_vec3_copy((vec3){ v.x, v.y, v.z }, rb[i].velocity);
             glm_vec3_copy((vec3){ w.x, w.y, w.z }, rb[i].angular_velocity);
             body[i].position = p[i];

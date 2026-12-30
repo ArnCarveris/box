@@ -963,6 +963,13 @@ static void box_cut_mark(
     }
 }
 
+void box_cut_moved(
+    const ecs_world_t *w,
+    ecs_entity_t e)
+{
+    box_cut_mark(w, ecs_singleton_get(w, BoxCutTable)->scan, e, BoxCutValue);
+}
+
 /** Collect edits to cutouts, targets and their hierarchies.
  *
  * @param it System or observer iterator
@@ -1660,7 +1667,7 @@ void box_cut_import(
         BOX_OWNED_VEC(BoxCutTable, sources, ecs_entity_t),
         BOX_OWNED_VEC(BoxCutTable, masks, box_cut_mask_t),
         BOX_OWNED_VEC(BoxCutTable, pages, uint64_t));
-    ecs_singleton_set(w, BoxCutTable, {0});
+    ecs_singleton_set(w, BoxCutTable, {.scan = scan});
     ecs_id_t inputs[] = { ecs_id(Cutout), ecs_id(Courses), ecs_id(Tiles), ecs_id(ShapeMesh),
         ecs_id(Position), ecs_id(Rotation), ecs_id(Scale), ecs_pair(EcsChildOf, EcsWildcard),
         ecs_id(WorldTransform), ecs_id(Path3D), ecs_id(Roof), EcsDisabled, EcsPrefab };
