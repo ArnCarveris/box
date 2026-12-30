@@ -2197,6 +2197,7 @@
                     "solid_before",
                     "glass_before",
                     "cut_at_far_end",
+                    "body_in_the_opening",
                     "eye_at_opening",
                     "same_sector_twice",
                     "seen_through_two_doors",

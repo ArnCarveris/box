@@ -538,6 +538,14 @@ void Warp_cut_at_far_end(void) {
     stbi_image_free(image);
 }
 
+void Warp_body_in_the_opening(void) {
+    // portals/warp
+    /* A body that passes gb is seen whole, also the half that is still on this side of it. */
+    warp_matches(WARP_USING
+        "rooms { ball { Position: {100, 1.2, 4.95}; Sphere: {radius: 0.3}\n"
+        "  Rgb: {200, 180, 40}; PortalActor; (InSector, rooms.b) } }\n");
+}
+
 void Warp_eye_at_opening(void) {
     // portals/warp
     /* The eye stands 0.03 before ga, within its near distance: all it sees is b. */

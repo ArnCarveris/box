@@ -359,6 +359,7 @@ static void box_render_portals_through_init(
     }
 
     if (box_portal_warp_clip(&portals[portal->link], eye, plane)) {
+        plane[3] += box_portal_actors_spill(world, index, &portals[portal->link]);
         box_render_portals_clip(p, plane, v);
     }
 

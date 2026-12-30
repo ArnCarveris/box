@@ -11,6 +11,8 @@
  */
 
 #include "portal.h"
+#include "../spatial/spatial.h"
+#include <math.h>
 
 /** Where an actor was when its sector was last followed */
 typedef struct PortalActorAt {
@@ -272,6 +274,47 @@ static void BoxPortalActorSectors(
             ecs_remove_pair(it->world, m->actor, InSector, EcsWildcard);
         }
     }
+}
+
+double box_portal_actors_spill(
+    const ecs_world_t *world,
+    const box_portal_index_t *index,
+    const box_portal_portal_t *p)
+{
+    ecs_entity_t sector = ecs_vec_get_t(&index->sector->sectors, box_sector_t, p->front)->entity;
+    ecs_iter_t it = ecs_each(world, PortalActorAt);
+    double result = 0;
+    int32_t i, k;
+
+    while (ecs_each_next(&it)) {
+        for (i = 0; i < it.count; i ++) {
+            ecs_entity_t e = it.entities[i], scene = 0;
+            vec3 min, max, from, half;
+            float past, reach = 0;
+
+            if (ecs_get_target(world, e, InSector, 0) != sector ||
+                !box_spatial_bounds(world, e, &scene, min, max) || scene != p->scene)
+            {
+                continue;
+            }
+
+            for (k = 0; k < 3; k ++) {
+                half[k] = (max[k] - min[k]) * 0.5f;
+                from[k] = min[k] + half[k] - p->center[k];
+                reach += fabsf(p->normal[k]) * half[k];
+            }
+
+            past = glm_vec3_dot(from, ECS_CONST_CAST(float*, p->normal));
+            if (fabsf(past) < reach &&
+                fabsf(glm_vec3_dot(from, ECS_CONST_CAST(float*, p->right))) < p->width * 0.5f &&
+                fabsf(glm_vec3_dot(from, ECS_CONST_CAST(float*, p->up))) < p->height * 0.5f)
+            {
+                result = fmax(result, past + reach);
+            }
+        }
+    }
+
+    return result;
 }
 
 /** Free the moves of the actor system.
