@@ -11,9 +11,6 @@ using flecs.script.math
 //
 // The well is no Sector: its DryVolume keeps the sea off who stands in it. The Cutout of its floor
 // only stops the sea from being drawn there.
-//
-// shortcut: an eye under the waterline, as one that crouches in the well, sees as under water;
-// when that matters, make the well a Sector or let the view ask for a DryVolume.
 workboat_outline {
   Path2D: {
     start: {-1.8, -4.5},
@@ -31,6 +28,9 @@ template Workboat {
 
   RigidBody: {density: 886}
   Buoyancy: {size: {3.6, 2.7, 9}, place: {0.04, -0.35, -0.27}, level: -1.2, drag: {1.5, 3, 0.1}}
+
+  // shortcut: an eye under the waterline, as one that crouches in the well, sees as under water;
+  // when that matters, make the well a Sector or let the view ask for a DryVolume
   DryVolume: {outline: workboat_outline, bottom: -1.7, top: 1}
   DriveControls: {brake: 1}
   DriveSeat: {place: {0, 2.65, -2.6}, exit: {0, 1.05, -2.9}, reach: 1.6}
