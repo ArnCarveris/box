@@ -1,351 +1,294 @@
 /**
  * @file controllers/seat.c
- * @brief The seat of a vessel: its actions, taking and letting go of it, the controls the pilot
- * moves, and the pilot kept in place.
+ * @brief The seat a first person controller drives from: taking it, driving, and leaving it.
  */
 
 #include "controllers.h"
+#include "../transform/transform.h"
 #include <math.h>
 
-#define BOX_SEAT_ACTION(name, description, key) \
-    { name, { [BoxControllerVessel] = description }, key, KeyNone }
+/** Distance to its place within which a constructed seat can be taken */
+#define BOX_SEAT_REACH (2.5f)
 
-const box_controller_action_t box_vessel_actions[BoxVesselActionCount] = {
-    [BoxVesselUse] = BOX_SEAT_ACTION("Use", "Take the seat near it, or let go of it", KeyF),
-    [BoxVesselMoveForward] = BOX_SEAT_ACTION("MoveForward", "Move forward", KeyW),
-    [BoxVesselMoveBack] = BOX_SEAT_ACTION("MoveBack", "Move back", KeyS),
-    [BoxVesselMoveLeft] = BOX_SEAT_ACTION("MoveLeft", "Move to the left", KeyZ),
-    [BoxVesselMoveRight] = BOX_SEAT_ACTION("MoveRight", "Move to the right", KeyC),
-    [BoxVesselMoveUp] = BOX_SEAT_ACTION("MoveUp", "Move up", KeyE),
-    [BoxVesselMoveDown] = BOX_SEAT_ACTION("MoveDown", "Move down", KeyQ),
-    [BoxVesselYawLeft] = BOX_SEAT_ACTION("YawLeft", "Turn left", KeyA),
-    [BoxVesselYawRight] = BOX_SEAT_ACTION("YawRight", "Turn right", KeyD),
-    [BoxVesselPitchUp] = BOX_SEAT_ACTION("PitchUp", "Turn the nose up", KeyK),
-    [BoxVesselPitchDown] = BOX_SEAT_ACTION("PitchDown", "Turn the nose down", KeyI),
-    [BoxVesselRollLeft] = BOX_SEAT_ACTION("RollLeft", "Roll left", KeyJ),
-    [BoxVesselRollRight] = BOX_SEAT_ACTION("RollRight", "Roll right", KeyL),
-    [BoxVesselStop] = BOX_SEAT_ACTION("Stop", "Release the move controls", KeyX),
-    [BoxVesselCentre] = BOX_SEAT_ACTION("Centre", "Release the turn controls", KeySpace),
-    [BoxVesselLook] = BOX_SEAT_ACTION("Look", "Look around with the cursor", KeyMouseRight),
-    [BoxVesselTurnLeft] = BOX_SEAT_ACTION("TurnLeft", "Look left", KeyLeft),
-    [BoxVesselTurnRight] = BOX_SEAT_ACTION("TurnRight", "Look right", KeyRight),
-    [BoxVesselTurnUp] = BOX_SEAT_ACTION("TurnUp", "Look up", KeyUp),
-    [BoxVesselTurnDown] = BOX_SEAT_ACTION("TurnDown", "Look down", KeyDown)
-};
+/** Full turns of the controls per second toward the held side */
+#define BOX_SEAT_TURN_RATE (4.0f)
 
-/** The actions that raise and lower the control of an axis */
-typedef struct box_seat_axis_t {
-    box_vessel_action_t more; /**< Moves it toward 1 */
-    box_vessel_action_t less; /**< Moves it toward -1 */
-} box_seat_axis_t;
+/** Brake while neither Forward nor Back is held, so that letting go slows down */
+#define BOX_SEAT_BRAKE_IDLE (0.1f)
 
-/** The actions of the move controls, by axis */
-static const box_seat_axis_t box_seat_move[3] = {
-    { BoxVesselMoveLeft, BoxVesselMoveRight },
-    { BoxVesselMoveUp, BoxVesselMoveDown },
-    { BoxVesselMoveForward, BoxVesselMoveBack }
-};
+/** Height above the place at which a driver leaves when both sides are blocked */
+#define BOX_SEAT_EXIT_ABOVE (1.5f)
 
-/** The actions of the turn controls, by axis */
-static const box_seat_axis_t box_seat_turn[3] = {
-    { BoxVesselPitchDown, BoxVesselPitchUp },
-    { BoxVesselYawLeft, BoxVesselYawRight },
-    { BoxVesselRollRight, BoxVesselRollLeft }
-};
-
-void box_vessel_seat_ctor(
+void box_drive_seat_ctor(
     void *ptr,
     int32_t count,
     const ecs_type_info_t *ti)
 {
-    const ecs_entity_t *scope = ti->hooks.ctx;
-    VesselSeat *values = ptr;
+    (void)ti;
+    DriveSeat *values = ptr;
     for (int32_t i = 0; i < count; i ++) {
-        values[i] = (VesselSeat){
-            .reach = 1.4f,
-            .move_rate = { 1, 1, 1 },
-            .move_return = { 1, 1, 1 },
-            .turn_rate = { 1, 1, 1 },
-            .turn_return = { 1, 1, 1 },
-            .actions = *scope
-        };
+        values[i] = (DriveSeat){ .exit = { 2, 0, 0 }, .reach = BOX_SEAT_REACH };
     }
 }
 
-/** Move one control as its actions say, or let it return.
- *
- * @param in The actions
- * @param axis The actions of the control
- * @param control The control
- * @param low Its lowest value
- * @param rate Per second a held action moves it
- * @param back Per second it returns to 0
- * @param dt Seconds of the frame
- * @return The new control
- */
-static float box_seat_control(
-    const box_controller_input_t *in,
-    const box_seat_axis_t *axis,
-    float control,
-    float low,
-    float rate,
-    float back,
-    float dt)
-{
-    float held = (in->held[axis->more] ? 1.0f : 0.0f) - (in->held[axis->less] ? 1.0f : 0.0f);
-    float value;
-    if (held != 0) {
-        value = glm_clamp(control + held * rate * dt, low, 1);
-    } else {
-        float step = fminf(fabsf(control), back * dt);
-        value = control - (control < 0 ? -step : step);
-    }
-
-    return value;
-}
-
-/** Move the controls of a vessel as the pilot's actions say, of the axes its drive has.
- *
- * @param v The vessel, with a seat; its controls are written
- * @param in The actions
- * @param dt Seconds of the frame
- */
-static void box_seat_steer(
-    const box_vessel_t *v,
-    const box_controller_input_t *in,
-    float dt)
-{
-    const VesselSeat *seat = v->seat;
-    const VesselDrive *drive = v->drive;
-    VesselControls *controls = v->controls;
-    for (int32_t i = 0; i < 3; i ++) {
-        controls->move[i] = drive->max_speed[i] > 0
-            ? box_seat_control(in, &box_seat_move[i], controls->move[i],
-                i == 2 ? -drive->reverse : -1, seat->move_rate[i], seat->move_return[i], dt)
-            : 0;
-        controls->turn[i] = drive->max_turn[i] > 0
-            ? box_seat_control(in, &box_seat_turn[i], controls->turn[i], -1, seat->turn_rate[i],
-                seat->turn_return[i], dt)
-            : 0;
-    }
-
-    if (in->pressed[BoxVesselStop] || in->held[BoxVesselStop]) {
-        glm_vec3_zero(controls->move);
-    }
-
-    if (in->pressed[BoxVesselCentre] || in->held[BoxVesselCentre]) {
-        glm_vec3_zero(controls->turn);
-    }
-}
-
-/** Find the place of a local point of a vessel in the world.
+/** Get the world transform of an entity from its local pose now. Its WorldTransform is that of
+ * the last frame while the controllers run.
  *
  * @param world The world
- * @param e The vessel
- * @param local The point in the local frame of the vessel
- * @param out Receives the point in the world
+ * @param e The entity
+ * @param out Receives the transform
  */
-static void box_seat_to_world(
+static void box_seat_transform(
     const ecs_world_t *world,
     ecs_entity_t e,
-    const vec3 local,
-    vec3 out)
+    WorldTransform *out)
 {
-    mat4 m;
-    if (box_controller_pose(world, e, m)) {
-        glm_mat4_mulv3(m, ECS_CONST_CAST(float*, local), 1.0f, out);
-    } else {
-        glm_vec3_copy(ECS_CONST_CAST(float*, local), out);
+    WorldTransform buf;
+    const Position *p = ecs_get(world, e, Position);
+    const WorldTransform *parent = box_transform_world(world, ecs_get_parent(world, e), &buf);
+    box_transform_local(p ? p : &(Position){0}, ecs_get(world, e, Rotation),
+        ecs_get(world, e, Scale), out);
+    if (parent) {
+        box_transform_mul(parent, out, out);
     }
 }
 
-/** Find the first person controller whose feet are nearest to a seat, within reach.
+/** Get a point of a transform in the world.
  *
- * @param world The world
- * @param place The place of the seat in the world
- * @param reach The reach
- * @return The controller, 0 for none
+ * @param t The transform
+ * @param local The point in its frame
+ * @return The point in the world
  */
-static ecs_entity_t box_seat_nearest(
-    ecs_world_t *world,
-    const vec3 place,
-    float reach)
+static Position box_seat_point(
+    const WorldTransform *t,
+    const vec3 local)
 {
-    ecs_entity_t best = 0;
-    float best_distance = reach;
-    ecs_iter_t it = ecs_each(world, FirstPersonController);
-    while (ecs_each_next(&it)) {
-        const FirstPersonController *fp = ecs_field(&it, FirstPersonController, 0);
-        for (int32_t i = 0; i < it.count; i ++) {
-            ecs_entity_t e = it.entities[i];
-            WorldTransform buf;
-            const WorldTransform *w = box_transform_world(world, e, &buf);
-            if (!w) {
-                continue;
-            }
+    vec3 v;
+    glm_mat3_mulv(ECS_CONST_CAST(vec3*, t->basis), ECS_CONST_CAST(float*, local), v);
 
-            vec3 feet = {
-                (float)w->position[0], (float)(w->position[1] - fp[i].height),
-                (float)w->position[2]
-            };
-            float d = glm_vec3_distance(feet, ECS_CONST_CAST(float*, place));
-            if (d <= best_distance) {
-                best_distance = d;
-                best = e;
-            }
-        }
-    }
-
-    return best;
+    return (Position){
+        t->position[0] + (double)v[0],
+        t->position[1] + (double)v[1],
+        t->position[2] + (double)v[2]
+    };
 }
 
-/** Give a pilot that let go of a vessel its own actions back.
+/** Take the nearest free seat within reach.
  *
  * @param world The world
- * @param status The state, leaving cleared
- */
-static void box_seat_give_back(
-    ecs_world_t *world,
-    VesselStatus *status)
-{
-    ecs_entity_t pilot = status->leaving;
-    FirstPersonController *fp = pilot && ecs_is_alive(world, pilot)
-        ? ecs_get_mut(world, pilot, FirstPersonController)
-        : NULL;
-    if (fp) {
-        fp->actions = status->pilot_actions;
-        ecs_modified(world, pilot, FirstPersonController);
-    }
-
-    status->leaving = 0;
-    status->pilot_actions = 0;
-}
-
-/** Free the pilot of a vessel: the autopilot takes it back to its route, or its controls are
- * released.
- *
- * The pilot gets its own actions back once Use is up (box_seat_update): its actions are enabled
- * when it does, and one of them bound to the key of Use, held then, would go down there as
- * pressed, as Fly on F takes it off the floor the vessel carries on.
- *
- * @param v The vessel, its pilot, leaving, mode and controls written
- */
-static void box_seat_let_go(
-    const box_vessel_t *v)
-{
-    v->status->leaving = v->status->pilot;
-    v->status->pilot = 0;
-    v->status->mode = VesselRejoining;
-    v->status->backoff = 0;
-    *v->controls = (VesselControls){ 0 };
-}
-
-/** Make the first person controller within reach of the seat of a vessel its pilot.
- *
- * @param world The world
- * @param v The vessel, its pilot, mode and controls written
+ * @param e The controlled entity
+ * @param fp The controller, its seat is written
+ * @param p The position of its eye
  */
 static void box_seat_take(
     ecs_world_t *world,
-    const box_vessel_t *v)
+    ecs_entity_t e,
+    FirstPersonController *fp,
+    const Position *p)
 {
-    const VesselSeat *seat = v->seat;
-    const VesselDrive *drive = v->drive;
-    VesselStatus *status = v->status;
-    vec3 place;
-    box_seat_to_world(world, v->entity, seat->place, place);
-    ecs_entity_t pilot = box_seat_nearest(world, place, seat->reach);
-    FirstPersonController *fp = pilot ? ecs_get_mut(world, pilot, FirstPersonController) : NULL;
-    if (fp) {
-        status->pilot = pilot;
-        status->pilot_actions = fp->actions;
-        fp->actions = seat->actions;
-        fp->flying = false;
-        glm_vec3_zero(fp->velocity);
-        ecs_modified(world, pilot, FirstPersonController);
+    double nearest = INFINITY;
+    ecs_entity_t found = 0;
+    ecs_iter_t it = ecs_each(world, DriveSeat);
+    while (ecs_each_next(&it)) {
+        const DriveSeat *seats = ecs_field(&it, DriveSeat, 0);
+        bool skip = ecs_table_has_id(world, it.table, EcsPrefab) ||
+            ecs_table_has_id(world, it.table, EcsDisabled);
+        for (int32_t i = 0; i < it.count && !skip; i ++) {
+            WorldTransform t;
+            box_seat_transform(world, it.entities[i], &t);
+            Position place = box_seat_point(&t, seats[i].place);
+            double x = place.x - p->x, y = place.y - p->y, z = place.z - p->z;
+            double distance = sqrt(x * x + y * y + z * z);
+            if (!seats[i].driver && distance <= (double)seats[i].reach && distance < nearest) {
+                nearest = distance;
+                found = it.entities[i];
+            }
+        }
+    }
 
-        float most = drive->max_speed[2];
-        status->mode = VesselSteered;
-        *v->controls = (VesselControls){
-            .move = { 0, 0, most > 0 ? glm_clamp(status->speed / most, -drive->reverse, 1) : 0 }
-        };
+    if (found) {
+        DriveSeat *seat = ecs_get_mut(world, found, DriveSeat);
+        seat->driver = e;
+        glm_vec2_zero(seat->look);
+        fp->seat = found;
     }
 }
 
-void box_seat_update(
-    ecs_world_t *world,
-    const box_vessel_t *v,
-    float dt)
-{
-    const ControllerActionMap *maps = ecs_singleton_get(world, ControllerActionMap);
-    VesselStatus *status = v->status;
-    ecs_entity_t pilot = status->pilot;
-    box_controller_input_t in = { 0 };
-    if (v->seat) {
-        box_controller_read(world, &maps->maps[BoxControllerVessel], v->seat->actions, &in);
-    }
-
-    if (status->leaving && !in.held[BoxVesselUse]) {
-        box_seat_give_back(world, status);
-    }
-
-    bool gone = pilot && (!v->seat || !ecs_is_alive(world, pilot) ||
-        !ecs_has(world, pilot, FirstPersonController));
-    if (gone || (pilot && in.pressed[BoxVesselUse])) {
-        box_seat_let_go(v);
-    } else if (in.pressed[BoxVesselUse]) {
-        box_seat_take(world, v);
-    }
-
-    if (status->pilot) {
-        box_seat_steer(v, &in, dt);
-    }
-}
-
-void box_seat_hold(
+/** Get out of a seat beside it, on the other side or on top, where there is room first. The
+ * driver stays when there is none. The feet come out a step higher, as the ground may be uneven.
+ *
+ * @param world The world
+ * @param e The controlled entity
+ * @param fp The controller, its seat and velocity are written
+ * @param seat The seat
+ * @param p The position of the eye, written
+ */
+static void box_seat_leave(
     ecs_world_t *world,
     ecs_entity_t e,
-    const VesselSeat *seat,
-    ecs_entity_t pilot)
+    FirstPersonController *fp,
+    const DriveSeat *seat,
+    Position *p)
 {
-    FirstPersonController *fp = ecs_get_mut(world, pilot, FirstPersonController);
-    Position *p = ecs_get_mut(world, pilot, Position);
-    Rotation *r = ecs_get_mut(world, pilot, Rotation);
-    if (fp && p && r && fp->carrier == e &&
-        box_controller_ride(world, &fp->carrier, fp->carrier_pose, p, r))
-    {
-        ecs_modified(world, pilot, Rotation);
+    WorldTransform t;
+    box_controller_body_t body;
+    float height = fp->height > 0 ? fp->height : fp->eye;
+    const float *out = seat->exit, *place = seat->place;
+    box_seat_transform(world, fp->seat, &t);
+    Position feet[3] = {
+        box_seat_point(&t, out),
+        box_seat_point(&t, (vec3){ -out[0], out[1], out[2] }),
+        box_seat_point(&t, place)
+    };
+    feet[2].y += (double)BOX_SEAT_EXIT_ABOVE;
+    box_first_person_body(world, e, fp, height, &body);
+    bool fits = false;
+    for (int32_t i = 0; i < 3 && !fits; i ++) {
+        feet[i].y += (double)fp->step;
+        fits = box_controller_fits(world, &body, &feet[i]);
+        if (fits) {
+            *p = (Position){ feet[i].x, feet[i].y + (double)height, feet[i].z };
+            glm_vec3_zero(fp->velocity);
+            fp->grounded = false;
+            fp->seat = 0;
+        }
     }
+}
 
-    float height = fp && fp->height > 0 ? fp->height : (fp ? fp->eye : 0);
-    vec3 eye = { seat->place[0], seat->place[1] + height, seat->place[2] };
-    vec3 at;
-    box_seat_to_world(world, e, eye, at);
-
-    mat4 now;
-    bool placed = box_controller_pose(world, e, now);
-    ecs_entity_t parent = ecs_get_parent(world, pilot);
-    WorldTransform buf;
-    const WorldTransform *w = parent ? box_transform_world(world, parent, &buf) : NULL;
-    if (w) {
-        mat4 m, inverse;
-        box_transform_mat4(w, NULL, m);
-        glm_mat4_inv(m, inverse);
-        glm_mat4_mulv3(inverse, at, 1.0f, at);
-    }
-
-    if (fp && p) {
-        p->x = at[0];
-        p->y = at[1];
-        p->z = at[2];
-        glm_vec3_zero(fp->velocity);
-        fp->flying = false;
-        fp->carrier = placed ? e : 0;
-        if (placed) {
-            ecs_os_memcpy(fp->carrier_pose, now, ECS_SIZEOF(mat4));
+/** Move the DriveControls of an entity with the movement actions.
+ *
+ * @param stage The stage to tell of a change on
+ * @param e The entity
+ * @param in The input of the frame
+ * @param dt Seconds the frame took
+ */
+static void box_seat_control(
+    ecs_world_t *stage,
+    ecs_entity_t e,
+    const box_controller_input_t *in,
+    float dt)
+{
+    ecs_world_t *world = ECS_CONST_CAST(ecs_world_t*, ecs_get_world(stage));
+    const bool *held = in->held;
+    DriveControls *controls = ecs_get_mut(world, e, DriveControls);
+    if (controls) {
+        DriveControls last = *controls;
+        float turn = (float)(held[BoxControllerLeft] - held[BoxControllerRight]);
+        float step = BOX_SEAT_TURN_RATE * dt;
+        Gearbox *gearbox = ecs_get_mut(world, e, Gearbox);
+        bool geared = gearbox != NULL;
+        bool rolls = geared || held[BoxControllerForward] != held[BoxControllerBack];
+        controls->move = (float)(held[BoxControllerForward] - held[BoxControllerBack]);
+        controls->turn += glm_clamp(turn - controls->turn, -step, step);
+        controls->brake = held[BoxControllerJump] ? 1.0f : (rolls ? 0 : BOX_SEAT_BRAKE_IDLE);
+        controls->boost = held[BoxControllerBoost];
+        float lift = geared ? 0 : (float)(held[BoxControllerUp] - held[BoxControllerDown]);
+        float yaw = (float)(held[BoxControllerYawLeft] - held[BoxControllerYawRight]);
+        controls->lift += glm_clamp(lift - controls->lift, -step, step);
+        controls->yaw += glm_clamp(yaw - controls->yaw, -step, step);
+        controls->driven = 1;
+        if (geared && in->pressed[BoxControllerAutomatic]) {
+            gearbox->automatic = !gearbox->automatic;
+            ecs_modified(stage, e, Gearbox);
         }
 
-        ecs_modified(world, pilot, Position);
-        ecs_modified(world, pilot, FirstPersonController);
+        if (geared && !gearbox->automatic && !in->pressed[BoxControllerUse]) {
+            controls->gear += in->pressed[BoxControllerUp] - in->pressed[BoxControllerDown];
+        }
+
+        if (memcmp(&last, controls, sizeof(DriveControls))) {
+            ecs_modified(stage, e, DriveControls);
+        }
+    }
+}
+
+/** Look around from a seat and keep the eye in place.
+ *
+ * @param world The world
+ * @param fp The controller
+ * @param seat The seat, its look is written
+ * @param in The input of the frame
+ * @param p The position of the eye, written
+ * @param r The rotation of the view, written
+ * @param dt Seconds the frame took
+ */
+static void box_seat_look(
+    ecs_world_t *world,
+    FirstPersonController *fp,
+    DriveSeat *seat,
+    const box_controller_input_t *in,
+    Position *p,
+    Rotation *r,
+    float dt)
+{
+    Rotation look = { seat->look[0], seat->look[1] + GLM_PIf, 0 };
+    WorldTransform t, view;
+    box_controller_turn(&fp->turn, 1.0f, in, fp->angular_velocity, &look, dt);
+    seat->look[0] = look.x;
+    seat->look[1] = look.y - GLM_PIf;
+    box_seat_transform(world, fp->seat, &t);
+    *p = box_seat_point(&t, seat->place);
+    box_transform_local(&(Position){0}, &look, NULL, &view);
+    glm_mat3_mul(t.basis, view.basis, view.basis);
+    for (int32_t i = 0; i < 3; i ++) {
+        glm_vec3_normalize(view.basis[i]);
+    }
+
+    box_transform_rotation(view.basis, r);
+}
+
+bool box_seat_update(
+    ecs_world_t *stage,
+    ecs_entity_t e,
+    FirstPersonController *fp,
+    const box_controller_input_t *in,
+    Position *p,
+    Rotation *r,
+    float dt)
+{
+    ecs_world_t *world = ECS_CONST_CAST(ecs_world_t*, ecs_get_world(stage));
+    bool use = in->pressed[BoxControllerUse], was = fp->seat != 0;
+    DriveSeat *seat = was && ecs_is_alive(world, fp->seat) ?
+        ecs_get_mut(world, fp->seat, DriveSeat) : NULL;
+    if (!seat || seat->driver != e) {
+        fp->seat = 0;
+        const Grabber *grabber = ecs_get(world, e, Grabber);
+        bool puts = grabber && grabber->held && in->pressed[BoxControllerGrab];
+        if (use && !was && !fp->flying && !puts) {
+            box_seat_take(world, e, fp, p);
+        }
+
+        if (fp->seat) {
+            ecs_modified(stage, fp->seat, DriveSeat);
+        }
+    } else if (use) {
+        box_seat_leave(world, e, fp, seat, p);
+    }
+
+    if (fp->seat) {
+        box_seat_control(stage, fp->seat, in, dt);
+        box_seat_look(world, fp, ecs_get_mut(world, fp->seat, DriveSeat), in, p, r, dt);
+    } else if (was) {
+        r->z = 0;
+    }
+
+    return fp->seat != 0;
+}
+
+void BoxDriveSeatRelease(
+    ecs_iter_t *it)
+{
+    DriveSeat *seat = ecs_field(it, DriveSeat, 0);
+    DriveControls *controls = ecs_field(it, DriveControls, 1);
+    for (int32_t i = 0; i < it->count; i ++) {
+        ecs_entity_t driver = seat[i].driver;
+        const FirstPersonController *fp = driver && ecs_is_alive(it->world, driver) ?
+            ecs_get(it->world, driver, FirstPersonController) : NULL;
+        if (driver && (!fp || fp->seat != it->entities[i])) {
+            seat[i].driver = 0;
+            controls[i] = (DriveControls){ .brake = 1 };
+            ecs_modified(it->stage, it->entities[i], DriveSeat);
+            ecs_modified(it->stage, it->entities[i], DriveControls);
+        }
     }
 }

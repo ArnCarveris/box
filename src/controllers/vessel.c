@@ -188,7 +188,7 @@ static void box_vessel_move(
         box_vessel_place(v, route, p, r);
     }
 
-    box_seat_update(world, v, dt);
+    box_vessel_seat_update(world, v, dt);
     if (!route && status->mode != VesselSteered) {
         status->mode = VesselSteered;
         *v->controls = (VesselControls){ 0 };
@@ -285,7 +285,7 @@ void BoxVesselUpdate(
             ecs_modified(it->world, v.entity, VesselControls);
             ecs_modified(it->world, v.entity, VesselStatus);
             if (v.seat && v.status->pilot) {
-                box_seat_hold(it->world, v.entity, v.seat, v.status->pilot);
+                box_vessel_seat_hold(it->world, v.entity, v.seat, v.status->pilot);
             }
         }
     }

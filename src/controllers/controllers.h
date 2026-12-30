@@ -31,6 +31,13 @@ typedef enum box_controller_action_id_t {
     BoxControllerJump,       /**< Leave the ground when pressed */
     BoxControllerCrouch,     /**< Lower the eye and walk slower while held */
     BoxControllerFly,        /**< Toggle free flight when pressed */
+    BoxControllerUse,        /**< Take a DriveSeat or get out of it when pressed */
+    BoxControllerAutomatic,  /**< Switch the Gearbox of a DriveSeat to automatic or back */
+    BoxControllerBoost,      /**< Boost from a DriveSeat while held */
+    BoxControllerGrab,       /**< Pick up a body or put it down with a Grabber when pressed */
+    BoxControllerThrow,      /**< Charge a throw with a Grabber while held */
+    BoxControllerYawLeft,    /**< Rudder to the left in a DriveSeat while held */
+    BoxControllerYawRight,   /**< Rudder to the right in a DriveSeat while held */
     BoxControllerActionCount /**< Number of controller actions */
 } box_controller_action_id_t;
 
@@ -43,7 +50,7 @@ typedef enum box_controller_kind_t {
 } box_controller_kind_t;
 
 /** Most actions a kind of controller reads */
-#define BOX_CONTROLLER_ACTIONS_MAX (20)
+#define BOX_CONTROLLER_ACTIONS_MAX (24)
 
 /** Name, descriptions and default keys of one controller action */
 typedef struct box_controller_action_t {
@@ -100,6 +107,9 @@ typedef struct box_controller_input_t {
 
 /** Longest frame a controller simulates: a longer frame, such as a stall, counts as this long */
 #define BOX_CONTROLLER_DT_MAX (0.5f)
+
+/** Upward component of the normal of a surface a body can stand on */
+#define BOX_CONTROLLER_WALKABLE (0.7f)
 
 /** Upward component of the normal of an edge the drop of a step rests on */
 #define BOX_CONTROLLER_SUPPORT (0.3f)
@@ -176,6 +186,7 @@ typedef struct box_controller_body_t {
     float step;          /**< Height of the ledges the body steps onto, 0 for none */
     float probe;         /**< Distance below the feet the ground is searched for, 0 for none */
     bool upright;        /**< Surfaces too steep to stand on block like walls, never lift it */
+    bool physics;        /**< Moves among the rigid bodies, box_controller_mover_move */
 } box_controller_body_t;
 
 /** What a move of a body ran into */
@@ -515,6 +526,60 @@ void box_controller_board(
     ecs_entity_t shape,
     ecs_entity_t *carrier,
     float *pose);
+
+/** Get whether a body moves with the character mover of Box3D: when it asks for it and there is a
+ * Box3D world, which the first RigidBody makes.
+ *
+ * @param world The world
+ * @param body The body
+ * @return Whether it does
+ */
+bool box_controller_mover_used(
+    const ecs_world_t *world,
+    const box_controller_body_t *body);
+
+/** Move a body as box_controller_move does, along the rigid bodies instead of the shapes of its
+ * scene, and push the dynamic ones it walks into.
+ *
+ * @param world The world
+ * @param body The body, for which box_controller_mover_used is true
+ * @param feet The bottom of the body, written in place
+ * @param velocity Velocity in units per second, written when the move is blocked
+ * @param dt Seconds the frame took
+ * @param hit Receives what the move ran into
+ * @return Whether the position changed
+ */
+bool box_controller_mover_move(
+    ecs_world_t *world,
+    const box_controller_body_t *body,
+    Position *feet,
+    vec3 velocity,
+    float dt,
+    box_controller_hit_t *hit);
+
+/** Test whether a body fits at a position without overlapping a rigid body.
+ *
+ * @param world The world
+ * @param body The body, for which box_controller_mover_used is true
+ * @param feet The bottom of the body
+ * @return true when it overlaps none
+ */
+bool box_controller_mover_fits(
+    const ecs_world_t *world,
+    const box_controller_body_t *body,
+    const Position *feet);
+
+/** Test whether a rigid body is below the feet of a body.
+ *
+ * @param world The world
+ * @param body The body, for which box_controller_mover_used is true
+ * @param feet The bottom of the body
+ * @return true when there is one
+ */
+bool box_controller_mover_ground_below(
+    const ecs_world_t *world,
+    const box_controller_body_t *body,
+    const Position *feet);
 
 /** Create the default actions of a kind of controller under a scope, disabled and bound to
  * their keys.
@@ -919,7 +984,7 @@ void box_autopilot_rejoin(
     float dt);
 
 /** Hand the seat of a vessel to the first person controller within its reach, or let it go when
- * its pilot uses it again, and move the controls as the pilot's actions say (controllers/seat.c).
+ * its pilot uses it again, and move the controls as the pilot's actions say (controllers/vessel_seat.c).
  *
  * The pilot gets its own actions back once Use is up. A vessel that lost its seat frees its pilot.
  *
@@ -927,13 +992,13 @@ void box_autopilot_rejoin(
  * @param v The vessel; its pilot, mode and controls are written
  * @param dt Seconds of the frame
  */
-void box_seat_update(
+void box_vessel_seat_update(
     ecs_world_t *world,
     const box_vessel_t *v,
     float dt);
 
 /** Keep the pilot at the seat of a vessel at its pose of this frame, and its eye above it
- * (controllers/seat.c).
+ * (controllers/vessel_seat.c).
  *
  * The pilot first rides the vessel from its pose of the last frame, so the view turns with it
  * as a walker's aboard does; held at the pose of this frame, its own ride would see the vessel
@@ -944,7 +1009,7 @@ void box_seat_update(
  * @param seat Its seat
  * @param pilot The pilot
  */
-void box_seat_hold(
+void box_vessel_seat_hold(
     ecs_world_t *world,
     ecs_entity_t e,
     const VesselSeat *seat,
@@ -962,7 +1027,7 @@ void box_vessel_route_ctor(
     int32_t count,
     const ecs_type_info_t *ti);
 
-/** Constructor of VesselSeat with its defaults and the default actions (controllers/seat.c). */
+/** Constructor of VesselSeat with its defaults and the default actions (controllers/vessel_seat.c). */
 void box_vessel_seat_ctor(
     void *ptr,
     int32_t count,
@@ -988,5 +1053,88 @@ bool box_first_person_eye(
     ecs_world_t *world,
     ecs_entity_t e,
     Position *out);
+
+/** Get the body of a first person controller for an eye height.
+ *
+ * @param world The world
+ * @param e The controlled entity
+ * @param fp The controller
+ * @param height Height of the eye above the feet
+ * @param body The body, written
+ */
+void box_first_person_body(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    const FirstPersonController *fp,
+    float height,
+    box_controller_body_t *body);
+
+/** Construct Grabber values with the documented defaults.
+ *
+ * @param ptr The values
+ * @param count Number of values
+ * @param ti Type info of Grabber
+ */
+void box_grabber_ctor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti);
+
+/** Pick up, carry and throw a body with the Grabber of a controller, or put it down in a seat.
+ *
+ * @param stage The stage of the iterator
+ * @param e The controlled entity
+ * @param fp The controller
+ * @param in The input of the frame
+ * @param eye The position of its eye
+ * @param r The rotation of its view
+ * @param dt Seconds the frame took
+ */
+void box_grab_update(
+    ecs_world_t *stage,
+    ecs_entity_t e,
+    const FirstPersonController *fp,
+    const box_controller_input_t *in,
+    const Position *eye,
+    const Rotation *r,
+    float dt);
+
+/** Construct DriveSeat values with the documented defaults.
+ *
+ * @param ptr The components
+ * @param count Number of components
+ * @param ti Type info
+ */
+void box_drive_seat_ctor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti);
+
+/** Take a seat or leave it when Use is pressed, and drive from the seat of a controller.
+ *
+ * @param stage The stage of the system
+ * @param e The controlled entity
+ * @param fp The controller, its seat is written
+ * @param in The input of the frame
+ * @param p The position of its eye, written in a seat and by leaving it
+ * @param r Its rotation, written in a seat and by leaving it
+ * @param dt Seconds the frame took
+ * @return Whether the controller is in a seat, so that it does not walk
+ */
+bool box_seat_update(
+    ecs_world_t *stage,
+    ecs_entity_t e,
+    FirstPersonController *fp,
+    const box_controller_input_t *in,
+    Position *p,
+    Rotation *r,
+    float dt);
+
+/** Free the seats whose driver is gone and brake what they are on.
+ *
+ * @param it Iterator over DriveSeat and DriveControls
+ */
+void BoxDriveSeatRelease(
+    ecs_iter_t *it);
 
 #endif

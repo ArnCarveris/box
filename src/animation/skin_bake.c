@@ -193,7 +193,8 @@ done:
     return;
 }
 
-/** Collect the channels of the clips of a Skin, then make a bone of every node they write.
+/** Collect the channels of the clips of a Skin, then make a bone of every node they write or that
+ * has a RigidBody, which a Ragdoll moves.
  *
  * @param world The world
  * @param rig The rig
@@ -223,6 +224,7 @@ static void box_skin_bones(
     count = ecs_vec_count(&rig->nodes);
     for (i = 0; i < count; i ++) {
         skin_node_t *n = &nodes[i];
+        n->is_bone |= ecs_id(RigidBody) && ecs_has(world, n->entity, RigidBody);
         if (!n->is_bone) {
             n->bone = nodes[n->parent].bone;
             continue;
@@ -527,12 +529,66 @@ static int32_t box_skin_frames(
     return result;
 }
 
+/** Get the name of a node of a rig as box_animation_lookup finds it: its own, or for the child of
+ * an instance that of the child of the prefab it was made from.
+ *
+ * @param world The world
+ * @param parent The parent of the node
+ * @param e The node
+ * @return The name, NULL for none
+ */
+static const char* box_skin_node_name(
+    const ecs_world_t *world,
+    ecs_entity_t parent,
+    ecs_entity_t e)
+{
+    const char *result = ecs_get_name(world, e);
+    ecs_entity_t base;
+    for (int32_t i = 0; !result && (base = ecs_get_target(world, e, EcsIsA, i)); i ++) {
+        ecs_entity_t above = ecs_get_parent(world, base);
+        result = above && ecs_has_pair(world, parent, EcsIsA, above) ? ecs_get_name(world, base) :
+            NULL;
+    }
+
+    return result;
+}
+
+/** Get the path of a node from the root of its rig.
+ *
+ * @param world The world
+ * @param nodes The nodes of the rig
+ * @param node The node
+ * @return The path, to be freed, NULL for the root or when a node on the way has no name
+ */
+static char* box_skin_node_path(
+    const ecs_world_t *world,
+    const skin_node_t *nodes,
+    int32_t node)
+{
+    char *result = NULL;
+    bool named = true;
+    while (named && nodes[node].parent >= 0) {
+        ecs_entity_t parent = nodes[nodes[node].parent].entity;
+        const char *name = box_skin_node_name(world, parent, nodes[node].entity);
+        char *below = result;
+        named = name != NULL;
+        result = named ? flecs_asprintf("%s%s%s", name, below ? "." : "", below ? below : "") :
+            NULL;
+        ecs_os_free(below);
+        node = nodes[node].parent;
+    }
+
+    return result;
+}
+
 /** Copy the bones of a rig into a bake.
  *
+ * @param world The world
  * @param rig The rig
  * @param out The bake
  */
 static void box_skin_export_bones(
+    const ecs_world_t *world,
     const skin_rig_t *rig,
     box_skin_bake_t *out)
 {
@@ -551,6 +607,9 @@ static void box_skin_export_bones(
         glm_mat4_copy(ECS_CONST_CAST(vec4*, bones[i].inverse), b->inverse);
         glm_mat4_copy(ECS_CONST_CAST(vec4*, n->local), local);
         glm_mat4_mul(b->rel, local, b->rest);
+        glm_vec3_copy(ECS_CONST_CAST(float*, bones[i].min), b->min);
+        glm_vec3_copy(ECS_CONST_CAST(float*, bones[i].max), b->max);
+        b->path = box_skin_node_path(world, nodes, bones[i].node);
     }
 }
 
@@ -605,7 +664,7 @@ static void box_skin_export_clips(
  * the values of the channels of the clip.
  *
  * @param bake The bake
- * @param clip Index of the clip
+ * @param clip Index of the clip, -1 for the bind pose
  * @param time Seconds from the start of the clip
  * @param pose Receives the position, rotation and scale of each bone
  */
@@ -615,7 +674,8 @@ static void box_skin_sample(
     float time,
     vec3 *pose)
 {
-    const box_skin_clip_t *c = &bake->clips[clip];
+    static const box_skin_clip_t none = {0};
+    const box_skin_clip_t *c = clip < 0 ? &none : &bake->clips[clip];
     int32_t i;
     for (i = 0; i < bake->bone_count; i ++) {
         ecs_os_memcpy(&pose[i * 3], bake->bones[i].pose, ECS_SIZEOF(vec3) * 3);
@@ -625,6 +685,42 @@ static void box_skin_sample(
         const box_skin_channel_t *ch = &bake->channels[i];
         pose[ch->bone * 3 + ch->part][ch->axis] = box_curve_value(&ch->curve, time, 0.0f);
     }
+}
+
+/** Compose a pose of the bones of a bake into their transforms relative to the root.
+ *
+ * @param bake The bake
+ * @param pose The position, rotation and scale of each bone
+ * @param model Receives the transform of each bone
+ */
+static void box_skin_place(
+    const box_skin_bake_t *bake,
+    vec3 *pose,
+    mat4 *model)
+{
+    for (int32_t i = 0; i < bake->bone_count; i ++) {
+        const box_skin_bone_t *b = &bake->bones[i];
+        mat4 local, rel;
+        box_skin_local(&pose[i * 3], local);
+        glm_mat4_mul(ECS_CONST_CAST(vec4*, b->rel), local, rel);
+        if (b->parent >= 0) {
+            glm_mat4_mul(model[b->parent], rel, model[i]);
+        } else {
+            glm_mat4_copy(rel, model[i]);
+        }
+    }
+}
+
+void box_skin_models(
+    const box_skin_bake_t *bake,
+    int32_t clip,
+    float time,
+    mat4 *model)
+{
+    vec3 *pose = ecs_os_malloc_n(vec3, bake->bone_count * 3);
+    box_skin_sample(bake, clip, time, pose);
+    box_skin_place(bake, pose, model);
+    ecs_os_free(pose);
 }
 
 /** Compose a pose of the bones of a bake into the matrices that move a bind vertex of each
@@ -642,17 +738,10 @@ static void box_skin_compose(
     vec4 *out)
 {
     int32_t i, r;
+    box_skin_place(bake, pose, model);
     for (i = 0; i < bake->bone_count; i ++) {
         const box_skin_bone_t *b = &bake->bones[i];
-        mat4 local, rel, skin;
-        box_skin_local(&pose[i * 3], local);
-        glm_mat4_mul(ECS_CONST_CAST(vec4*, b->rel), local, rel);
-        if (b->parent >= 0) {
-            glm_mat4_mul(model[b->parent], rel, model[i]);
-        } else {
-            glm_mat4_copy(rel, model[i]);
-        }
-
+        mat4 skin;
         glm_mat4_mul(model[i], ECS_CONST_CAST(vec4*, b->inverse), skin);
         for (r = 0; r < BOX_SKIN_ROWS; r ++) {
             glm_vec4_copy((vec4){ skin[0][r], skin[1][r], skin[2][r], skin[3][r] },
@@ -720,6 +809,10 @@ void box_skin_bake_fini(
 
     for (i = 0; i < bake->channel_count; i ++) {
         ecs_vec_fini_t(NULL, &bake->channels[i].curve.keys, CurveKey);
+    }
+
+    for (i = 0; i < bake->bone_count; i ++) {
+        ecs_os_free(bake->bones[i].path);
     }
 
     ecs_os_free(bake->bones);
@@ -881,7 +974,7 @@ void box_skin_bake(
             glm_vec3_maxv(out->max, base->vertices[i].position, out->max);
         }
 
-        box_skin_export_bones(&rig, out);
+        box_skin_export_bones(world, &rig, out);
         box_skin_export_clips(world, &rig, skin, out);
         box_skin_poses(&rig, skin, out);
         for (i = 1; i < BOX_LOD_LEVELS_MAX; i ++) {

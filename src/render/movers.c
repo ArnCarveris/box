@@ -587,3 +587,18 @@ void box_draws_shadow_slot(
             box_draws_slot_surface(b, slot), change);
     }
 }
+
+void box_draws_key_bake(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    bool allowed,
+    box_draw_key_t *key)
+{
+    key->bake = allowed && key->blend == Opaque && !ecs_has_id(world, e, DynamicTransform) &&
+        !ecs_has_id(world, e, TransitionTransform) && !ecs_has_id(world, e, ManualTransform) &&
+        !ecs_has_id(world, e, NoBake) && !box_projection_anchored(world, e) &&
+        (ecs_has(world, key->scene ? key->scene : ecs_id(LightBake), LightBake) ||
+         ecs_has(world, key->scene ? key->scene : ecs_id(ReflectionBake), ReflectionBake));
+    key->carried = allowed && key->blend == Opaque && !ecs_has_id(world, e, NoBake) &&
+        (key->mover || ecs_has_id(world, e, DynamicTransform));
+}

@@ -1207,6 +1207,10 @@ extern ECS_TAG_DECLARE(TextureLengths);
 /** Keeps an entity and its descendants out of the shadow pass of every view */
 extern ECS_TAG_DECLARE(NoShadow);
 
+/** Keeps a shape from being drawn, also in shadows. It still has its mesh, as a shape that is only
+ * there to collide needs. Does not apply to descendants. */
+extern ECS_TAG_DECLARE(NoDraw);
+
 /** Marks the fixture of a light, such as a lamp bulb or a lantern glass, applies to descendants.
  *
  * A 3D shape with it casts shadows as usual for the directional light and every spot and point

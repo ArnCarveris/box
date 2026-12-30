@@ -1,0 +1,183 @@
+// A light airplane with a wheel at the nose. The air pushes its wing, tail wing, fin, hull and
+// propeller, each by how it flows around it. It lifts off at some 16 units per second and stalls
+// below 13. Without keys it keeps the speed the tail wing is set for, near 38, and climbs or sinks
+// by the throttle. With floats it has no wheels, and starts and lands on the water: their bottoms
+// lift it out when it is fast, and a rudder below each steers it. Its front is +Z.
+
+include car
+include craft_sounds
+
+using box.transform
+using box.geometry
+using box.material
+using box.physics
+using box.controllers
+using box.types
+using box.audio
+using flecs.script.math
+
+template Plane {
+  prop color: rgb = {235, 190, 50}
+  prop floats: bool = false
+
+  RigidBody: {density: 50, friction: 0.4}
+  Buoyancy: {
+    size: {floats ? 2.6 : 3, floats ? 0.4 : 1, floats ? 3.6 : 5}, place: {0, floats ? -1 : 0, 0},
+    drag: {floats ? 3 : 12, floats ? 60 : 14, floats ? 0.5 : 6}
+  }
+  DriveControls: {brake: 1}
+  DriveSeat: {place: {0, 1.05, 0}, exit: {floats ? 1.9 : 1.6, floats ? -0.4 : -0.9, -1.6}, reach: 3}
+
+  const controls = this[DriveControls]
+  const driven = controls.driven != 0
+
+  floor : Paint { Rgb: {color.r, color.g, color.b}; Position: {0, -0.35, 0.1}; Box: {0.9, 0.14, 3} }
+  hood : Paint { Rgb: {color.r, color.g, color.b}; Position: {0, 0.05, 1.7}; Box: {0.9, 0.75, 1.1} }
+  tail : Paint {
+    Rgb: {color.r, color.g, color.b}
+    Position: {0, 0.02, -2.2}
+    Box: {0.3, 0.34, 2.8}
+  }
+  tail_wing : Paint {
+    Rgb: {color.r, color.g, color.b}
+    Position: {0, 0.2, -3.4}
+    Rotation: {-0.022, 0, 0}
+    Box: {3.2, 0.07, 0.8}
+    Wing: {span: 3.2, chord: 0.8, drag: 0.015, lift: -0.25, wash: 0.3}
+  }
+  fin : Paint {
+    Rgb: {color.r, color.g, color.b}
+    Position: {0, 0.75, -3.35}
+    Rotation: {0, 0, 1.5708}
+    Box: {1.1, 0.07, 0.5}
+    Wing: {span: 1.1, chord: 0.84, drag: 0.015, yaw: 0.3, wash: 0.6}
+  }
+  rudder {
+    Position: {0, 0.75, -3.6}
+    Rotation: {0, controls.yaw * -0.5, 0}
+    RigidBody: {kind: None}
+    blade : Trim { Position: {0, 0, -0.17}; Box: {0.06, 1.06, 0.34} }
+  }
+  wing : Paint {
+    Rgb: {color.r, color.g, color.b}
+    Position: {0, -0.3, 0.1}
+    Rotation: {-0.035, 0, 0}
+    Box: {9, 0.1, 1.3}
+    Wing: {span: 9, chord: 1.3, drag: 0.02, turn: 0.24}
+  }
+  // Lifts the left wing against the twist of the propeller
+  tab { Position: {3.8, -0.3, -0.5}; Rotation: {-0.055, 0, 0}; Wing: {span: 0.8, chord: 0.2} }
+  // The sides of the hull, with the drag of all of it
+  hull { Position: {0, 0, 0}; Rotation: {0, 0, 1.5708}; Wing: {span: 0.7, chord: 4, drag: 0.2} }
+  seat : Trim { Position: {0, -0.1, -0.15}; Box: {0.6, 0.3, 0.55} }
+  back : Trim { Position: {0, 0.3, -0.5}; Box: {0.6, 0.7, 0.1} }
+  dashboard : Trim { Position: {0, 0.45, 1.05}; Box: {0.8, 0.2, 0.16} }
+
+  for side in 0..2 {
+    "side_{side}" : Paint {
+      Rgb: {color.r, color.g, color.b}
+      Position: {0.45 - 0.9 * side, 0, 0.1}
+      Box: {0.08, 0.6, 2.6}
+    }
+    if floats {
+      const x = 1.2 - 2.4 * side
+      "float_{side}" : Paint {
+        Rgb: {color.r, color.g, color.b}
+        Position: {x, -1.12, 0.2}
+        Box: {0.42, 0.4, 3.8}
+        RigidBody: {kind: None}
+      }
+      "bow_{side}" : Paint {
+        Rgb: {color.r, color.g, color.b}
+        Position: {x, -1.05, 2.25}
+        Rotation: {-0.5, 0, 0}
+        Box: {0.42, 0.2, 0.7}
+        RigidBody: {kind: None}
+      }
+      // All of a float that collides and weighs, as it is hollow
+      "sole_{side}" : Trim { Position: {x, -1.31, 0.2}; Box: {0.42, 0.04, 3.8} }
+      for row in 0..3 {
+        "bottom_{row}_{side}" {
+          Position: {x, -1.32 + 0.02 * row * row, -0.6 + 1.1 * row}
+          Rotation: {-0.03 - 0.03 * row, 0, 0}
+          Wing: {span: 0.42, chord: 1.1, drag: 0.01, wet: true}
+        }
+      }
+      // Holds the float on its course, so that the plane goes where it points
+      "keel_{side}" {
+        Position: {x, -1.4, -0.1}; Rotation: {0, 0, 1.5708}
+        Wing: {span: 0.3, chord: 1.6, drag: 0.01, wet: true}
+      }
+      // Keeps the tip of the wing out of the water when A or D rolls it there
+      "tip_{side}" : Paint {
+        Rgb: {color.r, color.g, color.b}
+        Position: {4.1 - 8.2 * side, -0.6, 0.1}
+        Rotation: {-0.12, 0, 0}
+        Box: {0.3, 0.24, 1.2}
+        RigidBody: {kind: None}
+        air { Position: {0, -0.12, 0}; Wing: {span: 0.5, chord: 1.2, wet: true} }
+      }
+      for end in 0..2 {
+        "strut_{end}_{side}" : Trim {
+          Position: {0.8 - 1.6 * side, -0.62, 1.2 - 2 * end}
+          Rotation: {0, 0, 0.9 - 1.8 * side}
+          Box: {0.06, 0.95, 0.12}
+          RigidBody: {kind: None}
+        }
+      }
+      "water_rudder_{side}" : Trim {
+        Position: {x, -1.4, -1.85}
+        Rotation: {0, -0.5 * max(min(controls.turn + controls.yaw, 1), -1), 0}
+        RigidBody: {kind: None}
+        Box: {0.04, 0.4, 0.25}
+        blade { Rotation: {0, 0, 1.5708}; Wing: {span: 0.4, chord: 0.25, drag: 0.02, wet: true} }
+      }
+    } else {
+      "wheel_{side}" : CarWheel {
+        Position: {0.95 - 1.9 * side, -0.85, -0.35}
+        Scale: {0.7, 0.7, 0.7}
+        RigidBody: {density: 200, friction: 1}
+        Wheel: {brake: 300, suspension: 6, damping: 1, travel: 0.15}
+      }
+      "strut_{side}" : Trim {
+        Position: {0.72 - 1.44 * side, -0.6, -0.35}
+        Rotation: {0, 0, 0.5 - side}
+        Box: {0.07, 0.5, 0.12}
+        RigidBody: {kind: None}
+      }
+    }
+  }
+
+  if !floats {
+    nose_wheel : CarWheel {
+      Position: {0, -0.85, 1.75}
+      Scale: {0.7, 0.7, 0.7}
+      RigidBody: {density: 200, friction: 1}
+      Wheel: {steer: 0.4, brake: 100, suspension: 6, damping: 1, travel: 0.15}
+    }
+  }
+
+  propeller {
+    Position: {0, 0.05, 2.32}
+    RigidBody: {kind: None}
+    box.movement.AngularVelocity: {0, 0, driven ? 22 + 14 * abs(controls.move) : 0}
+    hub : Trim { Position: {0, 0, 0}; Box: {0.2, 0.2, 0.14} }
+    blade : Trim { Position: {0, 0, 0}; Box: {1.6, 0.14, 0.04} }
+  }
+
+  // What the blades do, with the engine that turns them. They pull through the center of mass
+  blades {
+    Position: {0, 0.05, 2.32}
+    Rotation: {1.5, 0, 0}
+    Rotor: {radius: 0.8, chord: 0.14, blades: 2, spin: 280, drag: 0.012}
+    Propeller: {advance: 1.5, power: 75000, reverse: 0.3}
+  }
+
+  engine : CarSound {
+    Position: {0, 0, 1.7}
+    Source: {
+      sound: PropellerDrone, loop: true, playing: driven,
+      pitch: 1 + 0.6 * abs(controls.move), volume: 0.25 + 0.3 * abs(controls.move)
+    }
+  }
+}

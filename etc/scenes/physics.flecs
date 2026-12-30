@@ -1,0 +1,164 @@
+// Rigid bodies on an island: a yard with crates, balls and ramps, a wide asphalt pad for drifting
+// behind it, a road around the island, and a runway and a jetty by the south beach. Asphalt,
+// gravel, rock, grass and sand each have a friction of their own.
+// Walk with WASD (Shift to run, Space to jump) and click to look around with the mouse, Escape lets
+// go of it. F picks up the body in the middle of the view, also a car, and puts it down. Hold the
+// left mouse button to charge a throw of it.
+// R drops the waving figure near you as a ragdoll, which can be picked up by any limb and thrown,
+// and lets it get up again. A car or a thrown body knocks it down, then it gets up by itself.
+// F also gets in and out of a vehicle next to you, which goes before picking up. W and S go forward
+// and back, and A and D steer. Space brakes the bike and the wheels of the plane.
+// Cars: the up and down arrows shift from neutral, with reverse below it, S brakes and Space pulls
+// the handbrake. M switches to automatic, where S reverses once the car stands, and back; N is
+// nitro. The red one drifts, the blue one grips and starts in automatic. Their spoilers press the
+// back wheels down when they are fast.
+// Helicopter, in the yard: the up and down arrows climb and descend, W and S fly forward and back.
+// Plane, on the runway: hold W for thrust and pull up from 16 units per second on. A and D roll it,
+// the up and down arrows raise and lower its nose and the left and right ones are the rudder. It
+// does not level by itself. To turn, roll to a side and hold up. Held up at a low speed it stalls:
+// let go until it is fast again, roll it level, then pull up gently.
+// By the jetty, next to the boat, are a plane and a helicopter on floats. The left and right
+// arrows steer the plane on the water, and S goes back. A and D roll it over there once it is fast.
+
+include physics/cfg
+include physics/island
+include physics/car
+include physics/bike
+include physics/boat
+include physics/helicopter
+include physics/plane
+include physics/figure
+
+using box.transform
+using box.geometry
+using box.material
+using box.physics
+
+prefab Crate {
+  Box: {0.5, 0.5, 0.5}
+  Rgb: {190, 140, 80}
+  PbrMaterial: {roughness: 0.7}
+  RigidBody: {density: 300, friction: 0.5}
+}
+
+prefab Slope {
+  Rgb: {120, 128, 138}
+  PbrMaterial: {roughness: 0.8}
+  RigidBody: {kind: Static, friction: 0.8}
+}
+
+yard {
+  Position: {0, YARD, 52}
+
+  wall {
+    for row in 0..6 {
+      for column in 0..6 {
+        "crate_{row}_{column}" : Crate {
+          Position: {column * 0.52 - 1.3, row * 0.5 + 0.25, -8}
+        }
+      }
+    }
+  }
+
+  ramp : Slope {
+    Position: {5, 0.8, -8}
+    Rotation: {0.4, 0, 0}
+    Box: {2, 0.2, 5}
+  }
+
+  roller {
+    Position: {5, 2.6, -9.6}
+    Rotation: {0, 0, 1.5708}
+    Capsule: {segments: 24, smooth: true, length: 0.8, radius: 0.3}
+    Rgb: {90, 140, 220}
+    PbrMaterial: {roughness: 0.4}
+    RigidBody: {}
+  }
+
+  jump : Slope {
+    Position: {18, 0.65, -4}
+    Rotation: {0.18, 0, 0}
+    Box: {5, 0.2, 9}
+  }
+
+  heavy_ball {
+    Position: {-4, 0.5, -4}
+    Sphere: {segments: 32, smooth: true, radius: 0.5}
+    Rgb: {200, 60, 50}
+    PbrMaterial: {roughness: 0.3}
+    RigidBody: {density: 4000}
+  }
+
+  rubber_ball {
+    Position: {-2.5, 0.25, -3}
+    Sphere: {segments: 32, smooth: true, radius: 0.25}
+    Rgb: {240, 180, 40}
+    PbrMaterial: {roughness: 0.5}
+    RigidBody: {density: 200, friction: 0.9, restitution: 0.8}
+  }
+
+  // Slides far, for the little friction it has
+  puck {
+    Position: {-5.5, 0.1, -3}
+    Cylinder: {segments: 32, smooth: true, length: 0.2, radius: 0.35}
+    Rgb: {150, 210, 230}
+    PbrMaterial: {roughness: 0.1}
+    RigidBody: {density: 900, friction: 0.02}
+  }
+}
+
+figure : Figure {
+  Position: {2.4, YARD, 47.5}
+  Rotation: {0, 3.1416, 0}
+}
+
+Car car {
+  Position: {0, YARD + 0.6, 60}
+}
+
+Car grip_car(color: {40, 90, 180}, drift: false) {
+  Position: {6, YARD + 0.6, 60}
+}
+
+Bike bike {
+  Position: {-5, YARD + 0.56, 58}
+}
+
+Helicopter helicopter {
+  Position: {-18, YARD + 1.27, 58}
+}
+
+Plane plane {
+  Position: {-42, 4.85, 110}
+  Rotation: {0, 1.5708, 0}
+}
+
+jetty : Slope {
+  Position: {0, 0.55, 143}
+  Box: {2.4, 0.3, 26}
+  Rgb: {130, 100, 70}
+
+  for i in 0..4 {
+    "posts_{i}" { Position: {0, -3, i * 7 - 9}; Box: {2, 6, 0.3}; Rgb: {100, 76, 52} }
+  }
+}
+
+// Leads to the airplane on floats
+pier : Slope {
+  Position: {-2.75, 0.55, 150.4}
+  Box: {3.1, 0.3, 1.2}
+  Rgb: {130, 100, 70}
+  post { Position: {-1.2, -3, 0}; Box: {0.3, 6, 0.8}; Rgb: {100, 76, 52} }
+}
+
+Plane sea_plane(color: {225, 90, 50}, floats: true) {
+  Position: {-5.9, 1.2, 152}
+}
+
+Helicopter sea_helicopter(color: {200, 60, 50}, floats: true) {
+  Position: {-2.95, 1.25, 141}
+}
+
+Boat boat {
+  Position: {2.6, 0.2, 151}
+}

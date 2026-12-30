@@ -7,6 +7,7 @@
 #define BOX_ANIMATION_SKIN_H
 
 #include "animation.h"
+#include "skin_pose.h"
 
 /** Vectors of per vertex data of a skinned mesh: the bones, their weights, the linear color
  * with the roughness, and the metallic with whether the vertex shows textures */
@@ -47,6 +48,10 @@ typedef struct box_skin_bone_t {
     mat4 rel;               /**< Transform of the parent of its node relative to the bone above */
     mat4 rest;              /**< rel times its transform in the bind pose */
     mat4 inverse;           /**< Inverse of its transform relative to the root in the bind pose */
+    vec3 min;               /**< Minimum of the vertices it moves in the bind pose */
+    vec3 max;               /**< Maximum of them, below min when it moves none */
+    char *path;             /**< Path of its node from the root as in a track, NULL for the root
+                             *   or without a name on the way, owned */
 } box_skin_bone_t;
 
 /** A track of a clip of a baked Skin that keys one number of the pose of a bone */
@@ -95,6 +100,29 @@ void box_skin_bake(
     ecs_world_t *world,
     const Skin *skin,
     box_skin_bake_t *out);
+
+/** Get the bake of a Skin value.
+ *
+ * @param world The world
+ * @param skin The skin
+ * @return The bake, NULL when the value was not baked
+ */
+const box_skin_bake_t* box_skin_bake_of(
+    const ecs_world_t *world,
+    const Skin *skin);
+
+/** Get where the bones of a bake are at a time of one of its clips.
+ *
+ * @param bake The bake
+ * @param clip Index of the clip, -1 for the bind pose
+ * @param time Seconds from the start of the clip
+ * @param model Receives the transform of each bone relative to the root
+ */
+void box_skin_models(
+    const box_skin_bake_t *bake,
+    int32_t clip,
+    float time,
+    mat4 *model);
 
 /** Free the arrays of a bake.
  *

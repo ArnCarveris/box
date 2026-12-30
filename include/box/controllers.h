@@ -71,6 +71,10 @@ ECS_STRUCT(CameraController, {
  * The body is a capsule from the feet to just above the eye that slides along the shapes of
  * its scene, stands on them (and goes and turns with their mover, its carrier), steps onto
  * ledges and only stands up when there is room; the ground plane holds it where none is below.
+ *
+ * With physics it moves with the character mover of Box3D instead: every RigidBody blocks it,
+ * whatever scene it is in, other shapes and terrains without one do not, and it pushes dynamic
+ * bodies.
  */
 ECS_STRUCT(FirstPersonController, {
     float speed;           /**< Walking units per second, 4 by default */
@@ -88,6 +92,7 @@ ECS_STRUCT(FirstPersonController, {
     float radius;          /**< Radius of the body, 0.3 by default */
     float step;            /**< Height of the ledges the feet step onto, 0.3 by default */
     float acceleration;    /**< How fast the walk or flight follows the input per second, 0 snaps */
+    bool physics;          /**< Collide with rigid bodies instead of shapes, and push them */
     ControllerTurn turn;   /**< How the turn actions and Look turn the entity */
     ecs_entity_t actions;  /**< Scope of the actions, default box.controllers.first_person */
     vec3 velocity;         /**< Velocity in units per second, written by the controller */
@@ -108,6 +113,42 @@ ECS_STRUCT(FirstPersonController, {
     ecs_entity_t carrier;  /**< Mover the feet stand on, which carries the body, written */
     float carrier_pose[16]; /**< World transform of the carrier at the last update, written */
     float eye_lag;         /**< Eye below, if negative, or above its height after a step, written */
+    ecs_entity_t seat;     /**< The DriveSeat it drives from, 0 on foot, written */
+});
+
+/** A seat a first person controller drives from, on an entity with DriveControls.
+ *
+ * Use takes the nearest free seat within reach. Then Forward, Back, Left and Right write the
+ * DriveControls, Jump brakes, the view turns with the entity, whose forward is +Z, and Use gets
+ * out: at exit, on the opposite side or on top, wherever there is room. With a Gearbox, Up and
+ * Down shift by a gear, Back brakes and Jump is the handbrake; the default actions have E on both
+ * Up and Use, which gets out, so such a seat needs actions of its own. Automatic switches it
+ * between shifting by itself and by hand, and Boost fires a Booster. Without a Gearbox, Up and
+ * Down are the lift of a RotorPilot or a Wing. YawLeft and YawRight are the rudder of a Wing. An entity
+ * that was left brakes. The controller must not have a parent. Implies DriveControls.
+ */
+ECS_STRUCT(DriveSeat, {
+    vec3 place;           /**< Local point of the eye of the driver */
+    vec3 exit;            /**< Local point the feet get out at, {2, 0, 0} by default */
+    float reach;          /**< Distance from the eye to place within which Use takes the seat,
+                           *   2.5 by default */
+    vec2 look;            /**< Pitch and yaw of the view from straight ahead, written */
+    ecs_entity_t driver;  /**< The first person controller in the seat, 0 for none, written */
+});
+
+/** Lets a first person controller pick up any dynamic RigidBody, however heavy, and throw it.
+ *
+ * Grab picks up the body that the view is on, or puts down the one it carries. Throw charges while
+ * it is held and throws when it is let go of. The carried body keeps its rotation, does not block
+ * its carrier, and is put down when the way to it is blocked or the controller takes a seat. Grab
+ * and Use can share a key: it puts down what is carried, else takes a seat in reach, else picks up.
+ */
+ECS_STRUCT(Grabber, {
+    float reach;         /**< Distance from the eye within which it picks up, 3 by default */
+    float speed;         /**< Speed of a throw with the full charge, 18 by default */
+    float time;          /**< Seconds to the full charge, 1 by default */
+    float charge;        /**< Charge of the throw from 0 to 1, written */
+    ecs_entity_t held;   /**< The body it carries, 0 for none, written */
 });
 
 /** A shape, or the shapes below an entity, that a first person controller climbs like a ladder.
@@ -301,7 +342,8 @@ ECS_STRUCT(VesselStatus, {
  * WASD, Up/Down to E/Q, Fast to either Shift, Look to MouseRight, TurnLeft/Right/Up/Down to the
  * arrows, Capture to MouseLeft and Release to Escape.
  *
- * The first person scope adds Jump (Space), Crouch (CtrlLeft) and Fly (F). Under
+ * The first person scope adds Jump (Space), Crouch (CtrlLeft), Fly (F) and Use (E), and Automatic,
+ * Boost, Grab, Throw, YawLeft and YawRight without a key. Under
  * box.controllers.vessel: Use (F), MoveForward, MoveBack (W, S), YawLeft, YawRight (A, D), MoveUp,
  * MoveDown (E, Q), MoveLeft, MoveRight (Z, C), PitchUp, PitchDown (K, I), RollLeft, RollRight (J,
  * L), Stop (X), Centre (Space), Look and the turn actions. The actions of a scope stay disabled

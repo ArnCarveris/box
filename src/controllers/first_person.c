@@ -242,15 +242,7 @@ static void box_first_person_state(
     }
 }
 
-/** Get the body of a controller for an eye height.
- *
- * @param world The world
- * @param e The controlled entity
- * @param fp The controller
- * @param height Height of the eye above the feet
- * @param body The body, written
- */
-static void box_first_person_body(
+void box_first_person_body(
     ecs_world_t *world,
     ecs_entity_t e,
     const FirstPersonController *fp,
@@ -265,9 +257,11 @@ static void box_first_person_body(
         .scene = box_view_scene_of(world, e),
         .radius = fp->radius,
         .height = height + BOX_FIRST_PERSON_HEAD,
-        .step = walking ? step : (swimming ? fp->swim_step : 0),
+        .step = walking || (fp->physics && !fp->flying && !swimming) ? step :
+            (swimming ? fp->swim_step : 0),
         .probe = walking && fp->velocity[1] <= 0 ? step : 0,
-        .upright = !fp->flying
+        .upright = !fp->flying,
+        .physics = fp->physics
     };
 }
 
@@ -577,7 +571,7 @@ bool box_first_person_eye(
     const Position *p = ecs_get(world, e, Position);
     FirstPersonController settled;
     ControllerRest rest = { 0 };
-    bool result = fp && p;
+    bool result = fp && p && !fp->seat;
     if (result) {
         settled = *fp;
         *out = *p;
@@ -608,6 +602,14 @@ void BoxFirstPersonControllerUpdate(
             read = true;
         }
 
+        bool seated = fp[i].seat != 0;
+        if (box_seat_update(it->stage, e, &fp[i], &in, &p[i], &r[i], dt)) {
+            ecs_modified(it->stage, e, Position);
+            ecs_modified(it->stage, e, Rotation);
+            box_grab_update(it->stage, e, &fp[i], &in, &p[i], &r[i], dt);
+            continue;
+        }
+
         if (box_first_person_turn(&fp[i], &in, &r[i], dt)) {
             ecs_modified(it->stage, e, Rotation);
         }
@@ -627,6 +629,10 @@ void BoxFirstPersonControllerUpdate(
             box_first_person_turn_velocity(&fp[i], r[i].y - yaw);
             ecs_modified(it->stage, e, Position);
             ecs_modified(it->stage, e, Rotation);
+        }
+
+        if (!seated) {
+            box_grab_update(it->stage, e, &fp[i], &in, &p[i], &r[i], dt);
         }
     }
 }

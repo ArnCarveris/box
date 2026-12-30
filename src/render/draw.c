@@ -12,6 +12,7 @@
  */
 
 #include "draw.h"
+#include "../animation/skin_pose.h"
 #include "variants.h"
 #include "draw_batch.h"
 #include "draw_box_shadow.h"
@@ -642,30 +643,6 @@ static ecs_entity_t box_draws_scene(
     return result;
 }
 
-/** Set the bake flags of a key, so captures tell static shapes (bake: opaque, not moving, in a
- * scene whose root has LightBake or ReflectionBake) and opaque shapes a mover carries (carried,
- * for sector grids) apart.
- *
- * @param world The world
- * @param e The entity
- * @param allowed Whether the shape can bake at all, false for 2D shapes
- * @param key The key, its scene and blend computed
- */
-static void box_draws_key_bake(
-    ecs_world_t *world,
-    ecs_entity_t e,
-    bool allowed,
-    box_draw_key_t *key)
-{
-    key->bake = allowed && key->blend == Opaque && !ecs_has_id(world, e, DynamicTransform) &&
-        !ecs_has_id(world, e, TransitionTransform) && !ecs_has_id(world, e, ManualTransform) &&
-        !ecs_has_id(world, e, NoBake) && !box_projection_anchored(world, e) &&
-        (ecs_has(world, key->scene ? key->scene : ecs_id(LightBake), LightBake) ||
-         ecs_has(world, key->scene ? key->scene : ecs_id(ReflectionBake), ReflectionBake));
-    key->carried = allowed && key->blend == Opaque && !ecs_has_id(world, e, NoBake) &&
-        (key->mover || ecs_has_id(world, e, DynamicTransform));
-}
-
 /** Mark every shape in the batches of the scene of the entities of an observer event, after
  * the scene got or lost LightBake or ReflectionBake, which changes the bake flag of their keys.
  *
@@ -1157,7 +1134,8 @@ static void box_draws_update_shape(
     WorldTransform transform_buf;
     bool terrain = box_draws_terrain(world, e);
     bool drawn = shape && shape->mesh && ecs_has(world, e, WorldTransform) &&
-        !ecs_has_id(world, e, EcsPrefab) && !ecs_has_id(world, e, EcsDisabled) && !terrain;
+        !ecs_has_id(world, e, EcsPrefab) && !ecs_has_id(world, e, EcsDisabled) && !terrain &&
+        !ecs_has_id(world, e, NoDraw);
     bool kept = false, recorded = false, surfaced = false, keyed = kinds & BOX_DRAW_KEY;
     bool faded = false;
     s->dirty = false;
@@ -1637,6 +1615,9 @@ static void box_draws_observers(
     box_draws_observer(world, "DrawsOnAnimator", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(Animator) }, { .id = ecs_id(Skin) }},
         .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnSkin);
+    box_draws_observer(world, "DrawsOnSkinPose", (ecs_observer_desc_t){
+        .query.terms = {{ .id = ecs_id(SkinPose) }, { .id = ecs_id(Skin) }},
+        .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnSkin);
     box_draws_observer(world, "DrawsOnShapeRemove", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(ShapeMesh) }},
         .query.flags = EcsQueryMatchDisabled,
@@ -1706,6 +1687,9 @@ static void box_draws_observers(
     box_draws_observer(world, "DrawsOnNoShadow", (ecs_observer_desc_t){
         .query.terms = {{ .id = NoShadow }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnMove);
+    box_draws_observer(world, "DrawsOnNoDraw", (ecs_observer_desc_t){
+        .query.terms = {{ .id = NoDraw }},
+        .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnChange);
     box_draws_observer(world, "DrawsOnLightFixture", (ecs_observer_desc_t){
         .query.terms = {{ .id = LightFixture }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnMove);

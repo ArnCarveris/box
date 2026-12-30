@@ -25,6 +25,7 @@
 #include "box/view.h"
 #include "box/effects.h"
 #include "box/movement.h"
+#include "box/physics.h"
 #include "box/layout.h"
 #include "box/text.h"
 #include "box/app.h"

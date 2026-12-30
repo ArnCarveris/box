@@ -1,0 +1,151 @@
+{
+    "id": "physics",
+    "type": "application",
+    "value": {
+        "public": false,
+        "use": [
+            "box"
+        ]
+    },
+    "lang.c": {
+        "include": [
+            "../../../src/texture",
+            "../../../src/terrain",
+            "../../../src/render"
+        ]
+    },
+    "test": {
+        "testsuites": [
+            {
+                "id": "Body",
+                "testcases": [
+                    "rests_on_floor",
+                    "far_from_origin",
+                    "shapes_rest_at_their_size",
+                    "static_shape_is_hollow",
+                    "collides_with_child_shapes",
+                    "child_of_transformed_parent",
+                    "turns_below_mirrored_parent",
+                    "kinematic_pushes",
+                    "paused_clock",
+                    "teleport_and_throw",
+                    "resize_rebuilds",
+                    "floor_goes_away",
+                    "component_removed",
+                    "part_breaks_off",
+                    "gravity_wakes",
+                    "from_script",
+                    "flat_shape_logs",
+                    "part_without_body_passes"
+                ]
+            },
+            {
+                "id": "Drive",
+                "testcases": [
+                    "settles",
+                    "drives_and_steers",
+                    "wheels_stay_attached",
+                    "rebuild_keeps_wheels",
+                    "teleport_takes_wheels",
+                    "teleport_and_rebuild",
+                    "brakes",
+                    "take_seat_and_drive",
+                    "prefab_seat_not_taken",
+                    "view_follows_seat",
+                    "get_out_and_walk",
+                    "blocked_side_exit",
+                    "driver_deleted",
+                    "car_deleted",
+                    "neutral_revs",
+                    "gears_drive",
+                    "reverse_is_a_gear",
+                    "locked_wheels_slip",
+                    "keys_shift_gears",
+                    "handbrake_swings_the_back",
+                    "automatic_shifts",
+                    "automatic_ignores_wheelspin",
+                    "boost_pushes",
+                    "keys_switch_and_boost",
+                    "caster_steers_into_a_slide"
+                ]
+            },
+            {
+                "id": "Walk",
+                "testcases": [
+                    "stands_and_walks",
+                    "only_bodies_block",
+                    "jumps_and_lands",
+                    "steps_onto_low_ledge",
+                    "slopes",
+                    "slides_off_steep_slope",
+                    "pushes_crate_not_car",
+                    "stands_on_crates_with_gap",
+                    "stays_crouched_below_roof",
+                    "does_not_leave_seat_into_wall"
+                ]
+            },
+            {
+                "id": "Ground",
+                "testcases": [
+                    "bodies_rest_on_heights",
+                    "follows_changed_heights",
+                    "player_waits_and_stands",
+                    "materials_have_friction"
+                ]
+            },
+            {
+                "id": "Grab",
+                "testcases": [
+                    "carries_and_puts_down",
+                    "charge_throws_farther",
+                    "throws_joined_bodies",
+                    "shares_key_with_use",
+                    "static_and_far_stay",
+                    "wheel_lifts_its_car",
+                    "held_body_does_not_block",
+                    "released_below_feet",
+                    "lets_go"
+                ]
+            },
+            {
+                "id": "Ride",
+                "testcases": [
+                    "boat_floats_and_steers",
+                    "boat_stays_at_rest",
+                    "dry_body_sleeps",
+                    "body_on_floats",
+                    "boat_leans_and_rises",
+                    "boat_falls_into_the_water",
+                    "wet_propeller_needs_water",
+                    "propeller_without_size",
+                    "propeller_pushes_by_its_power",
+                    "rotor_lifts_by_its_pitch",
+                    "rotor_descends_through_its_wake",
+                    "rotor_flies_and_lands",
+                    "rotor_takes_off_after_held_down",
+                    "wing_lifts_by_its_angle",
+                    "wings_fly_steadily",
+                    "wings_roll_around",
+                    "wings_loop",
+                    "fin_turns_with_rudder",
+                    "wash_reaches_the_fin",
+                    "slow_wings_sink",
+                    "balance_stands_up",
+                    "slow_bike_steers_its_wheel",
+                    "fast_bike_steers_by_lean"
+                ]
+            },
+            {
+                "id": "Ragdoll",
+                "testcases": [
+                    "falls_and_gets_up",
+                    "keeps_pose_when_dropped",
+                    "waits_for_ground",
+                    "is_knocked_down",
+                    "leaves_nothing_behind",
+                    "packs_pose"
+                ]
+            }
+        ]
+    }
+}

@@ -1,7 +1,8 @@
 # Controllers
 
 Input-driven movers for cameras and first-person bodies. Module `box.controllers`
-(`BoxControllersImport`, imports `box.types`, `box.transform`, `box.input`). A controller reads
+(`BoxControllersImport`, imports `box.types`, `box.transform`, `box.input`,
+`box.physics`). A controller reads
 the `ActionState` of named actions in its action scope, never a device: remap by editing the
 `Binding` of those actions or by pointing the controller at your own scope.
 
@@ -10,7 +11,8 @@ the `ActionState` of named actions in its action scope, never a device: remap by
 | Component | Key fields (defaults) | What it does |
 |---|---|---|
 | `CameraController` | `speed` 40, `boost` 5, `acceleration` 6, `deceleration` 18, `turn` (`speed` 1.5, `acceleration` 5, `deceleration` 15, `sensitivity` 0.003, `invert_y`), `boost_yaw` 0.33, `zoom` 3, `actions` (`box.controllers.camera`), `collide` false, `radius` 0.25 | Free-fly camera. Writes `velocity`, `angular_velocity` |
-| `FirstPersonController` | `speed` 4, `crouch_speed` 2, `fly_speed` 10, `boost` 4, `jump` 5, `gravity` 18, `eye` 1.7, `crouch_eye` 0.9, `ground` 0, `radius` 0.3, `step` 0.3, `run_speed` 0 (Fast ignored), `climb` 0 (climbing jumps off steep slopes), `climb_slope` 1.4, `ladder_speed` 2, `swim_speed` 0.45, `swim_jump` 3.5, `swim_depth` 1.3, `swim_step` 3.2, `acceleration` 0 (snap), `turn` (`speed` 1.5, `acceleration` 5, `deceleration` 15, `sensitivity` 0.003, `invert_y`), `actions` (`box.controllers.first_person`), `flying` | Walking body with gravity, jump, crouch, fly toggle. Writes `velocity`, `angular_velocity`, `height`, `grounded`, `crouched`, `climbable`, `climbed`, `climbing`, `swimming` |
+| `FirstPersonController` | `speed` 4, `crouch_speed` 2, `fly_speed` 10, `boost` 4, `jump` 5, `gravity` 18, `eye` 1.7, `crouch_eye` 0.9, `ground` 0, `radius` 0.3, `step` 0.3, `run_speed` 0 (Fast ignored), `climb` 0 (climbing jumps off steep slopes), `climb_slope` 1.4, `ladder_speed` 2, `swim_speed` 0.45, `swim_jump` 3.5, `swim_depth` 1.3, `swim_step` 3.2, `acceleration` 0 (snap), `physics` (move among `RigidBody` entities with the Box3D character mover, and push them), `turn` (`speed` 1.5, `acceleration` 5, `deceleration` 15, `sensitivity` 0.003, `invert_y`), `actions` (`box.controllers.first_person`), `flying` | Walking body with gravity, jump, crouch, fly toggle. Writes `velocity`, `angular_velocity`, `height`, `grounded`, `crouched`, `climbable`, `climbed`, `climbing`, `swimming` |
+| `DriveSeat` | `place`, `exit` {2, 0, 0}, `reach` 2.5, `driver` (written) | Seat a first-person controller drives from: the movement actions write the `DriveControls` of the entity, `Jump` brakes. With a `Gearbox`, `Up` and `Down` shift gears, `Back` brakes and `Jump` is the handbrake. Without one they are the lift, for a `RotorPilot` or `Wing`. In both cases bind `Use` to a key other than `Up`. |
 | `Climbable` | tag, on a shape or an ancestor, inherited through IsA | A first person controller touching it climbs it like a ladder: Forward up, Back down at `ladder_speed`, Forward steps off at the top |
 | `TriangleCollider` | tag, on a mesh shape | Controllers collide with the triangles of the mesh instead of its bounding box |
 | `Vessel` | tag | Anything that carries and moves (ship, bus, train, plane, helicopter, submarine, spaceship), as the components below say; +Z is forward, +X left. Without a `VesselRoute` it starts where its `Position` and `Rotation` put it. Writes `Position`, `Rotation`; implies `VesselDrive`, `VesselControls`, `VesselStatus` |
@@ -39,6 +41,10 @@ Defaults come from the component constructor, so `CameraController: {speed: 12}`
 | `Jump` | - | Space |
 | `Crouch` | - | CtrlLeft |
 | `Fly` | - | F (toggles `flying`) |
+| `Use` | - | E (gets in or out of a `DriveSeat`) |
+| `Automatic` / `Boost` | - | no key (switch a `Gearbox` between automatic and manual, fire a `Booster` from a `DriveSeat`) |
+| `Grab` / `Throw` | - | no key (pick up a dynamic `RigidBody` or put it down, charge a throw while held; with a `Grabber`) |
+| `YawLeft` / `YawRight` | - | no key (rudder of a `Wing` from a `DriveSeat`) |
 
 Scopes: `box.controllers.camera`, `box.controllers.first_person`, `box.controllers.vessel` (`Use` F, `MoveForward` W, `MoveBack` S, `YawLeft` A, `YawRight` D, `MoveUp` E, `MoveDown` Q, `MoveLeft` Z, `MoveRight` C, `PitchUp` K, `PitchDown` I, `RollLeft` J, `RollRight` L, `Stop` X, `Centre` Space, `Look`, turn actions). The actions of a scope are
 disabled (do not bind, are not listed) while no controller uses that scope.

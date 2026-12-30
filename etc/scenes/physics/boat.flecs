@@ -1,0 +1,136 @@
+// An open motor boat. The water pushes each part of its bottom, the leg of its motor and the blades
+// of its propeller. The motor turns with the steering wheel, and its leg steers also while it does
+// not push. Its front is +Z.
+
+include car
+include craft_sounds
+
+using box.transform
+using box.geometry
+using box.material
+using box.physics
+using box.controllers
+using box.types
+using box.audio
+using flecs.script.math
+
+template Boat {
+  prop color: rgb = {235, 235, 230}
+
+  RigidBody: {density: 420, friction: 0.3}
+  Buoyancy: {size: {1.9, 0.8, 4.2}, drag: {0.3, 4, 0.1}}
+  DriveControls: {brake: 1}
+  DriveSeat: {place: {0.45, 1.35, -0.3}, exit: {-0.5, 0.05, -0.9}, reach: 3.5}
+
+  const controls = this[DriveControls]
+  const status = this[DriveStatus]
+  const driven = controls.driven != 0
+
+  floor : Trim { Position: {0, -0.2, -0.25}; Box: {1.8, 0.3, 4.5} }
+  bow : Paint {
+    Rgb: {color.r, color.g, color.b}
+    Position: {0, 0.1, 2.35}
+    Rotation: {-0.45, 0, 0}
+    Box: {1.5, 0.12, 1.5}
+  }
+  deck : Paint { Rgb: {color.r, color.g, color.b}; Position: {0, 0.3, 1.6}; Box: {1.84, 0.12, 1} }
+  stern : Paint {
+    Rgb: {color.r, color.g, color.b}
+    Position: {0, 0.15, -2.45}
+    Box: {2, 0.5, 0.12}
+  }
+  tank : Trim { Position: {0, 0.1, -1.75}; Box: {1.7, 0.5, 1.3} }
+  dashboard : Trim { Position: {0.45, 0.6, 0.75}; Box: {0.8, 0.5, 0.2} }
+  windshield {
+    Position: {0, 0.62, 1.2}
+    Rotation: {-0.5, 0, 0}
+    Box: {1.7, 0.5, 0.03}
+    Rgb: {120, 165, 185}
+    PbrMaterial: {roughness: 0.05}
+    RigidBody: {kind: None}
+  }
+
+  for side in 0..2 {
+    "side_{side}" : Paint {
+      Rgb: {color.r, color.g, color.b}
+      Position: {0.95 - 1.9 * side, 0.15, -0.2}
+      Box: {0.12, 0.5, 4.5}
+    }
+    "seat_{side}" : Trim { Position: {side * 0.9 - 0.45, 0.15, -0.35}; Box: {0.5, 0.4, 0.5} }
+    "back_{side}" : Trim { Position: {side * 0.9 - 0.45, 0.6, -0.62}; Box: {0.5, 0.55, 0.1} }
+  }
+
+  steering {
+    Position: {0.45, 0.8, 0.5}
+    Rotation: {-1.1, 0, 0}
+    RigidBody: {kind: None}
+
+    steering_wheel : Trim {
+      Rotation: {0, controls.turn * 1.5, 0}
+      Torus: {segments: 24, rings: 8, smooth: true, radius: 0.17, tube: 0.02}
+      spoke : Trim { Position: {0, 0, 0}; Box: {0.32, 0.02, 0.04} }
+      post : Trim { Position: {0, 0, -0.08}; Box: {0.04, 0.02, 0.16} }
+    }
+  }
+
+  // The bottom, a V whose front is turned up: it lifts the boat out of the water when it is fast
+  // and leans it into its curves. A keel would roll it upright again
+  for row in 0..4 {
+    for side in 0..2 {
+      "bottom_{row}_{side}" {
+        Position: {0.47 - 0.94 * side, -0.3 + 0.013 * row * row, -1.73 + 1.15 * row}
+        Rotation: {0.02 - 0.03 * row - 0.005 * row * row, 0, 0.45 - 0.9 * side}
+        Wing: {span: 1, chord: 1.15, drag: 0.007, wet: true}
+      }
+    }
+  }
+
+  // What the leg and the propeller of the motor do, which turn with it
+  drive {
+    Position: {0, 0.3, -2.7}
+    Rotation: {0, -0.3 * controls.turn, 0}
+
+    fin {
+      Position: {0, -0.85, 0}
+      Rotation: {0, 0, 1.5708}
+      Wing: {span: 0.5, chord: 0.35, drag: 0.02, wet: true}
+    }
+    blades {
+      Position: {0, -1, -0.2}
+      Rotation: {1.5708, 0, 0}
+      Rotor: {radius: 0.2, chord: 0.15, blades: 3, spin: 330, drag: 0.02, wet: true}
+      Propeller: {advance: 0.55, power: 190000, reverse: 0.25}
+    }
+  }
+
+  motor {
+    Position: {0, 0.3, -2.7}
+    Rotation: {0, -0.3 * controls.turn, 0}
+    RigidBody: {kind: None}
+
+    cowl : Trim { Position: {0, 0.3, 0}; Box: {0.4, 0.5, 0.55} }
+    leg : Trim { Position: {0, -0.5, 0}; Box: {0.12, 1.3, 0.3} }
+    propeller {
+      Position: {0, -1, -0.24}
+      box.movement.AngularVelocity: {0, 0, controls.move * 25}
+      blade_a : Trim { Position: {0, 0, 0}; Box: {0.4, 0.08, 0.02} }
+      blade_b : Trim { Position: {0, 0, 0}; Box: {0.08, 0.4, 0.02} }
+    }
+  }
+
+  engine : CarSound {
+    Position: {0, 0.5, -2.7}
+    Source: {
+      sound: EngineLoad, loop: true, playing: driven,
+      pitch: 1 + 1.6 * abs(controls.move), volume: 0.15 + 0.35 * abs(controls.move)
+    }
+  }
+
+  wash : CarSound {
+    Position: {0, 0, 0}
+    Source: {
+      sound: RoadNoise, loop: true, playing: abs(status.speed) > 1,
+      volume: 0.6 * min(abs(status.speed) / 15, 1), pitch: 1.6
+    }
+  }
+}
