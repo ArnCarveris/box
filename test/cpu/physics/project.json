@@ -139,7 +139,10 @@
                 "id": "Sectors",
                 "testcases": [
                     "overlapping_rooms_apart",
-                    "body_changes_room"
+                    "body_changes_room",
+                    "house_makes_rooms_solid",
+                    "room_changes",
+                    "room_moves_with_its_mover"
                 ]
             }, {
                 "id": "Ragdoll",

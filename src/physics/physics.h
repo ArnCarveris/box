@@ -21,6 +21,8 @@ typedef struct PhysicsState {
     ecs_vec_t spaces;    /**< box_physics_space_t, the Box3D worlds, the first for the outdoors */
     ecs_vec_t sectors;   /**< box_physics_sector_t, by the slots of the sector index */
     const box_sector_index_t *index; /**< The sector index of this frame, NULL without one */
+    ecs_map_t marks;     /**< Owners of shapes that changed (box_physics_rooms_mark), a set */
+    ecs_query_t *shapes; /**< Every ShapeMesh */
     int32_t builds;      /**< Builds of the index the sectors were given spaces for */
     bool used;           /**< There was a body, so that changes are noticed */
     vec3 gravity;        /**< Gravity the Box3D worlds have */
@@ -154,7 +156,8 @@ bool box_physics_local(
     Position *p,
     Rotation *r);
 
-/** Add the shapes of an entity and its descendants to its body.
+/** Add the shapes of an entity and its descendants to its body, without those that are only a part
+ * of a sector (room.h).
  *
  * @param world The world
  * @param e The entity
@@ -170,6 +173,24 @@ void box_physics_shapes_add(
     int32_t space,
     b3BodyId id,
     PhysicsBody *body);
+
+/** Pieces of a compound shape (compound.h) */
+struct box_physics_compound_t;
+
+/** Add the shape of an entity to a compound for a static body.
+ *
+ * @param world The world
+ * @param e The shape
+ * @param rb The RigidBody that gives it its surface
+ * @param pose World pose of the frame of the compound
+ * @param compound The compound
+ */
+void box_physics_shape_collect(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    const RigidBody *rb,
+    b3WorldTransform pose,
+    struct box_physics_compound_t *compound);
 
 /** Query tiles along an edge of the extent of a Terrain whose ground collides at the most */
 #define BOX_PHYSICS_TERRAIN_TILES (62)

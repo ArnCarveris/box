@@ -3,7 +3,8 @@
  * @brief Collision shapes of a body, from the meshes its entity and its descendants resolved to.
  */
 
-#include "space.h"
+#include "compound.h"
+#include "room.h"
 #include "../geometry/mesh_cache.h"
 #include <math.h>
 
@@ -20,6 +21,8 @@
 typedef struct box_physics_shapes_t {
     const ecs_world_t *world; /**< The world */
     ecs_entity_t root;        /**< Entity with the RigidBody */
+    const RigidBody *rb;      /**< The RigidBody */
+    box_physics_compound_t *compound; /**< Takes the shapes instead of a body, NULL for a body */
     b3BodyId id;              /**< The Box3D body */
     PhysicsBody *body;        /**< Its body, which keeps the triangles */
     b3WorldTransform pose;    /**< Pose of the body in world space */
@@ -77,8 +80,12 @@ static bool box_physics_round_add(
         glm_vec3_scale(axis, ball ? 0 : half[1] - half[0], axis);
         glm_vec3_sub(center, axis, a);
         glm_vec3_add(center, axis, b);
-        b3CreateCapsuleShape(s->id, &s->def,
-            &(b3Capsule){ box_physics_vec(a), box_physics_vec(b), half[0] });
+        b3Capsule shape = { box_physics_vec(a), box_physics_vec(b), half[0] };
+        if (s->compound) {
+            box_physics_compound_capsule(s->compound, &shape, &s->def.baseMaterial);
+        } else {
+            b3CreateCapsuleShape(s->id, &s->def, &shape);
+        }
     }
 
     return result;
@@ -101,7 +108,9 @@ static bool box_physics_hull_add(
         hull = b3CreateHull(points, count, BOX_PHYSICS_HULL_VERTICES);
     }
 
-    if (hull) {
+    if (hull && s->compound) {
+        box_physics_compound_hull(s->compound, hull, &s->def.baseMaterial);
+    } else if (hull) {
         b3CreateHullShape(s->id, &s->def, hull);
         b3DestroyHull(hull);
     }
@@ -138,7 +147,9 @@ static bool box_physics_triangles_add(
         .clockWiseWinding = glm_mat3_det(ECS_CONST_CAST(vec3*, m->basis)) < 0
     }, NULL, 0);
     ecs_os_free(indices);
-    if (data) {
+    if (data && s->compound) {
+        box_physics_compound_mesh(s->compound, data, &s->def.baseMaterial);
+    } else if (data) {
         *ecs_vec_append_t(NULL, &s->body->meshes, b3MeshData*) = data;
         b3CreateMeshShape(s->id, &s->def, data, b3Vec3_one);
     }
@@ -232,7 +243,9 @@ static void box_physics_tree_add(
     ecs_entity_t e)
 {
     if (e == s->root || !ecs_has(s->world, e, RigidBody)) {
-        if (!ecs_has_id(s->world, e, EcsDisabled)) {
+        if (!ecs_has_id(s->world, e, EcsDisabled) && ecs_has(s->world, e, ShapeMesh) &&
+            box_physics_room_leaves(s->world, s->root, s->rb, e))
+        {
             box_physics_shape_add(s, e);
         }
 
@@ -243,6 +256,35 @@ static void box_physics_tree_add(
             }
         }
     }
+}
+
+/** Get the surface and density of the shapes of a body.
+ *
+ * @param rb The RigidBody
+ * @return The definition of a shape
+ */
+static b3ShapeDef box_physics_surface(
+    const RigidBody *rb)
+{
+    b3ShapeDef result = b3DefaultShapeDef();
+    result.density = rb->density > 0 ? rb->density : result.density;
+    result.baseMaterial.friction = rb->friction;
+    result.baseMaterial.restitution = rb->restitution;
+
+    return result;
+}
+
+void box_physics_shape_collect(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    const RigidBody *rb,
+    b3WorldTransform pose,
+    box_physics_compound_t *compound)
+{
+    box_physics_shape_add(&(box_physics_shapes_t){
+        .world = world, .rb = rb, .compound = compound, .pose = pose,
+        .def = box_physics_surface(rb)
+    }, e);
 }
 
 void box_physics_shapes_add(
@@ -256,15 +298,13 @@ void box_physics_shapes_add(
     box_physics_shapes_t s = {
         .world = world,
         .root = e,
+        .rb = rb,
         .id = id,
         .body = body,
         .pose = box_physics_pose_world(world, space, false, b3Body_GetTransform(id)),
-        .def = b3DefaultShapeDef(),
+        .def = box_physics_surface(rb),
         .dynamic = rb->kind != RigidBodyStatic
     };
-    s.def.density = rb->density > 0 ? rb->density : s.def.density;
-    s.def.baseMaterial.friction = rb->friction;
-    s.def.baseMaterial.restitution = rb->restitution;
     if (box_physics_terrain_is(world, e, rb)) {
         box_physics_terrain_add(world, e, &s.def, id, body);
     } else {

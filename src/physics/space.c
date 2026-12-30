@@ -3,7 +3,7 @@
  * @brief Keeps the Box3D worlds and which of them each sector is in (space.h).
  */
 
-#include "space.h"
+#include "room.h"
 #include "../portal/portal.h"
 
 /** Distance by which two sectors must reach into each other to overlap: rooms share walls */
@@ -28,11 +28,16 @@ void box_physics_spaces_init(
     ecs_vec_init_t(NULL, &state->spaces, box_physics_space_t, 1);
     ecs_vec_init_t(NULL, &state->sectors, box_physics_sector_t, 0);
     *ecs_vec_append_t(NULL, &state->spaces, box_physics_space_t) = (box_physics_space_t){0};
+    ecs_map_init(&state->marks, NULL);
 }
 
 void box_physics_spaces_fini(
     PhysicsState *state)
 {
+    for (int32_t i = 0; i < ecs_vec_count(&state->sectors); i ++) {
+        box_physics_room_clear(ecs_vec_get_t(&state->sectors, box_physics_sector_t, i));
+    }
+
     for (int32_t i = 0; i < ecs_vec_count(&state->spaces); i ++) {
         b3WorldId id = box_physics_space(state, i)->world;
         if (b3World_IsValid(id)) {
@@ -42,6 +47,7 @@ void box_physics_spaces_fini(
 
     ecs_vec_fini_t(NULL, &state->spaces, box_physics_space_t);
     ecs_vec_fini_t(NULL, &state->sectors, box_physics_sector_t);
+    ecs_map_fini(&state->marks);
 }
 
 /** Test whether two sectors of the same mover overlap.
@@ -136,6 +142,38 @@ static int32_t box_physics_space_find(
     return result;
 }
 
+/** Notice the sectors that hold other owners than before, such as an opening that is gone.
+ *
+ * @param state The state, with a space for each sector of the index
+ */
+static void box_physics_sectors_compare(
+    PhysicsState *state)
+{
+    int32_t count = ecs_vec_count(&state->sectors);
+    box_physics_sector_t *sectors = ecs_vec_first_t(&state->sectors, box_physics_sector_t);
+    uint64_t *sums = ecs_os_calloc_n(uint64_t, count);
+    ecs_map_iter_t it = ecs_map_iter(&state->index->owners);
+    while (ecs_map_next(&it)) {
+        uint32_t code = (uint32_t)ecs_map_value(&it);
+        int32_t front = (int32_t)(code % BOX_SECTOR_OWNER_SECOND) - 1;
+        int32_t back = (int32_t)(code / BOX_SECTOR_OWNER_SECOND) - 1;
+        if (front >= 0 && front < count) {
+            sums[front] += ecs_map_key(&it) * code;
+        }
+
+        if (back >= 0 && back < count) {
+            sums[back] += ecs_map_key(&it) * code;
+        }
+    }
+
+    for (int32_t i = 1; i < count; i ++) {
+        sectors[i].stale |= sectors[i].owners != sums[i];
+        sectors[i].owners = sums[i];
+    }
+
+    ecs_os_free(sums);
+}
+
 /** Give the sectors of the index their spaces, first those that keep the one they have.
  *
  * @param state The state
@@ -165,9 +203,12 @@ static void box_physics_spaces_assign(
                 space = keeps ? space :
                     box_physics_space_find(state, index, placed, i, mover);
                 box_physics_space(state, space)->mover = space ? mover : 0;
-                sectors[i] = (box_physics_sector_t){ rest[i].entity, space };
+                sectors[i].stale |= !keeps;
+                sectors[i].entity = rest[i].entity;
+                sectors[i].space = space;
                 placed[i] = true;
             } else if (!rest[i].entity) {
+                box_physics_room_clear(&sectors[i]);
                 sectors[i] = (box_physics_sector_t){0};
             }
         }
@@ -185,6 +226,11 @@ void BoxPhysicsSpaces(
     if (state->index && state->builds != state->index->builds) {
         state->builds = state->index->builds;
         box_physics_spaces_assign(state, state->index);
+        box_physics_sectors_compare(state);
+    }
+
+    if (state->used && ecs_vec_count(&state->sectors) > 1) {
+        box_physics_rooms_update(it->world);
     }
 }
 

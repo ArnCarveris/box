@@ -4,7 +4,7 @@
  */
 
 #define BOX_PHYSICS_IMPL
-#include "space.h"
+#include "room.h"
 #include "../geometry/mesh_cache.h"
 #include <math.h>
 #include <string.h>
@@ -317,6 +317,33 @@ static b3BodyId box_physics_body_create(
     return result;
 }
 
+/** Get the spaces an entity has a body in. What a static one has in a sector is a part of the
+ * sector (room.h), so it only has a body outdoors. The ground of a Terrain is always a body.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param rb The RigidBody
+ * @param out Receives the spaces, -1 for none
+ * @return Whether the entity is in world space, not in a sector that a mover carries
+ */
+static bool box_physics_body_spaces(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    const RigidBody *rb,
+    int32_t out[2])
+{
+    b3WorldTransform frame;
+    box_physics_spaces_of(world, e, out);
+    bool result = !box_physics_space_frame(world, out[0], false, &frame);
+    if (rb->kind == RigidBodyStatic && !box_physics_terrain_is(world, e, rb)) {
+        bool outdoors = out[0] == BOX_PHYSICS_OUTDOORS || out[1] == BOX_PHYSICS_OUTDOORS;
+        out[0] = outdoors ? BOX_PHYSICS_OUTDOORS : -1;
+        out[1] = -1;
+    }
+
+    return result;
+}
+
 /** Build the body of an entity again from its RigidBody, pose and shapes.
  *
  * @param world The world
@@ -338,7 +365,10 @@ static void box_physics_body_build(
     ecs_singleton_get_mut(world, PhysicsState)->used = true;
     if (rb->kind != RigidBodyNone) {
         body->stale = !box_physics_pose(world, e, &pose);
-        body->id = box_physics_body_create(world, e, rb, body, spaces[0]);
+        if (spaces[0] >= 0) {
+            body->id = box_physics_body_create(world, e, rb, body, spaces[0]);
+        }
+
         if (spaces[1] >= 0 && rb->kind != RigidBodyDynamic) {
             body->twin = box_physics_body_create(world, e, rb, body, spaces[1]);
         }
@@ -438,9 +468,13 @@ static void BoxPhysicsPush(
         b3WorldTransform pose;
         bool replaced = false;
         int32_t spaces[2];
-        box_physics_spaces_of(it->world, e, spaces);
-        const WorldTransform *t = rb[i].kind == RigidBodyStatic ?
+        bool still = box_physics_body_spaces(it->world, e, &rb[i], spaces);
+        const WorldTransform *t = rb[i].kind == RigidBodyStatic && still ?
             box_transform_world(it->world, e, &buf) : NULL;
+        if (t && !body[i].stale && !box_transform_equal(t, &body[i].world)) {
+            box_physics_rooms_mark_tree(it->world, e);
+        }
+
         if (box_physics_body_due(it->world, e, &rb[i], &body[i], t, spaces)) {
             uint64_t version = body[i].version;
             replaced = memcmp(&p[i], &body[i].position, sizeof(Position)) ||
@@ -652,7 +686,8 @@ static void BoxPhysicsDrive(
     }
 }
 
-/** Mark the body an entity is part of, its own or that of its nearest ancestor, to be built again.
+/** Mark the body an entity is part of, its own or that of its nearest ancestor, to be built again,
+ * and the sector that owns it to be baked again (room.h), whichever has its shape.
  * The ground of a Terrain does not depend on what is below it.
  *
  * @param world The world
@@ -670,8 +705,18 @@ static void box_physics_mark(
         e = ecs_get_parent(world, e);
     }
 
-    if (body && (above == first || !body->field)) {
+    ecs_entity_t owner = body ? box_sector_owner(world, first) : 0;
+    const RigidBody *rb = body ? ecs_get(world, above, RigidBody) : NULL;
+    bool own = above == first || owner == box_sector_owner(world, above);
+    bool room = owner && (!own || !rb || rb->kind == RigidBodyStatic);
+    if (body && (above == first || !body->field) &&
+        (own || !owner || !ecs_has_id(world, owner, Sector)))
+    {
         body->stale = true;
+    }
+
+    if (room) {
+        box_physics_rooms_mark(ecs_singleton_get_mut(world, PhysicsState), owner);
     }
 }
 
@@ -679,7 +724,7 @@ static void box_physics_mark(
  * compared every frame instead, only that of the shapes below it changes the body.
  *
  * An entity that gets or loses a RigidBody takes its shapes from the body above it, or returns
- * them.
+ * them, and the sectors below it get what is solid by it.
  *
  * @param it The observer iterator
  */
@@ -690,8 +735,12 @@ static void BoxPhysicsChanged(
     bool placed = id == ecs_id(Position) || id == ecs_id(Rotation);
     bool gone = (id == ecs_id(RigidBody) && it->event == EcsOnRemove) ||
         (id == EcsDisabled && it->event == EcsOnAdd);
-    const PhysicsState *state = ecs_singleton_get(it->world, PhysicsState);
-    bool used = state && state->used;
+    PhysicsState *state = ecs_singleton_get_mut(it->world, PhysicsState);
+    bool used = state && (state->used || id == ecs_id(RigidBody));
+    if (used) {
+        state->used = true;
+    }
+
     for (int32_t i = 0; used && i < it->count; i ++) {
         ecs_entity_t e = it->entities[i];
         PhysicsBody *body = ecs_get_mut(it->world, e, PhysicsBody);
@@ -705,6 +754,29 @@ static void BoxPhysicsChanged(
         }
 
         if (id == ecs_id(RigidBody) && (gone || !built)) {
+            box_physics_mark(it->world, ecs_get_parent(it->world, e));
+            box_physics_rooms_mark_tree(it->world, e);
+        } else if (body && placed) {
+            box_physics_rooms_mark_static(it->world, e);
+        }
+    }
+}
+
+/** Notice that a sector got or lost what an entity has. An actor carries its shapes in a body of
+ * its own, which notices the sector it is in by itself.
+ *
+ * @param it The observer iterator
+ */
+static void BoxPhysicsOwned(
+    ecs_iter_t *it)
+{
+    PhysicsState *state = ecs_singleton_get_mut(it->world, PhysicsState);
+    ecs_entity_t owner = ecs_pair_second(it->world, it->event_id);
+    for (int32_t i = 0; state && state->used && i < it->count; i ++) {
+        ecs_entity_t e = it->entities[i];
+        if (!ecs_has_id(it->world, e, PortalActor)) {
+            box_physics_rooms_mark(state, owner);
+            box_physics_mark(it->world, e);
             box_physics_mark(it->world, ecs_get_parent(it->world, e));
         }
     }
@@ -725,7 +797,7 @@ static void BoxPhysicsWatered(
     }
 }
 
-/** Create the queries for what the air and water push and what steers it.
+/** Create the queries for the shapes, what the air and water push and what steers it.
  *
  * @param world The world
  */
@@ -733,6 +805,10 @@ static void box_physics_air_init(
     ecs_world_t *world)
 {
     PhysicsState *state = ecs_singleton_get_mut(world, PhysicsState);
+    state->shapes = ecs_query(world, {
+        .entity = ecs_entity(world, { .name = "PhysicsShapes" }),
+        .terms = {{ .id = ecs_id(ShapeMesh), .inout = EcsIn }}
+    });
     state->wings = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "PhysicsWings" }),
         .terms = {{ .id = ecs_id(Wing), .inout = EcsIn }}
@@ -759,6 +835,44 @@ static void box_physics_air_init(
             { .id = ecs_id(Buoyancy), .inout = EcsIn },
             { .id = ecs_id(PhysicsBody), .inout = EcsIn }
         }
+    });
+}
+
+/** Create the observers that notice what changes the bodies.
+ *
+ * @param world The world
+ */
+static void box_physics_observers_init(
+    ecs_world_t *world)
+{
+    ecs_id_t changes[] = {
+        ecs_id(RigidBody), ecs_id(ShapeMesh), ecs_id(Position), ecs_id(Rotation), ecs_id(Scale),
+        ecs_id(Wheel), ecs_id(Hinge), ecs_id(BallJoint)
+    };
+    for (int32_t i = 0; i < 8; i ++) {
+        ecs_observer(world, {
+            .query.terms = {{ .id = changes[i] }},
+            .events = { EcsOnSet, EcsOnRemove },
+            .callback = BoxPhysicsChanged
+        });
+    }
+
+    ecs_observer(world, {
+        .query.terms = {{ .id = EcsDisabled }},
+        .events = { EcsOnAdd, EcsOnRemove },
+        .callback = BoxPhysicsChanged
+    });
+
+    ecs_observer(world, {
+        .query.terms = {{ .id = ecs_pair(InSector, EcsWildcard) }},
+        .events = { EcsOnAdd, EcsOnRemove },
+        .callback = BoxPhysicsOwned
+    });
+
+    ecs_observer(world, {
+        .query.terms = {{ .id = ecs_id(Buoyancy) }},
+        .events = { EcsOnSet },
+        .callback = BoxPhysicsWatered
     });
 }
 
@@ -835,6 +949,10 @@ void BoxPhysicsImport(
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "PhysicsSpaces" }),
         .phase = EcsPreStore,
+        .query.terms = {
+            { .id = ecs_id(WorldTransform), .src.id = EcsIsEntity, .inout = EcsIn },
+            { .id = ecs_id(ShapeMesh), .src.id = EcsIsEntity, .inout = EcsIn }
+        },
         .callback = BoxPhysicsSpaces
     });
 
@@ -938,29 +1056,6 @@ void BoxPhysicsImport(
         .callback = BoxPhysicsDrive
     });
 
-    ecs_id_t changes[] = {
-        ecs_id(RigidBody), ecs_id(ShapeMesh), ecs_id(Position), ecs_id(Rotation), ecs_id(Scale),
-        ecs_id(Wheel), ecs_id(Hinge), ecs_id(BallJoint)
-    };
-    for (int32_t i = 0; i < 8; i ++) {
-        ecs_observer(world, {
-            .query.terms = {{ .id = changes[i] }},
-            .events = { EcsOnSet, EcsOnRemove },
-            .callback = BoxPhysicsChanged
-        });
-    }
-
-    ecs_observer(world, {
-        .query.terms = {{ .id = EcsDisabled }},
-        .events = { EcsOnAdd, EcsOnRemove },
-        .callback = BoxPhysicsChanged
-    });
-
-    ecs_observer(world, {
-        .query.terms = {{ .id = ecs_id(Buoyancy) }},
-        .events = { EcsOnSet },
-        .callback = BoxPhysicsWatered
-    });
-
+    box_physics_observers_init(world);
     box_ragdoll_import(world);
 }

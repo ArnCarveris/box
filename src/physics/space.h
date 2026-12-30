@@ -32,6 +32,10 @@ typedef struct box_physics_space_t {
 typedef struct box_physics_sector_t {
     ecs_entity_t entity;     /**< The Sector, 0 for a slot without one */
     int32_t space;           /**< Its space */
+    b3BodyId body;           /**< Body of what stands still in it, null for none (room.h) */
+    b3CompoundData *compound; /**< What its shape refers to, NULL for none */
+    bool stale;              /**< Bake what stands still in it before the next step */
+    uint64_t owners;         /**< Sum over the owners in the index that it holds */
 } box_physics_sector_t;
 
 /** Create the space of the outdoors.
@@ -48,8 +52,8 @@ void box_physics_spaces_init(
 void box_physics_spaces_fini(
     PhysicsState *state);
 
-/** Give every sector a space once the sector index changed. A sector keeps the one it has while
- * nothing else in it overlaps the sector.
+/** Give every sector a space once the sector index changed, and bake what changed in them. A sector
+ * keeps the space it has while nothing else in it overlaps the sector.
  *
  * @param it The iterator
  */

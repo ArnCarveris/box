@@ -5,6 +5,8 @@
 
 #include <box.h>
 #include <bake_test.h>
+#include "../../../../src/physics/physics.h"
+#include "../../../../src/transform/transform.h"
 #include <math.h>
 
 /** Progress a world by frames of a 60th of a second.
@@ -32,7 +34,8 @@ static ecs_world_t* sectors_world(
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     char *code = flecs_asprintf(
-        "using box.transform\nusing box.geometry\nusing box.view\nusing box.physics\n%s", script);
+        "using box.transform\nusing box.geometry\nusing box.view\nusing box.portal\n"
+        "using box.physics\n%s", script);
     test_int(ecs_script_run(world, "sectors", code, NULL), 0);
     ecs_os_free(code);
 
@@ -83,6 +86,105 @@ void Sectors_body_changes_room(void) {
     ecs_add_pair(world, crate, InSector, ecs_lookup(world, "b"));
     sectors_frames(world, 60);
     test_assert(sectors_height(world, "in_a") < -2);
+
+    ecs_fini(world);
+}
+
+/** A house with one body that is not in a sector: a room with a floor, a wall between it and the
+ * outdoors that an opening owns, and a crate on each side of the wall */
+static const char *sectors_house =
+    "house {\n"
+    "  Position: {0, 0, 0}\n"
+    "  RigidBody: {kind: Static}\n"
+    "  room {\n"
+    "    Sector\n"
+    "    AreaVolume: {shape: [{-5, -5}, {5, -5}, {5, 5}, {-5, 5}], height: 4}\n"
+    "    floor { Position: {0, -0.5, 0}; Box: {10, 1, 10} }\n"
+    "    table { Position: {0, 0.5, 3}; Cylinder: {segments: 12, radius: 1, length: 1} }\n"
+    "  }\n"
+    "  opening {\n"
+    "    Position: {5, 1.5, 0}\n"
+    "    Portal\n"
+    "    AreaRect: {size: {2, 3}, normal: {1, 0, 0}}\n"
+    "    sill { Position: {0, -1, 0}; Box: {0.4, 1, 10} }\n"
+    "  }\n"
+    "}\n"
+    "ground { Position: {10, -0.5, 0}; Box: {10, 1, 10}; RigidBody: {kind: Static} }\n"
+    "inside { (InSector, house.room); Position: {3, 0.5, 0}; Box: {1, 1, 1};\n"
+    "  RigidBody: {velocity: {6, 0, 0}, friction: 0} }\n"
+    "outside { Position: {7, 0.5, 0}; Box: {1, 1, 1};\n"
+    "  RigidBody: {velocity: {-6, 0, 0}, friction: 0} }\n"
+    "cup { (InSector, house.room); Position: {0, 3, 3}; Box: {0.4, 0.4, 0.4}; RigidBody: {} }\n";
+
+void Sectors_house_makes_rooms_solid(void) {
+    ecs_world_t *world = sectors_world(sectors_house);
+
+    sectors_frames(world, 120);
+    test_assert(fabs(sectors_height(world, "inside") - 0.5) < 0.02);
+    test_assert(fabs(sectors_height(world, "cup") - 1.2) < 0.02);
+    test_assert(ecs_get(world, ecs_lookup(world, "inside"), Position)->x < 4.32);
+    test_assert(ecs_get(world, ecs_lookup(world, "outside"), Position)->x > 5.68);
+
+    ecs_fini(world);
+}
+
+void Sectors_room_changes(void) {
+    ecs_world_t *world = sectors_world(sectors_house);
+
+    sectors_frames(world, 120);
+    ecs_delete(world, ecs_lookup(world, "house.room.table"));
+    b3Body_SetAwake(ecs_get(world, ecs_lookup(world, "cup"), PhysicsBody)->id, true);
+    sectors_frames(world, 90);
+    test_assert(fabs(sectors_height(world, "cup") - 0.2) < 0.02);
+
+    ecs_remove(world, ecs_lookup(world, "house"), RigidBody);
+    b3Body_SetAwake(ecs_get(world, ecs_lookup(world, "cup"), PhysicsBody)->id, true);
+    sectors_frames(world, 60);
+    test_assert(sectors_height(world, "cup") < -2);
+
+    ecs_fini(world);
+}
+
+/** A ship that a script moves, with a cabin that holds a crate and a walker */
+static const char *sectors_ship =
+    "ship {\n"
+    "  Position: {40, 0, 0}\n"
+    "  Rotation: {0, 0, 0}\n"
+    "  DynamicTransform\n"
+    "  RigidBody: {kind: Kinematic}\n"
+    "  cabin {\n"
+    "    Sector\n"
+    "    AreaVolume: {shape: [{-5, -5}, {5, -5}, {5, 5}, {-5, 5}], height: 4}\n"
+    "    floor { Position: {0, -0.5, 0}; Box: {10, 1, 10} }\n"
+    "    wall { Position: {0, 2, -3}; Box: {10, 4, 1} }\n"
+    "    crate { Position: {3, 0.5, 0}; Rotation: {0, 0, 0}; Box: {1, 1, 1}; RigidBody: {} }\n"
+    "  }\n"
+    "}\n"
+    "walker { (InSector, ship.cabin); Position: {40, 1.7, 0}; PortalActor\n"
+    "  box.controllers.FirstPersonController: {physics: true, ground: -100} }\n";
+
+/** Sail the ship along X while it turns and rises.
+ *
+ * @param world The world
+ */
+static void sectors_sail(
+    ecs_world_t *world)
+{
+    ecs_entity_t ship = ecs_lookup(world, "ship");
+    for (int32_t i = 0; i < 240; i ++) {
+        ecs_set(world, ship, Position, { 40 + 0.1 * i, 0.002 * i, 0 });
+        ecs_set(world, ship, Rotation, { 0, 0.002f * (float)i, 0 });
+        sectors_frames(world, 1);
+    }
+}
+
+void Sectors_room_moves_with_its_mover(void) {
+    ecs_world_t *world = sectors_world(sectors_ship);
+
+    sectors_frames(world, 30);
+    sectors_sail(world);
+    const Position *p = ecs_get(world, ecs_lookup(world, "ship.cabin.crate"), Position);
+    test_assert(fabs(p->x - 3) < 0.02 && fabs(p->y - 0.5) < 0.02 && fabs(p->z) < 0.02);
 
     ecs_fini(world);
 }
