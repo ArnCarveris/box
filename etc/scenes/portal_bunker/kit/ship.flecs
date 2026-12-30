@@ -85,6 +85,7 @@ template ShipRudder {
 
   blade {
     Rotation: {0, turned, 0}
+    texture.Frame
     plate : BunkerMat_hullpaint {
       Position: {middle.x, middle.y, middle.z}
       Box: {size.x, size.y, size.z}

@@ -204,7 +204,7 @@ camera {
   box.audio.Listener                  // The first View is that of the security cameras
 }
 
-BunkerWalkerSound walker_sound(walker: camera)
+BunkerWalkerSound walker_sound(walker: camera, blur: view.water_blur)
 
 // F at a helm takes it, as E does; anywhere else it picks up what is loose and puts it down, and
 // the left button, held, charges a throw
@@ -239,6 +239,9 @@ loose {
 }
 
 view {
+  // Under water nothing past the hands is sharp (BunkerWalkerSound sets the max_radius)
+  water_blur { DepthOfField: {focus_distance: 0, focus_range: 1, far_transition: 5, max_radius: 0} }
+
   // The exposure scales the image before the bloom, so the threshold is in exposed values: the
   // bright strokes of the screens, near white on the display, are about 3.4 there and glow,
   // while the dim room the exposure brings to about 0.1 to 0.3 does not
@@ -252,6 +255,6 @@ view {
     lighting: {enabled: true, reflections: true, atmosphere: true,
       environment: {source: sky, intensity: 1, background: false}},
     shadows: {enabled: true},
-    effects: [{effect: exposure}, {effect: bloom}, {effect: tonemap}, {effect: smaa}]
+    effects: [{effect: water_blur}, {effect: exposure}, {effect: bloom}, {effect: tonemap}, {effect: smaa}]
   }
 }

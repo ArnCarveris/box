@@ -188,6 +188,7 @@ template CargoShipHatch {
       "fold_{i}" {
         Position: {0, 0.1, s * length / 2}
         Rotation: {s * fold, 0, 0}
+        texture.Frame
         Transition: [Rotation: {duration: cargo_ship_fold_time, timing_function: EaseInOut}]
         RigidBody: {kind: Kinematic}
 
@@ -196,6 +197,7 @@ template CargoShipHatch {
         hinge {
           Position: {0, 0, -s * leaf}
           Rotation: {-2 * s * fold, 0, 0}
+          texture.Frame
           Transition: [Rotation: {duration: cargo_ship_fold_time, timing_function: EaseInOut}]
           RigidBody: {kind: Kinematic}
 

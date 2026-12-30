@@ -2,6 +2,7 @@ using box.transform
 using box.view
 using box.physics
 using box.geometry
+using box.material
 
 // Things to pick up, carry and throw (the Grabber of the walker). Each is a body whose origin is
 // its middle, the point that goes through a door or the gate and takes it into the room beyond
@@ -11,6 +12,7 @@ template LooseCrate {
   prop size: f32 = 0.45
 
   PortalActor
+  texture.Frame
   RigidBody: {density: 260, friction: 0.7}
   Buoyancy: {size: {size, size, size}, level: -10000, drag: {1.5, 2, 1.5}, find: true}
   BodyImpacts: {threshold: 1.2}
@@ -23,6 +25,7 @@ template LooseBarrel {
   prop length: f32 = 0.6
 
   PortalActor
+  texture.Frame
   RigidBody: {density: 260, friction: 0.5}
   Buoyancy: {
     size: {1.77 * radius, length, 1.77 * radius}, level: -10000, drag: {1.5, 2, 1.5}, find: true

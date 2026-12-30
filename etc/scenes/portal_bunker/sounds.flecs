@@ -32,12 +32,20 @@ gulls {
   }
 }
 
-// What a walker hears of itself, one step a stride, longer as it runs, a rung a shorter one, and
-// the wind, which fades as it goes in
+// All that is heard goes through it, but for its mix as it is: that is 1 under water
+BunkerMuffler { Filter: {cutoff: 480, slope: synth.Slope24, mix: 0} }
+
+box { audio { master { Bus: {effects: [BunkerMuffler]} } } }
+
+// What a walker hears of itself, one step a stride, longer as it runs, a rung a shorter one, the
+// strokes as it swims, and the wind, which fades as it goes in. With its eye under water it hears
+// all muffled and sees all blurred
 template BunkerWalkerSound {
   prop walker: entity = 0             // Entity with the FirstPersonController
+  prop blur: entity = 0               // The DepthOfField of its view
 
   mut air: f32 = 0                    // 1 outdoors, 0 in a room, in between for a moment
+  mut sunk: f32 = 0                   // 1 with the eye under water, in between at the surface
 
   wind {
     Source: {sound: BunkerSfx_wind, loop: true, volume: 0.02 + 0.3 * air}
@@ -70,7 +78,17 @@ template BunkerWalkerSound {
       const swims = walker[FirstPersonController].swimming
       const stands = walker[FirstPersonController].grounded
       const aboard = walker[FirstPersonController].carrier != 0
-      const under = walker[FirstPersonController].depth > 0.3
+      const depth: f32 = walker[FirstPersonController].depth
+      const under = depth > 0.3
+      const eye: f32 = walker[FirstPersonController].height
+      const seated = walker[FirstPersonController].seat != 0
+      const sinks: f32 = seated ? 0 : clamp((depth - eye) / 0.12, 0, 1)
+
+      if sunk != sinks {
+        sunk = sinks
+        BunkerMuffler[Filter].mix = sinks
+        blur[box.effects.DepthOfField].max_radius = 0.006 * sinks
+      }
 
       if under && !wet && fall > 1.5 {
         const splash = box.audio.play(BunkerSfx_splash, 0.1 + 0.55 * min(fall / 7, 1))
@@ -82,8 +100,10 @@ template BunkerWalkerSound {
       wet = under
       stood = stands
 
-      const walks = (stands || climbs || swims) && walker[FirstPersonController].seat == 0
-      const speed: f32 = walks ? (climbs ? abs(v.y) : sqrt(v.x * v.x + v.z * v.z)) : 0
+      const walks = (stands || climbs || swims) && !seated
+      const level: f32 = sqrt(v.x * v.x + v.z * v.z)
+      const dives: f32 = sqrt(level * level + v.y * v.y)
+      const speed: f32 = walks ? (climbs ? abs(v.y) : (swims ? dives : level)) : 0
 
       if speed > 0.3 {
         way = way + speed * dt
@@ -93,8 +113,9 @@ template BunkerWalkerSound {
         way = 0
         const dry: entity = outdoors ? BunkerSfx_step_ground : BunkerSfx_step_floor
         const steel: entity = climbs || aboard ? BunkerSfx_step_steel : dry
-        const sound: entity = swims ? BunkerSfx_step_water : steel
-        const played = box.audio.play(sound, swims ? 0.7 : 0.3)
+        const wet_step: entity = under ? BunkerSfx_step_water : steel
+        const sound: entity = swims ? BunkerSfx_swim : wet_step
+        const played = box.audio.play(sound, swims ? 0.8 : (under ? 0.6 : 0.3))
       }
     }
   }
