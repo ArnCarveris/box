@@ -232,6 +232,7 @@ loose {
   LooseCrate wheelhouse_crate {
     (InSector, cargo_ship.bridge.wheelhouse); Position: {57.5, 10.9, 8.6}
   }
+
   LooseBall deck_ball { Position: {60, 0.4, 65} }
   LooseCrate deck_crate { Position: {61.5, 0.4, 66} }
 }
