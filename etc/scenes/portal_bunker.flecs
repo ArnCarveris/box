@@ -7,8 +7,11 @@
 
 // Rooms, openings and occluders are Sector, Portal and Occluder (include/box/portal.h),
 // the doors PortalDoor templates (portal/door.flecs); what is behind closed or unseen portals is
-// not drawn. Walk with WASD (Shift runs, Space jumps, W/S climb ladders, swim in the sea). E or F
-// takes the helm of a ship beside it and lets go; F flies anywhere else.
+// not drawn. Walk with WASD (Shift runs, Space jumps, W/S climb ladders). E or F takes the helm of
+// a ship beside it and lets go; F flies anywhere else.
+//
+// In water W swims where the camera looks, Space rises and Ctrl sinks. E picks up what is loose and
+// puts it down; hold the left button and let go to throw it.
 //
 // The doors open for the camera. The access control screen on the control room console
 // (portal_bunker/bunker/control) locks and unlocks them: aim the cursor at it within 3 m and click.
@@ -226,7 +229,9 @@ loose {
   LooseBall pool_ball { (InSector, bunker.pool.interior); Position: {-17, -3.6, 13.4} }
   LooseCrate pool_crate { (InSector, bunker.pool.interior); Position: {-15, -3.6, 14} }
   LooseBarrel engine_barrel { (InSector, cargo_ship.engine_room); Position: {63.5, -4.65, 3} }
-  LooseCrate wheelhouse_crate { (InSector, cargo_ship.bridge.wheelhouse); Position: {57.5, 10.9, 8.6} }
+  LooseCrate wheelhouse_crate {
+    (InSector, cargo_ship.bridge.wheelhouse); Position: {57.5, 10.9, 8.6}
+  }
   LooseBall deck_ball { Position: {60, 0.4, 65} }
   LooseCrate deck_crate { Position: {61.5, 0.4, 66} }
 }
