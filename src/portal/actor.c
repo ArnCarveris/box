@@ -5,6 +5,10 @@
  * open portal of its sector between two frames (box_portal_index_sector_follow), and is looked
  * up from the position only when the actor appears or its sector no longer holds it.
  *
+ * Outdoors too it changes only there: a swimmer along the hull of a ship is not in the hold, whose
+ * volume may reach past the hull. A sector that appears or loads round an actor takes it in, and so
+ * does one that no portal leads to.
+ *
  * In a sector a mover carries, as on a ship under way, the actor is followed in the frame of the
  * mover: its place on the mover now and a frame ago are both put where the index has the mover,
  * so the mover's own travel, and the frame the index's pose of it lags, cross no portal.
@@ -15,11 +19,18 @@
 #include <float.h>
 #include <math.h>
 
+/** Units an actor moves in a frame at the most: one that is further away was put there */
+#define BOX_PORTAL_ACTOR_STRIDE (2.0f)
+
 /** Where an actor was when its sector was last followed */
 typedef struct PortalActorAt {
     vec3 at;                /**< World position */
     ecs_entity_t mover;     /**< Mover that carried its sector, 0 for none */
     vec3 local;             /**< Its position in the frame of that mover */
+    ecs_entity_t held;      /**< Outdoors, the sector whose volume held it, 0 for none */
+    ecs_entity_t due;       /**< Outdoors, the sector it enters as soon as that holds it: it passed
+                             *   its portal, or waits in it until it is Loaded, 0 for none */
+    int32_t builds;         /**< Times the index was built */
 } PortalActorAt;
 
 static ECS_COMPONENT_DECLARE(PortalActorAt);
@@ -33,6 +44,8 @@ typedef struct box_portal_actor_move_t {
     vec3 local;             /**< Where it is in the frame of that mover */
     bool changed;           /**< Its sector is not its owner */
     int32_t warp;           /**< Warp it passed, which takes it to its other end, -1 for none */
+    ecs_entity_t held;      /**< PortalActorAt.held */
+    ecs_entity_t due;       /**< PortalActorAt.due */
 } box_portal_actor_move_t;
 
 /** Get where an actor is this frame when no parent places it: its Position, which moved since
@@ -139,6 +152,46 @@ static void box_portal_actor_was(
     }
 }
 
+/** Keep an actor outdoors that got into the volume of a sector past its walls: it was not in it a
+ * frame ago and passed no portal. A camera that flies through walls is in what holds it.
+ *
+ * @param world The world
+ * @param index The index
+ * @param last Where the actor was, which was outdoors
+ * @param was The same as the index sees it
+ * @param seen Where it is, as the index sees it
+ * @param sector Index of the sector it would be in
+ * @param m The move of the actor, its held and due are written
+ * @return Index of the sector it is in, 0 when it stays outdoors
+ */
+static int32_t box_portal_actor_outdoors(
+    const ecs_world_t *world,
+    const box_portal_index_t *index,
+    const PortalActorAt *last,
+    const vec3 was,
+    const vec3 seen,
+    int32_t sector,
+    box_portal_actor_move_t *m)
+{
+    const box_sector_t *sectors = ecs_vec_first_t(&index->sector->sectors, box_sector_t);
+    ecs_entity_t scene = box_view_scene_of(world, m->actor);
+    int32_t due = box_sector_index_of(index->sector, last->due);
+    int32_t held = box_sector_index_at(index->sector, scene, seen);
+    int32_t passed = box_portal_index_sector_walk(index, scene, was, seen, due > 0 ? due : 0);
+    const CameraController *camera = ecs_get(world, m->actor, CameraController);
+    bool near = glm_vec3_distance(ECS_CONST_CAST(float*, was),
+        ECS_CONST_CAST(float*, seen)) < BOX_PORTAL_ACTOR_STRIDE;
+    bool appeared = last->builds != index->builds && last->held != sectors[held].entity;
+
+    passed = held > 0 && sectors[held].closed ? held : passed;
+    m->held = sectors[held].entity;
+    m->due = sectors[passed].entity;
+
+    return sector > 0 && sector != passed && near && !appeared &&
+        (!camera || camera->collide) && box_portal_sector_links(index, sector).count > 0
+        ? 0 : sector;
+}
+
 /** Follow an actor from where it was into the sector it is in now.
  *
  * @param world The world
@@ -201,6 +254,12 @@ static void box_portal_actor_place(
     m->warp = warp;
     m->mover = mover ? mover->entity : 0;
     glm_vec3_copy(local, m->local);
+    m->held = 0;
+    m->due = 0;
+    if (last && from == 0) {
+        sector = box_portal_actor_outdoors(world, index, last, was, seen, sector, m);
+    }
+
     m->sector = ecs_vec_get_t(&index->sector->sectors, box_sector_t, sector)->entity;
     m->changed = m->sector != current;
     glm_vec3_copy(at, m->at);
@@ -264,7 +323,10 @@ static void BoxPortalActorSectors(
         ecs_set(it->world, m->actor, PortalActorAt, {
             .at = { m->at[0], m->at[1], m->at[2] },
             .mover = m->mover,
-            .local = { m->local[0], m->local[1], m->local[2] }
+            .local = { m->local[0], m->local[1], m->local[2] },
+            .held = m->held,
+            .due = m->due,
+            .builds = index->builds
         });
 
         if (m->warp >= 0) {

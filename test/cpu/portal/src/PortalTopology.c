@@ -437,3 +437,41 @@ void PortalTopology_paths_round_a_shut_door(void) {
 
     ecs_fini(world);
 }
+
+void PortalTopology_outdoors_until_crossing(void) {
+    ecs_world_t *world = topology_test_world();
+    ecs_entity_t actor = ecs_new(world);
+    vec3 beside = { 100.5f, 1.5f, 8 };
+
+    ecs_add(world, actor, PortalActor);
+    test_int(ecs_script_run(world, "door",
+        "using box.transform\nusing box.view\nusing box.portal\n"
+        "door { Position: {100, 1.2, 5}; Portal; "
+        "AreaRect: {size: {2, 2.4}, normal: {-1, 0, 0}} }", NULL), 0);
+
+    // Into the volume of the far room past its wall, on in it, out of it and into it again
+    topology_test_step(world, actor, 99.5f, 8, "");
+    topology_test_step(world, actor, 100.5f, 8, "");
+    topology_test_step(world, actor, 101.5f, 8, "");
+    test_int(box_portal_sector_standing(world, box_portal_index(world), 0, actor, beside), 0);
+    topology_test_step(world, actor, 99.5f, 8, "");
+    topology_test_step(world, actor, 100.5f, 8, "");
+
+    // Through its door
+    topology_test_step(world, actor, 99.5f, 6.5f, "");
+    topology_test_step(world, actor, 99.5f, 5, "");
+    topology_test_step(world, actor, 100.5f, 5, "twin.far");
+
+    // Put into it from afar, or in a room that appears round it
+    topology_test_step(world, actor, 50, 5, "");
+    topology_test_step(world, actor, 105, 5, "twin.far");
+    topology_test_step(world, actor, 200.5f, 5, "");
+    test_int(ecs_script_run(world, "late",
+        "using box.transform\nusing box.view\nusing box.portal\n"
+        "late { Sector; AreaVolume: {shape: [{200, 0}, {210, 0}, {210, 10}, {200, 10}], height: 3}\n"
+        "  door { Position: {200, 1.2, 5}; Portal; "
+        "AreaRect: {size: {2, 2.4}, normal: {-1, 0, 0}} } }", NULL), 0);
+    topology_test_step(world, actor, 200.6f, 5, "late");
+
+    ecs_fini(world);
+}

@@ -33,6 +33,7 @@ void box_portal_camera_sector(
     box_portal_camera_t *camera)
 {
     camera->sector = box_sector_carried(world, index->sector, e);
+    camera->pinned = camera->sector == 0;
 }
 
 int32_t box_portal_sector_owned(

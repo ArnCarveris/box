@@ -141,8 +141,9 @@ extern ECS_TAG_DECLARE(SectorApart);
 /** An entity sensors notice when it comes near, a camera or a character. The sector it is in
  * owns it: its (InSector, sector) is found from its position when it appears, kept while that
  * sector holds it, and changes where it passes an open portal of the sector, so sectors that share
- * a position stay apart. An actor that appears with an (InSector, sector) keeps that sector while
- * the sector holds it.
+ * a position stay apart. From the outdoors it gets into a sector with portals only there too, or
+ * when it is put into it from afar. An actor that appears with an (InSector, sector) keeps that
+ * sector while the sector holds it.
  */
 extern ECS_TAG_DECLARE(PortalActor);
 

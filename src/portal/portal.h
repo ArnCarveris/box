@@ -679,7 +679,7 @@ bool box_portal_owner_seen(
     int32_t count);
 
 /** Set the sector a traversal starts from for the eye of a camera: the sector the camera carries
- * (box_sector_carried).
+ * (box_sector_carried). The eye of one that is outdoors stays there in the volume of a sector.
  *
  * @param world The world
  * @param index The index
