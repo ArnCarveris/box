@@ -201,7 +201,6 @@ template Freighter {
   RouteStop: {wait: 30}
   Mooring
   RouteBackoff
-  DryVolume: {outline: freighter_voyage.outline, bottom: -5, top: 5}
   DriveSeat: {place: {55, 9.65, 0.65}, exit: {55, 8, 0.65}, reach: 1.6, lever: 0.35}
 
   // What the ship's screens show (portal/ship_chart.flecs): its RouteFollower runs it, and ship_feed

@@ -186,7 +186,6 @@ template CargoShip {
   RouteStop: {wait: 180}
   Mooring
   RouteBackoff
-  DryVolume: {outline: cargo_ship_voyage.outline, bottom: -8.34, top: 4}
   DriveSeat: {place: {0, 12.15, -19.2}, exit: {0, 10.5, -19.2}, reach: 1.6, lever: 0.35}
 
   // What the bridge's screens show (portal/ship_chart.flecs), written by its feed
