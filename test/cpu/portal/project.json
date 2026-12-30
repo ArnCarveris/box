@@ -315,6 +315,7 @@
                     "sensor_loads",
                     "moving_end",
                     "carried_from_arrival",
+                    "leaves_a_mover",
                     "dormant_end",
                     "walk_noted_when_asked",
                     "walk_turned",

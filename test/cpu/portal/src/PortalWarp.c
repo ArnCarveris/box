@@ -436,6 +436,43 @@ void PortalWarp_carried_from_arrival(void) {
     ecs_fini(world);
 }
 
+void PortalWarp_leaves_a_mover(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "raft", warp_test_raft, NULL), 0);
+    ecs_entity_t raft = ecs_lookup(world, "raft"), walker = ecs_new(world);
+    ecs_entity_t near = ecs_lookup(world, "near");
+    int32_t i, frames = 0;
+
+    ecs_add(world, walker, PortalActor);
+    ecs_set(world, walker, Position, {100, 1.5f, -4.9f});
+    ecs_set(world, walker, FirstPersonController, {.flying = true, .eye = 1.6f});
+
+    for (i = 0; i < 3; i ++) {
+        ecs_progress(world, 0.1f);
+    }
+
+    /* It steps through 0.1 past the opening, from where the raft was: the raft carries it on */
+    for (i = 1; i <= 8; i ++) {
+        ecs_set(world, raft, Position, {100 + 0.4f * (float)i, 0, 0.4f * (float)i});
+        if (i == 4) {
+            test_assert(ecs_has_pair(world, walker, InSector, ecs_lookup(world, "raft.cabin")));
+            ecs_set(world, walker, Position, {101.2f, 1.5f, 1.2f - 5.1f});
+        }
+
+        ecs_progress(world, 0.1f);
+        const Position *p = ecs_get(world, walker, Position);
+        if (ecs_has_pair(world, walker, InSector, near)) {
+            test_assert(fabsf(p->x - 5) < 0.001f);
+            test_assert(fabsf(p->z - 9.9f) < 0.001f);
+            frames ++;
+        }
+    }
+
+    test_int(frames, 5);
+    ecs_fini(world);
+}
+
 void PortalWarp_dormant_end(void) {
     ecs_world_t *world = warp_test_world();
     const box_portal_index_t *index = box_portal_index(world);

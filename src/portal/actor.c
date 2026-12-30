@@ -41,6 +41,8 @@ typedef struct box_portal_actor_move_t {
     ecs_entity_t actor;     /**< The actor */
     ecs_entity_t sector;    /**< Sector it is in now, 0 for the outdoors */
     vec3 at;                /**< Where it is now */
+    vec3 seen;              /**< The same as the index sees it, whose movers are where they were
+                             *   last drawn: from there it passes a warp */
     ecs_entity_t mover;     /**< Mover that carries its sector, 0 for none */
     vec3 local;             /**< Where it is in the frame of that mover */
     bool changed;           /**< Its sector is not its owner */
@@ -264,6 +266,7 @@ static void box_portal_actor_place(
     m->sector = ecs_vec_get_t(&index->sector->sectors, box_sector_t, sector)->entity;
     m->changed = m->sector != current;
     glm_vec3_copy(at, m->at);
+    glm_vec3_copy(seen, m->seen);
 done:
     return;
 }
@@ -293,28 +296,29 @@ static void box_portal_actor_landed(
         ? ecs_get_mut(world, m->actor, FirstPersonController)
         : NULL;
     Position *p_at = ecs_get_mut(world, m->actor, Position);
-    WorldTransform buf;
-    const WorldTransform *drawn = mover ? box_transform_world(world, mover->entity, &buf) : NULL;
+    Rotation *r = ecs_get_mut(world, m->actor, Rotation);
     ecs_entity_t carrier = mover ? mover->entity : 0;
     mat4 pose;
 
     m->mover = carrier;
-    if (drawn && p_at) {
+    if (mover && p_at) {
         Position was = *p_at;
-        box_transform_mat4(drawn, NULL, pose);
-        box_controller_ride(world, false, &carrier, (float*)pose, p_at,
-            ecs_get_mut(world, m->actor, Rotation));
+        glm_mat4_copy(ECS_CONST_CAST(vec4*, mover->placed), pose);
+        box_controller_ride(world, false, &carrier, (float*)pose, p_at, r);
         m->at[0] += (float)(p_at->x - was.x);
         m->at[1] += (float)(p_at->y - was.y);
         m->at[2] += (float)(p_at->z - was.z);
         ecs_modified(world, m->actor, Position);
+        if (r) {
+            ecs_modified(world, m->actor, Rotation);
+        }
     }
 
     if (mover) {
         box_portal_actor_local(world, mover->entity, m->at, m->local);
     }
 
-    if (drawn && fp) {
+    if (mover && p_at && fp) {
         fp->carrier = carrier;
         ecs_os_memcpy(fp->carrier_pose, pose, ECS_SIZEOF(mat4));
     }
@@ -344,6 +348,13 @@ static void BoxPortalActorSectors(
         box_portal_actor_move_t *m = ecs_vec_get_t(moves, box_portal_actor_move_t, i);
 
         if (m->warp >= 0) {
+            Position *p = ecs_get_mut(it->world, m->actor, Position);
+            if (p) {
+                p->x += m->seen[0] - m->at[0];
+                p->y += m->seen[1] - m->at[1];
+                p->z += m->seen[2] - m->at[2];
+            }
+
             box_portal_warp_body(it->world, index, m->actor, m->warp, m->at);
             box_portal_actor_landed(it->world, index, m);
         }
