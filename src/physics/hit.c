@@ -86,7 +86,7 @@ bool box_physics_hit(
     b3Vec3 at = { (float)origin.x, (float)origin.y, (float)origin.z };
     b3World_OverlapAABB(world, (b3AABB){
         b3Sub(b3Add(at, lower), margin), b3Add(b3Add(at, upper), margin)
-    }, b3DefaultQueryFilter(), box_physics_hit_near, &found);
+    }, box_physics_solid_filter(), box_physics_hit_near, &found);
     for (int32_t k = 0; k < found.count && !touch.found; k ++) {
         b3Vec3 back = b3MulSV(-dt, b3Body_GetLinearVelocity(found.bodies[k]));
         touch.body = found.bodies[k];
@@ -98,7 +98,7 @@ bool box_physics_hit(
             }
 
             b3World_OverlapShape(world, origin, &(b3ShapeProxy){ swept, 16, 0 },
-                b3DefaultQueryFilter(), box_physics_hit_touch, &touch);
+                box_physics_solid_filter(), box_physics_hit_touch, &touch);
         }
     }
 

@@ -211,7 +211,7 @@ static bool box_mover_ground(
         float length = m->capsule.center1.y - radii[i] + reach;
         b3ShapeProxy ball = { &m->capsule.center1, 1, radii[i] };
         b3World_CastShape(m->world, feet, &ball, (b3Vec3){ 0, -length, 0 },
-            b3DefaultQueryFilter(), box_mover_hit, &ground);
+            box_physics_solid_filter(), box_mover_hit, &ground);
         result = ground.hit && ground.up >= BOX_CONTROLLER_WALKABLE;
         *height = result ? b3SubPos(ground.point, feet).y : 0;
         *body = ground.body;
@@ -318,7 +318,7 @@ bool box_controller_mover_move(
     b3Vec3 v = b3InvRotateVector(m.space.frame.q,
         (b3Vec3){ velocity[0], velocity[1], velocity[2] });
     b3Vec3 motion = b3MulSV(dt, v), moved = b3Vec3_zero;
-    b3QueryFilter filter = b3DefaultQueryFilter();
+    b3QueryFilter filter = box_physics_solid_filter();
     float rise = v.y;
     bool finite = isfinite(motion.x + motion.y + motion.z);
     bool done = !finite;
@@ -398,7 +398,7 @@ bool box_controller_mover_fits(
     box_mover_t m;
     b3Pos at = box_mover_init(world, body, feet, &m);
     b3ShapeProxy proxy = { &m.capsule.center1, 2, fmaxf(body->radius - BOX_MOVER_FIT, 0) };
-    b3World_OverlapShape(m.world, at, &proxy, b3DefaultQueryFilter(), box_mover_overlap, &m);
+    b3World_OverlapShape(m.world, at, &proxy, box_physics_solid_filter(), box_mover_overlap, &m);
 
     return m.count == 0;
 }
@@ -414,5 +414,5 @@ bool box_controller_mover_ground_below(
 
     return ecs_singleton_get(world, PhysicsState)->waiting ||
         b3World_CastRayClosest(m.world, from, (b3Vec3){ 0, -BOX_MOVER_DEPTH, 0 },
-            b3DefaultQueryFilter()).hit;
+            box_physics_solid_filter()).hit;
 }

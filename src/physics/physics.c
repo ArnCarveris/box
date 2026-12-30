@@ -5,6 +5,7 @@
 
 #define BOX_PHYSICS_IMPL
 #include "room.h"
+#include "trigger.h"
 #include "../geometry/mesh_cache.h"
 #include <math.h>
 #include <string.h>
@@ -575,7 +576,7 @@ static void BoxPhysicsStep(
     float dt = box_physics_delta(it->world);
     state->waiting = state->missing;
     state->missing = false;
-    if (dt > 0 && !state->waiting && state->used) {
+    if (dt > 0 && !state->waiting && (state->used || state->senses)) {
         const float *g = settings->gravity;
         const box_physics_space_t *spaces = ecs_vec_first_t(&state->spaces, box_physics_space_t);
         int32_t count = ecs_vec_count(&state->spaces);
@@ -1018,6 +1019,8 @@ void BoxPhysicsImport(
         .query.terms = {{ .id = ecs_id(PhysicsBody), .inout = EcsInOut }},
         .callback = BoxPhysicsKeep
     });
+
+    box_physics_triggers_import(world);
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "PhysicsStep" }),

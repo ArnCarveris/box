@@ -94,7 +94,7 @@ static ecs_entity_t box_grab_find(
     if (box_mover_space_find(world, e, eye, &space)) {
         b3Vec3 ahead = { forward[0] * reach, forward[1] * reach, forward[2] * reach };
         ray = b3World_CastRayClosest(space.world, box_mover_space_enter(&space, eye),
-            b3InvRotateVector(space.frame.q, ahead), b3DefaultQueryFilter());
+            b3InvRotateVector(space.frame.q, ahead), box_physics_solid_filter());
     }
 
     if (ray.hit) {

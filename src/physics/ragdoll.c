@@ -435,7 +435,7 @@ static void box_ragdoll_rise(
 {
     box_ragdoll_ray_t ray = { .world = world, .state = state };
     b3World_CastRay(box_physics_world_of(world, e), pose->p,
-        (b3Vec3){ 0, -BOX_RAGDOLL_GROUND, 0 }, b3DefaultQueryFilter(), box_ragdoll_hit, &ray);
+        (b3Vec3){ 0, -BOX_RAGDOLL_GROUND, 0 }, box_physics_solid_filter(), box_ragdoll_hit, &ray);
     if (ray.hit) {
         b3Quat turn = b3MulQuat(state->bones[state->first].q,
             box_ragdoll_transform(bake->bones[state->first].inverse).q);

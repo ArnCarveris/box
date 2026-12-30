@@ -25,6 +25,7 @@ typedef struct PhysicsState {
     ecs_query_t *shapes; /**< Every ShapeMesh */
     int32_t builds;      /**< Builds of the index the sectors were given spaces for */
     bool used;           /**< There was a body, so that changes are noticed */
+    bool senses;         /**< There was a trigger or visitor (trigger.h) */
     vec3 gravity;        /**< Gravity the Box3D worlds have */
     ecs_query_t *wings;  /**< Every Wing */
     ecs_query_t *rotors; /**< Every Rotor */
@@ -173,6 +174,12 @@ void box_physics_shapes_add(
     int32_t space,
     b3BodyId id,
     PhysicsBody *body);
+
+/** Get the filter of a query for what is solid, which passes the sensors of trigger.h.
+ *
+ * @return The filter
+ */
+b3QueryFilter box_physics_solid_filter(void);
 
 /** Pieces of a compound shape (compound.h) */
 struct box_physics_compound_t;

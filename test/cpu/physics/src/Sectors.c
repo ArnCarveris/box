@@ -246,3 +246,84 @@ void Sectors_walker_rides_on_a_deck(void) {
 
     ecs_fini(world);
 }
+
+/** A room with an opening that has a sensor, another room at the same place, and an actor */
+static const char *sectors_sensor =
+    "house {\n"
+    "  Position: {0, 0, 0}\n"
+    "  room {\n"
+    "    Sector\n"
+    "    AreaVolume: {shape: [{-5, -5}, {5, -5}, {5, 5}, {-5, 5}], height: 4}\n"
+    "    Position: {0, 0, 0}\n"
+    "  }\n"
+    "  opening {\n"
+    "    Position: {5, 1.5, 0}\n"
+    "    Portal\n"
+    "    AreaRect: {size: {2, 3}, normal: {1, 0, 0}}\n"
+    "    PortalSensor: {radius: 2}\n"
+    "  }\n"
+    "}\n"
+    "other {\n"
+    "  Sector\n"
+    "  SectorApart\n"
+    "  Position: {0, 0, 0}\n"
+    "  AreaVolume: {shape: [{-5, -5}, {5, -5}, {5, 5}, {-5, 5}], height: 4}\n"
+    "}\n"
+    "actor { Position: {4, 1.5, 0}; PortalActor }\n";
+
+/** Put the actor somewhere and test whether the sensor notices it.
+ *
+ * @param world The world
+ * @param x Its X
+ * @param room Name of the sector it is in, NULL for the outdoors
+ * @param near Whether the sensor should notice it
+ */
+static void sectors_sensed(
+    ecs_world_t *world,
+    double x,
+    const char *room,
+    bool near)
+{
+    ecs_entity_t actor = ecs_lookup(world, "actor");
+    ecs_remove_pair(world, actor, InSector, EcsWildcard);
+    ecs_set(world, actor, Position, { x, 1.5, 0 });
+    if (room) {
+        ecs_add_pair(world, actor, InSector, ecs_lookup(world, room));
+    }
+
+    sectors_frames(world, 3);
+    test_bool(ecs_get(world, ecs_lookup(world, "house.opening"), PortalSensor)->near, near);
+}
+
+void Sectors_sensor_notices_its_sides(void) {
+    ecs_world_t *world = sectors_world(sectors_sensor);
+
+    sectors_sensed(world, 0, "house.room", false);
+    sectors_sensed(world, 4, "house.room", true);
+    sectors_sensed(world, 4, "other", false);
+    sectors_sensed(world, 6, NULL, true);
+    sectors_sensed(world, 8, NULL, false);
+    sectors_sensed(world, 4, "house.room", true);
+
+    ecs_enable(world, ecs_lookup(world, "actor"), false);
+    sectors_frames(world, 3);
+    test_bool(ecs_get(world, ecs_lookup(world, "house.opening"), PortalSensor)->near, false);
+
+    ecs_fini(world);
+}
+
+void Sectors_sensor_is_not_solid(void) {
+    ecs_world_t *world = sectors_world(sectors_ship);
+    ecs_entity_t walker = ecs_lookup(world, "walker");
+    ecs_entity_t e = ecs_insert(world, ecs_value(Position, { 40, 1, -1 }));
+
+    ecs_add_pair(world, e, InSector, ecs_lookup(world, "ship.cabin"));
+    ecs_set(world, e, PortalSensor, { .radius = 0.5f });
+    sectors_frames(world, 30);
+    box_input_key(world, KeyW, true);
+    sectors_frames(world, 60);
+    test_bool(ecs_get(world, e, PortalSensor)->near, false);
+    test_assert(ecs_get(world, walker, Position)->z < -1.9);
+
+    ecs_fini(world);
+}

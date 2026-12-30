@@ -46,6 +46,7 @@ void BoxPortalImport(
     ECS_IMPORT(world, BoxGeometry);
     ECS_IMPORT(world, BoxLight);
     ECS_IMPORT(world, BoxCommand);
+    ECS_IMPORT(world, BoxPhysics);
 
     ECS_META_COMPONENT(world, PortalSlide);
     ECS_META_COMPONENT(world, PortalSides);

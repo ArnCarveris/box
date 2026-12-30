@@ -1,7 +1,7 @@
 /**
  * @file portal/sensor.c
  * @brief Notices actors that come near: a PortalSensor is near while a PortalActor of its scene
- * is within its radius.
+ * is within its radius, which a trigger of the physics notices (physics/trigger.h).
  *
  * The sensor writes near only when it changes, with an OnSet, so scripts that read it (a door
  * template) run again only then. The OnSets are emitted after the sensors were iterated, outside
@@ -9,194 +9,133 @@
  */
 
 #include "portal.h"
+#include "../physics/trigger.h"
 
-/** Actors the sensors notice at most */
+/** Actors near one sensor that are looked at, at most */
 #define BOX_PORTAL_ACTORS_MAX (64)
 
-
-/** The actors of a frame and the query that finds them */
-typedef struct box_portal_actors_t {
-    ecs_query_t *query;     /**< Entities with PortalActor */
-    int32_t count;          /**< Actors found this frame */
-    vec3 positions[BOX_PORTAL_ACTORS_MAX];        /**< Their world positions */
-    ecs_entity_t scenes[BOX_PORTAL_ACTORS_MAX];   /**< Their scenes */
-    ecs_vec_t changed;      /**< Sensors whose near changed this frame (ecs_entity_t) */
-} box_portal_actors_t;
-
-/** Find the actors of the frame.
- *
- * @param world The world
- * @param actors Receives their positions and scenes
- */
-static void box_portal_actors_find(
-    ecs_world_t *world,
-    box_portal_actors_t *actors)
-{
-    ecs_iter_t it = ecs_query_iter(world, actors->query);
-    actors->count = 0;
-
-    while (ecs_query_next(&it)) {
-        int32_t i;
-
-        for (i = 0; i < it.count && actors->count < BOX_PORTAL_ACTORS_MAX; i ++) {
-            WorldTransform buf;
-            const WorldTransform *transform = box_transform_world(world, it.entities[i], &buf);
-
-            if (transform) {
-                float *to = actors->positions[actors->count];
-                to[0] = (float)transform->position[0];
-                to[1] = (float)transform->position[1];
-                to[2] = (float)transform->position[2];
-                actors->scenes[actors->count ++] = box_view_scene_of(
-                    world, it.entities[i]);
-            }
-        }
-    }
-}
-
-/** Check whether an actor of a scene is within a radius of a point.
- *
- * @param actors The actors of the frame
- * @param scene The scene
- * @param point The point, in world space
- * @param radius The radius
- * @return Whether one is
- */
-static bool box_portal_actors_near(
-    const box_portal_actors_t *actors,
-    ecs_entity_t scene,
-    const float *point,
-    float radius)
-{
-    bool result = false;
-    int32_t i;
-
-    for (i = 0; i < actors->count && !result; i ++) {
-        result = actors->scenes[i] == scene && glm_vec3_distance(
-            ECS_CONST_CAST(float*, actors->positions[i]),
-            ECS_CONST_CAST(float*, point)) < radius;
-    }
-
-    return result;
-}
-
-/** Whether an actor is near the far end of a warp. A warp is one doorway, so the sensor of one
- * end notices actors at the other: the door of the end an actor went through stays open for it
- * to come back.
+/** Get the portal at the far end of a warp. A warp is one doorway, so the sensor of one end notices
+ * actors at the other: the door of the end an actor went through stays open for it to come back.
  *
  * @param index The portal index, NULL for none
- * @param actors The actors of the frame
- * @param scene The scene of the sensor
  * @param e The entity of the sensor
- * @param radius The radius of the sensor
- * @return Whether an actor is within radius of the end its portal links to
+ * @return The portal its portal links to, 0 when it is no warp
  */
-static bool box_portal_sensor_far(
+static ecs_entity_t box_portal_sensor_far(
     const box_portal_index_t *index,
-    const box_portal_actors_t *actors,
-    ecs_entity_t scene,
-    ecs_entity_t e,
-    float radius)
+    ecs_entity_t e)
 {
     int32_t at = index ? box_portal_index_portal(index, e) : -1;
     const box_portal_portal_t *p = at >= 0
         ? ecs_vec_get_t(&index->portals, box_portal_portal_t, at)
         : NULL;
-    const box_portal_portal_t *far = p && p->link >= 0
-        ? ecs_vec_get_t(&index->portals, box_portal_portal_t, p->link)
-        : NULL;
 
-    return far && box_portal_actors_near(actors, scene, far->center, radius);
+    return p && p->link >= 0
+        ? ecs_vec_get_t(&index->portals, box_portal_portal_t, p->link)->entity
+        : 0;
 }
 
-/** Sense the actors near every sensor of the world.
+/** Check whether a trigger noticed an actor of the scene it is in.
+ *
+ * @param world The world
+ * @param e The entity of the sensor
+ * @param trigger Its trigger
+ * @return Whether it did
+ */
+static bool box_portal_sensor_near(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    const PhysicsTrigger *trigger)
+{
+    ecs_entity_t actors[BOX_PORTAL_ACTORS_MAX];
+    ecs_entity_t scene = box_view_scene_of(world, e);
+    int32_t count = box_physics_trigger_visitors(world, trigger, actors, BOX_PORTAL_ACTORS_MAX);
+    bool result = false;
+    int32_t i;
+
+    for (i = 0; i < count && !result; i ++) {
+        result = ecs_has_id(world, actors[i], PortalActor) &&
+            !ecs_has_id(world, actors[i], EcsDisabled) &&
+            box_view_scene_of(world, actors[i]) == scene;
+    }
+
+    return result;
+}
+
+/** Read what the triggers of the sensors of the world noticed.
  *
  * @param it The system iterator
  */
 static void BoxPortalSensors(
     ecs_iter_t *it)
 {
-    box_portal_actors_t *actors = it->ctx;
+    ecs_vec_t *changed = it->ctx;
     const box_portal_index_t *index = NULL;
     bool found = false;
-    int32_t k, changed;
+    int32_t k;
 
-    ecs_vec_clear(&actors->changed);
+    ecs_vec_clear(changed);
 
     while (ecs_query_next(it)) {
         PortalSensor *sensors = ecs_field(it, PortalSensor, 0);
+        PhysicsTrigger *triggers = ecs_field(it, PhysicsTrigger, 1);
         int32_t i;
 
         if (!found) {
-            box_portal_actors_find(it->world, actors);
             index = box_portal_index(it->world);
             found = true;
         }
 
         for (i = 0; i < it->count; i ++) {
             ecs_entity_t e = it->entities[i];
-            WorldTransform buf;
-            const WorldTransform *transform = box_transform_world(it->world, e, &buf);
-            bool near = false;
+            bool near = sensors[i].radius > 0 &&
+                box_portal_sensor_near(it->world, e, &triggers[i]);
 
-            if (transform && sensors[i].radius > 0) {
-                ecs_entity_t scene = box_view_scene_of(it->world, e);
-                vec3 at = {
-                    (float)transform->position[0], (float)transform->position[1],
-                    (float)transform->position[2]
-                };
-                near = box_portal_actors_near(actors, scene, at, sensors[i].radius) ||
-                    box_portal_sensor_far(index, actors, scene, e, sensors[i].radius);
-            }
+            triggers[i].radius = sensors[i].radius;
+            triggers[i].other = box_portal_sensor_far(index, e);
 
             if (near != sensors[i].near) {
                 sensors[i].near = near;
-                *ecs_vec_append_t(NULL, &actors->changed, ecs_entity_t) = e;
+                *ecs_vec_append_t(NULL, changed, ecs_entity_t) = e;
             }
         }
     }
 
-    changed = ecs_vec_count(&actors->changed);
-
-    for (k = 0; k < changed; k ++) {
-        ecs_entity_t e = *ecs_vec_get_t(&actors->changed, ecs_entity_t, k);
-        ecs_modified(it->world, e, PortalSensor);
+    for (k = 0; k < ecs_vec_count(changed); k ++) {
+        ecs_modified(it->world, *ecs_vec_get_t(changed, ecs_entity_t, k), PortalSensor);
     }
 }
 
-/** Free the actors of the sensor system.
+/** Free the list of the sensor system.
  *
- * @param ctx The box_portal_actors_t
+ * @param ctx The list of changed sensors
  */
-static void box_portal_actors_free(
+static void box_portal_sensors_free(
     void *ctx)
 {
-    box_portal_actors_t *actors = ctx;
-    ecs_vec_fini_t(NULL, &actors->changed, ecs_entity_t);
-    ecs_os_free(actors);
+    ecs_vec_fini_t(NULL, ctx, ecs_entity_t);
+    ecs_os_free(ctx);
 }
 
 void box_portal_sensors_import(
     ecs_world_t *world)
 {
-    box_portal_actors_t *actors = ecs_os_calloc_t(box_portal_actors_t);
+    ecs_vec_t *changed = ecs_os_calloc_t(ecs_vec_t);
 
-    ecs_vec_init_t(NULL, &actors->changed, ecs_entity_t, 0);
-
-    actors->query = ecs_query(world, {
-        .entity = ecs_entity(world, { .name = "Actors" }),
-        .terms = {{ .id = PortalActor }}
-    });
+    ecs_vec_init_t(NULL, changed, ecs_entity_t, 0);
+    ecs_add_pair(world, ecs_id(PortalSensor), EcsWith, ecs_id(PhysicsTrigger));
+    ecs_add_pair(world, PortalActor, EcsWith, ecs_id(PhysicsVisitor));
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "Sensors" }),
         .phase = EcsPreUpdate,
         .query.terms = {
-            { .id = ecs_id(PortalSensor), .inout = EcsInOut }
+            { .id = ecs_id(PortalSensor), .inout = EcsInOut },
+            { .id = ecs_id(PhysicsTrigger), .inout = EcsInOut }
         },
         .run = BoxPortalSensors,
         .immediate = true,
-        .ctx = actors,
-        .ctx_free = box_portal_actors_free
+        .ctx = changed,
+        .ctx_free = box_portal_sensors_free
     });
 }
