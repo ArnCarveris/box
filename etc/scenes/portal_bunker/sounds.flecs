@@ -33,7 +33,7 @@ gulls {
 }
 
 // All that is heard goes through it, but for its mix as it is: that is 1 under water
-BunkerMuffler { Filter: {cutoff: 480, slope: synth.Slope24, mix: 0} }
+BunkerMuffler { Filter: {cutoff: 480, slope: Slope24, mix: 0} }
 
 box { audio { master { Bus: {effects: [BunkerMuffler]} } } }
 
@@ -115,7 +115,7 @@ template BunkerWalkerSound {
         const steel: entity = climbs || aboard ? BunkerSfx_step_steel : dry
         const wet_step: entity = under ? BunkerSfx_step_water : steel
         const sound: entity = swims ? BunkerSfx_swim : wet_step
-        const played = box.audio.play(sound, swims ? 0.8 : (under ? 0.6 : 0.3))
+        const played = box.audio.play(sound, swims ? 0.3 : (under ? 0.5 : 0.3))
       }
     }
   }

@@ -204,8 +204,6 @@ camera {
   box.audio.Listener                  // The first View is that of the security cameras
 }
 
-BunkerWalkerSound walker_sound(walker: camera, blur: view.water_blur)
-
 // F at a helm takes it, as E does; anywhere else it picks up what is loose and puts it down, and
 // the left button, held, charges a throw
 helm_key { box.input.Binding: {action: box.controllers.first_person.Use, key: F} }
@@ -258,3 +256,6 @@ view {
     effects: [{effect: water_blur}, {effect: exposure}, {effect: bloom}, {effect: tonemap}, {effect: smaa}]
   }
 }
+
+// What the walker hears, and the blur of its view under water
+BunkerWalkerSound walker_sound(walker: camera, blur: view.water_blur)
