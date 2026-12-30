@@ -1,9 +1,10 @@
-// A vessel on a closed route of eight waypoints, docked at the first one, on a straight along
-// +Z. Its hull is 6 by 20 m with its deck at height 2 and its keel at -1; the stand of the helm
-// is on the deck 6 m aft of the middle. Nothing is around it: a test adds quays.
+// A ship of the physics on a closed route of eight waypoints, docked at the first one, on a straight
+// along +Z. Its hull is 6 by 20 m with its deck at height 2 and its keel at -1, afloat at height 0;
+// the seat of the helm is on the deck 6 m aft of the middle. Nothing is around it: a test adds quays.
 using box.transform
 using box.geometry
 using box.controllers
+using box.physics
 
 route {
   Path3D: {
@@ -21,46 +22,32 @@ route {
   }
 }
 
-hull_outline {
-  Path2D: {
-    start: {-3, -10},
-    segments: [
-      {kind: Line, end: {3, -10}},
-      {kind: Line, end: {3, 10}},
-      {kind: Line, end: {-3, 10}}
-    ],
-    closed: true
+template Ship {
+  Rotation: {0, 0, 0}
+  RigidBody: {density: 233}
+  Buoyancy: {size: {6, 3, 14}, place: {0, 0.5, 0}, drag: {1.8, 3, 0.1}}
+  VesselRoute: {path: route, stop: 0, wait: 2, cruise: 6, accel: 0.3, lookahead: 25}
+  DriveSeat: {place: {0, 3.7, -6}, exit: {1.5, 2, -6}, reach: 1.5, lever: 0.5}
+
+  const controls = this[DriveControls]
+
+  hull { Position: {0, 0.5, 0}; Box: {6, 3, 20} }
+
+  // The rudder and the screw, in the water at the stern
+  steering {
+    Position: {0, -0.6, -10.8}
+    Rotation: {0, -0.7 * controls.turn, 0}
+    RigidBody: {kind: None}
+    rudder { Rotation: {0, 0, 1.5708}; Wing: {span: 2, chord: 2.5, drag: 0.02, wash: 0.5, wet: true} }
+  }
+  screw {
+    Position: {0, -0.6, -10.2}
+    Rotation: {1.5708, 0, 0}
+    Rotor: {radius: 0.7, chord: 0.5, blades: 4, spin: 40, drag: 0.02, wet: true}
+    Propeller: {advance: 1.4, power: 600000, reverse: 0.5}
   }
 }
 
-ship {
-  deck {
-    Position: {0, 1.5, 0}
-    Box: {6, 1, 20}
-  }
-
-  wheel {
-    Position: {0, 3, -5}
-    VesselLinkage: {axis: VesselTurnY, angle: {0, 0, -2.6}}
-  }
-
-  lever {
-    Position: {0.5, 3, -5}
-    VesselLinkage: {axis: VesselMoveZ, angle: {0.6, 0, 0}}
-  }
-
-  Vessel
-  VesselDrive: {
-    max_speed: {0, 0, 9}, max_turn: {0, 0.12, 0}, cruise: 6, reverse: 0.5, accel: 0.5,
-    turn_response: 0.8, steerage: 4.5
-  }
-  VesselRoute: {path: route, stop: 0, wait: 2, lookahead: 45}
-  VesselSway: {
-    pitch: 0.021, roll: 0.035, heave: 0.25, stopped: 0.08, lean: 0.6, max_lean: 0.105
-  }
-  VesselHull: {outline: hull_outline, bottom: -1, top: 2, inset: 1}
-  VesselSeat: {
-    place: {0, 2, -6}, reach: 1.5, move_rate: {0, 0, 0.35}, move_return: {0, 0, 0},
-    turn_rate: {0, 0.9, 0}, turn_return: {0, 0.5, 0}
-  }
+Ship ship {
+  Position: {0, 0, 0}
 }

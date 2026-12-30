@@ -10,6 +10,7 @@ using box.widgets
 using box.view
 using box.portal
 using box.light
+using box.physics
 
 // Lift: a shaft with a car that serves floors, each a stop with a door on the shaft's forward
 // side (+z) and a call screen beside it on the landing's wall. A screen in the car calls it to a
@@ -353,6 +354,7 @@ template Lift {
       DynamicTransform
       texture.Frame
       Position: {0, y, 0}
+      RigidBody: {kind: Kinematic}
 
       deck : BunkerMat_steel { Position: {0, 0.01, 0.015}; Box: {car_w, 0.1, car_d + 0.03} }
 
@@ -396,12 +398,14 @@ template Lift {
         (IsA, door_material)
         Position: {-slide, door.y / 2 + 0.06, front - 0.07}
         Box: {leaf, door.y, 0.03}
+        RigidBody: {kind: Kinematic}
       }
 
       leaf_starboard {
         (IsA, door_material)
         Position: {slide, door.y / 2 + 0.06, front - 0.07}
         Box: {leaf, door.y, 0.03}
+        RigidBody: {kind: Kinematic}
       }
 
       top : BunkerMat_shipwhite { Position: {0, car_height + 0.08, 0}; Box: {car_w, 0.04, car_d} }

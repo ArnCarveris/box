@@ -1,28 +1,63 @@
 /**
  * @file controllers/vessel.c
- * @brief Moves the vessels: each frame a pilot or the autopilot sets the controls, the vessel
- * follows its route or its controls, then it leans, rocks and takes its pose, and its linkages
- * turn.
- *
- * What a vessel is comes from the components beside its tag; without one, its step is left out.
+ * @brief The autopilot of a VesselRoute: it steers a body of the physics along a closed route with
+ * its DriveControls, as a driver would, and holds it at the stop.
  */
 
 #include "controllers.h"
+#include "../physics/physics.h"
+#include "../transform/transform.h"
 #include <math.h>
 
-void box_vessel_drive_ctor(
+/** Distance along the route to the stop at which a vessel is moored to it */
+#define BOX_VESSEL_BERTH (3.0f)
+
+/** Rate per second at which its moorings pull a vessel to the stop */
+#define BOX_VESSEL_MOOR (0.4f)
+
+/** Turn per radian the vessel is off its course, and per radian per second it turns slower than the
+ * route does */
+#define BOX_VESSEL_TURN (3.0f)
+#define BOX_VESSEL_TURN_DAMP (8.0f)
+
+/** Share of the cruising speed it is too slow by at a full move */
+#define BOX_VESSEL_THROTTLE (0.1f)
+
+/** Seconds it is held up before it backs away, and seconds it does */
+#define BOX_VESSEL_STUCK (15.0f)
+#define BOX_VESSEL_BACKOFF (10.0f)
+
+/** A vessel for one frame */
+typedef struct box_vessel_t {
+    ecs_entity_t entity;     /**< The vessel */
+    const VesselRoute *route; /**< Its route */
+    const box_route_t *path; /**< The table of the path */
+    DriveControls *controls; /**< What it is asked to do */
+    VesselStatus *status;    /**< Its state */
+    Position *p;             /**< Its position */
+    Rotation *r;             /**< Its rotation */
+    b3BodyId body;           /**< Its body, null while it has none */
+    float speed;             /**< Its speed forward */
+} box_vessel_t;
+
+void box_vessel_route_ctor(
     void *ptr,
     int32_t count,
     const ecs_type_info_t *ti)
 {
-    VesselDrive *values = ptr;
+    VesselRoute *values = ptr;
     (void)ti;
     for (int32_t i = 0; i < count; i ++) {
-        values[i] = (VesselDrive){ .reverse = 1, .accel = 1, .turn_response = 1 };
+        values[i] = (VesselRoute){ .cruise = 5, .accel = 0.3f, .lookahead = 10 };
     }
 }
 
-float box_vessel_wrap_angle(
+/** Wrap an angle into -pi to pi.
+ *
+ * @param a The angle
+ * @return The same direction within -pi to pi
+ */
+static float box_vessel_wrap_angle(
     float a)
 {
     float w = fmodf(a + GLM_PIf, 2 * GLM_PIf);
@@ -33,294 +68,204 @@ float box_vessel_wrap_angle(
     return w - GLM_PIf;
 }
 
-/** Turn the pivot of a vessel by a rotation.
+/** Turn the pivot of a vessel by its rotation.
  *
  * @param v The vessel
- * @param angles The rotation, as Rotation has it
  * @param out Receives where the pivot is from the origin of the vessel
  */
 static void box_vessel_pivot(
     const box_vessel_t *v,
-    vec3 angles,
     vec3 out)
 {
-    mat4 m;
-    glm_euler_yxz(angles, m);
-    glm_mat4_mulv3(m, ECS_CONST_CAST(float*, v->drive->pivot), 0.0f, out);
+    WorldTransform t;
+    box_transform_local(&(Position){0}, v->r, NULL, &t);
+    glm_mat3_mulv(t.basis, ECS_CONST_CAST(float*, v->route->pivot), out);
 }
 
-/** Put a vessel where it starts: at the stop of its route, or without a route where its Position
- * and Rotation have it, moved by its controls.
+/** Put a vessel at rest at the stop of its route.
  *
- * @param v The vessel, its state written
- * @param route The route, NULL for none
- * @param p Its Position
- * @param r Its Rotation
+ * @param world The world
+ * @param v The vessel
  */
 static void box_vessel_place(
-    const box_vessel_t *v,
-    const box_route_t *route,
-    const Position *p,
-    const Rotation *r)
-{
-    VesselStatus *status = v->status;
-    if (route) {
-        vec3 at;
-        float slope;
-        box_autopilot_stop(v, route);
-        box_route_at(route, status->distance, at, &status->heading, &slope);
-        status->x = at[0];
-        status->y = at[1];
-        status->z = at[2];
-        status->tilt[0] = v->bound ? slope : 0;
-        status->tilt[1] = 0;
-    } else {
-        vec3 turned;
-        box_vessel_pivot(v, (vec3){ r->x, r->y, r->z }, turned);
-        status->mode = VesselSteered;
-        status->heading = box_vessel_wrap_angle(r->y);
-        status->tilt[0] = -r->x;
-        status->tilt[1] = r->z;
-        status->x = (float)p->x + turned[0];
-        status->y = (float)p->y + turned[1] - v->drive->pivot[1];
-        status->z = (float)p->z + turned[2];
-    }
-
-    status->sway = v->sway ? v->sway->stopped : 0;
-    status->placed = true;
-}
-
-/** Show the motion of a vessel on its controls while the autopilot moves it.
- *
- * @param v The vessel, its controls written
- */
-static void box_vessel_show(
+    ecs_world_t *world,
     const box_vessel_t *v)
 {
-    const VesselDrive *drive = v->drive;
-    const VesselStatus *status = v->status;
-    float most = drive->max_speed[2];
-    float turn = drive->max_turn[1];
-    float grip = drive->steerage > 0 ? fmaxf(0.3f, fabsf(status->speed) / drive->steerage) : 1;
-    *v->controls = (VesselControls){
-        .move = { 0, 0, most > 0 ? status->speed / most : 0 },
-        .turn = { 0, turn > 0 ? glm_clamp(status->spin[1] / (turn * grip), -1, 1) : 0, 0 }
+    vec3 at, pivot;
+    float heading;
+    RigidBody *rb = ecs_get_mut(world, v->entity, RigidBody);
+    VesselStatus *status = v->status;
+    *status = (VesselStatus){
+        .mode = VesselStopped, .placed = true, .wait = v->route->wait,
+        .distance = box_route_waypoint(v->path, v->route->stop)
     };
+    box_route_at(v->path, status->distance, at, &heading);
+    *v->r = (Rotation){ 0, heading, 0 };
+    box_vessel_pivot(v, pivot);
+    *v->p = (Position){ at[0] - pivot[0], at[1], at[2] - pivot[2] };
+    ecs_modified(world, v->entity, Position);
+    ecs_modified(world, v->entity, Rotation);
+    if (rb) {
+        glm_vec3_zero(rb->velocity);
+        glm_vec3_zero(rb->angular_velocity);
+        ecs_modified(world, v->entity, RigidBody);
+    }
 }
 
-/** Lean in turns and rock, calmer at rest and calmest at the stop of a route.
- *
- * @param v The vessel, its lean, sway, pitch, roll and heave written, still without a sway
- * @param turned Heading change of the frame
- * @param dt Seconds of the frame
- */
-static void box_vessel_rock(
-    const box_vessel_t *v,
-    float turned,
-    float dt)
-{
-    static const VesselSway still = { 0 };
-    const VesselSway *sway = v->sway ? v->sway : &still;
-    VesselStatus *status = v->status;
-    float rate = dt > 0 ? turned / dt : 0;
-    float lean = glm_clamp(-rate * status->speed * sway->lean, -1, 1) * sway->max_lean;
-    status->lean += (lean - status->lean) * fminf(1, dt * 0.7f);
-
-    float cruise = v->drive->cruise > 0 ? v->drive->cruise : 1;
-    float share = status->mode == VesselStopped
-        ? sway->stopped
-        : 0.35f + 0.65f * fminf(1, fabsf(status->speed) / cruise);
-    status->sway += (share - status->sway) * fminf(1, dt * 0.4f);
-    status->time += dt;
-
-    float t = status->time;
-    float a = status->sway;
-    status->pitch = status->tilt[0] +
-        a * sway->pitch * (sinf(0.55f * t) + 0.5f * sinf(0.93f * t + 1.3f));
-    status->roll = status->tilt[1] + status->lean +
-        a * sway->roll * (sinf(0.41f * t + 0.7f) + 0.4f * sinf(1.07f * t));
-    status->heave = a * sway->heave * (sinf(0.63f * t) + 0.5f * sinf(1.21f * t + 2));
-}
-
-/** Write the pose of a vessel: the pivot at its place, turned, pitched and rolled about it.
- *
- * @param v The vessel
- * @param p The Position, written
- * @param r The Rotation, written
- */
-static void box_vessel_pose(
-    const box_vessel_t *v,
-    Position *p,
-    Rotation *r)
-{
-    const VesselStatus *status = v->status;
-    vec3 angles = { -status->pitch, status->heading, status->roll };
-    vec3 turned;
-    box_vessel_pivot(v, angles, turned);
-
-    p->x = status->x - turned[0];
-    p->y = status->y + v->drive->pivot[1] + status->heave - turned[1];
-    p->z = status->z - turned[2];
-    r->x = angles[0];
-    r->y = angles[1];
-    r->z = angles[2];
-}
-
-/** Move one vessel through a frame.
+/** Pull a vessel to the stop of its route, as moorings do. One that sleeps there is left alone.
  *
  * @param world The world
  * @param v The vessel
- * @param route Its route, NULL for none
- * @param p Its Position
- * @param r Its Rotation
  * @param dt Seconds of the frame
  */
-static void box_vessel_move(
+static void box_vessel_moor(
+    const ecs_world_t *world,
+    const box_vessel_t *v,
+    float dt)
+{
+    if (b3Body_IsValid(v->body) && b3Body_IsAwake(v->body)) {
+        WorldTransform buf;
+        vec3 at, pull;
+        float heading, rate = BOX_VESSEL_MOOR;
+        ecs_entity_t parent = ecs_get_parent(world, v->entity);
+        const WorldTransform *t = box_transform_world(world, parent, &buf);
+        b3Vec3 speed = b3Body_GetLinearVelocity(v->body);
+        b3Vec3 turn = b3Body_GetAngularVelocity(v->body);
+        b3Matrix3 inertia = b3Body_GetLocalRotationalInertia(v->body);
+        float mass = b3Body_GetMass(v->body), most = v->route->accel;
+        box_route_at(v->path, box_route_waypoint(v->path, v->route->stop), at, &heading);
+        glm_vec3_copy((vec3){ at[0] - v->status->x, 0, at[2] - v->status->z }, pull);
+        if (t) {
+            glm_mat3_mulv(ECS_CONST_CAST(vec3*, t->basis), pull, pull);
+        }
+
+        glm_vec3_scale(pull, rate * rate, pull);
+        pull[0] = glm_clamp(pull[0] - 2 * rate * speed.x, -most, most) * mass * dt;
+        pull[2] = glm_clamp(pull[2] - 2 * rate * speed.z, -most, most) * mass * dt;
+        float error = box_vessel_wrap_angle(heading - v->status->heading);
+        float twist = (rate * rate * error - 2 * rate * turn.y) * inertia.cy.y * dt;
+        b3Body_ApplyLinearImpulseToCenter(v->body, (b3Vec3){ pull[0], 0, pull[2] }, false);
+        b3Body_ApplyAngularImpulse(v->body, (b3Vec3){ 0, twist, 0 }, false);
+    }
+}
+
+/** Steer a vessel to a point ahead on its route, fast enough to cruise and to come to rest at the
+ * stop, and back it away from what holds it up.
+ *
+ * @param v The vessel, its controls and state are written
+ * @param dt Seconds of the frame
+ */
+static void box_vessel_cruise(
+    const box_vessel_t *v,
+    float dt)
+{
+    const VesselRoute *route = v->route;
+    VesselStatus *status = v->status;
+    vec3 ahead, place = { status->x, (float)v->p->y, status->z };
+    float here, there;
+    status->distance = box_route_nearest(v->path, place, status->distance, route->lookahead);
+    float left = box_route_wrap(v->path,
+        box_route_waypoint(v->path, route->stop) - status->distance);
+    left = left > 0 ? left : v->path->total;
+    box_route_at(v->path, status->distance, ahead, &here);
+    box_route_at(v->path, status->distance + route->lookahead, ahead, &there);
+
+    float course = atan2f(ahead[0] - status->x, ahead[2] - status->z);
+    float error = box_vessel_wrap_angle(course - status->heading);
+    float bend = box_vessel_wrap_angle(there - here) * v->speed /
+        fmaxf(route->lookahead, GLM_FLT_EPSILON);
+    float rate = b3Body_IsValid(v->body) ? b3Body_GetAngularVelocity(v->body).y : 0;
+    float want = fminf(route->cruise, sqrtf(2 * route->accel * left));
+    float full = fmaxf(route->cruise * BOX_VESSEL_THROTTLE, GLM_FLT_EPSILON);
+    v->controls->move = glm_clamp((want - v->speed) / full, -1, 1);
+    v->controls->turn = glm_clamp(error * BOX_VESSEL_TURN +
+        (bend - rate) * BOX_VESSEL_TURN_DAMP, -1, 1);
+
+    bool held = v->controls->move == 1 && v->speed < full;
+    status->stuck = held ? status->stuck + dt : 0;
+    if (status->stuck > BOX_VESSEL_STUCK) {
+        status->stuck = 0;
+        status->backoff = BOX_VESSEL_BACKOFF;
+    }
+
+    if (status->backoff > 0) {
+        status->backoff -= dt;
+        v->controls->move = -1;
+        v->controls->turn = -v->controls->turn;
+    } else if (left < BOX_VESSEL_BERTH) {
+        status->mode = VesselStopped;
+        status->wait = route->wait;
+        status->distance = box_route_waypoint(v->path, route->stop);
+    }
+
+    status->to_stop = status->mode == VesselStopped ? 0 : left;
+}
+
+/** Steer one vessel for a frame.
+ *
+ * @param world The world
+ * @param v The vessel
+ * @param dt Seconds of the frame
+ */
+static void box_vessel_update(
     ecs_world_t *world,
     const box_vessel_t *v,
-    const box_route_t *route,
-    Position *p,
-    Rotation *r,
     float dt)
 {
     VesselStatus *status = v->status;
+    vec3 pivot;
     if (!status->placed) {
-        box_vessel_place(v, route, p, r);
+        box_vessel_place(world, v);
     }
 
-    box_vessel_seat_update(world, v, dt);
-    if (!route && status->mode != VesselSteered) {
+    box_vessel_pivot(v, pivot);
+    status->x = (float)v->p->x + pivot[0];
+    status->z = (float)v->p->z + pivot[2];
+    status->heading = box_vessel_wrap_angle(v->r->y);
+    if (v->controls->driven) {
         status->mode = VesselSteered;
-        *v->controls = (VesselControls){ 0 };
-    } else if (v->bound && status->mode == VesselRejoining) {
+        status->stuck = status->backoff = 0;
+    } else if (status->mode == VesselSteered) {
+        vec3 place = { status->x, (float)v->p->y, status->z };
         status->mode = VesselCruising;
+        status->distance = box_route_nearest(v->path, place, 0, v->path->total);
     }
 
-    float heading = status->heading;
-    if (status->mode == VesselRejoining) {
-        box_autopilot_rejoin(world, v, route, dt);
-    } else if (status->mode == VesselSteered && !v->bound) {
-        box_drive_free(world, v, dt);
-    } else {
-        box_autopilot_ride(v, route, dt);
+    if (status->mode == VesselStopped) {
+        status->wait = fmaxf(status->wait - dt, 0);
+        status->mode = status->wait > 0 ? VesselStopped : VesselCruising;
+        v->controls->move = v->controls->turn = 0;
+        box_vessel_moor(world, v, dt);
+    } else if (status->mode == VesselCruising) {
+        box_vessel_cruise(v, dt);
     }
-
-    if (status->mode != VesselSteered) {
-        box_vessel_show(v);
-    }
-
-    status->to_stop = 0;
-    if (route && status->mode != VesselStopped) {
-        vec3 at = { status->x, status->y, status->z };
-        float here = status->mode == VesselCruising || v->bound
-            ? status->distance
-            : box_route_nearest(route, at);
-        status->to_stop = box_route_wrap(route, box_route_waypoint(route, v->route->stop) - here);
-    }
-
-    box_vessel_rock(v, box_vessel_wrap_angle(status->heading - heading), dt);
-    box_vessel_pose(v, p, r);
-}
-
-/** Move one vessel through a frame, unless it has a route without a valid path.
- *
- * @param world The world
- * @param v The vessel
- * @param p Its Position
- * @param r Its Rotation
- * @param dt Seconds of the frame
- * @return Whether it moved
- */
-static bool box_vessel_update(
-    ecs_world_t *world,
-    const box_vessel_t *v,
-    Position *p,
-    Rotation *r,
-    float dt)
-{
-    ecs_entity_t e = v->route ? v->route->path : 0;
-    const Path3D *path = e && ecs_is_alive(world, e) ? ecs_get(world, e, Path3D) : NULL;
-    box_route_t route;
-    bool valid = box_route_init(path, &route);
-    bool moves = valid || !v->route;
-    if (moves) {
-        box_vessel_move(world, v, valid ? &route : NULL, p, r, dt);
-    }
-
-    if (valid) {
-        box_route_fini(&route);
-    }
-
-    return moves;
 }
 
 void BoxVesselUpdate(
     ecs_iter_t *it)
 {
-    const VesselDrive *drive = ecs_field(it, VesselDrive, 0);
-    VesselControls *controls = ecs_field(it, VesselControls, 1);
-    VesselStatus *status = ecs_field(it, VesselStatus, 2);
+    const VesselRoute *route = ecs_field(it, VesselRoute, 0);
+    VesselStatus *status = ecs_field(it, VesselStatus, 1);
+    DriveControls *controls = ecs_field(it, DriveControls, 2);
     Position *p = ecs_field(it, Position, 3);
     Rotation *r = ecs_field(it, Rotation, 4);
-    const VesselRoute *route = ecs_field(it, VesselRoute, 5);
-    const VesselSway *sway = ecs_field(it, VesselSway, 6);
-    const VesselHull *hull = ecs_field(it, VesselHull, 7);
-    const VesselSeat *seat = ecs_field(it, VesselSeat, 8);
     float dt = fminf(it->delta_time, BOX_CONTROLLER_DT_MAX);
     for (int32_t i = 0; dt > 0 && i < it->count; i ++) {
-        box_vessel_t v = {
-            .entity = it->entities[i],
-            .drive = &drive[i],
-            .route = route ? &route[i] : NULL,
-            .sway = sway ? &sway[i] : NULL,
-            .hull = hull ? &hull[i] : NULL,
-            .seat = seat ? &seat[i] : NULL,
-            .bound = route && ecs_field_is_set(it, 9),
-            .controls = &controls[i],
-            .status = &status[i]
-        };
-        if (box_vessel_update(it->world, &v, &p[i], &r[i], dt)) {
-            ecs_modified(it->world, v.entity, Position);
-            ecs_modified(it->world, v.entity, Rotation);
-            ecs_modified(it->world, v.entity, VesselControls);
-            ecs_modified(it->world, v.entity, VesselStatus);
-            if (v.seat && v.status->pilot) {
-                box_vessel_seat_hold(it->world, v.entity, v.seat, v.status->pilot);
-            }
-        }
-    }
-}
-
-void BoxVesselLinkages(
-    ecs_iter_t *it)
-{
-    const VesselLinkage *linkage = ecs_field(it, VesselLinkage, 0);
-    Rotation *r = ecs_field(it, Rotation, 1);
-    for (int32_t i = 0; i < it->count; i ++) {
-        ecs_entity_t e = ecs_get_parent(it->world, it->entities[i]);
-        while (e && !ecs_has(it->world, e, VesselControls)) {
-            e = ecs_get_parent(it->world, e);
-        }
-
-        const VesselControls *controls = e ? ecs_get(it->world, e, VesselControls) : NULL;
-        if (!controls) {
-            continue;
-        }
-
-        int32_t axis = (int32_t)linkage[i].axis;
-        float control = axis < 3 ? controls->move[axis] : controls->turn[axis - 3];
-        float *angles[3] = { &r[i].x, &r[i].y, &r[i].z };
-        bool changed = false;
-        for (int32_t k = 0; k < 3; k ++) {
-            float angle = control * linkage[i].angle[k];
-            if (linkage[i].angle[k] != 0 && fabsf(*angles[k] - angle) >= 1e-6f) {
-                *angles[k] = angle;
-                changed = true;
-            }
-        }
-
-        if (changed) {
-            ecs_modified(it->world, it->entities[i], Rotation);
+        ecs_entity_t e = it->entities[i];
+        const Path3D *path = route[i].path && ecs_is_alive(it->world, route[i].path) ?
+            ecs_get(it->world, route[i].path, Path3D) : NULL;
+        const PhysicsBody *body = ecs_get(it->world, e, PhysicsBody);
+        const DriveStatus *drive = ecs_get(it->world, e, DriveStatus);
+        box_route_t table;
+        if (box_route_init(path, &table)) {
+            box_vessel_update(it->world, &(box_vessel_t){
+                .entity = e, .route = &route[i], .path = &table, .controls = &controls[i],
+                .status = &status[i], .p = &p[i], .r = &r[i],
+                .body = body ? body->id : b3_nullBodyId, .speed = drive ? drive->speed : 0
+            }, dt);
+            box_route_fini(&table);
+            ecs_modified(it->world, e, DriveControls);
+            ecs_modified(it->world, e, VesselStatus);
         }
     }
 }

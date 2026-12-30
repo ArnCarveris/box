@@ -183,6 +183,7 @@ prefab BunkerModel_containerYellow {
   part_1 : BunkerMat_steel { Position: {0, 1.3, 3.04}; Box: {2.2, 2.4, 0.04} }
 }
 
+// Its arm ends short of the masts of the cargo ship at the quay
 prefab BunkerModel_gantry {
   part_0 : BunkerMat_crane { Position: {-3.5, 7, -5}; Box: {0.8, 14, 0.8} }
   part_1 : BunkerMat_crane { Position: {3.5, 7, -5}; Box: {0.8, 14, 0.8} }
@@ -190,8 +191,8 @@ prefab BunkerModel_gantry {
   part_3 : BunkerMat_crane { Position: {3.5, 7, 5}; Box: {0.8, 14, 0.8} }
   part_4 : BunkerMat_crane { Position: {0, 1, -5}; Box: {7.8, 0.6, 0.6} }
   part_5 : BunkerMat_crane { Position: {0, 1, 5}; Box: {7.8, 0.6, 0.6} }
-  part_6 : BunkerMat_crane { Position: {6, 14.5, -1.2}; Box: {28, 1, 0.8} }
-  part_7 : BunkerMat_crane { Position: {6, 14.5, 1.2}; Box: {28, 1, 0.8} }
+  part_6 : BunkerMat_crane { Position: {1, 14.5, -1.2}; Box: {18, 1, 0.8} }
+  part_7 : BunkerMat_crane { Position: {1, 14.5, 1.2}; Box: {18, 1, 0.8} }
   part_8 : BunkerMat_crane { Position: {-3.5, 14.5, 0}; Box: {0.8, 1, 11} }
   part_9 : BunkerMat_crane { Position: {3.5, 14.5, 0}; Box: {0.8, 1, 11} }
   part_10 : BunkerMat_shipwhite { Position: {1.5, 13.2, 0}; Box: {2.2, 1.8, 2.8} }

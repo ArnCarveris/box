@@ -1,6 +1,6 @@
 /**
  * @file controllers/route.c
- * @brief The arc length table of the closed route of a vessel.
+ * @brief The arc length table of a closed route.
  */
 
 #include "controllers.h"
@@ -113,8 +113,7 @@ void box_route_at(
     const box_route_t *route,
     float distance,
     vec3 at,
-    float *heading,
-    float *slope)
+    float *heading)
 {
     float d = box_route_wrap(route, distance);
     const float *lengths = route->lengths;
@@ -154,31 +153,28 @@ void box_route_at(
     }
 
     *heading = atan2f(tangent[0], tangent[2]);
-    if (slope) {
-        *slope = atan2f(tangent[1],
-            sqrtf(tangent[0] * tangent[0] + tangent[2] * tangent[2]));
-    }
 }
 
 float box_route_nearest(
     const box_route_t *route,
-    const vec3 point)
+    const vec3 point,
+    float from,
+    float reach)
 {
     float best = FLT_MAX;
-    float distance = 0;
-    for (int32_t i = 0; i < route->count; i ++) {
-        vec3 *c = route->cubics[i];
-        for (int32_t j = 0; j < BOX_ROUTE_STEPS; j ++) {
+    float distance = box_route_wrap(route, from);
+    float start = distance;
+    for (int32_t i = 0; i < route->samples; i ++) {
+        float past = box_route_wrap(route, route->lengths[i] - start);
+        if (past <= reach) {
+            vec3 *c = route->cubics[i / BOX_ROUTE_STEPS];
             vec3 p;
-            box_curve_cubic3(c[0], c[1], c[2], c[3], (float)j / BOX_ROUTE_STEPS, p);
-
-            float dx = p[0] - point[0];
-            float dy = p[1] - point[1];
-            float dz = p[2] - point[2];
-            float d2 = dx * dx + dz * dz + dy * dy;
+            box_curve_cubic3(c[0], c[1], c[2], c[3],
+                (float)(i % BOX_ROUTE_STEPS) / BOX_ROUTE_STEPS, p);
+            float d2 = glm_vec3_distance2(p, ECS_CONST_CAST(float*, point));
             if (d2 < best) {
                 best = d2;
-                distance = route->lengths[i * BOX_ROUTE_STEPS + j];
+                distance = route->lengths[i];
             }
         }
     }

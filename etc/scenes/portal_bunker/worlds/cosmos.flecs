@@ -5,6 +5,7 @@ using box.geometry
 using box.material
 using box.streaming
 using box.light
+using box.physics
 
 // An orbital dock among the stars behind the bunker's gate (bunker/bunker.flecs): a world apart
 // (SectorApart) as the town (worlds/town.flecs) is, at the same position as the island. Its frigate
@@ -47,6 +48,7 @@ cosmos_stars {
 
 template CosmosWorld {
   Sector
+  RigidBody: {kind: Static}
   AreaVolume: {shape: [{-150, -140}, {150, -140}, {150, 150}, {-150, 150}], height: 90}
   SectorLight: {sun: 1}
   SectorApart
@@ -102,6 +104,7 @@ template CosmosWorld {
       NGon: {sides: 48, radius: 1.1}
       Rgb: {0, 0, 0}
       box.spatial.Ignore                       // A picture: no walker bumps into it
+      box.physics.RigidBody: {kind: None}
     }
   }
 }

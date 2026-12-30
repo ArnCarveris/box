@@ -10,6 +10,7 @@ using box.portal
 using box.input
 using box.picking
 using box.light
+using box.physics
 using cargo_ship_hatches
 
 // The cargo ship's cargo hatches on the well deck (cargo_ship.flecs): a coaming round an opening
@@ -178,6 +179,7 @@ template CargoShipHatch {
         Position: {0, 0.1, s * length / 2}
         Rotation: {s * fold, 0, 0}
         Transition: [Rotation: {duration: cargo_ship_fold_time, timing_function: EaseInOut}]
+        RigidBody: {kind: Kinematic}
 
         CargoShipHatchLeaf near(width: width, length: leaf, toward: -s)
 
@@ -185,6 +187,7 @@ template CargoShipHatch {
           Position: {0, 0, -s * leaf}
           Rotation: {-2 * s * fold, 0, 0}
           Transition: [Rotation: {duration: cargo_ship_fold_time, timing_function: EaseInOut}]
+          RigidBody: {kind: Kinematic}
 
           CargoShipHatchLeaf far(width: width, length: leaf, toward: -s, wheels: true)
         }

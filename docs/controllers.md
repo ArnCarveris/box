@@ -14,17 +14,10 @@ the `ActionState` of named actions in its action scope, never a device: remap by
 | `FirstPersonController` | `speed` 4, `crouch_speed` 2, `fly_speed` 10, `boost` 4, `jump` 5, `gravity` 18, `eye` 1.7, `crouch_eye` 0.9, `ground` 0, `radius` 0.3, `step` 0.3, `run_speed` 0 (Fast ignored), `climb` 0 (climbing jumps off steep slopes), `climb_slope` 1.4, `ladder_speed` 2, `swim_speed` 0.45, `swim_jump` 3.5, `swim_depth` 1.3, `swim_step` 3.2, `acceleration` 0 (snap), `physics` (move among `RigidBody` entities with the Box3D character mover, and push them), `turn` (`speed` 1.5, `acceleration` 5, `deceleration` 15, `sensitivity` 0.003, `invert_y`), `actions` (`box.controllers.first_person`), `flying` | Walking body with gravity, jump, crouch, fly toggle. Writes `velocity`, `angular_velocity`, `height`, `grounded`, `crouched`, `climbable`, `climbed`, `climbing`, `swimming` |
 | `DriveSeat` | `place`, `exit` {2, 0, 0}, `reach` 2.5, `driver` (written) | Seat a first-person controller drives from: the movement actions write the `DriveControls` of the entity, `Jump` brakes. With a `Gearbox`, `Up` and `Down` shift gears, `Back` brakes and `Jump` is the handbrake. Without one they are the lift, for a `RotorPilot` or `Wing`. In both cases bind `Use` to a key other than `Up`. |
 | `Climbable` | tag, on a shape or an ancestor, inherited through IsA | A first person controller touching it climbs it like a ladder: Forward up, Back down at `ladder_speed`, Forward steps off at the top |
-| `TriangleCollider` | tag, on a mesh shape | Controllers collide with the triangles of the mesh instead of its bounding box |
-| `Vessel` | tag | Anything that carries and moves (ship, bus, train, plane, helicopter, submarine, spaceship), as the components below say; +Z is forward, +X left. Without a `VesselRoute` it starts where its `Position` and `Rotation` put it. Writes `Position`, `Rotation`; implies `VesselDrive`, `VesselControls`, `VesselStatus` |
-| `VesselControls` | `move` (left, up, forward), `turn` (nose down, nose left, roll right), -1 to 1 | What the vessel is asked to do: written by the pilot at the seat, the autopilot or a script |
-| `VesselDrive` | `pivot`, `max_speed` and `max_turn` by axis (0: not along or about that one), `cruise`, `reverse` 1, `accel` 1, `turn_response` 1, `steerage` 0 | How the vessel moves. With `steerage` it turns in full only from that forward speed on (wheels, fins, wings) |
-| `VesselRoute` | `path` (closed `Path3D`), `stop` 0, `wait`, `yaw_response` 2.5, `lookahead` 10 | The autopilot cruises the route, halts at the stop, and steers back onto it when a pilot lets go |
-| `VesselRouteBound` | tag | Holds the vessel on its route, as rails do: it tilts with the slope and a pilot only moves it along |
-| `VesselSway` | `pitch`, `roll`, `heave`, `stopped`, `lean`, `max_lean` | Rocks the vessel and leans it into turns, out of them with a negative `lean` |
-| `VesselHull` | `outline` (`Path2D`), `bottom`, `top`, `inset`, `level` | Keeps a steered vessel off ground and structures, and the water outside away from bodies inside, the latter without a `Vessel` too |
-| `VesselSeat` | `place`, `reach` 1.4, `move_rate`, `move_return`, `turn_rate`, `turn_return` 1, `actions` (`box.controllers.vessel`) | The first person controller that used `Use` at the place moves the controls |
-| `VesselLinkage` | `axis` (`VesselMoveX` to `VesselTurnZ`), `angle` | Turns a part of the vessel, such as a wheel or a stick, with one of its controls. Writes `Rotation` |
-| `VesselStatus` | `mode` (`VesselStopped`, `VesselCruising`, `VesselSteered`, `VesselRejoining`), `distance`, `speed`, `slide`, `climb`, `heading`, `tilt`, `spin`, `wait`, `to_stop`, `lean`, `pitch`, `roll`, `heave`, `x`, `y`, `z`, `pilot`, `bumps`, ... | State of a `Vessel`, written every frame; set `mode` or `distance` to seek |
+| `TriangleCollider` | tag, on a mesh shape | A moving `RigidBody` collides with the triangles of the mesh instead of its convex hull |
+| `VesselRoute` | `path` (closed `Path3D`), `stop` 0, `wait`, `pivot`, `cruise` 5, `accel` 0.3, `lookahead` 10 | The autopilot steers a `RigidBody` with a `Propeller` and a rudder along the route by its `DriveControls`, moors it at the stop, and steers back onto it when a driver lets go |
+| `VesselHull` | `outline` (`Path2D`), `bottom`, `top` | Keeps the water outside away from bodies inside |
+| `VesselStatus` | `mode` (`VesselStopped`, `VesselCruising`, `VesselSteered`), `distance`, `wait`, `to_stop`, `heading`, `x`, `z`, `stuck`, `backoff`, `placed` | State of a `VesselRoute`, written every frame |
 
 Both imply `Position` and `Rotation` and write them (local space) with `ecs_modified`.
 Defaults come from the component constructor, so `CameraController: {speed: 12}` keeps the rest.
@@ -46,7 +39,7 @@ Defaults come from the component constructor, so `CameraController: {speed: 12}`
 | `Grab` / `Throw` | - | no key (pick up a dynamic `RigidBody` or put it down, charge a throw while held; with a `Grabber`) |
 | `YawLeft` / `YawRight` | - | no key (rudder of a `Wing` from a `DriveSeat`) |
 
-Scopes: `box.controllers.camera`, `box.controllers.first_person`, `box.controllers.vessel` (`Use` F, `MoveForward` W, `MoveBack` S, `YawLeft` A, `YawRight` D, `MoveUp` E, `MoveDown` Q, `MoveLeft` Z, `MoveRight` C, `PitchUp` K, `PitchDown` I, `RollLeft` J, `RollRight` L, `Stop` X, `Centre` Space, `Look`, turn actions). The actions of a scope are
+Scopes: `box.controllers.camera`, `box.controllers.first_person`. The actions of a scope are
 disabled (do not bind, are not listed) while no controller uses that scope.
 
 ## Flecs script
@@ -89,8 +82,7 @@ Missing actions in a custom scope are simply never held.
 | System | Phase |
 |---|---|
 | `CameraActionsActivate`, `FirstPersonActionsActivate` | `EcsPreFrame` (enable/disable the default scopes) |
-| `VesselActionsActivate` | `EcsPreFrame` |
-| `VesselUpdate`, then `VesselLinkages` (before the controllers, so riders and the pilot follow in the same frame) | `EcsOnUpdate` |
+| `VesselUpdate` (before the controllers) | `EcsOnUpdate` |
 | `CameraControllerUpdate`, `FirstPersonControllerUpdate` | `EcsOnUpdate` |
 
 ## Behavior and gotchas

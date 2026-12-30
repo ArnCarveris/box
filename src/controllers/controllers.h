@@ -45,7 +45,6 @@ typedef enum box_controller_action_id_t {
 typedef enum box_controller_kind_t {
     BoxControllerCamera,      /**< CameraController */
     BoxControllerFirstPerson, /**< FirstPersonController */
-    BoxControllerVessel,      /**< VesselSeat, the actions of box_vessel_actions */
     BoxControllerKindCount    /**< Number of controller kinds */
 } box_controller_kind_t;
 
@@ -65,11 +64,7 @@ extern const box_controller_action_t box_controller_actions[BoxControllerActionC
 
 /** The default actions of one kind of controller */
 typedef struct box_controller_map_t {
-    ecs_entity_t scope;                            /**< box.controllers.camera, first_person or
-                                                    *   vessel */
-    const box_controller_action_t *table;          /**< The actions of the kind by action id,
-                                                    *   box_controller_actions or
-                                                    *   box_vessel_actions */
+    ecs_entity_t scope;                            /**< box.controllers.camera or first_person */
     int32_t count;                                 /**< Actions the kind reads */
     ecs_entity_t actions[BOX_CONTROLLER_ACTIONS_MAX]; /**< The actions, by action id */
     ecs_entity_t alts[BOX_CONTROLLER_ACTIONS_MAX]; /**< Their child bindings, 0 for none */
@@ -780,37 +775,6 @@ bool box_controller_water(
     float below,
     float *level);
 
-/** The actions at the seat of a vessel, the index of their name in the action table. None has the
- * name of an action of a first person controller but Look and the turns of the view, as the pilot
- * reads its own actions in the same scope.
- */
-typedef enum box_vessel_action_t {
-    BoxVesselUse,         /**< Take the seat near it, or let go of it */
-    BoxVesselMoveForward, /**< Move forward while held */
-    BoxVesselMoveBack,    /**< Move back while held */
-    BoxVesselMoveLeft,    /**< Move to the left while held */
-    BoxVesselMoveRight,   /**< Move to the right while held */
-    BoxVesselMoveUp,      /**< Move up while held */
-    BoxVesselMoveDown,    /**< Move down while held */
-    BoxVesselYawLeft,     /**< Turn the nose left while held */
-    BoxVesselYawRight,    /**< Turn the nose right while held */
-    BoxVesselPitchUp,     /**< Turn the nose up while held */
-    BoxVesselPitchDown,   /**< Turn the nose down while held */
-    BoxVesselRollLeft,    /**< Roll left while held */
-    BoxVesselRollRight,   /**< Roll right while held */
-    BoxVesselStop,        /**< Release the move controls */
-    BoxVesselCentre,      /**< Release the turn controls */
-    BoxVesselLook,        /**< Turn the pilot's view with the cursor while held */
-    BoxVesselTurnLeft,    /**< Turn the pilot's view left while held */
-    BoxVesselTurnRight,   /**< Turn the pilot's view right while held */
-    BoxVesselTurnUp,      /**< Turn the pilot's view up while held */
-    BoxVesselTurnDown,    /**< Turn the pilot's view down while held */
-    BoxVesselActionCount  /**< Number of actions at a seat */
-} box_vessel_action_t;
-
-/** The actions at the seat of a vessel, indexed by box_vessel_action_t */
-extern const box_controller_action_t box_vessel_actions[BoxVesselActionCount];
-
 /** Arc length table of a closed route (controllers/route.c) */
 typedef struct box_route_t {
     int32_t count;     /**< Segments, one per waypoint */
@@ -857,24 +821,26 @@ float box_route_wrap(
  * @param distance The distance, wrapped into the route
  * @param at Receives the place
  * @param heading Receives the heading of the tangent, 0 along +Z, positive toward +X
- * @param slope Receives the slope of the tangent in radians, positive upward, NULL for none
  */
 void box_route_at(
     const box_route_t *route,
     float distance,
     vec3 at,
-    float *heading,
-    float *slope);
+    float *heading);
 
-/** Find the sample of a route nearest to a point.
+/** Find the sample of a route nearest to a point, on a stretch of it.
  *
  * @param route The table
  * @param point The point
+ * @param from Distance along the route at which the stretch starts
+ * @param reach Length of the stretch
  * @return The distance along the route of that sample
  */
 float box_route_nearest(
     const box_route_t *route,
-    const vec3 point);
+    const vec3 point,
+    float from,
+    float reach);
 
 /** The distance along a route of one of its waypoints.
  *
@@ -885,44 +851,6 @@ float box_route_nearest(
 float box_route_waypoint(
     const box_route_t *route,
     int32_t index);
-
-/** A Vessel and the components it has, for one frame */
-typedef struct box_vessel_t {
-    ecs_entity_t entity;      /**< The vessel */
-    const VesselDrive *drive; /**< How it moves */
-    const VesselRoute *route; /**< The route it cruises, NULL for none */
-    const VesselSway *sway;   /**< How it rocks and leans, NULL for not */
-    const VesselHull *hull;   /**< Its hull, NULL for no collision */
-    const VesselSeat *seat;   /**< Its seat, NULL for none */
-    bool bound;               /**< It never leaves its route */
-    VesselControls *controls; /**< What it is asked to do */
-    VesselStatus *status;     /**< Its state */
-} box_vessel_t;
-
-/** Wrap an angle into -pi to pi.
- *
- * @param a The angle
- * @return The same direction within -pi to pi
- */
-float box_vessel_wrap_angle(
-    float a);
-
-/** Count the samples of the hull of a vessel at a place and heading that come down on ground
- * or a shape (controllers/hull.c).
- *
- * @param world The world
- * @param v The vessel, with a hull; its own shapes do not count
- * @param at The pivot in the parent space in x and z, the height of the frame in y
- * @param heading The heading
- * @param clearance How far a shape may reach above the bottom or the level
- * @return Samples of the outline and of the inset one that are blocked, 0 when clear
- */
-int32_t box_vessel_blocked(
-    ecs_world_t *world,
-    const box_vessel_t *v,
-    const vec3 at,
-    float heading,
-    float clearance);
 
 /** Test whether a point lies in a hull: inside its outline and between its bottom and its top, in
  * the frame of the WorldTransform of its entity (controllers/hull.c).
@@ -939,109 +867,14 @@ bool box_hull_holds(
     const VesselHull *hull,
     const vec3 point);
 
-/** Move a vessel freely as its controls say, checking its hull against what is around it
- * (controllers/drive.c).
- *
- * @param world The world
- * @param v The vessel
- * @param dt Seconds of the frame
- */
-void box_drive_free(
-    ecs_world_t *world,
-    const box_vessel_t *v,
-    float dt);
-
-/** Put a vessel at rest at the stop of its route, waiting (controllers/autopilot.c).
- *
- * @param v The vessel, with a route; its state is written
- * @param route The route
- */
-void box_autopilot_stop(
-    const box_vessel_t *v,
-    const box_route_t *route);
-
-/** Move a vessel along its route: wait at the stop, cruise, or as the controls of a bound vessel
- * say (controllers/autopilot.c).
- *
- * @param v The vessel, with a route; its state is written
- * @param route The route
- * @param dt Seconds of the frame
- */
-void box_autopilot_ride(
-    const box_vessel_t *v,
-    const box_route_t *route,
-    float dt);
-
-/** Steer a vessel back onto its route by pure pursuit, and hand over to the route once on it
- * (controllers/autopilot.c).
- *
- * @param world The world
- * @param v The vessel, with a route; its state and controls are written
- * @param route The route
- * @param dt Seconds of the frame
- */
-void box_autopilot_rejoin(
-    ecs_world_t *world,
-    const box_vessel_t *v,
-    const box_route_t *route,
-    float dt);
-
-/** Hand the seat of a vessel to the first person controller within its reach, or let it go when
- * its pilot uses it again, and move the controls as the pilot's actions say (controllers/vessel_seat.c).
- *
- * The pilot gets its own actions back once Use is up. A vessel that lost its seat frees its pilot.
- *
- * @param world The world
- * @param v The vessel; its pilot, mode and controls are written
- * @param dt Seconds of the frame
- */
-void box_vessel_seat_update(
-    ecs_world_t *world,
-    const box_vessel_t *v,
-    float dt);
-
-/** Keep the pilot at the seat of a vessel at its pose of this frame, and its eye above it
- * (controllers/vessel_seat.c).
- *
- * The pilot first rides the vessel from its pose of the last frame, so the view turns with it
- * as a walker's aboard does; held at the pose of this frame, its own ride would see the vessel
- * still.
- *
- * @param world The world
- * @param e The vessel
- * @param seat Its seat
- * @param pilot The pilot
- */
-void box_vessel_seat_hold(
-    ecs_world_t *world,
-    ecs_entity_t e,
-    const VesselSeat *seat,
-    ecs_entity_t pilot);
-
-/** Constructor of VesselDrive with its defaults (controllers/vessel.c). */
-void box_vessel_drive_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti);
-
-/** Constructor of VesselRoute with its defaults (controllers/autopilot.c). */
+/** Constructor of VesselRoute with its defaults (controllers/vessel.c). */
 void box_vessel_route_ctor(
     void *ptr,
     int32_t count,
     const ecs_type_info_t *ti);
 
-/** Constructor of VesselSeat with its defaults and the default actions (controllers/vessel_seat.c). */
-void box_vessel_seat_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti);
-
-/** Move every Vessel along its route or as its controls say (controllers/vessel.c). */
+/** Steer what has a VesselRoute along it (controllers/vessel.c). */
 void BoxVesselUpdate(
-    ecs_iter_t *it);
-
-/** Turn every VesselLinkage with the control of the vessel it is on (controllers/vessel.c). */
-void BoxVesselLinkages(
     ecs_iter_t *it);
 
 /** Get the Position the first person controller of an entity puts its eye at: the feet below

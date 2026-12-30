@@ -159,12 +159,14 @@ static void box_seat_leave(
  *
  * @param stage The stage to tell of a change on
  * @param e The entity
+ * @param lever DriveSeat.lever
  * @param in The input of the frame
  * @param dt Seconds the frame took
  */
 static void box_seat_control(
     ecs_world_t *stage,
     ecs_entity_t e,
+    float lever,
     const box_controller_input_t *in,
     float dt)
 {
@@ -178,7 +180,8 @@ static void box_seat_control(
         Gearbox *gearbox = ecs_get_mut(world, e, Gearbox);
         bool geared = gearbox != NULL;
         bool rolls = geared || held[BoxControllerForward] != held[BoxControllerBack];
-        controls->move = (float)(held[BoxControllerForward] - held[BoxControllerBack]);
+        float move = (float)(held[BoxControllerForward] - held[BoxControllerBack]);
+        controls->move = lever > 0 ? glm_clamp(controls->move + move * lever * dt, -1, 1) : move;
         controls->turn += glm_clamp(turn - controls->turn, -step, step);
         controls->brake = held[BoxControllerJump] ? 1.0f : (rolls ? 0 : BOX_SEAT_BRAKE_IDLE);
         controls->boost = held[BoxControllerBoost];
@@ -266,8 +269,9 @@ bool box_seat_update(
     }
 
     if (fp->seat) {
-        box_seat_control(stage, fp->seat, in, dt);
-        box_seat_look(world, fp, ecs_get_mut(world, fp->seat, DriveSeat), in, p, r, dt);
+        seat = ecs_get_mut(world, fp->seat, DriveSeat);
+        box_seat_control(stage, fp->seat, seat->lever, in, dt);
+        box_seat_look(world, fp, seat, in, p, r, dt);
     } else if (was) {
         r->z = 0;
     }

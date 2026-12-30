@@ -3,8 +3,9 @@
  * @brief Rigid bodies simulated with Box3D.
  *
  * Only entities with a RigidBody take part. A body collides with its own shape and with the shapes
- * of its descendants, except those below another RigidBody. All bodies of a world share one
- * simulation, in world space, whatever scene or parent they are in.
+ * of its descendants, except those below another RigidBody. Bodies meet in world space, whatever
+ * parent they are in, unless they are in different sectors that overlap: each group of sectors that
+ * do not has a simulation of its own.
  *
  * The step runs in EcsPreStore, after the transforms of the frame, and writes the Position and
  * Rotation that the next frame draws. It follows GameClock.
@@ -36,8 +37,13 @@ ECS_ENUM(RigidBodyKind, {
 /** Body of the physics simulation, with the shapes of the entity and its descendants.
  *
  * A Box, Sphere, IcoSphere and Capsule collide as they are. Of other shapes a static body has the
- * triangles, so it can be hollow, and other bodies the convex hull. A flat shape has no hull. The
- * holes of a Cutout are not seen. A body without shapes does nothing.
+ * triangles, so it can be hollow, and other bodies the convex hull, or the triangles of a flat
+ * shape. The holes of a Cutout are not seen. A body without shapes does nothing.
+ *
+ * A shape with a TriangleCollider has its triangles on a body that moves too, such as the deck and
+ * the sides of a ship. Triangles there have no mass and don't touch those of other bodies.
+ *
+ * A kinematic body passes through the bodies above it, as a door through its frame.
  *
  * A static body on a Terrain with an extent is its ground, at its query_spacing, and not the shapes
  * below it. It keeps the query tiles of the whole extent resident, and the simulation waits until

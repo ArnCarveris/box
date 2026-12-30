@@ -6,6 +6,7 @@
 #include "compound.h"
 #include "room.h"
 #include "../geometry/mesh_cache.h"
+#include <box/controllers.h>
 #include <math.h>
 
 /** Relative difference below which the extents of a round shape count as equal */
@@ -27,7 +28,7 @@ typedef struct box_physics_shapes_t {
     PhysicsBody *body;        /**< Its body, which keeps the triangles */
     b3WorldTransform pose;    /**< Pose of the body in world space */
     b3ShapeDef def;           /**< Surface and density of its shapes */
-    bool dynamic;             /**< Not static, so that every shape must be convex */
+    bool dynamic;             /**< Not static: convex, but for a TriangleCollider */
 } box_physics_shapes_t;
 
 /** A mesh placed in the frame of a body */
@@ -118,7 +119,7 @@ static bool box_physics_hull_add(
     return hull != NULL;
 }
 
-/** Add the triangles of a mesh, which only a static body can have.
+/** Add the triangles of a mesh. They have no mass and do not touch other triangles.
  *
  * @param s The shapes of the body
  * @param m The placed mesh
@@ -150,8 +151,10 @@ static bool box_physics_triangles_add(
     if (data && s->compound) {
         box_physics_compound_mesh(s->compound, data, &s->def.baseMaterial);
     } else if (data) {
+        b3ShapeDef def = s->def;
+        def.density = 0;
         *ecs_vec_append_t(NULL, &s->body->meshes, b3MeshData*) = data;
-        b3CreateMeshShape(s->id, &s->def, data, b3Vec3_one);
+        b3CreateMeshShape(s->id, &def, data, b3Vec3_one);
     }
 
     return data != NULL;
@@ -220,9 +223,10 @@ static void box_physics_shape_add(
             points[i] = box_physics_vec(v);
         }
 
-        bool triangles = !s->dynamic && m.component != ecs_id(Box);
-        valid = triangles ? box_physics_triangles_add(s, &m, points) :
-            box_physics_hull_add(s, points, count);
+        bool triangles = m.component != ecs_id(Box) && (!s->dynamic ||
+            (ecs_id(TriangleCollider) && ecs_has(s->world, e, TriangleCollider)));
+        valid = (!triangles && box_physics_hull_add(s, points, count)) ||
+            box_physics_triangles_add(s, &m, points);
         ecs_os_free(points);
     }
 
@@ -256,6 +260,28 @@ static void box_physics_tree_add(
             }
         }
     }
+}
+
+/** Get what the shapes of a body do not collide with: a kinematic body, such as a door, passes
+ * through the bodies above it and what else moves on them.
+ *
+ * @param world The world
+ * @param e The entity with the RigidBody
+ * @return The group of its shapes, below 0
+ */
+static int box_physics_group(
+    const ecs_world_t *world,
+    ecs_entity_t e)
+{
+    ecs_entity_t above = e;
+    ecs_entity_t body = e;
+    while (above && ecs_get(world, body, RigidBody)->kind == RigidBodyKinematic) {
+        above = box_physics_body_above(world, above);
+        bool none = above && ecs_get(world, above, RigidBody)->kind == RigidBodyNone;
+        body = above && !none ? above : body;
+    }
+
+    return -(int)((uint32_t)body & INT32_MAX);
 }
 
 /** Get the surface and density of the shapes of a body.
@@ -305,6 +331,7 @@ void box_physics_shapes_add(
         .def = box_physics_surface(rb),
         .dynamic = rb->kind != RigidBodyStatic
     };
+    s.def.filter.groupIndex = box_physics_group(world, e);
     if (box_physics_terrain_is(world, e, rb)) {
         box_physics_terrain_add(world, e, &s.def, id, body);
     } else {

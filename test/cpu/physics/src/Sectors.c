@@ -327,3 +327,37 @@ void Sectors_sensor_is_not_solid(void) {
 
     ecs_fini(world);
 }
+
+/** A body with a hollow deck of triangles on a convex keel, and a platform that moves in it */
+static const char *sectors_barge =
+    "using box.controllers\n"
+    "side { Path2D: {start: {-4, -4}, closed: true, segments: [{kind: Line, end: {4, -4}},\n"
+    "  {kind: Line, end: {4, 4}}, {kind: Line, end: {-4, 4}}]}; Profile2D: {outer: side} }\n"
+    "ground { Position: {0, -0.5, 0}; Box: {200, 1, 200}; RigidBody: {kind: Static} }\n"
+    "barge {\n"
+    "  Position: {0, 0, 0}\n"
+    "  RigidBody: {velocity: {3, 0, 0}, friction: 0}\n"
+    "  keel { Position: {0, 0.5, 0}; Box: {8, 1, 8} }\n"
+    "  deck { Position: {0, 2, 0}; TriangleCollider;\n"
+    "    ProfileExtrusion: {profile: side, depth: 2, cap_end: true} }\n"
+    "  platform { Position: {0, 0.9, 0}; Box: {2, 0.4, 2}; RigidBody: {kind: Kinematic} }\n"
+    "}\n"
+    "crate { Position: {0, 1.7, 0}; Box: {1, 1, 1}; RigidBody: {velocity: {3, 0, 0}} }\n"
+    "cup { Position: {3, 3.3, 3}; Box: {0.5, 0.5, 0.5}; RigidBody: {velocity: {3, 0, 0}} }\n";
+
+void Sectors_hollow_body_carries(void) {
+    ecs_world_t *world = sectors_world(sectors_barge);
+    sectors_frames(world, 180);
+
+    /* The platform in the keel neither holds the barge nor throws it, and lifts the crate under
+     * the deck; the cup stands on the deck */
+    double x = ecs_get(world, ecs_lookup(world, "barge"), Position)->x;
+    test_assert(x > 7 && x < 10);
+    test_assert(fabs(sectors_height(world, "barge")) < 0.05);
+    test_assert(fabs(sectors_height(world, "crate") - 1.6) < 0.05);
+    test_assert(fabs(ecs_get(world, ecs_lookup(world, "crate"), Position)->x - x) < 1.2);
+    test_assert(fabs(ecs_get(world, ecs_lookup(world, "cup"), Position)->x - x - 3) < 0.2);
+    test_assert(fabs(sectors_height(world, "cup") - 3.25) < 0.05);
+
+    ecs_fini(world);
+}

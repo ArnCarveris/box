@@ -1,10 +1,11 @@
-// A vessel with an open hold, in the sea: the route, outline and stand of vessel.flecs, the floor
+// A ship with an open hold, in the sea: the route, screw and rudder of vessel.flecs, the floor
 // of the hold 2 m below the surface of the sea, deeper than water floats the feet of a walker, and
 // no deck over it, so the sky is open above the floor. The sea is a Water box around the route.
 using box.transform
 using box.geometry
 using box.material
 using box.controllers
+using box.physics
 
 route {
   Path3D: {
@@ -40,34 +41,34 @@ sea {
   Water: {}
 }
 
-ship {
-  hold_floor {
-    Position: {0, -2.1, 0}
-    Box: {6, 0.2, 20}
-  }
+template Ship {
+  Rotation: {0, 0, 0}
+  RigidBody: {density: 3300}
+  Buoyancy: {size: {6, 4.4, 14}, drag: {1.8, 3, 0.1}}
+  VesselRoute: {path: route, stop: 0, wait: 1, cruise: 6, accel: 0.3, lookahead: 25}
+  VesselHull: {outline: hull_outline, bottom: -3, top: 2}
 
-  side_port {
-    Position: {-2.9, 0, 0}
-    Box: {0.2, 4, 20}
-  }
+  const controls = this[DriveControls]
 
-  side_starboard {
-    Position: {2.9, 0, 0}
-    Box: {0.2, 4, 20}
-  }
+  hold_floor { Position: {0, -2.1, 0}; Box: {6, 0.2, 20} }
+  side_port { Position: {-2.9, 0, 0}; Box: {0.2, 4, 20} }
+  side_starboard { Position: {2.9, 0, 0}; Box: {0.2, 4, 20} }
 
-  Vessel
-  VesselDrive: {
-    max_speed: {0, 0, 9}, max_turn: {0, 0.12, 0}, cruise: 6, reverse: 0.5, accel: 0.5,
-    turn_response: 0.8, steerage: 4.5
+  // The rudder and the screw, in the water at the stern
+  steering {
+    Position: {0, -0.6, -10.8}
+    Rotation: {0, -0.7 * controls.turn, 0}
+    RigidBody: {kind: None}
+    rudder { Rotation: {0, 0, 1.5708}; Wing: {span: 2, chord: 2.5, drag: 0.02, wash: 0.5, wet: true} }
   }
-  VesselRoute: {path: route, stop: 0, wait: 1, lookahead: 45}
-  VesselSway: {
-    pitch: 0.0192, roll: 0.0314, heave: 0.25, stopped: 0.08, lean: 0.6, max_lean: 0.105
+  screw {
+    Position: {0, -0.6, -10.2}
+    Rotation: {1.5708, 0, 0}
+    Rotor: {radius: 0.7, chord: 0.5, blades: 4, spin: 40, drag: 0.02, wet: true}
+    Propeller: {advance: 1.4, power: 600000, reverse: 0.5}
   }
-  VesselHull: {outline: hull_outline, bottom: -3, top: 2, inset: 1}
-  VesselSeat: {
-    place: {0, -2, -6}, reach: 1.4, move_rate: {0, 0, 0.35}, move_return: {0, 0, 0},
-    turn_rate: {0, 0.9, 0}, turn_return: {0, 0.5, 0}
-  }
+}
+
+Ship ship {
+  Position: {0, 0, 0}
 }

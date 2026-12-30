@@ -182,6 +182,7 @@ template CargoShipBridge {
         NGon: {sides: 48, radius: 1.1}
         Rgb: {0, 0, 0}
         box.spatial.Ignore              // A picture: no walker bumps into it
+        box.physics.RigidBody: {kind: None}
       }
     }
 

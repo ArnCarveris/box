@@ -62,8 +62,8 @@ That is all it takes to keep coincident sectors apart without knowing about port
 what the sector owns, what stands in an opening of the sector, and an entity whose owner the index
 does not know yet. Picking tests the same rule for the sector a ray is in where it hits.
 
-Inside box, a query of the spatial index does it for you: set its sector, as characters, water and
-vessels do.
+Inside box, a query of the spatial index does it for you: set its sector, as characters and water
+do.
 
 ```c
 box_spatial_ray_t ray = {
@@ -134,11 +134,10 @@ These work by position too, so each asks which sector a thing is in:
 | `FogVolume` | Lit as particles are. A view shows the fog in the place of the sector of its eye |
 | Spatial sound | Heard through portals ([audio.md](audio.md#sound-in-sectors)) |
 | `Water` | Draws, fogs and lets swim only in its own sector, lit there by the lights of the room; that of the outdoors never draws in a room |
-| `VesselHull` | Only what its own sector owns stops the hull |
 
 - What no sector owns is outdoors, so it reaches every sector but an apart one, with three
   exceptions. Particles and fog that no sector owns are lit by the sector they stand in, and an
-  unowned sound comes from that sector. A `Vessel` that a sector owns ignores unowned shapes.
+  unowned sound comes from that sector.
 - The fog of a sector does not show through a door from another one at the same position.
 - A `SectorFog` lies before everything seen through the openings of its sector, the sky, the stars
   and `Water` too. The light a transmissive glass reflects and the sky in a mirror take none.

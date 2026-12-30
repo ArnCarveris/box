@@ -12,6 +12,7 @@ using box.transform
 using box.geometry
 using box.light
 using box.material
+using box.physics
 using box.texture
 using box.terrain
 
@@ -79,11 +80,13 @@ island {
 
     Rgb: {255, 255, 255}
     PbrMaterial: {metallic: 0, roughness: 0.98}
+    RigidBody: {kind: Static}
   }
 
   seabed : BunkerMat_sand {
     Position: {50, -11.55, 50}
     Box: {940, 0.1, 940}
+    RigidBody: {kind: Static}
     NoShadow
   }
 

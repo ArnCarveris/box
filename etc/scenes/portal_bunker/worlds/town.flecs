@@ -5,6 +5,7 @@ using box.geometry
 using box.material
 using box.streaming
 using box.light
+using box.physics
 using box.atmosphere
 
 // A town behind the bunker's gate (bunker/bunker.flecs): a world apart (SectorApart) that
@@ -23,6 +24,7 @@ using box.atmosphere
 // comes out facing the town, to the north.
 template TownWorld {
   Sector
+  RigidBody: {kind: Static}
   AreaVolume: {shape: [{-60, -60}, {60, -60}, {60, 60}, {-60, 60}], height: 60}
   SectorLight: {sun: 1}
   SectorApart
@@ -77,6 +79,7 @@ template TownWorld {
       NGon: {sides: 48, radius: 1.1}
       Rgb: {0, 0, 0}
       box.spatial.Ignore                       // A picture: no walker bumps into it
+      box.physics.RigidBody: {kind: None}
     }
   }
 

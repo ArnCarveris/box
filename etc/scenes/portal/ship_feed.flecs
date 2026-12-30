@@ -1,4 +1,4 @@
-// What the ship screens show of a vessel that the engine runs (box.controllers.Vessel): a
+// What the ship screens show of a ship of the physics with a VesselRoute (box.controllers): a
 // PortalShipFeed writes the PortalShipStatus (portal/ship_chart.flecs) of a ship from its
 // VesselStatus four times a second, the engine room's numbers made up from the throttle.
 //
@@ -7,9 +7,11 @@
 using flecs.script
 using flecs.script.math
 using box.controllers
+using box.physics
+using box.transform
 
 template PortalShipFeed {
-  prop ship: entity = 0               // Entity with the Vessel and the PortalShipStatus
+  prop ship: entity = 0               // Entity with the VesselRoute and the PortalShipStatus
   prop period: f32 = 0.25             // Seconds between two writes
 
   async {
@@ -20,8 +22,8 @@ template PortalShipFeed {
     while true {
       await delay(period)
 
-      mut throttle: f32 = ship[VesselControls].move.z
-      mut speed: f32 = ship[VesselStatus].speed
+      mut throttle: f32 = ship[DriveControls].move
+      mut speed: f32 = ship[DriveStatus].speed
       mut docked = ship[VesselStatus].mode == VesselStopped
       mut ahead: f32 = throttle < 0 ? -throttle : throttle
       mut moving: f32 = speed < 0 ? -speed : speed
@@ -38,13 +40,13 @@ template PortalShipFeed {
       ship[PortalShipStatus].z = ship[VesselStatus].z
       ship[PortalShipStatus].heading = heading < -0.5 ? heading + 360 : heading < 0 ? 0 : heading
       ship[PortalShipStatus].speed = moving * 1.9438
-      ship[PortalShipStatus].rudder = 0 - ship[VesselControls].turn.y * 35
+      ship[PortalShipStatus].rudder = 0 - ship[DriveControls].turn * 35
       ship[PortalShipStatus].telegraph = throttle < -0.03 ? astern : throttle < 0.03 ? 0 : order
       ship[PortalShipStatus].rpm = rpm
       ship[PortalShipStatus].load = load
       ship[PortalShipStatus].exhaust = exhaust
-      ship[PortalShipStatus].heel = ship[VesselStatus].roll * 57.29578
-      ship[PortalShipStatus].trim = ship[VesselStatus].pitch * 57.29578
+      ship[PortalShipStatus].heel = ship[Rotation].z * 57.29578
+      ship[PortalShipStatus].trim = ship[Rotation].x * -57.29578
       ship[PortalShipStatus].eta = docked ? -1 : ship[VesselStatus].to_stop / max(moving, 0.5)
       ship[PortalShipStatus].sails = docked ? ship[VesselStatus].wait : -1
       ship[PortalShipStatus].moored = docked

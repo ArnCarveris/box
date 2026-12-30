@@ -104,6 +104,7 @@ template ShipBayInterior : ConstructionPart {
       NGon: {sides: 48, radius: 1.1}
       Rgb: {0, 0, 0}
       box.spatial.Ignore                // A picture: no walker bumps into it
+      box.physics.RigidBody: {kind: None}
     }
   }
 
@@ -122,6 +123,7 @@ template ShipBayInterior : ConstructionPart {
       profile: bulkhead_profile, depth: 0.555, cap_start: true, cap_end: true, smooth: true
     }
     box.spatial.Ignore
+    box.physics.RigidBody: {kind: None}
   }
 
   for i in 0..4 {
@@ -134,6 +136,7 @@ template ShipBayInterior : ConstructionPart {
       Rgb: {255, 120, 30}
       Emissive: {strength: 1, color: {255, 120, 30}}
       box.spatial.Ignore
+      box.physics.RigidBody: {kind: None}
     }
   }
 }

@@ -22,6 +22,7 @@ using box.view
 using box.portal
 using box.geometry
 using box.material
+using box.physics
 
 // The bunker compound: the bunker's rooms and the brick shed (<room>.flecs), the barracks
 // (barracks/) and the yard (yard.flecs), with the openings, the occluders and the power.
@@ -41,6 +42,8 @@ template Bunker {
   prop gate_sectors: entity[] = []    // The sectors they lead into, in the same order
   prop gate_names: string[] = []      // Their names on the dial
   prop gate_doors: entity[] = []      // Per sector a door whose front follows the dial, or 0
+
+  RigidBody: {kind: Static}
 
   // Rooms, each its interior and its exterior
   BunkerHall hall
@@ -258,6 +261,7 @@ template Bunker {
       NGon: {sides: 48, radius: 1.1}
       Rgb: {0, 0, 0}
       box.spatial.Ignore                // A picture: no walker bumps into it
+      box.physics.RigidBody: {kind: None}
     }
 
     // The housing, closed from its face to the wall; the gears of the iris stand on its face

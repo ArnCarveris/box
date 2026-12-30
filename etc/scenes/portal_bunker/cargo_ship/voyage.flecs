@@ -2,26 +2,27 @@ using flecs.script
 using box.geometry
 
 // The voyage of the cargo ship (cargo_ship.flecs): its route in world space (x, z), round the
-// island inside the freighter's. It lies at the quay at the first waypoint, heading north, its
-// legs past the quay wide of the shore by its beam; its hull's outline is in outline.flecs.
+// island inside the freighter's, its bends as wide as so long a ship turns. It lies at the quay at
+// the first waypoint, heading north, its legs past the quay wide of the shore by its beam; its
+// hull's outline is in outline.flecs.
 cargo_ship_voyage {
   route {
     Path3D: {
       start: {60, 0, 29},
       segments: [
         {kind: CatmullRom, end: {60, 0, 80}},
-        {kind: CatmullRom, end: {62, 0, 130}},
-        {kind: CatmullRom, end: {62, 0, 170}},
-        {kind: CatmullRom, end: {25, 0, 205}},
-        {kind: CatmullRom, end: {-60, 0, 198}},
-        {kind: CatmullRom, end: {-135, 0, 158}},
-        {kind: CatmullRom, end: {-168, 0, 60}},
-        {kind: CatmullRom, end: {-165, 0, -40}},
-        {kind: CatmullRom, end: {-132, 0, -122}},
-        {kind: CatmullRom, end: {-50, 0, -158}},
-        {kind: CatmullRom, end: {25, 0, -158}},
-        {kind: CatmullRom, end: {62, 0, -125}},
-        {kind: CatmullRom, end: {61, 0, -80}},
+        {kind: CatmullRom, end: {60, 0, 130}},
+        {kind: CatmullRom, end: {39, 0, 181}},
+        {kind: CatmullRom, end: {-8, 0, 218}},
+        {kind: CatmullRom, end: {-78, 0, 225}},
+        {kind: CatmullRom, end: {-132, 0, 194}},
+        {kind: CatmullRom, end: {-186, 0, 125}},
+        {kind: CatmullRom, end: {-198, 0, 22}},
+        {kind: CatmullRom, end: {-161, 0, -125}},
+        {kind: CatmullRom, end: {-82, 0, -178}},
+        {kind: CatmullRom, end: {-7, 0, -176}},
+        {kind: CatmullRom, end: {39, 0, -141}},
+        {kind: CatmullRom, end: {60, 0, -80}},
         {kind: CatmullRom, end: {60, 0, -30}}
       ],
       closed: true
@@ -32,7 +33,7 @@ cargo_ship_voyage {
 // The marks of its route (every other waypoint), the chart of its bridge's navigation screen and
 // of the bunker's harbour screen
 export const cargo_ship_route: PortalWaypoint[] = [
-  {"QUAY", 60, 29}, {"NORTH CHANNEL", 62, 130}, {"NORTH CAPE", 25, 205}, {"NORTH BAY", -135, 158},
-  {"WEST POINT", -168, 60}, {"SOUTH WEST", -132, -122}, {"SOUTH BAR", 25, -158},
-  {"FAIRWAY", 61, -80}
+  {"QUAY", 60, 29}, {"NORTH CHANNEL", 60, 130}, {"NORTH CAPE", -8, 218},
+  {"NORTH BAY", -132, 194}, {"WEST POINT", -198, 22}, {"SOUTH WEST", -161, -125},
+  {"SOUTH BAR", -7, -176}, {"FAIRWAY", 60, -80}
 ]
