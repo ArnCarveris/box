@@ -384,6 +384,58 @@ void PortalWarp_moving_end(void) {
     ecs_fini(world);
 }
 
+/** A cabin on a raft, its end of the warp in its south wall, and the room that leads to it */
+static const char *warp_test_raft =
+    "using box.transform\n"
+    "using box.view\n"
+    "using box.portal\n"
+    "near { Sector; AreaVolume: {shape: [{0, 0}, {10, 0}, {10, 10}, {0, 10}], height: 3} }\n"
+    "raft {\n"
+    "  Position: {100, 0, 0}\n"
+    "  DynamicTransform\n"
+    "  cabin { Sector; AreaVolume: {shape: [{-5, -5}, {5, -5}, {5, 5}, {-5, 5}], height: 3} }\n"
+    "  exit {\n"
+    "    Position: {0, 1.2, -5}; Portal; AreaRect: {size: {2, 2.4}, normal: {0, 0, -1}}\n"
+    "    PortalSides: {front: cabin}\n"
+    "  }\n"
+    "}\n"
+    "gate {\n"
+    "  Position: {5, 1.2, 10}; Portal; AreaRect: {size: {2, 2.4}, normal: {0, 0, 1}}\n"
+    "  PortalSides: {front: near}\n"
+    "  PortalLink: {portal: raft.exit}\n"
+    "}\n";
+
+void PortalWarp_carried_from_arrival(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "raft", warp_test_raft, NULL), 0);
+    ecs_entity_t raft = ecs_lookup(world, "raft"), walker = ecs_new(world);
+    int32_t i, frames = 0;
+
+    ecs_add(world, walker, PortalActor);
+    ecs_set(world, walker, Position, {5, 1.5f, 9.9f});
+    ecs_set(world, walker, FirstPersonController, {.flying = true, .eye = 1.6f});
+
+    /* The raft goes 0.4 a frame, more than the way of the walker past the opening */
+    for (i = 1; i <= 8; i ++) {
+        ecs_set(world, raft, Position, {100 + 0.4f * (float)i, 0, 0.4f * (float)i});
+        if (i == 4) {
+            ecs_set(world, walker, Position, {5, 1.5f, 10.1f});
+        }
+
+        ecs_progress(world, 0.1f);
+        const Position *p = ecs_get(world, walker, Position);
+        if (ecs_has_pair(world, walker, InSector, ecs_lookup(world, "raft.cabin"))) {
+            test_assert(fabsf(p->x - (100 + 0.4f * (float)i)) < 0.001f);
+            test_assert(fabsf(p->z - (0.4f * (float)i - 4.9f)) < 0.001f);
+            frames ++;
+        }
+    }
+
+    test_int(frames, 5);
+    ecs_fini(world);
+}
+
 void PortalWarp_dormant_end(void) {
     ecs_world_t *world = warp_test_world();
     const box_portal_index_t *index = box_portal_index(world);

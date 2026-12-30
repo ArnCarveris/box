@@ -16,6 +16,7 @@
 
 #include "portal.h"
 #include "../spatial/spatial.h"
+#include "../controllers/controllers.h"
 #include <float.h>
 #include <math.h>
 
@@ -269,12 +270,15 @@ done:
 
 /** Take the mover of the sector an actor warped into, and its place on it, as where it is.
  *
+ * The warp leads to where the mover was last drawn: the actor goes along to where it is now, and a
+ * walker is carried by it from here on, not only once it stood on its floor.
+ *
  * @param world The world
  * @param index The index
- * @param m The move, its at where the warp put the actor
+ * @param m The move, its at where the warp put the actor, written
  */
 static void box_portal_actor_landed(
-    const ecs_world_t *world,
+    ecs_world_t *world,
     const box_portal_index_t *index,
     box_portal_actor_move_t *m)
 {
@@ -285,10 +289,34 @@ static void box_portal_actor_landed(
     const box_sector_mover_t *mover = slot >= 0
         ? ecs_vec_get_t(&index->sector->movers, box_sector_mover_t, slot)
         : NULL;
+    FirstPersonController *fp = ecs_id(FirstPersonController)
+        ? ecs_get_mut(world, m->actor, FirstPersonController)
+        : NULL;
+    Position *p_at = ecs_get_mut(world, m->actor, Position);
+    WorldTransform buf;
+    const WorldTransform *drawn = mover ? box_transform_world(world, mover->entity, &buf) : NULL;
+    ecs_entity_t carrier = mover ? mover->entity : 0;
+    mat4 pose;
 
-    m->mover = mover ? mover->entity : 0;
+    m->mover = carrier;
+    if (drawn && p_at) {
+        Position was = *p_at;
+        box_transform_mat4(drawn, NULL, pose);
+        box_controller_ride(world, false, &carrier, (float*)pose, p_at,
+            ecs_get_mut(world, m->actor, Rotation));
+        m->at[0] += (float)(p_at->x - was.x);
+        m->at[1] += (float)(p_at->y - was.y);
+        m->at[2] += (float)(p_at->z - was.z);
+        ecs_modified(world, m->actor, Position);
+    }
+
     if (mover) {
         box_portal_actor_local(world, mover->entity, m->at, m->local);
+    }
+
+    if (drawn && fp) {
+        fp->carrier = carrier;
+        ecs_os_memcpy(fp->carrier_pose, pose, ECS_SIZEOF(mat4));
     }
 }
 
