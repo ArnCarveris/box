@@ -142,7 +142,9 @@
                     "body_changes_room",
                     "house_makes_rooms_solid",
                     "room_changes",
-                    "room_moves_with_its_mover"
+                    "room_moves_with_its_mover",
+                    "walker_rides_in_a_room",
+                    "walker_rides_on_a_deck"
                 ]
             }, {
                 "id": "Ragdoll",

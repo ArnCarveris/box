@@ -276,7 +276,8 @@ float box_physics_gravity(
     return -ecs_singleton_get(world, PhysicsWorld)->gravity[1];
 }
 
-/** Create the body of an entity in a space, with its shapes.
+/** Create the body of an entity in a space, with its shapes. Its user data is the entity without
+ * the generation, which a pointer of the browser has no room for.
  *
  * @param world The world
  * @param e The entity
@@ -306,6 +307,7 @@ static b3BodyId box_physics_body_create(
             def.safetyFactor = BOX_PHYSICS_WHEEL_SAFETY;
         }
 
+        def.userData = (void*)(uintptr_t)(uint32_t)e;
         result = b3CreateBody(box_physics_space_world(world, space), &def);
         box_physics_shapes_add(world, e, rb, space, result, body);
         if (!b3Body_GetShapeCount(result)) {

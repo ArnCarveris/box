@@ -562,6 +562,32 @@ static void box_first_person_turn_velocity(
     fp->velocity[2] = z * c - x * s;
 }
 
+/** Carry a controller with the mover it stands on: to where its colliders are before it moves among
+ * them, and then to where the mover is now.
+ *
+ * @param it The iterator over the controllers
+ * @param e The controlled entity
+ * @param colliders Carry it to where the colliders are
+ * @param fp The controller, its velocity and carrier are written
+ * @param p The position of the eye, written
+ * @param r The rotation of the view, written
+ */
+static void box_first_person_ride(
+    ecs_iter_t *it,
+    ecs_entity_t e,
+    bool colliders,
+    FirstPersonController *fp,
+    Position *p,
+    Rotation *r)
+{
+    float yaw = r->y;
+    if (box_controller_ride(it->world, colliders, &fp->carrier, fp->carrier_pose, p, r)) {
+        box_first_person_turn_velocity(fp, r->y - yaw);
+        ecs_modified(it->stage, e, Position);
+        ecs_modified(it->stage, e, Rotation);
+    }
+}
+
 bool box_first_person_eye(
     ecs_world_t *world,
     ecs_entity_t e,
@@ -607,9 +633,11 @@ void BoxFirstPersonControllerUpdate(
             ecs_modified(it->stage, e, Position);
             ecs_modified(it->stage, e, Rotation);
             box_grab_update(it->stage, e, &fp[i], &in, &p[i], &r[i], dt);
+            fp[i].carrier = 0;
             continue;
         }
 
+        box_first_person_ride(it, e, true, &fp[i], &p[i], &r[i]);
         if (box_first_person_turn(&fp[i], &in, &r[i], dt)) {
             ecs_modified(it->stage, e, Rotation);
         }
@@ -624,13 +652,7 @@ void BoxFirstPersonControllerUpdate(
             ecs_modified(it->stage, e, Position);
         }
 
-        float yaw = r[i].y;
-        if (box_controller_ride(it->world, &fp[i].carrier, fp[i].carrier_pose, &p[i], &r[i])) {
-            box_first_person_turn_velocity(&fp[i], r[i].y - yaw);
-            ecs_modified(it->stage, e, Position);
-            ecs_modified(it->stage, e, Rotation);
-        }
-
+        box_first_person_ride(it, e, false, &fp[i], &p[i], &r[i]);
         if (!seated) {
             box_grab_update(it->stage, e, &fp[i], &in, &p[i], &r[i], dt);
         }

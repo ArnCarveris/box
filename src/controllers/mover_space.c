@@ -12,17 +12,9 @@ void box_mover_space_get(
     box_mover_space_t *out)
 {
     const PhysicsState *state = ecs_singleton_get(world, PhysicsState);
-    ecs_entity_t mover = ecs_vec_get_t(&state->spaces, box_physics_space_t, space)->mover;
-    mat4 pose;
+    out->mover = ecs_vec_get_t(&state->spaces, box_physics_space_t, space)->mover;
     out->world = box_physics_space_world(world, space);
-    out->frame = b3WorldTransform_identity;
-    if (mover && ecs_is_alive(world, mover) && box_controller_pose(world, mover, pose)) {
-        versor q;
-        glm_mat4_quat(pose, q);
-        glm_quat_normalize(q);
-        out->frame.p = (b3Pos){ pose[3][0], pose[3][1], pose[3][2] };
-        out->frame.q = (b3Quat){ { q[0], q[1], q[2] }, q[3] };
-    }
+    box_physics_space_frame(world, space, true, &out->frame);
 }
 
 bool box_mover_space_find(

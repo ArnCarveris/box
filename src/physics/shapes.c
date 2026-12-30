@@ -195,7 +195,7 @@ static bool box_physics_place(
     return out->mesh != NULL;
 }
 
-/** Add the shape of an entity to the body.
+/** Add the shape of an entity to the body. Water is not solid.
  *
  * @param s The shapes of the body
  * @param e The shape
@@ -205,7 +205,7 @@ static void box_physics_shape_add(
     ecs_entity_t e)
 {
     box_physics_mesh_t m;
-    bool placed = box_physics_place(s, e, &m);
+    bool placed = !(ecs_id(Water) && ecs_has(s->world, e, Water)) && box_physics_place(s, e, &m);
     uint32_t check = placed ? box_mesh_cache_check(box_mesh_cache_of(s->world),
         ecs_get(s->world, e, ShapeMesh)->mesh) : 0;
     bool valid = !(check & (BoxMeshIndexOutOfRange | BoxMeshNotFinite));

@@ -5,6 +5,7 @@
  */
 
 #include "controllers.h"
+#include "../physics/physics.h"
 #include "../spatial/index.h"
 #include <math.h>
 
@@ -19,8 +20,33 @@ static float box_ride_yaw(
     return atan2f(-m[0][2], m[0][0]);
 }
 
+/** Get where the colliders of a mover are: where it was last drawn, and for a rigid body where the
+ * step took it since.
+ *
+ * @param world The world
+ * @param mover The mover
+ * @param out Receives the transform
+ * @return Whether the mover was drawn yet
+ */
+static bool box_ride_colliders(
+    const ecs_world_t *world,
+    ecs_entity_t mover,
+    mat4 out)
+{
+    WorldTransform buf;
+    const WorldTransform *t = box_transform_world(world, mover, &buf);
+    if (t) {
+        WorldTransform now = *t;
+        box_physics_carry(world, mover, &now);
+        box_transform_mat4(&now, NULL, out);
+    }
+
+    return t != NULL;
+}
+
 bool box_controller_ride(
     const ecs_world_t *world,
+    bool colliders,
     ecs_entity_t *carrier,
     float *pose,
     Position *p,
@@ -36,7 +62,8 @@ bool box_controller_ride(
     }
 
     if (*carrier) {
-        placed = box_controller_pose(world, *carrier, now);
+        placed = colliders ? box_ride_colliders(world, *carrier, now) :
+            box_controller_pose(world, *carrier, now);
     }
 
     if (placed) {
@@ -68,19 +95,13 @@ void box_controller_board(
     float *pose)
 {
     ecs_entity_t mover = shape ? box_transform_mover_of(world, shape) : 0;
-    WorldTransform buf;
     mat4 now;
 
     if (mover != *carrier) {
         bool placed = mover && box_controller_pose(world, mover, now);
-        const WorldTransform *colliders = placed ? box_transform_world(world, mover, &buf) : NULL;
         *carrier = placed ? mover : 0;
-        if (placed) {
-            if (colliders) {
-                box_transform_mat4(colliders, NULL, (vec4*)pose);
-            } else {
-                ecs_os_memcpy(pose, now, ECS_SIZEOF(mat4));
-            }
+        if (placed && !box_ride_colliders(world, mover, (vec4*)pose)) {
+            ecs_os_memcpy(pose, now, ECS_SIZEOF(mat4));
         }
     }
 }

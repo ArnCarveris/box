@@ -14,8 +14,8 @@
 /** Greatest force a body pushes a dynamic body with, enough for a crate but not for a car */
 #define BOX_MOVER_FORCE (500.0f)
 
-/** Planes a move keeps at the most */
-#define BOX_MOVER_PLANES (32)
+/** Planes a move keeps at the most, as many as Box3D finds on one shape, such as a whole room */
+#define BOX_MOVER_PLANES (64)
 
 /** Times a move is solved against the planes around it at the most */
 #define BOX_MOVER_ITERATIONS (5)
@@ -39,6 +39,9 @@
 /** Distance below the feet within which a body counts as ground that will catch them */
 #define BOX_MOVER_DEPTH (10000.0f)
 
+/** Rise per unit walked of the steepest walkable slope, with a margin: the rest is a step */
+#define BOX_MOVER_SLOPE (1.05f)
+
 /** State of one move */
 typedef struct box_mover_t {
     b3WorldId world;    /**< The Box3D world */
@@ -58,6 +61,7 @@ typedef struct box_mover_ground_t {
     const box_mover_t *mover; /**< The move */
     bool hit;                 /**< There is any */
     b3Pos point;              /**< Where it was hit */
+    b3BodyId body;            /**< The body that was hit */
     float up;                 /**< Upward component of its normal */
 } box_mover_ground_t;
 
@@ -176,6 +180,7 @@ static float box_mover_hit(
     if (counts) {
         ground->hit = true;
         ground->point = point;
+        ground->body = b3Shape_GetBody(shape);
         ground->up = normal.y;
     }
 
@@ -189,13 +194,15 @@ static float box_mover_hit(
  * @param feet The feet
  * @param reach Distance below the feet to look at
  * @param height Receives the height of the ground above the feet
+ * @param body Receives its body
  * @return Whether there is ground
  */
 static bool box_mover_ground(
     const box_mover_t *m,
     b3Pos feet,
     float reach,
-    float *height)
+    float *height,
+    b3BodyId *body)
 {
     const float radii[2] = { BOX_MOVER_PROBE, m->capsule.radius * 0.5f };
     bool result = false;
@@ -207,6 +214,7 @@ static bool box_mover_ground(
             b3DefaultQueryFilter(), box_mover_hit, &ground);
         result = ground.hit && ground.up >= BOX_CONTROLLER_WALKABLE;
         *height = result ? b3SubPos(ground.point, feet).y : 0;
+        *body = ground.body;
     }
 
     return result;
@@ -243,6 +251,23 @@ static void box_mover_push(
             }
         }
     }
+}
+
+/** Get the entity whose body a move stands on.
+ *
+ * @param world The world
+ * @param m The move
+ * @param body The body
+ * @return The entity, for what stands still in a sector the mover that carries it, 0 for none
+ */
+static ecs_entity_t box_mover_entity(
+    const ecs_world_t *world,
+    const box_mover_t *m,
+    b3BodyId body)
+{
+    ecs_entity_t low = (ecs_entity_t)(uintptr_t)b3Body_GetUserData(body);
+
+    return low ? ecs_get_alive(world, low) : m->space.mover;
 }
 
 /** Tell what a move touched.
@@ -311,7 +336,8 @@ bool box_controller_mover_move(
     }
 
     if (finite) {
-        float height;
+        float height = 0;
+        b3BodyId ground = m.count ? m.bodies[0] : b3_nullBodyId;
         bool falls = body->upright && v.y <= 0;
         box_mover_push(&m, at, v, dt);
         box_mover_wall(&m, hit);
@@ -319,16 +345,22 @@ bool box_controller_mover_move(
         v.y = fminf(v.y, fmaxf(rise, 0));
         at = b3OffsetPos(start, moved);
         hit->grounded = falls &&
-            box_mover_ground(&m, at, body->probe + BOX_MOVER_SKIN, &height);
+            box_mover_ground(&m, at, body->probe + BOX_MOVER_SKIN, &height, &ground);
         if (hit->grounded) {
             b3Vec3 up = { 0, height, 0 };
             float room = b3World_CastMover(m.world, at, &m.capsule, up, filter, box_mover_filter,
                 &m);
-            moved = room < 1 && height > 0 ? b3Vec3_zero : b3Add(moved, up);
+            float run = hypotf(moved.x, moved.z);
+            height = room < 1 && height > 0 ? 0 : height;
+            moved = room < 1 && up.y > 0 ? b3Vec3_zero : b3Add(moved, up);
+            hit->stepped = fmaxf(height - run * BOX_MOVER_SLOPE, 0);
+            hit->dropped = fmaxf(-height, 0);
         } else if (falls && motion.y < 0 && moved.y > motion.y * 0.5f) {
             hit->grounded = true;
         }
 
+        hit->ground = hit->grounded && b3Body_IsValid(ground) ?
+            box_mover_entity(world, &m, ground) : 0;
         v.y = hit->grounded ? 0 : v.y;
         v = b3RotateVector(m.space.frame.q, v);
         glm_vec3_copy((vec3){ v.x, v.y, v.z }, velocity);

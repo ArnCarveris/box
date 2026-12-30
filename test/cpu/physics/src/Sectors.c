@@ -159,6 +159,7 @@ static const char *sectors_ship =
     "    wall { Position: {0, 2, -3}; Box: {10, 4, 1} }\n"
     "    crate { Position: {3, 0.5, 0}; Rotation: {0, 0, 0}; Box: {1, 1, 1}; RigidBody: {} }\n"
     "  }\n"
+    "  deck { Position: {0, 5, 0}; Box: {10, 1, 10} }\n"
     "}\n"
     "walker { (InSector, ship.cabin); Position: {40, 1.7, 0}; PortalActor\n"
     "  box.controllers.FirstPersonController: {physics: true, ground: -100} }\n";
@@ -185,6 +186,63 @@ void Sectors_room_moves_with_its_mover(void) {
     sectors_sail(world);
     const Position *p = ecs_get(world, ecs_lookup(world, "ship.cabin.crate"), Position);
     test_assert(fabs(p->x - 3) < 0.02 && fabs(p->y - 0.5) < 0.02 && fabs(p->z) < 0.02);
+
+    ecs_fini(world);
+}
+
+/** Get where the eye of the walker is in the frame of the ship.
+ *
+ * @param world The world
+ * @param out Receives the point
+ */
+static void sectors_aboard(
+    ecs_world_t *world,
+    dvec3 out)
+{
+    WorldTransform buf, inverse;
+    const Position *p = ecs_get(world, ecs_lookup(world, "walker"), Position);
+    box_transform_inverse(box_transform_world(world, ecs_lookup(world, "ship"), &buf), &inverse);
+    box_transform_point(&inverse, (vec3){ (float)p->x, (float)p->y, (float)p->z }, out);
+}
+
+/** Sail the ship and test that the walker keeps its place aboard.
+ *
+ * @param world The world
+ */
+static void sectors_ride(
+    ecs_world_t *world)
+{
+    ecs_entity_t walker = ecs_lookup(world, "walker");
+    dvec3 before, after;
+
+    sectors_frames(world, 30);
+    test_bool(ecs_get(world, walker, FirstPersonController)->grounded, true);
+    sectors_aboard(world, before);
+    sectors_sail(world);
+    sectors_aboard(world, after);
+    test_assert(fabs(after[0] - before[0]) < 0.05);
+    test_assert(fabs(after[1] - before[1]) < 0.05);
+    test_assert(fabs(after[2] - before[2]) < 0.05);
+    test_bool(ecs_get(world, walker, FirstPersonController)->grounded, true);
+}
+
+void Sectors_walker_rides_in_a_room(void) {
+    ecs_world_t *world = sectors_world(sectors_ship);
+
+    sectors_ride(world);
+    test_assert(sectors_height(world, "walker") < 3);
+
+    ecs_fini(world);
+}
+
+void Sectors_walker_rides_on_a_deck(void) {
+    ecs_world_t *world = sectors_world(sectors_ship);
+    ecs_entity_t walker = ecs_lookup(world, "walker");
+
+    ecs_remove_pair(world, walker, InSector, EcsWildcard);
+    ecs_set(world, walker, Position, { 42, 7.3, 1 });
+    sectors_ride(world);
+    test_assert(sectors_height(world, "walker") > 7);
 
     ecs_fini(world);
 }

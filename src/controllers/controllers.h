@@ -498,6 +498,8 @@ bool box_controller_pose(
  * now. A carrier that is gone is dropped.
  *
  * @param world The world
+ * @param colliders Go to where the colliders of the mover are, which is behind the mover itself
+ *   until the end of the frame, to move among them
  * @param carrier The mover, 0 for none, cleared when it is gone
  * @param pose Its world transform at the last call, 16 floats as a mat4, written
  * @param p The point, moved in place
@@ -506,6 +508,7 @@ bool box_controller_pose(
  */
 bool box_controller_ride(
     const ecs_world_t *world,
+    bool colliders,
     ecs_entity_t *carrier,
     float *pose,
     Position *p,

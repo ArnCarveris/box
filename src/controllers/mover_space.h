@@ -13,6 +13,7 @@
 /** A Box3D world and the pose of its frame */
 typedef struct box_mover_space_t {
     b3WorldId world;        /**< The Box3D world */
+    ecs_entity_t mover;     /**< Mover whose frame it is in, 0 for a world in world space */
     b3WorldTransform frame; /**< The frame in world space, the identity without a mover */
 } box_mover_space_t;
 

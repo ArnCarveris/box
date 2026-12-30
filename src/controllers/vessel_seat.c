@@ -312,7 +312,7 @@ void box_vessel_seat_hold(
     Position *p = ecs_get_mut(world, pilot, Position);
     Rotation *r = ecs_get_mut(world, pilot, Rotation);
     if (fp && p && r && fp->carrier == e &&
-        box_controller_ride(world, &fp->carrier, fp->carrier_pose, p, r))
+        box_controller_ride(world, false, &fp->carrier, fp->carrier_pose, p, r))
     {
         ecs_modified(world, pilot, Rotation);
     }
