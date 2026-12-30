@@ -202,6 +202,7 @@ prefab BunkerSfx_hit_crate {
     Oscillator: {wave: Triangle, frequency: 410, level: 0.2}
     Envelope: {attack: 0.001, decay: 0.07}
   }
+
   crack { Oscillator: {wave: Noise, level: 0.45}; Envelope: {attack: 0.001, decay: 0.03} }
 }
 
@@ -214,6 +215,7 @@ prefab BunkerSfx_hit_barrel {
     Oscillator: {wave: Sine, frequency: 913, level: 0.12}
     Envelope: {attack: 0.001, decay: 0.4}
   }
+
   clang { Oscillator: {wave: Noise, level: 0.3}; Envelope: {attack: 0.001, decay: 0.03} }
 }
 
@@ -243,6 +245,7 @@ prefab BunkerSfx_splash {
     Oscillator: {wave: Noise, color: NoisePink, level: 0.6}
     Envelope: {attack: 0.12, decay: 0.8}
   }
+
   gulp {
     Oscillator: {wave: Sine, frequency: 170, frequency_end: 70, sweep: 0.2, level: 0.45}
     Envelope: {attack: 0.01, decay: 0.25}

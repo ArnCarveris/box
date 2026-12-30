@@ -208,6 +208,7 @@ template BunkerImpactSound {
     Spatial: {min_distance: 2, max_distance: 40, cutoff: 2500}
     Source: {sound: hit, playing: false}
   }
+
   splashing {
     Position: {0, 0, 0}
     Spatial: {min_distance: 3, max_distance: 50, cutoff: 2500}

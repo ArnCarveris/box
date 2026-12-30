@@ -32,6 +32,7 @@ template LooseBarrel {
   drum : BunkerMat_barrel {
     Position: {0, 0, 0}; Cylinder: {segments: 16, length: length, radius: radius}
   }
+
   lid : BunkerMat_metal {
     Position: {0, length / 2, 0}; Cylinder: {segments: 16, length: 0.02, radius: 0.9 * radius}
   }

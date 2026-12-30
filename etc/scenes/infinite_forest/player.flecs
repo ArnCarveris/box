@@ -53,7 +53,7 @@ state {
   }
 }
 
-// The walking keys of the first person controller, without its own Fly toggle: F switches to the
+// The walking keys of the first person controller: F switches to the
 // camera controller instead (state.actions.toggle_fly)
 walk_keys {
   Forward { Action: {description: "Walk forward"}; Binding: {key: W} }
