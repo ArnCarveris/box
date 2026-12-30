@@ -68,7 +68,7 @@
 /** Share of its speed the water takes from a swimmer per second, more by one per unit of speed */
 #define BOX_FIRST_PERSON_SWIM_DRAG (4.0f)
 
-/** Share of the depth it floats at down to which a swimmer that bobs still swims */
+/** Share of the depth it floats at from which a controller swims, less as it bobs */
 #define BOX_FIRST_PERSON_SWIM_HOLD (0.75f)
 
 /** Distance below the depth it floats at within which a swimmer is at the surface */
@@ -493,13 +493,13 @@ static void box_first_person_swim(
     const Position *feet)
 {
     float reach = fp->eye + fp->swim_depth + fp->depth;
-    float hold = fp->swim_depth * (fp->swimming ? BOX_FIRST_PERSON_SWIM_HOLD : 1);
     float level = 0;
     bool water = !fp->flying && fp->swim_depth > 0 &&
         box_controller_water(world, body, feet, reach, 0, &level);
     fp->depth = water ? level - (float)feet->y : 0;
     fp->grounded = fp->grounded && fp->depth <= fp->swim_depth;
-    fp->swimming = water && !fp->grounded && fp->depth > hold - BOX_FIRST_PERSON_SNAP;
+    fp->swimming = water && !fp->grounded &&
+        fp->depth > fp->swim_depth * BOX_FIRST_PERSON_SWIM_HOLD;
 }
 
 /** Get how far the eye is off its height above the feet after a frame, easing it after a step.

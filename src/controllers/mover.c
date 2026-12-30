@@ -344,8 +344,9 @@ bool box_controller_mover_move(
         v = b3ClipVector(v, m.planes, m.count);
         v.y = fminf(v.y, fmaxf(rise, 0));
         at = b3OffsetPos(start, moved);
-        hit->grounded = falls &&
-            box_mover_ground(&m, at, body->probe + BOX_MOVER_SKIN, &height, &ground);
+        hit->grounded = (falls || body->afloat) &&
+            box_mover_ground(&m, at, body->probe + BOX_MOVER_SKIN, &height, &ground) &&
+            (falls || height > BOX_MOVER_SKIN);
         if (hit->grounded) {
             b3Vec3 up = { 0, height, 0 };
             float room = b3World_CastMover(m.world, at, &m.capsule, up, filter, box_mover_filter,

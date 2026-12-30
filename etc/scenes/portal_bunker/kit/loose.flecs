@@ -13,7 +13,7 @@ template LooseCrate {
   PortalActor
   RigidBody: {density: 260, friction: 0.7}
   Buoyancy: {size: {size, size, size}, level: -10000, drag: {1.5, 2, 1.5}, find: true}
-  side : BunkerMat_crate { Box: {size, size, size} }
+  side : BunkerMat_crate { Position: {0, 0, 0}; Box: {size, size, size} }
 }
 
 template LooseBarrel {
@@ -25,7 +25,9 @@ template LooseBarrel {
   Buoyancy: {
     size: {1.77 * radius, length, 1.77 * radius}, level: -10000, drag: {1.5, 2, 1.5}, find: true
   }
-  drum : BunkerMat_barrel { Cylinder: {segments: 16, length: length, radius: radius} }
+  drum : BunkerMat_barrel {
+    Position: {0, 0, 0}; Cylinder: {segments: 16, length: length, radius: radius}
+  }
   lid : BunkerMat_metal {
     Position: {0, length / 2, 0}; Cylinder: {segments: 16, length: 0.02, radius: 0.9 * radius}
   }
@@ -40,5 +42,5 @@ template LooseBall {
     size: {1.45 * radius, 2 * radius, 1.45 * radius}, level: -10000, drag: {1.5, 2, 1.5},
     find: true
   }
-  skin : BunkerMat_lifeboat { Sphere: {radius: radius, segments: 24, smooth: true} }
+  skin : BunkerMat_lifeboat { Position: {0, 0, 0}; Sphere: {radius: radius, segments: 24, smooth: true} }
 }

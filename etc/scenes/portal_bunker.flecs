@@ -207,7 +207,16 @@ helm_key { box.input.Binding: {action: box.controllers.first_person.Use, key: F}
 grab_key { box.input.Binding: {action: box.controllers.first_person.Grab, key: E} }
 throw_key { box.input.Binding: {action: box.controllers.first_person.Throw, key: MouseLeft} }
 
-// What lies about to be picked up (portal_bunker/kit/loose)
+// What lies about to be picked up (portal_bunker/kit/loose), in rooms that templates make, so they
+// are declared here
+bunker {
+  hall { interior {} }
+  corridor { interior {} }
+  pool { interior {} }
+}
+
+cargo_ship { engine_room {} }
+
 loose {
   LooseCrate yard_crate { Position: {1.6, 0.3, -11}; Rotation: {0, 0.4, 0} }
   LooseBarrel yard_barrel { Position: {2.6, 0.4, -10.4} }

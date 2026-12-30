@@ -81,7 +81,8 @@
                     "pushes_crate_not_car",
                     "stands_on_crates_with_gap",
                     "stays_crouched_below_roof",
-                    "does_not_leave_seat_into_wall"
+                    "does_not_leave_seat_into_wall",
+                    "swims_onto_a_rim"
                 ]
             },
             {

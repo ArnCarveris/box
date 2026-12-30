@@ -268,3 +268,22 @@ void Walk_does_not_leave_seat_into_wall(void) {
     test_assert(fabs(walk_feet(world, e)) < 0.002);
     ecs_fini(world);
 }
+
+void Walk_swims_onto_a_rim(void) {
+    /* A deck, as thin as a floor of a room, 15 cm over the water: from however deep a swimmer
+     * comes up to its edge, it gets out onto it and never through the wall below it */
+    for (int32_t i = 0; i < 8; i ++) {
+        ecs_entity_t e;
+        ecs_world_t *world = walk_world(&e);
+        walk_box(world, RigidBodyStatic, (vec3){ 0, 3.1f, -29 }, (vec3){ 10, 0.1f, 50 }, 0);
+        walk_box(world, RigidBodyStatic, (vec3){ 0, 1.55f, -4.05f }, (vec3){ 10, 3.1f, 0.1f }, 0);
+        ecs_insert(world, ecs_value(Position, { 0, 3, 0 }),
+            ecs_value(Rotation, { -GLM_PI_2f, 0, 0 }), ecs_value(Quad, { 10, 8 }),
+            ecs_value(Water, {0}));
+        ecs_set(world, e, Position, { 0, 2 + 0.2f * (float)i, -2 });
+        walk_forward(world, 540);
+        test_assert(fabs(walk_feet(world, e) - 3.15) < 0.02);
+        test_assert(ecs_get(world, e, Position)->z < -4.5);
+        ecs_fini(world);
+    }
+}
