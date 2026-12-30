@@ -174,42 +174,6 @@ void Vessel_quay_ahead_stops(void) {
     ecs_fini(world);
 }
 
-void Vessel_driver_steers_and_lets_go(void) {
-    ecs_world_t *world = vessel_world("vessel");
-    ecs_entity_t ship = ecs_lookup(world, "ship");
-    ecs_entity_t fp = ecs_insert(world, ecs_value(Position, { 0.5, 3.8, -6 }));
-    FirstPersonController *c = ecs_ensure(world, fp, FirstPersonController);
-    c->ground = -20;
-    c->physics = true;
-    vessel_run(world, 1);
-    box_input_key_press(world, KeyE, 1);
-    vessel_run(world, 0.2f);
-    test_uint(ecs_get(world, fp, FirstPersonController)->seat, ship);
-    test_int(vessel_status(world)->mode, VesselSteered);
-
-    box_input_key(world, KeyW, true);
-    vessel_run(world, 2.2f);
-    box_input_key(world, KeyW, false);
-    vessel_run(world, 10);
-    test_flt(ecs_get(world, ship, DriveControls)->move, 1);
-    test_assert(ecs_get(world, ship, DriveStatus)->speed > 3);
-
-    box_input_key(world, KeyA, true);
-    vessel_run(world, 12);
-    box_input_key(world, KeyA, false);
-    test_assert(vessel_status(world)->heading > 0.5f);
-    test_assert(vessel_off(world) > 10);
-
-    box_input_key_press(world, KeyE, 1);
-    vessel_run(world, 0.3f);
-    test_uint(ecs_get(world, fp, FirstPersonController)->seat, 0);
-    test_int(vessel_status(world)->mode, VesselCruising);
-    vessel_run(world, 60);
-    test_assert(vessel_off(world) < 6);
-
-    ecs_fini(world);
-}
-
 /** Put a first person controller of the physics in the world.
  *
  * @param world The world
@@ -249,6 +213,46 @@ static void vessel_local(
     box_transform_mat4(box_transform_world(world, ecs_lookup(world, "ship"), &buf), NULL, m);
     glm_mat4_inv(m, inverse);
     glm_mat4_mulv3(inverse, (vec3){ (float)p->x, (float)p->y, (float)p->z }, 1, out);
+}
+
+void Vessel_driver_steers_and_lets_go(void) {
+    ecs_world_t *world = vessel_world("vessel");
+    ecs_entity_t ship = ecs_lookup(world, "ship");
+    ecs_entity_t fp = ecs_insert(world, ecs_value(Position, { 0.5, 3.8, -6 }));
+    FirstPersonController *c = ecs_ensure(world, fp, FirstPersonController);
+    c->ground = -20;
+    c->physics = true;
+    vessel_run(world, 1);
+    box_input_key_press(world, KeyE, 1);
+    vessel_run(world, 0.2f);
+    test_uint(ecs_get(world, fp, FirstPersonController)->seat, ship);
+    test_int(vessel_status(world)->mode, VesselSteered);
+
+    box_input_key(world, KeyW, true);
+    vessel_run(world, 2.2f);
+    box_input_key(world, KeyW, false);
+    vessel_run(world, 10);
+    test_flt(ecs_get(world, ship, DriveControls)->move, 1);
+    test_assert(ecs_get(world, ship, DriveStatus)->speed > 3);
+
+    box_input_key(world, KeyA, true);
+    vessel_run(world, 12);
+    box_input_key(world, KeyA, false);
+    test_assert(vessel_status(world)->heading > 0.5f);
+    test_assert(vessel_off(world) > 10);
+
+    box_input_key_press(world, KeyE, 1);
+    vessel_run(world, 1);
+    vec3 at;
+    vessel_local(world, fp, at);
+    test_uint(ecs_get(world, fp, FirstPersonController)->seat, 0);
+    test_uint(ecs_get(world, fp, FirstPersonController)->carrier, ship);
+    test_assert(fabsf(at[0] - 1.5f) < 0.2f && fabsf(at[2] + 6) < 0.2f);
+    test_int(vessel_status(world)->mode, VesselCruising);
+    vessel_run(world, 60);
+    test_assert(vessel_off(world) < 6);
+
+    ecs_fini(world);
 }
 
 void Vessel_walker_rides(void) {

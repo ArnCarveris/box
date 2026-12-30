@@ -111,11 +111,13 @@ static void box_seat_take(
         seat->driver = e;
         glm_vec2_zero(seat->look);
         fp->seat = found;
+        fp->carrier = 0;
     }
 }
 
 /** Get out of a seat beside it, on the other side or on top, where there is room first. The
- * driver stays when there is none. The feet come out a step higher, as the ground may be uneven.
+ * driver stays when there is none. The feet come out a step higher, as the ground may be uneven,
+ * and move on with what was driven until they stand.
  *
  * @param world The world
  * @param e The controlled entity
@@ -150,6 +152,7 @@ static void box_seat_leave(
             *p = (Position){ feet[i].x, feet[i].y + (double)height, feet[i].z };
             glm_vec3_zero(fp->velocity);
             fp->grounded = false;
+            box_controller_board(world, fp->seat, &fp->carrier, fp->carrier_pose);
             fp->seat = 0;
         }
     }

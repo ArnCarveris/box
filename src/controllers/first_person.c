@@ -633,7 +633,6 @@ void BoxFirstPersonControllerUpdate(
             ecs_modified(it->stage, e, Position);
             ecs_modified(it->stage, e, Rotation);
             box_grab_update(it->stage, e, &fp[i], &in, &p[i], &r[i], dt);
-            fp[i].carrier = 0;
             continue;
         }
 
