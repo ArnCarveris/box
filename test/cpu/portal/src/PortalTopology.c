@@ -407,6 +407,60 @@ static box_portal_heard_t topology_heard(
     return result;
 }
 
+void PortalTopology_paths_through_a_warp(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "row", topology_row, NULL), 0);
+    test_int(ecs_script_run(world, "warp",
+        "using box.transform\n"
+        "using box.view\n"
+        "using box.portal\n"
+        "end { Position: {5, 1, 20}; Portal; AreaRect: {size: {2, 2}, normal: {0, 0, -1}} }\n"
+        "start {\n"
+        "  Position: {0, 1, 5}; Portal; AreaRect: {size: {2, 2}, normal: {-1, 0, 0}}\n"
+        "  PortalLink: {portal: end}\n"
+        "}\n", NULL), 0);
+    ecs_progress(world, 0.1f);
+
+    const box_portal_index_t *index = box_portal_index(world);
+    int32_t a = box_sector_index_of(index->sector, ecs_lookup(world, "a"));
+    int32_t alone = box_sector_index_of(index->sector, ecs_lookup(world, "alone"));
+    int32_t c = box_sector_index_of(index->sector, ecs_lookup(world, "c"));
+    box_portal_paths_t paths;
+    box_portal_heard_t path;
+    ecs_vec_init_t(NULL, &paths.steps, box_portal_step_t, 0);
+
+    /* From the near end, as far as the way is long, and in the opening from right behind it */
+    box_portal_paths_find(index, 0, a, (vec3){ 3, 1, 5 }, &paths);
+    test_bool(box_portal_paths_to(index, &paths, alone, (vec3){ 5, 1, 27 }, &path), true);
+    test_flt(path.distance, 3 + 7);
+    test_flt(path.at[0], 0);
+    test_flt(path.at[2], 5);
+    test_flt(path.open, 1);
+    box_portal_paths_find(index, 0, a, (vec3){ 0, 1, 5 }, &paths);
+    test_bool(box_portal_paths_to(index, &paths, alone, (vec3){ 5, 1, 27 }, &path), true);
+    test_flt(path.distance, 7);
+    test_assert(fabsf(path.at[0] + 7) < 1e-4f);
+    test_assert(fabsf(path.at[2] - 5) < 1e-4f);
+
+    /* Back through it and two doors on */
+    box_portal_paths_find(index, 0, alone, (vec3){ 5, 1, 24 }, &paths);
+    test_bool(box_portal_paths_to(index, &paths, c, (vec3){ 23, 1, 5 }, &path), true);
+    test_flt(path.distance, 4 + 23);
+    test_flt(path.at[2], 20);
+
+    /* A cover on either end shuts it */
+    ecs_set(world, ecs_lookup(world, "end"), PortalCover, { .open = 0 });
+    ecs_progress(world, 0.1f);
+    index = box_portal_index(world);
+    box_portal_paths_find(index, 0, a, (vec3){ 3, 1, 5 }, &paths);
+    test_bool(box_portal_paths_to(index, &paths, alone, (vec3){ 5, 1, 27 }, &path), true);
+    test_flt(path.pass, 0);
+
+    ecs_vec_fini_t(NULL, &paths.steps, box_portal_step_t);
+    ecs_fini(world);
+}
+
 void PortalTopology_paths_round_a_shut_door(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);

@@ -242,6 +242,7 @@
                     "codes_stay",
                     "place_holds_one_of_twins",
                     "paths_through_portals",
+                    "paths_through_a_warp",
                     "paths_round_a_shut_door"
                 ]
             },

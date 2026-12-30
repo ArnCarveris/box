@@ -242,16 +242,14 @@ typedef struct box_portal_paths_t {
 /** The way to a point as it is heard where it starts */
 typedef struct box_portal_heard_t {
     vec3 at;                /**< Where it comes from: the center of its first opening, or the point
-                             *   itself in the same sector */
+                             *   itself in the same sector, on this side of a warp */
     float distance;         /**< Its length */
     float open;             /**< How far the cover that is shut the most on it is open, 0 to 1 */
     float pass;             /**< Share of the sound that passes the covers on it, 0 to 1 */
 } box_portal_heard_t;
 
-/** Find the best ways from a point through the plain portals of its scene: the shortest, but
+/** Find the best ways from a point through the portals and warps of its scene: the shortest, but
  * round a cover that shuts sound out where an open way leads there too.
- *
- * Warps lead nowhere here, as in box_portal_place.
  *
  * @param index The index
  * @param scene The scene, 0 for the default scene

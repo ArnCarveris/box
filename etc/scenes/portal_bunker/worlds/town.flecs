@@ -19,7 +19,7 @@ using box.atmosphere
 //
 // Positions are in the sector's own frame: its floor 1 m under the island's sea level, the
 // meadow's top at y 0.94 and the town's streets at y 1.04. The warp end stands south of the town
-// on the meadow, in a frame closed at its back, 1.15 over the meadow as the gate over the
+// on the meadow, in a frame closed at its back, 1.1 over the meadow as the gate over the
 // corridor's floor. It is dormant (docs/portal.md "Warps") until the gate links to it; a walker
 // comes out facing the town, to the north.
 template TownWorld {
@@ -77,7 +77,7 @@ template TownWorld {
   }
 
   warp {
-    Position: {0, 2.09, 24}
+    Position: {0, 2.04, 24}
     Portal
     AreaRect: {size: {2.2, 2.2}, normal: {0, 0, 1}}
     PortalSides: {front: this, back: this}
@@ -93,6 +93,6 @@ template TownWorld {
   }
 
   GateFrame warp_frame(cap: true) {
-    Position: {0, 2.09, 24}
+    Position: {0, 2.04, 24}
   }
 }

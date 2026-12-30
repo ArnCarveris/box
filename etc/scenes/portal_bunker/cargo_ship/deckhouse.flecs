@@ -176,7 +176,7 @@ template CargoShipBridge {
     // A warp end of the bunker's gate (bunker/bunker.flecs) on the after wall, between the doors
     // to the chart room and to the lift, as the container's bays have (freighter/container.flecs):
     // dormant until the gate dials it, a square opening that its disc screen fills 0.2 behind
-    // it, in a frame, 1.15 over the floor as the gate. A walker comes out facing the helm
+    // it, in a frame, 1.1 over the floor as the gate. A walker comes out facing the helm
     warp {
       Position: {-0.57, 1.15, 1.7}
       Portal

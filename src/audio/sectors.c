@@ -1,8 +1,8 @@
 /**
  * @file audio/sectors.c
  * @brief How the listener hears what is in another sector: along the best way through the
- * portals, from the opening of its own sector that way starts at. The covers on it that are shut
- * let through as much as PortalCover.sound says, muffled.
+ * portals and warps, from the opening of its own sector that way starts at. The covers on it that
+ * are shut let through as much as PortalCover.sound says, muffled.
  *
  * Without a way it does not hear a sector that shares its position with one of its place, nor an
  * apart one (box_portal_place). A room beside it that no portal leads to is heard as without

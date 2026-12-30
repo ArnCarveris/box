@@ -319,7 +319,7 @@ shine through without shadows.
 - An orthographic view does not look through warps, nor does one without `CullSettings.portals`.
 - Light passes one warp, not two in a row, and a lamp shines through four warps at most. It lights
   surfaces, lit particles and `FogVolume`s, but not grass or the fog of a sector. Ambient, baked and
-  bounced light do not pass, nor does sound.
+  bounced light do not pass. Sound does ([audio.md](audio.md#sound-in-sectors)).
 - Light cookies and the shadows of clouds do not pass with the sun, and what stands more than 200
   units before the opening casts no shadow of it through the warp.
 - A lamp within 2 cm of the plane of the opening shines through it without shadows.

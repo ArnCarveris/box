@@ -92,14 +92,14 @@ template CosmosWorld {
     GateFrame warp_frame(
       cap: true, material: assets.DarkArmor, face_material: assets.Titanium
     ) {
-      Position: {0, 1.15, 3}
+      Position: {0, 1.1, 3}
     }
   }
 
-  // Dormant (docs/portal.md "Warps") until the gate links to it, 1.15 over the deck as the gate is
+  // Dormant (docs/portal.md "Warps") until the gate links to it, 1.1 over the deck as the gate is
   // over the corridor's floor
   warp {
-    Position: {0, 13.15, 121}
+    Position: {0, 13.1, 121}
     Portal
     AreaRect: {size: {2.2, 2.2}, normal: {0, 0, 1}}
     PortalSides: {front: this, back: this}

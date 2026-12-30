@@ -128,7 +128,8 @@ the listener takes the shortest way through the portals, round a shut one where 
   with `PortalGlass` counts as shut.
 - Without a way, a sector at the position of the listener's own, or an apart one, is not heard. A
   room beside it is heard as if there were no sectors.
-- Warps carry no sound.
+- An open warp carries sound like any other opening, through the covers of both its ends: it comes
+  from the end on the side of the listener.
 - A source is in the sector that owns it, else the one it stands in, that of the listener first
   where several hold it.
 

@@ -3,8 +3,9 @@
  * @brief The best ways from a sector through its portals, such as those a sound takes to a
  * listener: how long they are, the opening they are heard from and what their covers let through.
  *
- * A way runs from center to center of its openings. It is found once per place it starts from, for
- * every portal; where it ends then only looks at the portals of its sector.
+ * A way runs from center to center of its openings, and through a warp on from its other end. It
+ * is found once per place it starts from, for every portal; where it ends then only looks at the
+ * portals of its sector.
  *
  * shortcut: the next portal is found by a scan of all of them, which is quadratic in the portals of
  * a world; use a heap when a world has thousands in one connected part.
@@ -12,6 +13,34 @@
 
 #include "portal.h"
 #include <float.h>
+
+/** Go over the openings of a sector: its portals, then the ends of warps in it.
+ *
+ * @param index The index
+ * @param sector The sector
+ * @param k Where it is, 0 to start, moved on
+ * @return The portal, -1 after the last one
+ */
+static int32_t box_portal_path_opening(
+    const box_portal_index_t *index,
+    int32_t sector,
+    int32_t *k)
+{
+    const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
+    const int32_t *links = ecs_vec_first_t(&index->links, int32_t);
+    box_portal_links_t near = box_portal_sector_links(index, sector);
+    int32_t count = near.count + ecs_vec_count(&index->portals), result = -1;
+
+    while (*k < count && result < 0) {
+        int32_t i = *k < near.count ? links[near.first + *k] : *k - near.count;
+        bool warp = portals[i].link >= 0 && portals[i].front == sector;
+
+        result = *k < near.count || warp ? i : -1;
+        (*k) ++;
+    }
+
+    return result;
+}
 
 /** Lead a way through the cover of a portal.
  *
@@ -30,6 +59,24 @@ static void box_portal_path_cover(
     step->cost += BOX_PORTAL_PATH_SHUT * (1 / glm_max(pass, 1e-3f) - 1);
 }
 
+/** Lead a way through a portal, and through the other end of a warp.
+ *
+ * @param portals The portals of the index
+ * @param portal The portal
+ * @param step The way to it, its cost, open and pass are written
+ */
+static void box_portal_path_pass(
+    const box_portal_portal_t *portals,
+    const box_portal_portal_t *portal,
+    box_portal_step_t *step)
+{
+    box_portal_path_cover(portal, step);
+
+    if (portal->link >= 0) {
+        box_portal_path_cover(&portals[portal->link], step);
+    }
+}
+
 /** Start the ways at the portals of the sector they start in, and make every other portal unknown.
  *
  * @param index The index
@@ -40,9 +87,7 @@ static void box_portal_paths_start(
     box_portal_paths_t *paths)
 {
     const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
-    const int32_t *links = ecs_vec_first_t(&index->links, int32_t);
-    box_portal_links_t near = box_portal_sector_links(index, paths->sector);
-    int32_t i, count = ecs_vec_count(&index->portals);
+    int32_t i, k = 0, portal, count = ecs_vec_count(&index->portals);
 
     ecs_vec_set_count_t(NULL, &paths->steps, box_portal_step_t, count);
     box_portal_step_t *steps = ecs_vec_first_t(&paths->steps, box_portal_step_t);
@@ -53,21 +98,19 @@ static void box_portal_paths_start(
         };
     }
 
-    for (i = 0; i < near.count; i ++) {
-        int32_t portal = links[near.first + i];
-
+    while ((portal = box_portal_path_opening(index, paths->sector, &k)) >= 0) {
         if (portals[portal].scene == paths->scene) {
             steps[portal].distance = glm_vec3_distance(paths->from,
                 ECS_CONST_CAST(float*, portals[portal].center));
             steps[portal].cost = steps[portal].distance;
-            box_portal_path_cover(&portals[portal], &steps[portal]);
+            box_portal_path_pass(portals, &portals[portal], &steps[portal]);
             steps[portal].first = portal;
         }
     }
 }
 
-/** Lengthen the way to a portal to the other portals of its two sectors, where that is better than
- * the way they have.
+/** Lengthen the way to a portal to the other portals of its two sectors, or of the one a warp leads
+ * to, where that is better than the way they have.
  *
  * @param index The index
  * @param paths The ways
@@ -79,24 +122,23 @@ static void box_portal_paths_extend(
     int32_t at)
 {
     const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
-    const int32_t *links = ecs_vec_first_t(&index->links, int32_t);
     box_portal_step_t *steps = ecs_vec_first_t(&paths->steps, box_portal_step_t);
     const box_portal_portal_t *p = &portals[at];
-    int32_t side, k;
+    const float *out = p->link >= 0 ? portals[p->link].center : p->center;
+    int32_t side, k, next;
 
-    for (side = 0; side < 2; side ++) {
-        box_portal_links_t near = box_portal_sector_links(index, side ? p->back : p->front);
+    for (side = p->link >= 0 ? 1 : 0; side < 2; side ++) {
+        k = 0;
 
-        for (k = 0; k < near.count; k ++) {
-            int32_t next = links[near.first + k];
+        while ((next = box_portal_path_opening(index, side ? p->back : p->front, &k)) >= 0) {
             const box_portal_portal_t *q = &portals[next];
             float length = glm_vec3_distance(
-                ECS_CONST_CAST(float*, p->center), ECS_CONST_CAST(float*, q->center));
+                ECS_CONST_CAST(float*, out), ECS_CONST_CAST(float*, q->center));
             box_portal_step_t step = steps[at];
             step.distance += length;
             step.cost += length;
             step.second = step.second >= 0 ? step.second : next;
-            box_portal_path_cover(q, &step);
+            box_portal_path_pass(portals, q, &step);
 
             if (q->scene == paths->scene && step.cost < steps[next].cost) {
                 steps[next] = step;
@@ -169,13 +211,11 @@ bool box_portal_paths_to(
 {
     const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
     const box_portal_step_t *steps = ecs_vec_first_t(&paths->steps, box_portal_step_t);
-    const int32_t *links = ecs_vec_first_t(&index->links, int32_t);
-    box_portal_links_t near = box_portal_sector_links(index, sector);
     float straight = glm_vec3_distance(ECS_CONST_CAST(float*, paths->from),
         ECS_CONST_CAST(float*, to));
     const box_portal_step_t *best = NULL;
     float least = FLT_MAX;
-    int32_t i;
+    int32_t k = 0, portal;
 
     *out = (box_portal_heard_t){ .distance = straight, .open = 1.0f, .pass = 1.0f };
     glm_vec3_copy(ECS_CONST_CAST(float*, to), out->at);
@@ -184,10 +224,11 @@ bool box_portal_paths_to(
         goto done;
     }
 
-    for (i = 0; i < near.count; i ++) {
-        int32_t portal = links[near.first + i];
+    while ((portal = box_portal_path_opening(index, sector, &k)) >= 0) {
         float length = glm_vec3_distance(
             ECS_CONST_CAST(float*, portals[portal].center), ECS_CONST_CAST(float*, to));
+
+        portal = portals[portal].link >= 0 ? portals[portal].link : portal;
 
         if (steps[portal].first >= 0 && steps[portal].cost + length < least) {
             best = &steps[portal];
@@ -206,11 +247,18 @@ bool box_portal_paths_to(
             box_portal_path_reach(first, from) / BOX_PORTAL_PATH_BLEND);
 
         if (best->second >= 0) {
-            float *next = ECS_CONST_CAST(float*, portals[best->second].center);
-            straight = out->distance - glm_vec3_distance(from, center) -
-                glm_vec3_distance(center, next) + glm_vec3_distance(from, next);
-            glm_vec3_copy(next, out->at);
+            glm_vec3_copy(ECS_CONST_CAST(float*, portals[best->second].center), out->at);
         }
+
+        if (first->link >= 0) {
+            dvec3 beyond = { out->at[0], out->at[1], out->at[2] };
+            box_portal_warp_point(&portals[first->link].warp, beyond, beyond);
+            glm_vec3_copy((vec3){ (float)beyond[0], (float)beyond[1], (float)beyond[2] },
+                out->at);
+        }
+
+        straight = out->distance - glm_vec3_distance(from, center) -
+            glm_vec3_distance(center, out->at) + glm_vec3_distance(from, out->at);
 
         glm_vec3_lerp(out->at, center, blend, out->at);
         out->distance = glm_lerp(straight, out->distance, blend);
