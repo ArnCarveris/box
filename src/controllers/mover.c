@@ -338,7 +338,7 @@ bool box_controller_mover_move(
     if (finite) {
         float height = 0;
         b3BodyId ground = m.count ? m.bodies[0] : b3_nullBodyId;
-        bool falls = body->upright && v.y <= 0;
+        bool falls = body->upright && velocity[1] <= 0;
         box_mover_push(&m, at, v, dt);
         box_mover_wall(&m, hit);
         v = b3ClipVector(v, m.planes, m.count);
@@ -363,7 +363,7 @@ bool box_controller_mover_move(
             box_mover_entity(world, &m, ground) : 0;
         v.y = hit->grounded ? 0 : v.y;
         v = b3RotateVector(m.space.frame.q, v);
-        glm_vec3_copy((vec3){ v.x, v.y, v.z }, velocity);
+        glm_vec3_copy((vec3){ v.x, hit->grounded ? 0 : v.y, v.z }, velocity);
     }
 
     bool result = b3Length(moved) >= BOX_MOVER_EPS;

@@ -145,6 +145,7 @@
                     "room_moves_with_its_mover",
                     "walker_rides_in_a_room",
                     "walker_rides_on_a_deck",
+                    "walker_keeps_footing_on_a_lean",
                     "sensor_notices_its_sides",
                     "sensor_is_not_solid",
                     "hollow_body_carries",

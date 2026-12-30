@@ -247,6 +247,25 @@ void Sectors_walker_rides_on_a_deck(void) {
     ecs_fini(world);
 }
 
+void Sectors_walker_keeps_footing_on_a_lean(void) {
+    const int32_t keys[] = { KeyW, KeyD, KeyS, KeyA };
+    ecs_world_t *world = sectors_world(sectors_ship);
+    ecs_entity_t walker = ecs_lookup(world, "walker");
+    int32_t off = 0;
+    ecs_set(world, ecs_lookup(world, "ship"), Rotation, { 0.02f, 0, 0.02f });
+    sectors_frames(world, 60);
+    for (int32_t k = 0; k < 4; k ++) {
+        box_input_key_press(world, keys[k], 20);
+        for (int32_t i = 0; i < 20; i ++) {
+            sectors_frames(world, 1);
+            off += !ecs_get(world, walker, FirstPersonController)->grounded;
+        }
+    }
+
+    test_int(off, 0);
+    ecs_fini(world);
+}
+
 /** A room with an opening that has a sensor, another room at the same place, and an actor */
 static const char *sectors_sensor =
     "house {\n"
