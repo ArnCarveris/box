@@ -58,6 +58,10 @@ template CargoShip {
     Position: {0, -5.2, -50.8}
   }
 
+  ShipSides sides(length: 104, draft: 7) {
+    Position: {0, -3.7, 0}
+  }
+
   // The things on deck, which the outdoors owns (deck.flecs)
   CargoShipDeckGear outside
 
@@ -181,7 +185,7 @@ template CargoShip {
   // At the quay at the first waypoint of its route, then round the island. The box that floats is
   // shorter than the hull, so that the water lets so long a ship turn
   RigidBody: {density: 397}
-  Buoyancy: {size: {18, 9, 36}, place: {0, -3.7, -3.99}, level: -1.2, drag: {0.7, 1, 0.02}}
+  Buoyancy: {size: {18, 9, 36}, place: {0, -3.7, -3.99}, level: -1.2, drag: {0.2, 1, 0.02}}
   RouteFollower: {path: cargo_ship_voyage.route, cruise: 6, accel: 0.25, lookahead: 45}
   RouteStop: {wait: 180}
   Mooring

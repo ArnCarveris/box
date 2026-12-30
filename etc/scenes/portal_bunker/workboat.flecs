@@ -27,7 +27,7 @@ template Workboat {
   prop sea: entity = 0                // The Water that the well is cut out of
 
   RigidBody: {density: 886}
-  Buoyancy: {size: {3.6, 2.7, 9}, place: {0.04, -0.35, -0.27}, level: -1.2, drag: {1.5, 3, 0.1}}
+  Buoyancy: {size: {3.6, 2.7, 9}, place: {0.04, -0.35, -0.27}, level: -1.2, drag: {3, 3, 0.1}}
 
   DryVolume: {outline: workboat_outline, bottom: -1.7, top: 1}
   DriveControls: {brake: 1}
@@ -89,8 +89,12 @@ template Workboat {
     }
   }
 
+  ShipSides sides(length: 8.4, draft: 0.8) {
+    Position: {0, -0.9, 0}
+  }
+
   ShipRudder rudder(
-    ship: this, size: {0.12, 1.4, 0.9}, middle: {0, 0, -0.45}, span: 1.4, chord: 1.2
+    ship: this, size: {0.12, 1.4, 0.9}, middle: {0, 0, -0.45}, span: 1.4, chord: 0.55
   ) {
     Position: {0, -0.9, -5.1}
   }

@@ -107,6 +107,24 @@ template ShipRudder {
   }
 }
 
+// The sides of the hull in the water, as upright wings along it: the faster the ship sails, the
+// harder the water holds it against sliding aside, so that under rudder it turns about a point
+// well ahead of its middle, as ships do. Place it at the middle of the hull under water
+template ShipSides {
+  prop length: f32 = 10               // Length and draft of the hull
+  prop draft: f32 = 1
+
+  RigidBody: {kind: None}
+
+  for i in 0..4 {
+    "part_{i}" {
+      Position: {0, 0, (i - 1.5) * length / 4}
+      Rotation: {0, 0, 1.5708}
+      Wing: {span: draft, chord: length / 4, drag: 0.003, wet: true}
+    }
+  }
+}
+
 // The wheel turns against the turn of the ship; a click on it within reach takes the helm like the
 // key at the stand
 template ShipWheel {
