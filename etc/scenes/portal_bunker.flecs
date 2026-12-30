@@ -40,6 +40,7 @@ include portal_bunker/assets/models
 include portal_bunker/assets/furniture
 include portal_bunker/assets/sounds
 include portal_bunker/kit/sound
+include portal_bunker/kit/loose
 include portal_bunker/kit/construction
 include portal_bunker/kit/lamp
 include portal_bunker/kit/opening
@@ -192,6 +193,7 @@ camera {
     physics: true,
     turn: {speed: 1.8, sensitivity: 0.0022}, ground: -12
   }
+  box.controllers.Grabber: {speed: 14, mass: 60}
   box.view.PortalActor
   box.audio.Listener                  // The first View is that of the security cameras
 }
@@ -200,6 +202,25 @@ BunkerWalkerSound walker_sound(walker: camera)
 
 // F at a helm takes it, as E does
 helm_key { box.input.Binding: {action: box.controllers.first_person.Use, key: F} }
+
+// E also picks up what is loose and puts it down; the left button, held, charges a throw
+grab_key { box.input.Binding: {action: box.controllers.first_person.Grab, key: E} }
+throw_key { box.input.Binding: {action: box.controllers.first_person.Throw, key: MouseLeft} }
+
+// What lies about to be picked up (portal_bunker/kit/loose)
+loose {
+  LooseCrate yard_crate { Position: {1.6, 0.3, -11}; Rotation: {0, 0.4, 0} }
+  LooseBarrel yard_barrel { Position: {2.6, 0.4, -10.4} }
+  LooseBall yard_ball { Position: {-1.4, 0.3, -11.5} }
+  LooseCrate hall_crate { (InSector, bunker.hall.interior); Position: {2, 0.35, 5} }
+  LooseBall gate_ball { (InSector, bunker.corridor.interior); Position: {5.5, 0.3, 19} }
+  LooseBall pool_ball { (InSector, bunker.pool.interior); Position: {-17, -3.6, 13.4} }
+  LooseCrate pool_crate { (InSector, bunker.pool.interior); Position: {-15, -3.6, 14} }
+  LooseBarrel engine_barrel { (InSector, cargo_ship.engine_room); Position: {63.5, -4.6, 3} }
+  LooseCrate wheelhouse_crate { (InSector, cargo_ship.bridge.wheelhouse); Position: {57.5, 10.9, 8.6} }
+  LooseBall deck_ball { Position: {60, 5.5, 65} }
+  LooseCrate deck_crate { Position: {61.5, 5.5, 66} }
+}
 
 view {
   // The exposure scales the image before the bloom, so the threshold is in exposed values: the

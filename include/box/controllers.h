@@ -106,10 +106,11 @@ ECS_STRUCT(FirstPersonController, {
     float ladder_speed;    /**< Units per second Forward and Back climb a Climbable shape, 2 */
     float swim_speed;      /**< Walking speed multiplier in water, 0.45 by default */
     float swim_jump;       /**< Upward speed of a jump in water, 3.5 by default */
-    float swim_depth;      /**< Depth of the feet below the surface of the water, 1.3 by default */
+    float swim_depth;      /**< Depth of the feet at which water carries it, 1.3 by default */
     float swim_step;       /**< Height of the ledges a swimmer climbs out onto, 3.2 by default */
     bool climbing;         /**< Climbing a Climbable shape, written by the controller */
     bool swimming;         /**< Swimming in water, written by the controller */
+    float depth;           /**< Depth of the feet in water, 0 when dry, written */
     ecs_entity_t carrier;  /**< Mover the feet stand on or whose room it flies in, written */
     float carrier_pose[16]; /**< World transform of the carrier at the last update, written */
     float eye_lag;         /**< Eye below, if negative, or above its height after a step, written */
@@ -138,7 +139,7 @@ ECS_STRUCT(DriveSeat, {
     ecs_entity_t driver;  /**< The first person controller in the seat, 0 for none, written */
 });
 
-/** Lets a first person controller pick up any dynamic RigidBody, however heavy, and throw it.
+/** Lets a first person controller pick up a dynamic RigidBody and throw it.
  *
  * Grab picks up the body that the view is on, or puts down the one it carries. Throw charges while
  * it is held and throws when it is let go of. The carried body keeps its rotation, does not block
@@ -149,6 +150,7 @@ ECS_STRUCT(Grabber, {
     float reach;         /**< Distance from the eye within which it picks up, 3 by default */
     float speed;         /**< Speed of a throw with the full charge, 18 by default */
     float time;          /**< Seconds to the full charge, 1 by default */
+    float mass;          /**< Mass of the heaviest body it picks up, 0 for any, the default */
     float charge;        /**< Charge of the throw from 0 to 1, written */
     ecs_entity_t held;   /**< The body it carries, 0 for none, written */
 });

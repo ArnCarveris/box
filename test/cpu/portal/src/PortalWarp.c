@@ -214,6 +214,7 @@ void PortalWarp_actor_crosses(void) {
     const Velocity *v;
     int32_t i;
 
+    ecs_set(world, actor, RigidBody, { .kind = RigidBodyNone, .velocity = {0, 1, 2} });
     warp_test_in(world, actor, "warping.near");
 
     // One frame takes it past the gate: out of the exit, at the turned offset, walking west
@@ -227,6 +228,8 @@ void PortalWarp_actor_crosses(void) {
     test_flt(v->x, -2);
     test_flt(v->z, 0);
     test_flt(ecs_get(world, actor, Rotation)->y, PORTAL_TEST_WEST);
+    test_flt(ecs_get(world, actor, RigidBody)->velocity[0], -2);
+    test_flt(ecs_get(world, actor, RigidBody)->velocity[1], 1);
 
     // It walks on into far and is not taken back
     for (i = 0; i < 5; i ++) {

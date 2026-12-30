@@ -5,6 +5,7 @@
 
 #define BOX_CONTROLLERS_IMPL
 #include "controllers.h"
+#include "../physics/physics.h"
 #include "../transform/transform.h"
 
 ECS_COMPONENT_DECLARE(ControllerActionMap);
@@ -512,6 +513,16 @@ void BoxControllersImport(
             { .id = ecs_id(Rotation), .inout = EcsInOut }
         },
         .callback = BoxVesselUpdate
+    });
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "BuoyancyFind" }),
+        .phase = EcsOnUpdate,
+        .query.terms = {
+            { .id = ecs_id(Buoyancy), .inout = EcsInOut },
+            { .id = ecs_id(PhysicsBody), .inout = EcsIn }
+        },
+        .callback = BoxBuoyancyFind
     });
 
     ecs_system(world, {

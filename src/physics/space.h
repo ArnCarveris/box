@@ -115,6 +115,29 @@ bool box_physics_space_frame(
     bool stepped,
     b3WorldTransform *out);
 
+/** Velocities of a body */
+typedef struct box_physics_motion_t {
+    b3Vec3 linear;  /**< Of its center */
+    b3Vec3 angular; /**< Radians per second about each axis */
+} box_physics_motion_t;
+
+/** Take the velocities a body has in the frame of a space from or to world space. They differ in a
+ * room that a mover carries, by how the mover is turned and by its own velocities.
+ *
+ * @param world The world
+ * @param body The body
+ * @param space The space it is in
+ * @param enter Take them from world space to the space, else from the space to world space
+ * @param motion The velocities
+ * @return The velocities in the other frame
+ */
+box_physics_motion_t box_physics_space_motion(
+    const ecs_world_t *world,
+    b3BodyId body,
+    int32_t space,
+    bool enter,
+    box_physics_motion_t motion);
+
 /** Get a pose of a space in world space.
  *
  * @param world The world

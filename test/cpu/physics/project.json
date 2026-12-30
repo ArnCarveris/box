@@ -104,7 +104,8 @@
                     "wheel_lifts_its_car",
                     "held_body_does_not_block",
                     "released_below_feet",
-                    "lets_go"
+                    "lets_go",
+                    "heavy_stays"
                 ]
             },
             {
@@ -150,7 +151,9 @@
                     "sensor_notices_its_sides",
                     "sensor_is_not_solid",
                     "hollow_body_carries",
-                    "kinematic_keeps_hole"
+                    "kinematic_keeps_hole",
+                    "thrown_out_of_a_ship",
+                    "floats_in_water_found"
                 ]
             }, {
                 "id": "Ragdoll",

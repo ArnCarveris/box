@@ -5,6 +5,7 @@
  */
 
 #include "portal.h"
+#include "../physics/physics.h"
 
 /** Write the axes of a portal as the columns of a matrix: right, up and normal.
  *
@@ -197,8 +198,8 @@ int32_t box_portal_index_warp_crossed(
     return result;
 }
 
-/** Turn the velocities an entity has through a warp: its Velocity and the velocity of its first
- * person or camera controller.
+/** Turn the velocities an entity has through a warp: its Velocity and those of its RigidBody and of
+ * its first person or camera controller.
  *
  * @param world The world
  * @param warp The transform
@@ -216,6 +217,13 @@ static void box_portal_warp_velocities(
     CameraController *cc = ecs_id(CameraController)
         ? ecs_get_mut(world, e, CameraController)
         : NULL;
+
+    RigidBody *rb = ecs_id(RigidBody) ? ecs_get_mut(world, e, RigidBody) : NULL;
+
+    if (rb) {
+        box_portal_warp_vector(warp, rb->velocity, rb->velocity);
+        box_portal_warp_vector(warp, rb->angular_velocity, rb->angular_velocity);
+    }
 
     if (v) {
         vec3 turned = { v->x, v->y, v->z };

@@ -540,9 +540,19 @@ void Walker_swim_floats(void) {
     // controllers/walker
     ecs_world_t *world = walker_world();
     ecs_entity_t fp = walker_new(world, 40, 2 + WALKER_EYE, -5, 0);
-    walker_run(world, 120);
+
+    /* It falls in deeper than it floats, comes up again and rests there */
+    float lowest = 0;
+    for (int32_t i = 0; i < 90; i ++) {
+        walker_run(world, 1);
+        lowest = fminf(lowest, walker_feet(world, fp));
+    }
 
     const FirstPersonController *c = walker_get(world, fp);
+    test_assert(lowest < -c->swim_depth - 0.1f);
+    test_assert(lowest > -5);
+    walker_run(world, 300);
+    c = walker_get(world, fp);
     test_bool(c->swimming, true);
     test_bool(c->grounded, false);
     test_assert(fabsf(walker_feet(world, fp) + c->swim_depth) < 0.01f);
@@ -557,13 +567,57 @@ void Walker_swim_speed(void) {
     walker_run(world, 120);
     test_bool(walker_get(world, fp)->swimming, true);
 
-    float z = ecs_get(world, fp, Position)->z;
+    /* Its first strokes only take it up to speed */
     box_input_key(world, KeyW, true);
+    walker_run(world, 10);
+    test_assert(-walker_get(world, fp)->velocity[2] < walker_get(world, fp)->speed * 0.4f);
+    walker_run(world, 80);
+    float z = ecs_get(world, fp, Position)->z;
     walker_run(world, 60);
 
     const FirstPersonController *c = walker_get(world, fp);
     float moved = z - ecs_get(world, fp, Position)->z;
     test_assert(fabsf(moved - c->speed * c->swim_speed) < 0.05f);
+
+    ecs_fini(world);
+}
+
+void Walker_swim_dives(void) {
+    // controllers/walker
+    ecs_world_t *world = walker_world();
+    ecs_entity_t fp = walker_new(world, 40, WALKER_EYE - 1.3f, -5, 0);
+    ecs_ensure(world, fp, FirstPersonController)->ground = -20;
+    walker_run(world, 60);
+
+    /* It swims down to where it looks, to the floor 6 m deep, and stays in the water there */
+    ecs_set(world, fp, Rotation, { -1.5f, 0, 0 });
+    box_input_key(world, KeyW, true);
+    walker_run(world, 300);
+    test_assert(walker_feet(world, fp) < -5.9f);
+    test_bool(walker_get(world, fp)->swimming, true);
+    box_input_key(world, KeyW, false);
+
+    /* Let go of it rises by itself, faster with Jump, and does not leap out */
+    walker_run(world, 60);
+    float drift = walker_feet(world, fp) + 6;
+    test_assert(drift > 0.2f && drift < 1);
+    box_input_key(world, KeySpace, true);
+    float highest = -6;
+    for (int32_t i = 0; i < 300; i ++) {
+        walker_run(world, 1);
+        highest = fmaxf(highest, walker_feet(world, fp));
+    }
+
+    box_input_key(world, KeySpace, false);
+    test_assert(highest < -0.8f);
+    walker_run(world, 120);
+    test_assert(fabsf(walker_feet(world, fp) + walker_get(world, fp)->swim_depth) < 0.02f);
+
+    /* The lift and the drag hold in long frames too */
+    for (int32_t i = 0; i < 40; i ++) {
+        ecs_progress(world, 0.5f);
+        test_assert(fabsf(walker_feet(world, fp) + 1.3f) < 0.6f);
+    }
 
     ecs_fini(world);
 }

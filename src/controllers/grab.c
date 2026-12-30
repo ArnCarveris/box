@@ -78,7 +78,7 @@ static float box_grab_size(
  * @param e The entity of the eye
  * @param eye The eye
  * @param forward Where it looks
- * @param reach Distance to look at
+ * @param grabber The Grabber, with its reach and the mass it lifts
  * @return The entity of the body, 0 for none
  */
 static ecs_entity_t box_grab_find(
@@ -86,8 +86,9 @@ static ecs_entity_t box_grab_find(
     ecs_entity_t e,
     const Position *eye,
     const vec3 forward,
-    float reach)
+    const Grabber *grabber)
 {
+    float reach = grabber->reach;
     box_mover_space_t space;
     b3RayResult ray = {0};
     ecs_entity_t result = 0;
@@ -113,7 +114,11 @@ static ecs_entity_t box_grab_find(
         result = above ? above : result;
     }
 
-    return B3_IS_NON_NULL(box_grab_body(world, result)) ? result : 0;
+    b3BodyId id = box_grab_body(world, result);
+    bool light = B3_IS_NON_NULL(id) &&
+        (grabber->mass <= 0 || b3Body_GetMass(id) <= grabber->mass);
+
+    return light ? result : 0;
 }
 
 /** Charge a throw while Throw is held and tell when it is let go of.
@@ -187,7 +192,7 @@ void box_grab_update(
     box_transform_local(&(Position){0}, r, NULL, &view);
     glm_vec3_negate_to(view.basis[2], forward);
     if (B3_IS_NULL(id)) {
-        grabber->held = grab ? box_grab_find(world, e, eye, forward, grabber->reach) : 0;
+        grabber->held = grab ? box_grab_find(world, e, eye, forward, grabber) : 0;
         grabber->charge = 0;
         id = box_grab_body(world, grabber->held);
     } else if (grab) {

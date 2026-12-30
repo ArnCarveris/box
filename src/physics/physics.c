@@ -408,13 +408,22 @@ static void box_physics_dynamic_push(
         body->rotation = *r;
     }
 
-    if (memcmp(v, body->velocity, sizeof(vec3))) {
-        b3Body_SetLinearVelocity(body->id, (b3Vec3){ v[0], v[1], v[2] });
+    box_physics_motion_t motion = {
+        .linear = { v[0], v[1], v[2] }, .angular = { w[0], w[1], w[2] }
+    };
+    bool pushed = memcmp(v, body->velocity, sizeof(vec3));
+    bool turned = memcmp(w, body->angular_velocity, sizeof(vec3));
+    if (pushed || turned) {
+        motion = box_physics_space_motion(world, body->id, body->spaces[0], true, motion);
+    }
+
+    if (pushed) {
+        b3Body_SetLinearVelocity(body->id, motion.linear);
         ecs_os_memcpy(body->velocity, v, sizeof(vec3));
     }
 
-    if (memcmp(w, body->angular_velocity, sizeof(vec3))) {
-        b3Body_SetAngularVelocity(body->id, (b3Vec3){ w[0], w[1], w[2] });
+    if (turned) {
+        b3Body_SetAngularVelocity(body->id, motion.angular);
         ecs_os_memcpy(body->angular_velocity, w, sizeof(vec3));
     }
 }
@@ -629,8 +638,12 @@ static void BoxPhysicsPull(
         bool awake = dynamic && b3Body_IsAwake(body[i].id);
         if (dynamic && (awake || body[i].awake || ecs_get_parent(it->world, e))) {
             b3WorldTransform pose = b3Body_GetTransform(body[i].id);
-            b3Vec3 v = b3Body_GetLinearVelocity(body[i].id);
-            b3Vec3 w = b3Body_GetAngularVelocity(body[i].id);
+            box_physics_motion_t motion = box_physics_space_motion(it->world, body[i].id,
+                body[i].spaces[0], false, (box_physics_motion_t){
+                    .linear = b3Body_GetLinearVelocity(body[i].id),
+                    .angular = b3Body_GetAngularVelocity(body[i].id)
+                });
+            b3Vec3 v = motion.linear, w = motion.angular;
             box_physics_local(it->world, e, &pose, &p[i], &r[i]);
             glm_vec3_copy((vec3){ v.x, v.y, v.z }, rb[i].velocity);
             glm_vec3_copy((vec3){ w.x, w.y, w.z }, rb[i].angular_velocity);

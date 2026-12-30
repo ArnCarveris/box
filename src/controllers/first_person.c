@@ -62,6 +62,18 @@
 /** Default height of the ledges a swimmer climbs out onto */
 #define BOX_FIRST_PERSON_SWIM_STEP (3.2f)
 
+/** Lift of a swimmer all under water as a share of its weight */
+#define BOX_FIRST_PERSON_SWIM_LIFT (1.12f)
+
+/** Share of its speed the water takes from a swimmer per second, more by one per unit of speed */
+#define BOX_FIRST_PERSON_SWIM_DRAG (4.0f)
+
+/** Share of the depth it floats at down to which a swimmer that bobs still swims */
+#define BOX_FIRST_PERSON_SWIM_HOLD (0.75f)
+
+/** Distance below the depth it floats at within which a swimmer is at the surface */
+#define BOX_FIRST_PERSON_SWIM_TOP (0.3f)
+
 /** Rate per second the eye follows the feet after a step onto a ledge or down off one */
 #define BOX_FIRST_PERSON_EYE_EASE (10.0f)
 
@@ -152,17 +164,70 @@ static float box_first_person_speed(
     return result;
 }
 
+/** Test whether a controller swims at the surface, where it can leap and climb out.
+ *
+ * @param fp The controller
+ * @return Whether it does
+ */
+static bool box_first_person_surfaced(
+    const FirstPersonController *fp)
+{
+    return fp->swimming && fp->depth < fp->swim_depth + BOX_FIRST_PERSON_SWIM_TOP;
+}
+
+/** Get how much of a controller is in the water that lifts and slows it.
+ *
+ * @param fp The controller
+ * @return 0 when dry, on its feet, on a ladder or in flight, 1 where it floats, more below
+ */
+static float box_first_person_wet(
+    const FirstPersonController *fp)
+{
+    bool free = !fp->flying && !fp->climbing && !fp->grounded;
+
+    return free && fp->swim_depth > 0 ? fp->depth / fp->swim_depth : 0;
+}
+
+/** Push the velocity of a controller in water toward that of its strokes against the drag. It
+ * swims to where it looks, up while Jump is held and down while Crouch is, but not out of the
+ * water; without strokes the drag slows it down, also as it falls in.
+ *
+ * @param fp The controller, its velocity is written
+ * @param in The input of the frame
+ * @param r The rotation of the view
+ * @param dt Seconds the frame took
+ */
+static void box_first_person_stroke(
+    FirstPersonController *fp,
+    const box_controller_input_t *in,
+    const Rotation *r,
+    float dt)
+{
+    const bool *held = in->held;
+    float forward = (float)(held[BoxControllerForward] - held[BoxControllerBack]);
+    float right = (float)(held[BoxControllerRight] - held[BoxControllerLeft]);
+    float up = (float)((held[BoxControllerJump] || held[BoxControllerUp]) -
+        (held[BoxControllerCrouch] || held[BoxControllerDown]));
+    float s = sinf(r->y), c = cosf(r->y), level = forward * cosf(r->x);
+    vec3 v = { right * c - level * s, forward * sinf(r->x) + up, -level * c - right * s };
+    v[1] = fp->depth > fp->swim_depth ? v[1] : fminf(v[1], 0);
+    glm_vec3_scale_as(v, glm_vec3_norm(v) > 0 ? box_first_person_speed(fp, in) : 0, v);
+    float rate = BOX_FIRST_PERSON_SWIM_DRAG + glm_vec3_distance(v, fp->velocity);
+    float alpha = 1.0f - expf(-rate * fminf(box_first_person_wet(fp), 1) * dt);
+    glm_vec3_lerp(fp->velocity, v, alpha, fp->velocity);
+}
+
 /** Move the velocity of a controller towards what the movement actions ask for.
  *
  * Walking eases the XZ velocity only, its Y velocity belongs to the jump and the gravity.
- * Flight eases all three, with Up and Down along the Y axis.
+ * Flight eases all three, with Up and Down along the Y axis. Water has its own strokes.
  *
  * Climbing turns Forward and Back into a velocity up the shape climbed, which tilts with a mover
  * that carries it, and only lets Forward walk on at the top, to step off, rising no higher.
  *
  * @param fp The controller, its velocity is written
  * @param in The input of the frame
- * @param yaw The yaw of the entity
+ * @param r The rotation of the view
  * @param top The feet are at the top of the Climbable shape being climbed
  * @param axis Unit axis the climb goes up along
  * @param below Distance of the feet below the top of the shape along axis
@@ -171,12 +236,17 @@ static float box_first_person_speed(
 static void box_first_person_accelerate(
     FirstPersonController *fp,
     const box_controller_input_t *in,
-    float yaw,
+    const Rotation *r,
     bool top,
     const vec3 axis,
     float below,
     float dt)
 {
+    if (box_first_person_wet(fp) > 0) {
+        box_first_person_stroke(fp, in, r, dt);
+        goto done;
+    }
+
     const bool *held = in->held;
     float forward = (float)(held[BoxControllerForward] - held[BoxControllerBack]);
     float right = (float)(held[BoxControllerRight] - held[BoxControllerLeft]);
@@ -189,7 +259,7 @@ static void box_first_person_accelerate(
     }
 
     float up = fp->flying ? (float)(held[BoxControllerUp] - held[BoxControllerDown]) : 0;
-    float s = sinf(yaw), c = cosf(yaw);
+    float s = sinf(r->y), c = cosf(r->y);
     vec3 dir = { right * c - forward * s, up, -forward * c - right * s };
     float len = sqrtf(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
     float speed = box_first_person_speed(fp, in);
@@ -201,9 +271,13 @@ static void box_first_person_accelerate(
             fp->velocity[i] += (target - fp->velocity[i]) * alpha;
         }
     }
+
+done:
+    return;
 }
 
-/** Apply the flight toggle, the jump, the climb and the gravity of a frame.
+/** Apply the flight toggle, the jump, the climb, the gravity and the lift of the water of a frame.
+ * The lift is the weight of the water its body takes the place of, all of it once under.
  *
  * A climb jumps off the steep surface the body touched in the last frame, only once the body
  * stopped rising, so pressing Jump over and over climbs in whole jumps.
@@ -229,7 +303,7 @@ static void box_first_person_state(
     }
 
     bool free = !fp->flying && !fp->climbing;
-    if (free && (fp->grounded || fp->swimming) && in->pressed[BoxControllerJump]) {
+    if (free && (fp->grounded || box_first_person_surfaced(fp)) && in->pressed[BoxControllerJump]) {
         fp->velocity[1] = fp->swimming ? fp->swim_jump : fp->jump;
         fp->grounded = false;
     } else if (free && fp->climbable && fp->climbed < fp->climb && fp->velocity[1] <= 0 &&
@@ -240,7 +314,8 @@ static void box_first_person_state(
     }
 
     if (free && !fp->grounded) {
-        fp->velocity[1] -= fp->gravity * dt;
+        float lift = fminf(box_first_person_wet(fp), BOX_FIRST_PERSON_SWIM_LIFT);
+        fp->velocity[1] -= fp->gravity * (1 - lift) * dt;
     }
 }
 
@@ -260,14 +335,16 @@ void box_first_person_body(
         .radius = fp->radius,
         .height = height + BOX_FIRST_PERSON_HEAD,
         .step = walking || (fp->physics && !fp->flying && !swimming) ? step :
-            (swimming ? fp->swim_step : 0),
+            (swimming ? (box_first_person_surfaced(fp) ? fp->swim_step : step) : 0),
         .probe = walking && fp->velocity[1] <= 0 ? step : 0,
         .upright = !fp->flying,
-        .physics = fp->physics
+        .physics = fp->physics,
+        .afloat = fp->swimming
     };
 }
 
-/** Crouch while Crouch is held, and stay down while there is no room to stand up.
+/** Crouch while Crouch is held, and stay down while there is no room to stand up. A swimmer dives
+ * with it instead.
  *
  * @param world The world
  * @param e The controlled entity
@@ -282,7 +359,7 @@ static void box_first_person_crouch(
     const box_controller_input_t *in,
     const Position *p)
 {
-    bool crouch = !fp->flying && in->held[BoxControllerCrouch];
+    bool crouch = !fp->flying && !fp->swimming && in->held[BoxControllerCrouch];
     float eye = fp->eye;
     if (fp->crouched && !crouch && fp->height > 0 && fp->height < eye) {
         box_controller_body_t body;
@@ -388,7 +465,8 @@ static bool box_first_person_climb(
         if (fp->climbing) {
             box_controller_board(world, ladder.shape, &fp->carrier, fp->carrier_pose);
         }
-    } else if (in->held[BoxControllerForward] && (fp->swimming || climbed) &&
+    } else if (in->held[BoxControllerForward] &&
+        (box_first_person_surfaced(fp) || climbed) &&
         box_first_person_climb_out(world, fp, &body, &feet, yaw))
     {
         fp->climbing = true;
@@ -400,32 +478,28 @@ done:
     return result;
 }
 
-/** Float the feet of a controller in water: no deeper than swim_depth below the surface.
+/** Notice the water a controller is in after a move, whose lift and drag act in the next one. Where
+ * it is deep enough to carry the body, the feet leave the ground.
  *
  * @param world The world
- * @param fp The controller, its swimming flag and velocity are written
+ * @param fp The controller, its depth, swimming and grounded are written
  * @param body The body
- * @param feet The feet after the move, written in place
+ * @param feet The feet after the move
  */
 static void box_first_person_swim(
     ecs_world_t *world,
     FirstPersonController *fp,
     const box_controller_body_t *body,
-    Position *feet)
+    const Position *feet)
 {
-    float reach = fp->eye + fp->swim_depth;
+    float reach = fp->eye + fp->swim_depth + fp->depth;
+    float hold = fp->swim_depth * (fp->swimming ? BOX_FIRST_PERSON_SWIM_HOLD : 1);
     float level = 0;
-    float floor = 0;
     bool water = !fp->flying && fp->swim_depth > 0 &&
         box_controller_water(world, body, feet, reach, 0, &level);
-    floor = level - fp->swim_depth;
-    fp->swimming = water && feet->y < floor + BOX_FIRST_PERSON_SNAP && !fp->grounded;
-    if (water && feet->y < floor) {
-        feet->y = floor;
-        fp->velocity[1] = fp->velocity[1] < 0 ? 0 : fp->velocity[1];
-        fp->swimming = true;
-        fp->grounded = false;
-    }
+    fp->depth = water ? level - (float)feet->y : 0;
+    fp->grounded = fp->grounded && fp->depth <= fp->swim_depth;
+    fp->swimming = water && !fp->grounded && fp->depth > hold - BOX_FIRST_PERSON_SNAP;
 }
 
 /** Get how far the eye is off its height above the feet after a frame, easing it after a step.
@@ -649,7 +723,7 @@ void BoxFirstPersonControllerUpdate(
         bool top = box_first_person_climb(it->world, e, &fp[i], &in, &p[i], r[i].y, up, &below);
         box_first_person_state(&fp[i], &in, seated, dt);
         box_first_person_crouch(it->world, e, &fp[i], &in, &p[i]);
-        box_first_person_accelerate(&fp[i], &in, r[i].y, top, up, below, dt);
+        box_first_person_accelerate(&fp[i], &in, &r[i], top, up, below, dt);
         if (box_first_person_step(it->world, e, &fp[i], &rest[i], &p[i], top, dt)) {
             ecs_modified(it->stage, e, Position);
         }

@@ -5,8 +5,15 @@
 
 #include "controllers.h"
 #include "move_sector.h"
+#include "../physics/physics.h"
 #include "../render/render.h"
 #include "../spatial/spatial.h"
+#include "../transform/transform.h"
+#include <float.h>
+#include <math.h>
+
+/** Distance above a floating body and below it within which it notices a surface */
+#define BOX_WATER_REACH (4.0f)
 
 /** A ray up from the feet to the sky, or in a room to the surface, which a solid shape blocks */
 typedef struct box_water_ray_t {
@@ -173,7 +180,7 @@ bool box_controller_water(
         shut = ray.max_distance > 0;
     }
 
-    if (result && shut) {
+    if (result && shut && !body->afloat) {
         result = !box_spatial_ray(world, &ray, &hit);
     }
 
@@ -182,4 +189,31 @@ bool box_controller_water(
     }
 
     return result;
+}
+
+void BoxBuoyancyFind(
+    ecs_iter_t *it)
+{
+    Buoyancy *water = ecs_field(it, Buoyancy, 0);
+    const PhysicsBody *body = ecs_field(it, PhysicsBody, 1);
+    for (int32_t i = 0; i < it->count; i ++) {
+        WorldTransform buf;
+        ecs_entity_t e = it->entities[i];
+        bool awake = water[i].find && b3Body_IsValid(body[i].id) && b3Body_IsAwake(body[i].id);
+        const WorldTransform *t = awake ? box_transform_world(it->world, e, &buf) : NULL;
+        if (t) {
+            float height = water[i].size[1], level = 0;
+            Position feet = {
+                t->position[0], t->position[1] + water[i].place[1] - height * 0.5f, t->position[2]
+            };
+            float depth = fmaxf(water[i].level - (float)feet.y, 0);
+            box_controller_body_t in = {
+                .entity = e, .scene = box_view_scene_of(it->world, e), .height = height,
+                .afloat = depth > 0
+            };
+            bool wet = box_controller_water(it->world, &in, &feet, depth + BOX_WATER_REACH,
+                BOX_WATER_REACH, &level);
+            water[i].level = wet ? level : -FLT_MAX;
+        }
+    }
 }

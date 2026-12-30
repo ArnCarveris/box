@@ -140,6 +140,7 @@ ECS_STRUCT(Buoyancy, {
     float level; /**< World height of the water */
     vec3 drag;   /**< Share of its speed along each local axis that the water takes per second when
                   *   all of it is under water */
+    bool find;   /**< Floats in the Water shape it is in, whose height is written to level */
 });
 
 /** Blades that spin about the local Y axis of the entity, a part of the dynamic RigidBody above it.

@@ -182,6 +182,7 @@ typedef struct box_controller_body_t {
     float probe;         /**< Distance below the feet the ground is searched for, 0 for none */
     bool upright;        /**< Surfaces too steep to stand on block like walls, never lift it */
     bool physics;        /**< Moves among the rigid bodies, box_controller_mover_move */
+    bool afloat;         /**< Was in water, where it stays under what is over it */
 } box_controller_body_t;
 
 /** What a move of a body ran into */
@@ -756,8 +757,9 @@ bool box_controller_ladder(
  * body enters it, so a flat mesh, a box or any other mesh all work.
  *
  * The water is open, no solid shape above the feet: a room dug below its level stays dry, and
- * so does covered water, a sea plane under an island. Water outside a VesselHull does
- * not reach a body the hull holds either, the sea under an open hatch in the hold.
+ * so does covered water, a sea plane under an island. A body that was afloat stays in the water as
+ * it dives under a ship. Water outside a VesselHull does not reach a body the hull holds
+ * either, the sea under an open hatch in the hold.
  *
  * @param world The world
  * @param body The body
@@ -774,6 +776,13 @@ bool box_controller_water(
     float reach,
     float below,
     float *level);
+
+/** Find the water that each awake body with Buoyancy.find is in.
+ *
+ * @param it Iterator over Buoyancy
+ */
+void BoxBuoyancyFind(
+    ecs_iter_t *it);
 
 /** Arc length table of a closed route (controllers/route.c) */
 typedef struct box_route_t {

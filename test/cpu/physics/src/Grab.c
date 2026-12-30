@@ -306,3 +306,21 @@ void Grab_lets_go(void) {
 
     ecs_fini(world);
 }
+
+void Grab_heavy_stays(void) {
+    ecs_entity_t e;
+    ecs_world_t *world = grab_world(&e);
+    ecs_entity_t crate = grab_crate(world);
+
+    /* The crate has 37.5 */
+    ecs_get_mut(world, e, Grabber)->mass = 30;
+    grab_frames(world, 10);
+    grab_key(world, KeyG, 2);
+    test_uint(ecs_get(world, e, Grabber)->held, 0);
+
+    ecs_get_mut(world, e, Grabber)->mass = 40;
+    grab_key(world, KeyG, 2);
+    test_uint(ecs_get(world, e, Grabber)->held, crate);
+
+    ecs_fini(world);
+}

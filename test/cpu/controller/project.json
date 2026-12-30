@@ -235,6 +235,7 @@
                     "ladder_holds_on_pitching_ship",
                     "swim_floats",
                     "swim_speed",
+                    "swim_dives",
                     "swim_climb_out",
                     "covered_water_dry",
                     "shore_walks_dry",

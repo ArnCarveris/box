@@ -35,7 +35,8 @@ static ecs_entity_t box_portal_sensor_far(
         : 0;
 }
 
-/** Check whether a trigger noticed an actor of the scene it is in.
+/** Check whether a trigger noticed an actor of the scene it is in. What has a RigidBody goes
+ * through openings as one but opens none, or a thing left at a door would hold it open.
  *
  * @param world The world
  * @param e The entity of the sensor
@@ -55,6 +56,7 @@ static bool box_portal_sensor_near(
 
     for (i = 0; i < count && !result; i ++) {
         result = ecs_has_id(world, actors[i], PortalActor) &&
+            !ecs_has(world, actors[i], RigidBody) &&
             !ecs_has_id(world, actors[i], EcsDisabled) &&
             box_view_scene_of(world, actors[i]) == scene;
     }

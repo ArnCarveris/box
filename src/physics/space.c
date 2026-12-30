@@ -340,3 +340,34 @@ bool box_physics_space_frame(
 
     return t != NULL;
 }
+
+box_physics_motion_t box_physics_space_motion(
+    const ecs_world_t *world,
+    b3BodyId body,
+    int32_t space,
+    bool enter,
+    box_physics_motion_t motion)
+{
+    ecs_entity_t mover = box_physics_space(ecs_singleton_get(world, PhysicsState), space)->mover;
+    const PhysicsBody *carrier = mover && ecs_is_alive(world, mover) ?
+        ecs_get(world, mover, PhysicsBody) : NULL;
+    b3WorldTransform frame;
+    if (box_physics_space_frame(world, space, false, &frame)) {
+        box_physics_motion_t own = {0};
+        if (carrier && b3Body_IsValid(carrier->id)) {
+            b3Pos at = box_physics_pose_world(world, space, false, b3Body_GetTransform(body)).p;
+            own.linear = b3Body_GetWorldPointVelocity(carrier->id, at);
+            own.angular = b3Body_GetAngularVelocity(carrier->id);
+        }
+
+        if (enter) {
+            motion.linear = b3InvRotateVector(frame.q, b3Sub(motion.linear, own.linear));
+            motion.angular = b3InvRotateVector(frame.q, b3Sub(motion.angular, own.angular));
+        } else {
+            motion.linear = b3Add(b3RotateVector(frame.q, motion.linear), own.linear);
+            motion.angular = b3Add(b3RotateVector(frame.q, motion.angular), own.angular);
+        }
+    }
+
+    return motion;
+}

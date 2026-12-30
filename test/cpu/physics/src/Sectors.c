@@ -346,6 +346,14 @@ void Sectors_sensor_notices_its_sides(void) {
     sectors_sensed(world, 8, NULL, false);
     sectors_sensed(world, 4, "house.room", true);
 
+    /* A thing passes portals as an actor does, but holds no door open */
+    ecs_set(world, ecs_lookup(world, "actor"), RigidBody, { .kind = RigidBodyNone });
+    sectors_frames(world, 3);
+    test_bool(ecs_get(world, ecs_lookup(world, "house.opening"), PortalSensor)->near, false);
+    ecs_remove(world, ecs_lookup(world, "actor"), RigidBody);
+    sectors_frames(world, 3);
+    test_bool(ecs_get(world, ecs_lookup(world, "house.opening"), PortalSensor)->near, true);
+
     ecs_enable(world, ecs_lookup(world, "actor"), false);
     sectors_frames(world, 3);
     test_bool(ecs_get(world, ecs_lookup(world, "house.opening"), PortalSensor)->near, false);
@@ -421,6 +429,54 @@ void Sectors_kinematic_keeps_hole(void) {
     sectors_frames(world, 180);
     test_assert(fabs(sectors_height(world, "through") - 0.5) < 0.05);
     test_assert(fabs(sectors_height(world, "caught") - 2.35) < 0.15);
+
+    ecs_fini(world);
+}
+
+void Sectors_thrown_out_of_a_ship(void) {
+    ecs_world_t *world = sectors_world(sectors_ship);
+    ecs_entity_t ship = ecs_lookup(world, "ship"), cabin = ecs_lookup(world, "ship.cabin");
+    ecs_set(world, ship, Rotation, { 0, GLM_PI_2f, 0 });
+    sectors_frames(world, 5);
+    ecs_entity_t e = ecs_insert(world, ecs_value(Position, { 40, 2, 0 }),
+        ecs_value(Sphere, { .radius = 0.2f }), ecs_value(RigidBody, { .velocity = { 6, 3, 0 } }));
+    ecs_add(world, e, PortalActor);
+    ecs_add_pair(world, e, InSector, cabin);
+
+    /* The velocity is that in the world in the room of a ship that is turned, and stays as it
+     * leaves the room */
+    sectors_frames(world, 6);
+    const Position *p = ecs_get(world, e, Position);
+    test_assert(fabs(p->x - 40.6) < 0.05 && fabs(p->z) < 0.02);
+    ecs_remove_pair(world, e, InSector, EcsWildcard);
+    sectors_frames(world, 6);
+    p = ecs_get(world, e, Position);
+    test_assert(fabs(p->x - 41.2) < 0.05 && fabs(p->z) < 0.02);
+    test_assert(fabsf(ecs_get(world, e, RigidBody)->velocity[0] - 6) < 0.05f);
+
+    ecs_fini(world);
+}
+
+/** The sea over a room below it, a lid that floats and one in the room */
+static const char *sectors_sea =
+    "using box.material\n"
+    "cellar { Sector; Position: {0, -12, 0}; RigidBody: {kind: Static}\n"
+    "  AreaVolume: {shape: [{-5, -5}, {5, -5}, {5, 5}, {-5, 5}], height: 4}\n"
+    "  floor { Position: {0, -0.5, 0}; Box: {10, 1, 10} } }\n"
+    "sea { Position: {0, 0, 0}; Rotation: {-1.5708, 0, 0}; Quad: {100, 100}; Water: {} }\n"
+    "afloat { Position: {0, 3, 0}; Box: {1, 0.5, 1}; RigidBody: {density: 500}\n"
+    "  Buoyancy: {size: {1, 0.5, 1}, drag: {1, 1, 1}, find: true} }\n"
+    "stowed { (InSector, cellar); Position: {0, -10, 0}; Box: {1, 0.5, 1}\n"
+    "  RigidBody: {density: 500}\n"
+    "  Buoyancy: {size: {1, 0.5, 1}, drag: {1, 1, 1}, find: true} }\n";
+
+void Sectors_floats_in_water_found(void) {
+    ecs_world_t *world = sectors_world(sectors_sea);
+
+    /* Half as dense as water it lies half in it; the sea does not reach into the room */
+    sectors_frames(world, 600);
+    test_assert(fabs(sectors_height(world, "afloat")) < 0.05);
+    test_assert(fabs(sectors_height(world, "stowed") + 11.75) < 0.02);
 
     ecs_fini(world);
 }
