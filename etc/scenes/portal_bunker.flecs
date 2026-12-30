@@ -220,15 +220,15 @@ cargo_ship { engine_room {} }
 loose {
   LooseCrate yard_crate { Position: {1.6, 0.3, -11}; Rotation: {0, 0.4, 0} }
   LooseBarrel yard_barrel { Position: {2.6, 0.4, -10.4} }
-  LooseBall yard_ball { Position: {-1.4, 0.3, -11.5} }
+  LooseBall yard_ball { Position: {-2.6, 0.3, -2.2} }
   LooseCrate hall_crate { (InSector, bunker.hall.interior); Position: {2, 0.35, 5} }
-  LooseBall gate_ball { (InSector, bunker.corridor.interior); Position: {5.5, 0.3, 19} }
+  LooseBall gate_ball { (InSector, bunker.corridor.interior); Position: {3, 0.3, 20} }
   LooseBall pool_ball { (InSector, bunker.pool.interior); Position: {-17, -3.6, 13.4} }
   LooseCrate pool_crate { (InSector, bunker.pool.interior); Position: {-15, -3.6, 14} }
-  LooseBarrel engine_barrel { (InSector, cargo_ship.engine_room); Position: {63.5, -4.6, 3} }
+  LooseBarrel engine_barrel { (InSector, cargo_ship.engine_room); Position: {63.5, -4.65, 3} }
   LooseCrate wheelhouse_crate { (InSector, cargo_ship.bridge.wheelhouse); Position: {57.5, 10.9, 8.6} }
-  LooseBall deck_ball { Position: {60, 5.5, 65} }
-  LooseCrate deck_crate { Position: {61.5, 5.5, 66} }
+  LooseBall deck_ball { Position: {60, 0.4, 65} }
+  LooseCrate deck_crate { Position: {61.5, 0.4, 66} }
 }
 
 view {

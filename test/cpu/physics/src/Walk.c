@@ -270,12 +270,13 @@ void Walk_does_not_leave_seat_into_wall(void) {
 }
 
 void Walk_swims_onto_a_rim(void) {
-    /* A deck, as thin as a floor of a room, 15 cm over the water: from however deep a swimmer
-     * comes up to its edge, it gets out onto it and never through the wall below it */
+    /* A deck, as thin as a floor of a room and with a low ceiling, 15 cm over the water: from
+     * however deep a swimmer comes up to its edge, it gets out onto it, never into the wall */
     for (int32_t i = 0; i < 8; i ++) {
         ecs_entity_t e;
         ecs_world_t *world = walk_world(&e);
         walk_box(world, RigidBodyStatic, (vec3){ 0, 3.1f, -29 }, (vec3){ 10, 0.1f, 50 }, 0);
+        walk_box(world, RigidBodyStatic, (vec3){ 0, 5.4f, -29 }, (vec3){ 10, 0.1f, 50 }, 0);
         walk_box(world, RigidBodyStatic, (vec3){ 0, 1.55f, -4.05f }, (vec3){ 10, 3.1f, 0.1f }, 0);
         ecs_insert(world, ecs_value(Position, { 0, 3, 0 }),
             ecs_value(Rotation, { -GLM_PI_2f, 0, 0 }), ecs_value(Quad, { 10, 8 }),
