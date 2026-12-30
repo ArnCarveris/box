@@ -78,7 +78,8 @@ template BunkerWalkerSound {
         way = 0
         const dry: entity = outdoors ? BunkerSfx_step_ground : BunkerSfx_step_floor
         const steel: entity = climbs || aboard ? BunkerSfx_step_steel : dry
-        const played = box.audio.play(swims ? BunkerSfx_step_water : steel, 0.3)
+        const sound: entity = swims ? BunkerSfx_step_water : steel
+        const played = box.audio.play(sound, swims ? 0.7 : 0.3)
       }
     }
   }

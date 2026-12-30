@@ -62,7 +62,7 @@ template BunkerPoolInterior : ConstructionPart {
   lapping {
     Position: {-19, 2.5, 18.5}
     box.audio.Spatial: {min_distance: 3, max_distance: 25}
-    box.audio.Source: {sound: BunkerSfx_pool, loop: true, volume: 0.35}
+    box.audio.Source: {sound: BunkerSfx_pool, loop: true, volume: 0.18}
   }
 
   // Props
