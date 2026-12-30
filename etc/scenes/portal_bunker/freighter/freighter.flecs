@@ -177,6 +177,7 @@ template Freighter {
     spoke_across : BunkerMat_metal { Box: {0.66, 0.03, 0.03} }
     spoke_along : BunkerMat_metal { Box: {0.03, 0.66, 0.03} }
     hub : BunkerMat_steel { Position: {0, 0, -0.03}; Box: {0.08, 0.08, 0.08} }
+    BunkerHelmSound helm_sound(ship: this) { Position: {0, 0, 0} }
   }
 
   helm_lever {

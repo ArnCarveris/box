@@ -1252,7 +1252,8 @@
                     "cutoff_first_frame",
                     "sector_at_same_place_silent",
                     "sector_through_door",
-                    "sector_shut_door_muffles"
+                    "sector_shut_door_muffles",
+                    "sector_apart_silent"
                 ]
             },
             {

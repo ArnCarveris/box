@@ -26,6 +26,14 @@ using box.text
 using box.picking
 using box.physics
 
+// A key of a screen or a console as it is pressed
+prefab PortalSfx_press {
+  box.audio.synth.Sound: {seed: 61, pitch_variance: 0.03}
+  box.audio.synth.Envelope: {attack: 0.001, decay: 0.07}
+  click { box.audio.synth.Oscillator: {wave: Noise, level: 0.25}; box.audio.synth.Envelope: {attack: 0.001, decay: 0.012} }
+  tone { box.audio.synth.Oscillator: {wave: Triangle, frequency: 1180, frequency_end: 900, sweep: 0.05, level: 0.5} }
+}
+
 template PortalScreen {
   prop width: f32 = 1.92              // Width of the screen in metres
   prop height: f32 = 0.72             // Height of the screen in metres
@@ -45,6 +53,14 @@ template PortalScreen {
   RigidBody: {kind: None}             // Its panels change all the time; the prop is solid
   PickRange: {distance: range}
   InputBlocker
+
+  // Every control on it reports what the user does with a change
+  async {
+    while true {
+      await on.change(this)
+      const pressed = box.audio.play(PortalSfx_press, 0.4)
+    }
+  }
 }
 
 // The header of a screen: a mark, the title and a status at the right on a band of the accent,

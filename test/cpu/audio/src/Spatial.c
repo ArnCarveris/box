@@ -1183,6 +1183,7 @@ static ecs_world_t* spatial_rooms(
     }
 
     ecs_entity_t listener = spatial_listener(world, -4, 5, 0);
+    ecs_set_name(world, listener, "listener");
     ecs_set(world, listener, Position, {-4, 1, 5});
     ecs_add_pair(world, listener, InSector, ecs_lookup(world, "a"));
 
@@ -1312,5 +1313,38 @@ void Spatial_sector_shut_door_muffles(void) {
     audio_run(world, 12);
     spatial_pan(1, 0.5f * spatial_expected(9, 1, 100, 1), &l, &r);
     spatial_expect(l, r);
+    ecs_fini(world);
+}
+
+void Spatial_sector_apart_silent(void) {
+    // audio/spatial
+    /* A world apart where the outdoors is hears nothing of what no sector owns, nor the outdoors
+     * of it */
+    ecs_world_t *world = spatial_rooms(false);
+    ecs_entity_t a = ecs_lookup(world, "a"), dc = audio_dc(world, "dc", 0.5f, AUDIO_RATE * 4);
+    ecs_entity_t outside = spatial_in_room(world, NULL, 1, 5);
+    float l, r;
+    ecs_add_id(world, a, SectorApart);
+    audio_run(world, 4);
+    spatial_expect(0, 0);
+    test_bool(box_audio_play_from(world, dc, outside, 1.0f), true);
+    audio_run(world, 4);
+    spatial_expect(0, 0);
+
+    /* A play at a position is in it, as without an entity it is of the listener */
+    test_bool(box_audio_play_at(world, dc, (dvec3){1, 1, 5}, 1.0f), true);
+    audio_run(world, 4);
+    spatial_pan(1, spatial_expected(5, 1, 50, 1), &l, &r);
+    spatial_expect(l, r);
+    ecs_fini(world);
+
+    world = spatial_rooms(false);
+    ecs_add_id(world, ecs_lookup(world, "a"), SectorApart);
+    ecs_entity_t listener = ecs_lookup(world, "listener");
+    ecs_remove_pair(world, listener, InSector, EcsWildcard);
+    ecs_set(world, listener, Position, {-14, 1, 5});
+    spatial_in_room(world, "a", 1, 5);
+    audio_run(world, 4);
+    spatial_expect(0, 0);
     ecs_fini(world);
 }

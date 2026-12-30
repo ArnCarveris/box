@@ -62,10 +62,10 @@ prefab BunkerSfx_generator {
 prefab BunkerSfx_engine {
   Sound: {seed: 27}
   Envelope: {sustain: 1, hold: 2}
-  Filter: {kind: LowPass, cutoff: 420, resonance: 0.15}
+  Filter: {kind: LowPass, cutoff: 750, resonance: 0.15}
   stroke { Oscillator: {wave: Saw, frequency: 11, level: 0.6} }
   body { Oscillator: {wave: Triangle, frequency: 44, level: 0.45} }
-  rods { Oscillator: {wave: Square, frequency: 88, level: 0.12} }
+  rods { Oscillator: {wave: Square, frequency: 88, level: 0.25} }
 }
 
 // The water a ship throws up
@@ -93,6 +93,14 @@ prefab BunkerSfx_motor {
   drive { Oscillator: {wave: Saw, frequency: 60, level: 0.35} }
   gears { Oscillator: {wave: Square, frequency: 180, level: 0.1} }
   beat { Oscillator: {wave: Triangle, frequency: 121, level: 0.25} }
+}
+
+// The engine telegraph as it rings a new order
+prefab BunkerSfx_bell {
+  Sound: {seed: 36}
+  Envelope: {attack: 0.002, decay: 0.5}
+  strike { Oscillator: {wave: Triangle, frequency: 1870, level: 0.4} }
+  body { Oscillator: {wave: Sine, frequency: 2790, level: 0.2} }
 }
 
 prefab BunkerSfx_chime {

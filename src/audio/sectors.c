@@ -105,7 +105,10 @@ int32_t box_audio_sectors_of(
     }
 
     if (result < 0) {
-        result = box_sector_index_kept(index->sector, s->paths.scene, at, s->paths.sector);
+        const box_sector_t *in = ecs_vec_get_t(&index->sector->sectors, box_sector_t,
+            s->paths.sector);
+        result = box_sector_index_kept(index->sector, s->paths.scene, at,
+            alive && in->apart ? 0 : s->paths.sector);
     }
 
 done:

@@ -100,6 +100,7 @@ template CargoShipHatchButton {
   async {
     while true {
       await on.click(this)
+      const pressed = box.audio.play(PortalSfx_press, 0.4)
       emit CargoShipHatchToggle(fore: fore)
     }
   }

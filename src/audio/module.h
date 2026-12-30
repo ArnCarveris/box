@@ -415,7 +415,7 @@ bool box_audio_sectors_update(
 
 /** Find the sector a sound is in: that of the listener when it owns the entity of the sound or has
  * the door that does, else the one that owns or carries the entity, else the one that holds the
- * position, that of the listener first.
+ * position, that of the listener first, but never an apart one (SectorApart) for an entity.
  *
  * @param world The world
  * @param state The state

@@ -3,6 +3,7 @@ using flecs.script.math
 using box.audio
 using box.transform
 using box.portal
+using box.controllers
 
 // Sounds that follow the state of a thing (assets/sounds.flecs has what they sound like). Each is
 // where its entity is, so it belongs to the room that owns that.
@@ -32,11 +33,12 @@ template BunkerGeneratorSound {
 // The main engine of a ship, at the speed of its shaft
 template BunkerEngineSound {
   prop ship: entity = 0               // Entity with the PortalShipStatus
+  prop volume: f32 = 0.4              // At full ahead, half of that as it idles
 
   const rpm: f32 = ship[PortalShipStatus].rpm
   Spatial: {min_distance: 3, max_distance: 60, cutoff: 400}
   Source: {
-    sound: BunkerSfx_engine, loop: true, playing: rpm > 2, volume: 0.25 + 0.25 * min(rpm / 120, 1),
+    sound: BunkerSfx_engine, loop: true, playing: rpm > 2, volume: volume * (0.5 + 0.5 * min(rpm / 120, 1)),
     pitch: 0.45 + 0.55 * rpm / 120
   }
 }
@@ -82,6 +84,71 @@ template BunkerShipSound {
     }
 
     berthed = moored
+  }
+}
+
+// What is heard at the helm of a ship: its engine through the hull, the water along the bow, the
+// steering gear as the rudder is over, the telegraph as the order to the engine changes, and the
+// wheel as someone takes it or lets go
+template BunkerHelmSound {
+  prop ship: entity = 0               // Entity with the DriveSeat and the PortalShipStatus
+
+  mut order: i32 = 0                  // Those of the status and the seat when last written
+  mut driver: entity = 0
+
+  const knots: f32 = ship[PortalShipStatus].speed
+  const over: f32 = abs(ship[PortalShipStatus].rudder) / 35
+
+  BunkerEngineSound engine(ship: ship, volume: 0.17) { Position: {0, -1, 0} }
+  BunkerVentSound vent { Position: {0, 1.5, -1} }
+
+  bow {
+    Position: {0, 0, 1}
+    Spatial: {min_distance: 3, max_distance: 25}
+    Source: {
+      sound: BunkerSfx_wash, loop: true, pitch: 0.8, playing: knots > 0.5,
+      volume: 0.2 * min(knots / 12, 1)
+    }
+  }
+
+  gear {
+    Position: {0, -1, 0}
+    Spatial: {min_distance: 1.5, max_distance: 15}
+    Source: {
+      sound: BunkerSfx_motor, loop: true, pitch: 0.6 + 0.3 * over, playing: over > 0.1,
+      volume: 0.08 + 0.12 * over
+    }
+  }
+
+  telegraph {
+    Position: {0.55, 0, 0}
+    Spatial: {min_distance: 1.5, max_distance: 15}
+    Source: {sound: BunkerSfx_bell, playing: false, volume: 0.35}
+  }
+
+  wheel {
+    Position: {0, 0, 0}
+    Spatial: {min_distance: 1.5, max_distance: 15}
+    Source: {sound: PortalSfx_press, playing: false, volume: 0.5, pitch: 0.5}
+  }
+
+  // Each started again as what it reads is written
+  async {
+    const now: i32 = ship[PortalShipStatus].telegraph
+
+    if now != order {
+      order = now
+      telegraph[Source].playing = true
+    }
+  }
+
+  async {
+    const now: entity = ship[DriveSeat].driver
+
+    if now != driver {
+      driver = now
+      wheel[Source].playing = true
+    }
   }
 }
 
