@@ -14,7 +14,7 @@
 #define BOX_PHYSICS_OVERSPIN (1.02f)
 
 /** Speed forward from which a wheel turns into a slide by its whole caster */
-#define BOX_PHYSICS_CASTER_SPEED (4.0f)
+#define BOX_PHYSICS_CASTER_SPEED (8.0f)
 
 /** Where the slide is taken for the caster, in distances of the wheel ahead of the center: behind
  * it the turning of the body damps the steering, ahead of it the body swings

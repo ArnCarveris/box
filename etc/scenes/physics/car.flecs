@@ -164,7 +164,7 @@ template Car {
       Position: {x, -0.2, 1.25}
       RigidBody: {density: 300, friction: 1.5}
       Wheel: {
-        steer: drift ? 1.05 : 0.45, caster: drift ? 1.8 : 0, spin: 85,
+        steer: drift ? 1.05 : 0.7, caster: drift ? 1.8 : 0, spin: 85,
         torque: drift ? 0 : 130, brake: 420, handbrake: 0, suspension: 3.5, damping: 0.8, travel: 0.3
       }
     }
