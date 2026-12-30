@@ -51,6 +51,7 @@ template CargoShip {
   ) {
     Position: {0, -5.5, -49}
   }
+
   ShipRudder steering(
     ship: this, size: {0.45, 5.6, 2.8}, middle: {0, 0.1, -0.7}, span: 6.2, chord: 8
   ) {
@@ -171,6 +172,7 @@ template CargoShip {
     (box.view.InSector, bridge.wheelhouse)
     Position: {0, 11.7, -18.03}
   }
+
   ShipLever helm_lever(ship: this) {
     (box.view.InSector, bridge.wheelhouse)
     Position: {0.55, 11.6, -17.8}

@@ -167,6 +167,7 @@ template Freighter {
     (box.view.InSector, ship_bridge.interior)
     Position: {55, 9.2, 1.82}
   }
+
   ShipLever helm_lever(ship: this) {
     (box.view.InSector, ship_bridge.interior)
     Position: {55.55, 9.1, 2.05}
@@ -176,11 +177,13 @@ template Freighter {
   ShipScrew screw(ship: this, size: 1.45, shaft: 1.6, thrust: {0, 0, 5.4}) {
     Position: {55, -3.2, -9.4}
   }
+
   ShipRudder steering(
     ship: this, size: {0.35, 3.2, 2}, middle: {0, 0, -0.6}, force: {0, 0, 4.2}
   ) {
     Position: {55, -3.2, -11.2}
   }
+
   stern_shelf : BunkerMat_hullpaint {
     Position: {55, -1.75, -10.1}
     RigidBody: {kind: None}
