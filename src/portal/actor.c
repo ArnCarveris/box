@@ -12,6 +12,7 @@
 
 #include "portal.h"
 #include "../spatial/spatial.h"
+#include <float.h>
 #include <math.h>
 
 /** Where an actor was when its sector was last followed */
@@ -276,16 +277,19 @@ static void BoxPortalActorSectors(
     }
 }
 
-double box_portal_actors_spill(
+float box_portal_actors_spill(
     const ecs_world_t *world,
     const box_portal_index_t *index,
-    const box_portal_portal_t *p)
+    const box_portal_portal_t *p,
+    vec3 box[2])
 {
     ecs_entity_t sector = ecs_vec_get_t(&index->sector->sectors, box_sector_t, p->front)->entity;
     ecs_iter_t it = ecs_each(world, PortalActorAt);
-    double result = 0;
+    float result = 0;
     int32_t i, k;
 
+    glm_vec3_fill(box[0], FLT_MAX);
+    glm_vec3_fill(box[1], -FLT_MAX);
     while (ecs_each_next(&it)) {
         for (i = 0; i < it.count; i ++) {
             ecs_entity_t e = it.entities[i], scene = 0;
@@ -309,7 +313,9 @@ double box_portal_actors_spill(
                 fabsf(glm_vec3_dot(from, ECS_CONST_CAST(float*, p->right))) < p->width * 0.5f &&
                 fabsf(glm_vec3_dot(from, ECS_CONST_CAST(float*, p->up))) < p->height * 0.5f)
             {
-                result = fmax(result, past + reach);
+                result = fmaxf(result, past + reach);
+                glm_vec3_minv(box[0], min, box[0]);
+                glm_vec3_maxv(box[1], max, box[1]);
             }
         }
     }

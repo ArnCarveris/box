@@ -288,7 +288,8 @@ warp draw over it as over a wall. Bloom, tone mapping and the other effects on t
 once, over both sides.
 
 The moved eye stands behind the far end, so the view is cut at the plane of that end
-(`box_portal_warp_clip`): nothing between the eye and the far end shows. While the eye is within two
+(`box_portal_warp_clip`): nothing between the eye and the far end shows, but for the actors
+(`PortalActor`) that stand in the opening, which are seen whole. While the eye is within two
 near distances of the opening, the opening is drawn that far behind its place, so the near plane does
 not cut it away as the eye crosses.
 

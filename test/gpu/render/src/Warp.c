@@ -546,6 +546,26 @@ void Warp_body_in_the_opening(void) {
         "  Rgb: {200, 180, 40}; PortalActor; (InSector, rooms.b) } }\n");
 }
 
+void Warp_body_in_the_opening_only(void) {
+    // portals/warp
+    /* What stands beside that body between the eye and gb is still not seen. */
+    const char *ball = WARP_USING
+        "rooms { ball { Position: {100, 1.2, 4.95}; Sphere: {radius: 0.3}\n"
+        "  Rgb: {200, 180, 40}; PortalActor; (InSector, rooms.b) } }\n";
+    const char *ring = WARP_USING
+        "rooms { ball { Position: {100, 1.2, 4.95}; Sphere: {radius: 0.3}\n"
+        "  Rgb: {200, 180, 40}; PortalActor; (InSector, rooms.b) }\n"
+        "  ring { Position: {100, 1.8, 5.1}; Box: {2, 0.3, 0.1}; Rgb: {255, 0, 255}\n"
+        "  (InSector, rooms.b) } }\n";
+    unsigned char *plain = warp_through("warp_plain.png", ball);
+    unsigned char *image = warp_through("warp_ring.png", ring);
+    int32_t differ = warp_differ(plain, image);
+    printf("%d pixels differ\n", differ);
+    test_assert(differ <= WARP_EDGES);
+    stbi_image_free(plain);
+    stbi_image_free(image);
+}
+
 void Warp_eye_at_opening(void) {
     // portals/warp
     /* The eye stands 0.03 before ga, within its near distance: all it sees is b. */

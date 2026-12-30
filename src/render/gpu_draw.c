@@ -220,29 +220,28 @@ done:
     return;
 }
 
-/** Get the near clip of a view through a warp in framebuffer space, so any fragment stage can test
- * its position against it (view_cut of view.wgsl).
+/** Get a plane in framebuffer space, so a fragment stage can test its position against it.
  *
  * @param v The view
  * @param proj Its projection
- * @param u Its uniforms, their viewport set, whose cut is set
+ * @param u Its uniforms, their viewport set
+ * @param near_clip The plane, relative to the render origin
+ * @param out Receives the plane in framebuffer space
  */
-static void box_gpu_view_cut(
+static void box_gpu_view_cut_plane(
     const box_render_view_t *v,
     mat4 proj,
-    box_gpu_view_uniforms_t *u)
+    const box_gpu_view_uniforms_t *u,
+    const vec4 near_clip,
+    vec4 out)
 {
     mat4 inv;
     vec4 plane, clip;
     int32_t i;
 
-    if (!v->outer) {
-        goto done;
-    }
-
     for (i = 0; i < 4; i ++) {
         plane[i] = glm_vec4_dot(ECS_CONST_CAST(float*, v->camera_transform[i]),
-            ECS_CONST_CAST(float*, v->near_clip));
+            ECS_CONST_CAST(float*, near_clip));
     }
 
     glm_mat4_inv(proj, inv);
@@ -250,12 +249,73 @@ static void box_gpu_view_cut(
         clip[i] = glm_vec4_dot(inv[i], plane);
     }
 
-    u->cut[0] = 2.0f * u->viewport[2] * clip[0];
-    u->cut[1] = -2.0f * u->viewport[3] * clip[1];
-    u->cut[2] = clip[2];
-    u->cut[3] = clip[3] - clip[0] + clip[1];
-done:
-    return;
+    out[0] = 2.0f * u->viewport[2] * clip[0];
+    out[1] = -2.0f * u->viewport[3] * clip[1];
+    out[2] = clip[2];
+    out[3] = clip[3] - clip[0] + clip[1];
+}
+
+/** Get the pixels a box covers in a view.
+ *
+ * @param u The uniforms of the view, their view_proj and viewport set
+ * @param box Its smallest and largest corner, relative to the render origin
+ * @param out Receives left, top, right and bottom: the whole view when a corner lies behind it
+ */
+static void box_gpu_view_rect(
+    const box_gpu_view_uniforms_t *u,
+    const vec3 box[2],
+    vec4 out)
+{
+    bool behind = false;
+    int32_t i;
+
+    glm_vec4_copy((vec4){ FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX }, out);
+    for (i = 0; i < 8; i ++) {
+        vec4 at = { box[i & 1][0], box[(i >> 1) & 1][1], box[i >> 2][2], 1 }, clip;
+
+        glm_mat4_mulv(ECS_CONST_CAST(vec4*, u->view_proj), at, clip);
+        if (clip[3] <= 0.0f) {
+            behind = true;
+        } else {
+            float x = (clip[0] / clip[3] * 0.5f + 0.5f) * u->viewport[0];
+            float y = (0.5f - clip[1] / clip[3] * 0.5f) * u->viewport[1];
+
+            out[0] = fminf(out[0], x);
+            out[1] = fminf(out[1], y);
+            out[2] = fmaxf(out[2], x);
+            out[3] = fmaxf(out[3], y);
+        }
+    }
+
+    if (behind) {
+        glm_vec4_copy((vec4){ 0, 0, u->viewport[0], u->viewport[1] }, out);
+    }
+}
+
+/** Get the near clip of a view through a warp in framebuffer space (view_cut of view.wgsl), and
+ * where a body that passes the warp moves it.
+ *
+ * @param v The view
+ * @param proj Its projection
+ * @param u Its uniforms, their view_proj and viewport set, whose cut and spill are set
+ */
+static void box_gpu_view_cut(
+    const box_render_view_t *v,
+    mat4 proj,
+    box_gpu_view_uniforms_t *u)
+{
+    if (v->outer) {
+        box_gpu_view_cut_plane(v, proj, u, v->near_clip, u->cut);
+    }
+
+    if (v->outer && v->near_spill > 0.0f) {
+        vec4 later;
+
+        glm_vec4_copy(ECS_CONST_CAST(float*, v->near_clip), later);
+        later[3] += v->near_spill;
+        box_gpu_view_cut_plane(v, proj, u, later, u->spill_cut);
+        box_gpu_view_rect(u, v->spill_box, u->spill_rect);
+    }
 }
 
 /** Get the view of its own a view is drawn in.

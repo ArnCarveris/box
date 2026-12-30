@@ -359,8 +359,12 @@ static void box_render_portals_through_init(
     }
 
     if (box_portal_warp_clip(&portals[portal->link], eye, plane)) {
-        plane[3] += box_portal_actors_spill(world, index, &portals[portal->link]);
         box_render_portals_clip(p, plane, v);
+        v->near_spill = box_portal_actors_spill(world, index, &portals[portal->link], v->spill_box);
+        for (i = 0; i < 3; i ++) {
+            v->spill_box[0][i] -= (float)p->origin[i];
+            v->spill_box[1][i] -= (float)p->origin[i];
+        }
     }
 
     box_render_view_frustum(v);

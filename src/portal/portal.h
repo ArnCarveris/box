@@ -934,17 +934,20 @@ bool box_portal_warp_clip(
     double out[4]);
 
 /** Get how far the bodies that pass a portal stick out of it: the actors (PortalActor) of its
- * front sector that stand in its opening. A view through a warp cuts that much later.
+ * front sector that stand in its opening. A view through a warp cuts that much later where it
+ * sees them.
  *
  * @param world The world
  * @param index The index
  * @param p The portal
+ * @param box Receives the smallest and the largest corner of the box around them, in world space
  * @return The largest distance past its plane, 0 when nothing stands in it
  */
-double box_portal_actors_spill(
+float box_portal_actors_spill(
     const ecs_world_t *world,
     const box_portal_index_t *index,
-    const box_portal_portal_t *p);
+    const box_portal_portal_t *p,
+    vec3 box[2]);
 
 /** Register the system that gives each sector without an outline the outline of its floor.
  *

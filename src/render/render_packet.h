@@ -900,6 +900,9 @@ typedef struct box_render_view_t {
     vec4 near_clip;             /**< Plane relative to the render origin it draws only the non
                                  *   negative side of, all zero for none: the far end of the warp
                                  *   a view is seen through, which cuts its fragments */
+    float near_spill;           /**< How far bodies that pass that far end stick out of it, 0 when
+                                 *   none does: near_clip cuts that much later where it sees them */
+    vec3 spill_box[2];          /**< Corners of the box around them, like near_clip */
     int32_t region_base;        /**< Region of the sector of its eye in the stencil: 0, for a view
                                  *   through a warp one of its own */
     int32_t region_end;         /**< Region after its last one. The regions of the views through
