@@ -2,6 +2,7 @@ using flecs.script
 using flecs.script.math
 using box.transform
 using box.geometry
+using box.material
 using box.controllers
 using box.movement
 using box.physics
