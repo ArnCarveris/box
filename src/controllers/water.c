@@ -44,24 +44,12 @@ static bool box_water_under(
     return result;
 }
 
-/** Test whether a Water shape lies outside a DryVolume that holds the feet of a body.
- *
- * Water does not flood a DryVolume whose floor lies below its surface, or is taken there;
- * water below the entity of the volume, as a pool aboard, still reaches the body.
- *
- * @param world The world
- * @param body The body
- * @param e The Water shape
- * @param feet The bottom of the capsule
- * @return true when a DryVolume of the body's scene shuts the water out
- */
-static bool box_water_shut_out(
+bool box_water_shut_out(
     ecs_world_t *world,
-    const box_controller_body_t *body,
+    ecs_entity_t scene,
     ecs_entity_t e,
-    const Position *feet)
+    const vec3 point)
 {
-    vec3 point = { feet->x, feet->y, feet->z };
     bool result = false;
     ecs_iter_t it = ecs_each(world, DryVolume);
     while (ecs_each_next(&it)) {
@@ -69,7 +57,7 @@ static bool box_water_shut_out(
         for (int32_t i = 0; i < it.count; i ++) {
             ecs_entity_t h = it.entities[i];
             result = result || (!box_water_under(world, e, h) &&
-                box_view_scene_of(world, h) == body->scene &&
+                box_view_scene_of(world, h) == scene &&
                 box_dry_volume_holds(world, h, &volume[i], point));
         }
     }
@@ -120,6 +108,7 @@ static bool box_water_surface(
     vec3 max = { feet->x, feet->y + reach, feet->z };
     vec3 origin = { feet->x, feet->y + reach, feet->z };
     vec3 down = { 0, -1, 0 };
+    vec3 point = { feet->x, feet->y, feet->z };
     ecs_vec_t shapes;
     int32_t i, count;
     bool result = false;
@@ -131,7 +120,7 @@ static bool box_water_surface(
         if (box_collider_solid(world, e) ||
             !box_collider_cast(world, e, (double[3]){ 0, 0, 0 }, origin, down, reach + below,
                 &t, NULL) ||
-            box_water_shut_out(world, body, e, feet))
+            box_water_shut_out(world, body->scene, e, point))
         {
             continue;
         }

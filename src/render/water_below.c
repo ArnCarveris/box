@@ -8,9 +8,9 @@
  * shows both: the shader fogs only the pixels whose point of the near plane is under the surface,
  * and draws the water line between the two (height_fog.wgsl).
  *
- * A Water reaches the views in its own sector only, as rooms are dry. An eye in a sector also sees
- * that of the outdoors through a portal that reaches under the surface: there the fog starts. The
- * light of its room lights the body of a Water in a sector, the sun and the sky any other.
+ * A Water reaches the views in its own sector whose eye no DryVolume holds (controllers/water.c).
+ * An eye in a sector also sees that of the outdoors through a portal that reaches under it,
+ * where the fog starts. Its room lights a Water in a sector, the sun and the sky any other.
  */
 
 #include "render.h"
@@ -20,6 +20,7 @@
 #include "draw_material.h"
 #include "draw_water.h"
 #include "packet_portal.h"
+#include "../controllers/controllers.h"
 #include "../geometry/mesh_cache.h"
 #include <math.h>
 
@@ -212,9 +213,11 @@ static void box_water_below_views(
         bool own = v->sector < 0 || box_sector_owner_admits(owner, v->sector);
         const box_render_view_height_fog_t *fog = &v->height_fog;
         double x = (double)eye[0] + p->origin[0], z = (double)eye[2] + p->origin[2];
+        vec3 at = { (float)x, (float)((double)eye[1] + p->origin[1]), (float)z };
         if (!v->view || v->scene != scene || !v->light_settings.enabled ||
             v->camera_data.ortho || (own && !(low < height)) || x < min[0] || x > max[0] ||
             z < min[2] || z > max[2] ||
+            (own && ecs_id(DryVolume) && box_water_shut_out(world, scene, e, at)) ||
             (!own && (!outdoors || !box_water_below_window(p, v, height))))
         {
             continue;

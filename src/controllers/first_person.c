@@ -351,7 +351,7 @@ void box_first_person_body(
         .probe = walking && fp->velocity[1] <= 0 ? step : 0,
         .upright = !fp->flying,
         .physics = fp->physics,
-        .afloat = fp->swimming
+        .afloat = fp->swimming || (fp->flying && fp->depth > 0)
     };
 }
 
@@ -491,7 +491,7 @@ done:
 }
 
 /** Notice the water a controller is in after a move, whose lift and drag act in the next one. Where
- * it is deep enough to carry the body, the feet leave the ground.
+ * it is deep enough to carry the body, the feet leave the ground. In flight it only gets its depth.
  *
  * @param world The world
  * @param fp The controller, its depth, swimming and grounded are written
@@ -506,11 +506,11 @@ static void box_first_person_swim(
 {
     float reach = fp->eye + fp->swim_depth + fp->depth;
     float level = 0;
-    bool water = !fp->flying && fp->swim_depth > 0 &&
+    bool water = fp->swim_depth > 0 &&
         box_controller_water(world, body, feet, reach, 0, &level);
     fp->depth = water ? level - (float)feet->y : 0;
     fp->grounded = fp->grounded && fp->depth <= fp->swim_depth;
-    fp->swimming = water && !fp->grounded &&
+    fp->swimming = water && !fp->flying && !fp->grounded &&
         fp->depth > fp->swim_depth * BOX_FIRST_PERSON_SWIM_HOLD;
 }
 

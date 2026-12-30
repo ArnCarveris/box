@@ -19,7 +19,7 @@ the `ActionState` of named actions in its action scope, never a device: remap by
 | `RouteStop` | `waypoint` 0, `wait` 0, `reach` 3 | A `RouteFollower` starts there, waits, goes round and halts there again; without one it cruises on |
 | `Mooring` | `rate` 0.4 | Pulls the body to its `RouteStop` while it waits |
 | `RouteBackoff` | `after` 15, `time` 10 | A `RouteFollower` that something holds up backs away for a while |
-| `DryVolume` | `outline` (`Path2D`), `bottom`, `top` | Keeps the water outside away from bodies inside |
+| `DryVolume` | `outline` (`Path2D`), `bottom`, `top` | Keeps the water outside away from bodies and eyes inside |
 | `RouteStatus` | `mode` (`RouteStopped`, `RouteCruising`, `RouteDriven`), `distance`, `wait`, `to_stop`, `heading`, `x`, `z`, `stuck`, `backoff`, `placed` | State of a `RouteFollower`, written every frame |
 
 Both imply `Position` and `Rotation` and write them (local space) with `ecs_modified`.

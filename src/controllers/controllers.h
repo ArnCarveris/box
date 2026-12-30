@@ -880,6 +880,23 @@ bool box_dry_volume_holds(
     const DryVolume *volume,
     const vec3 point);
 
+/** Test whether a DryVolume that holds a point, the feet of a body or an eye, keeps a Water away.
+ *
+ * Water does not flood a DryVolume whose floor lies below its surface, or is taken there;
+ * water below the entity of the volume, as a pool aboard, is still in it.
+ *
+ * @param world The world
+ * @param scene Scene of the body or the eye, 0 for the default scene
+ * @param e The Water shape
+ * @param point The point in world space
+ * @return true when a DryVolume of the scene shuts the water out
+ */
+bool box_water_shut_out(
+    ecs_world_t *world,
+    ecs_entity_t scene,
+    ecs_entity_t e,
+    const vec3 point);
+
 /** Constructor of RouteFollower with its defaults (controllers/route_follower.c). */
 void box_route_follower_ctor(
     void *ptr,

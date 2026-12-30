@@ -726,6 +726,31 @@ void Water_below_only_in_the_water(void) {
     }
 }
 
+void Water_dry_volume_holds_the_eye(void) {
+    static const char *hull =
+        "using box.transform\n"
+        "using box.geometry\n"
+        "using box.controllers\n"
+        "outline {\n"
+        "  Path2D: {start: {-2, -2}, closed: true, segments: [{kind: Line, end: {2, -2}},\n"
+        "    {kind: Line, end: {2, 2}}, {kind: Line, end: {-2, 2}}]}\n"
+        "}\n"
+        "hull { Position: {%d, 0, 0}; DryVolume: {outline: outline, bottom: -6, top: 1} }\n";
+    unsigned char inside[4], beside[4];
+    char *script = ecs_asprintf(hull, 0);
+    water_dive("water_dry_inside.png", -5, -GLM_PI_2f, BackFacePlain, script, inside);
+    ecs_os_free(script);
+    script = ecs_asprintf(hull, 3);
+    water_dive("water_dry_beside.png", -5, -GLM_PI_2f, BackFacePlain, script, beside);
+    ecs_os_free(script);
+
+    int32_t c;
+    test_assert(beside[2] > 60);
+    for (c = 0; c < 3; c ++) {
+        test_assert(inside[c] <= 2);
+    }
+}
+
 void Water_splits_at_the_water_line(void) {
     unsigned char up[4], down[4];
     water_dive("water_line_up.png", 0, 0.3f, BackFacePlain, NULL, up);

@@ -330,6 +330,7 @@
                     "same_body_from_below",
                     "above_shows_from_below",
                     "below_only_in_the_water",
+                    "dry_volume_holds_the_eye",
                     "splits_at_the_water_line",
                     "covers_rooms_from_below",
                     "covers_panes_from_below",
