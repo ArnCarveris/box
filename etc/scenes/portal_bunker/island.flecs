@@ -1,6 +1,6 @@
 // The island: a height field Terrain (grass, sand below the beach line) read from
-// island_height.png, the flat seabed and the sea at y -1.2, one plain quad without a waterline
-// cut-out (the engine keeps water out of the hull by a stencil).
+// island_height.png, the flat seabed and the sea at y -1.2, one plain quad. The
+// engine keeps it out of the rooms by a stencil; the well of the workboat is cut out of it.
 //
 // island_height.png holds the heights of the island of the WebGPU-Entities portal-bunker-compound
 // scenario on a 0.5 m grid from x -80, z -70 (273 by 361 pixels): red and green the height as 16
