@@ -737,12 +737,11 @@ void Water_dry_volume_holds_the_eye(void) {
         "}\n"
         "hull { Position: {%d, 0, 0}; DryVolume: {outline: outline, bottom: -6, top: 1} }\n";
     unsigned char inside[4], beside[4];
-    char *script = ecs_asprintf(hull, 0);
+    char script[512];
+    snprintf(script, sizeof(script), hull, 0);
     water_dive("water_dry_inside.png", -5, -GLM_PI_2f, BackFacePlain, script, inside);
-    ecs_os_free(script);
-    script = ecs_asprintf(hull, 3);
+    snprintf(script, sizeof(script), hull, 3);
     water_dive("water_dry_beside.png", -5, -GLM_PI_2f, BackFacePlain, script, beside);
-    ecs_os_free(script);
 
     int32_t c;
     test_assert(beside[2] > 60);
