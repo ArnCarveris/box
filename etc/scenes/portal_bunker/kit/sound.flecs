@@ -34,7 +34,7 @@ template BunkerGeneratorSound {
 // The main engine of a ship, at the speed of its shaft
 template BunkerEngineSound {
   prop ship: entity = 0               // Entity with the PortalShipStatus
-  prop volume: f32 = 1                // At full ahead, most of that as it idles
+  prop volume: f32 = 0.45             // At full ahead, most of that as it idles
   prop near: f32 = 9                  // Distance up to which it is as loud as that
 
   const rpm: f32 = ship[PortalShipStatus].rpm
@@ -47,7 +47,7 @@ template BunkerEngineSound {
 
 // The auxiliary diesel of a ship, which gives it power at the quay as at sea
 template BunkerAuxiliarySound {
-  prop volume: f32 = 0.6
+  prop volume: f32 = 0.28
 
   Spatial: {min_distance: 6, max_distance: 60, cutoff: 300}
   Source: {sound: BunkerSfx_generator, loop: true, volume: volume, pitch: 0.8}
@@ -64,6 +64,7 @@ template BunkerShipSound {
   mut berthed = false                 // It was moored when its status was last written
 
   const knots: f32 = ship[PortalShipStatus].speed
+  const moored = ship[PortalShipStatus].moored
 
   wash {
     Position: {stern.x, stern.y, stern.z}
@@ -85,10 +86,8 @@ template BunkerShipSound {
     Source: {sound: BunkerSfx_horn, playing: false, volume: 0.35}
   }
 
-  // Started again by each write of the status
+  // Starts again when one of the constants above changes, not what it would read itself
   async {
-    const moored = ship[PortalShipStatus].moored
-
     if berthed && !moored {
       horn[Source].playing = true
     }
@@ -108,8 +107,10 @@ template BunkerHelmSound {
 
   const knots: f32 = ship[PortalShipStatus].speed
   const over: f32 = abs(ship[PortalShipStatus].rudder) / 35
+  const order_now: i32 = ship[PortalShipStatus].telegraph
+  const driver_now: entity = ship[DriveSeat].driver
 
-  BunkerEngineSound engine(ship: ship, volume: 0.3, near: 3) { Position: {0, -1, 0} }
+  BunkerEngineSound engine(ship: ship, volume: 0.22, near: 3) { Position: {0, -1, 0} }
   BunkerVentSound vent { Position: {0, 1.5, -1} }
 
   bow {
@@ -142,21 +143,16 @@ template BunkerHelmSound {
     Source: {sound: PortalSfx_press, playing: false, volume: 0.5, pitch: 0.5}
   }
 
-  // Each started again as what it reads is written
   async {
-    const now: i32 = ship[PortalShipStatus].telegraph
-
-    if now != order {
-      order = now
+    if order_now != order {
+      order = order_now
       telegraph[Source].playing = true
     }
   }
 
   async {
-    const now: entity = ship[DriveSeat].driver
-
-    if now != driver {
-      driver = now
+    if driver_now != driver {
+      driver = driver_now
       wheel[Source].playing = true
     }
   }
@@ -194,15 +190,18 @@ template BunkerGateSound {
   }
 }
 
-// What a body sounds like as it hits something or falls into water, the harder the louder
+// What a body with BodyImpacts sounds like as it hits something or falls into water, the harder the
+// louder. A child of the body
 template BunkerImpactSound {
+  prop body: entity = 0
   prop hit: entity = 0                // Sound of a hit
   prop full: f32 = 7                  // Speed of a hit or splash at full volume
 
   mut hits: i32 = 0                   // Those of BodyImpacts when it was last written
   mut splashes: i32 = 0
 
-  BodyImpacts: {threshold: 1.2}
+  const hit_now: i32 = body[BodyImpacts].hits
+  const splash_now: i32 = body[BodyImpacts].splashes
 
   hitting {
     Position: {0, 0, 0}
@@ -215,19 +214,16 @@ template BunkerImpactSound {
     Source: {sound: BunkerSfx_splash, playing: false}
   }
 
-  // Started again by each write of BodyImpacts
   async {
-    const now = this[BodyImpacts]
-
-    if now.hits != hits {
-      hits = now.hits
-      hitting[Source].volume = 0.1 + 0.8 * min(now.hit_speed / full, 1)
+    if hit_now != hits {
+      hits = hit_now
+      hitting[Source].volume = 0.1 + 0.8 * min(body[BodyImpacts].hit_speed / full, 1)
       hitting[Source].playing = true
     }
 
-    if now.splashes != splashes {
-      splashes = now.splashes
-      splashing[Source].volume = 0.15 + 0.8 * min(now.splash_speed / full, 1)
+    if splash_now != splashes {
+      splashes = splash_now
+      splashing[Source].volume = 0.1 + 0.55 * min(body[BodyImpacts].splash_speed / full, 1)
       splashing[Source].playing = true
     }
   }

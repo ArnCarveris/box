@@ -106,13 +106,15 @@ template BlockGap : Opening {
 }
 
 // A window: an opening in a wall with a sill, glazed unless glass is false; a tint (rgb and
-// opacity) colours the pane and the light through it
+// opacity) colours the pane and the light through it, and sound is the share of the sound that
+// passes the pane
 template BunkerWindow : BunkerWallOpening {
   prop size: box.types.vec2 = {1, 1}
   prop normal: box.types.vec3 = {0, 0, 1}
   prop has_sill: bool = true
   prop glass: bool = true
   prop tint: box.types.vec4 = {0, 0, 0, 0}
+  prop sound: f32 = 0
 
   const along_z: bool = math.abs(normal.x) > 0.5
 
@@ -121,6 +123,7 @@ template BunkerWindow : BunkerWallOpening {
 
   if glass {
     PortalGlass: {tint: tint}
+    PortalCover: {sound: sound}
   }
 
   if glass {

@@ -160,6 +160,7 @@ template ShipBridgeExterior : ConstructionPart {
     Portal
     AreaRect: {size: {1.3, 0.9}, normal: {0, 0, 1}}
     PortalGlass: {tint: {0.4, 0.55, 0.6, 0.12}}
+    PortalCover: {sound: 0.4}
 
     p_bridge_win_1_frame_1 : BunkerMat_frame { Position: {-0.705, 0, 0}; Box: {0.13, 0.9, 0.3} }
     p_bridge_win_1_frame_2 : BunkerMat_frame { Position: {0.705, 0, 0}; Box: {0.13, 0.9, 0.3} }
@@ -173,6 +174,7 @@ template ShipBridgeExterior : ConstructionPart {
     Portal
     AreaRect: {size: {1.3, 0.9}, normal: {0, 0, 1}}
     PortalGlass: {tint: {0.4, 0.55, 0.6, 0.12}}
+    PortalCover: {sound: 0.4}
 
     p_bridge_win_2_frame_1 : BunkerMat_frame { Position: {-0.705, 0, 0}; Box: {0.13, 0.9, 0.3} }
     p_bridge_win_2_frame_2 : BunkerMat_frame { Position: {0.705, 0, 0}; Box: {0.13, 0.9, 0.3} }
@@ -186,6 +188,7 @@ template ShipBridgeExterior : ConstructionPart {
     Portal
     AreaRect: {size: {1.3, 0.9}, normal: {0, 0, 1}}
     PortalGlass: {tint: {0.4, 0.55, 0.6, 0.12}}
+    PortalCover: {sound: 0.4}
 
     p_bridge_win_3_frame_1 : BunkerMat_frame { Position: {-0.705, 0, 0}; Box: {0.13, 0.9, 0.3} }
     p_bridge_win_3_frame_2 : BunkerMat_frame { Position: {0.705, 0, 0}; Box: {0.13, 0.9, 0.3} }
@@ -199,6 +202,7 @@ template ShipBridgeExterior : ConstructionPart {
     Portal
     AreaRect: {size: {2, 0.9}, normal: {-1, 0, 0}}
     PortalGlass: {tint: {0.4, 0.55, 0.6, 0.12}}
+    PortalCover: {sound: 0.4}
 
     p_bridge_win_p_frame_1 : BunkerMat_frame { Position: {0, 0, -1.055}; Box: {0.3, 0.9, 0.13} }
     p_bridge_win_p_frame_2 : BunkerMat_frame { Position: {0, 0, 1.055}; Box: {0.3, 0.9, 0.13} }
@@ -212,6 +216,7 @@ template ShipBridgeExterior : ConstructionPart {
     Portal
     AreaRect: {size: {1.2, 0.9}, normal: {1, 0, 0}}
     PortalGlass: {tint: {0.4, 0.55, 0.6, 0.12}}
+    PortalCover: {sound: 0.4}
 
     p_bridge_win_s_frame_1 : BunkerMat_frame { Position: {0, 0, -0.655}; Box: {0.3, 0.9, 0.13} }
     p_bridge_win_s_frame_2 : BunkerMat_frame { Position: {0, 0, 0.655}; Box: {0.3, 0.9, 0.13} }

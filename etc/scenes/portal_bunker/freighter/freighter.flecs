@@ -182,7 +182,7 @@ template Freighter {
     Position: {55, -3.2, -11.2}
   }
   stern_shelf : BunkerMat_hullpaint {
-    Position: {55, -1.4, -10.1}
+    Position: {55, -1.75, -10.1}
     RigidBody: {kind: None}
     Box: {2.6, 0.35, 4.4}
   }

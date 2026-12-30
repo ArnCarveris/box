@@ -54,10 +54,10 @@ prefab BunkerSfx_vent {
 prefab BunkerSfx_generator {
   Sound: {seed: 26}
   Envelope: {sustain: 1, hold: 2}
+  Drive: {drive: 0.4}
   Filter: {kind: LowPass, cutoff: 320, resonance: 0.1}
-  fire { Oscillator: {wave: Saw, frequency: 50, level: 0.4} }
-  uneven { Oscillator: {wave: Saw, frequency: 25, level: 0.35} }
-  crank { Oscillator: {wave: Sine, frequency: 12.5, level: 0.2} }
+  fire { Oscillator: {wave: Square, pulse_width: 0.2, frequency: 50, level: 0.4} }
+  uneven { Oscillator: {wave: Square, pulse_width: 0.12, frequency: 25, level: 0.35} }
   clatter {
     Oscillator: {wave: Noise, color: NoisePink, level: 0.35}
     Lfo: {wave: LfoSaw, rate: 50, amplitude: 0.9}
@@ -66,17 +66,18 @@ prefab BunkerSfx_generator {
 
 // The main engine of a ship at full ahead, a big slow diesel: six cylinders fire 12 times a second,
 // each a thump of the hull with a burst of combustion noise. The harmonics from 60 to 150 Hz carry
-// it on small speakers
+// it on small speakers. Short pulses, as a saw would spend its level below what is heard
 prefab BunkerSfx_engine {
   Sound: {seed: 27}
   Envelope: {sustain: 1, hold: 4}
-  Filter: {kind: LowPass, cutoff: 210, resonance: 0.2}
-  fire { Oscillator: {wave: Saw, frequency: 12, level: 0.75} }
-  uneven { Oscillator: {wave: Saw, frequency: 6, level: 0.25} }
-  hull { Oscillator: {wave: Sine, frequency: 36, level: 0.45} }
-  frame { Oscillator: {wave: Triangle, frequency: 72, level: 0.3} }
+  Drive: {drive: 0.4}
+  Filter: {kind: LowPass, cutoff: 260}
+  fire { Oscillator: {wave: Square, pulse_width: 0.09, frequency: 12, level: 0.5} }
+  uneven { Oscillator: {wave: Square, pulse_width: 0.05, frequency: 6, level: 0.2} }
+  hull { Oscillator: {wave: Sine, frequency: 36, level: 0.12} }
+  frame { Oscillator: {wave: Triangle, frequency: 84, level: 0.3} }
   combustion {
-    Oscillator: {wave: Noise, color: NoiseBrown, level: 0.8}
+    Oscillator: {wave: Noise, color: NoisePink, level: 0.45}
     Lfo: {wave: LfoSaw, rate: 12, amplitude: 0.95}
   }
 }

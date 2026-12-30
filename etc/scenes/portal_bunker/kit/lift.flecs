@@ -82,7 +82,7 @@ template LiftDoor : BunkerWallOpening {
 
   Portal
   AreaRect: {size: size, normal: normal}
-  PortalDoor: {locked: !here, auto_open: true, radius: 2.2, material: material}
+  PortalDoor: {locked: !here, auto_open: true, radius: 2.2, material: material, sound: 0.4}
 
   sill : BunkerMat_steel {
     Position: {0, -size.y / 2 + 0.03, (0.1 - reach) / 2}
