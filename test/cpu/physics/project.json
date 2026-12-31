@@ -100,6 +100,7 @@
                 "testcases": [
                     "carries_and_puts_down",
                     "carries_through_a_warp",
+                    "throws_through_a_warp_before_a_wall",
                     "charge_throws_farther",
                     "throws_joined_bodies",
                     "shares_key_with_use",

@@ -231,6 +231,59 @@ void Grab_carries_through_a_warp(void) {
     ecs_fini(world);
 }
 
+/** Throw a crate at the gate that has a wall close behind it.
+ *
+ * @param open How far the gate is open
+ * @param y Height of the crate, which is 0.6 wide
+ * @param speed Its speed when it is thrown
+ * @param at Receives the name of the room it is in after half a second, and its speed
+ */
+static void grab_throw_at_gate(
+    float open,
+    float y,
+    float speed,
+    const char **at,
+    vec3 velocity)
+{
+    ecs_entity_t e;
+    ecs_world_t *world = grab_world(&e);
+    test_int(ecs_script_run(world, "rooms", grab_rooms, NULL), 0);
+    test_int(ecs_script_run(world, "wall", "using box.transform\nusing box.geometry\n"
+        "using box.physics\nnear { wall {\n"
+        "  Position: {5, 1.5, 10.6}; Box: {10, 3, 1}; RigidBody: {kind: Static}\n"
+        "} }\n", NULL), 0);
+    ecs_entity_t near = ecs_lookup(world, "near"), far = ecs_lookup(world, "far");
+    ecs_entity_t crate = grab_box(world, RigidBodyDynamic, (vec3){ 5, y, 8 },
+        (vec3){ 0.6f, 0.6f, 0.6f });
+    ecs_add(world, crate, PortalActor);
+    ecs_add_pair(world, crate, InSector, near);
+    ecs_set(world, ecs_lookup(world, "gate"), PortalCover, { .open = open });
+    grab_frames(world, 2);
+    RigidBody *rb = ecs_get_mut(world, crate, RigidBody);
+    glm_vec3_copy((vec3){ 0, 1.5f, speed }, rb->velocity);
+    ecs_modified(world, crate, RigidBody);
+    grab_frames(world, 30);
+    *at = ecs_get_target(world, crate, InSector, 0) == far ? "far" : "near";
+    glm_vec3_copy(ECS_CONST_CAST(float*, ecs_get(world, crate, RigidBody)->velocity), velocity);
+    ecs_fini(world);
+}
+
+void Grab_throws_through_a_warp_before_a_wall(void) {
+    const char *at;
+    vec3 v;
+    grab_throw_at_gate(1, 1.2f, 9, &at, v);
+    test_str(at, "far");
+    test_assert(v[0] < -8.9f);
+
+    grab_throw_at_gate(1, 1.2f, 5, &at, v);
+    test_str(at, "far");
+    test_assert(v[0] < -4.9f);
+
+    /* The wall is there while the gate is shut */
+    grab_throw_at_gate(0, 1.2f, 9, &at, v);
+    test_str(at, "near");
+}
+
 void Grab_charge_throws_farther(void) {
     double distance[2];
     for (int32_t i = 0; i < 2; i ++) {

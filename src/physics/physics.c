@@ -1061,6 +1061,7 @@ void BoxPhysicsImport(
     });
 
     box_physics_triggers_import(world);
+    box_physics_pass_import(world);
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "PhysicsStep" }),

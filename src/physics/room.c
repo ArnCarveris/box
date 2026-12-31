@@ -175,6 +175,7 @@ static void box_physics_room_bake(
 {
     b3BodyDef body = b3DefaultBodyDef();
     b3ShapeDef shape = b3DefaultShapeDef();
+    shape.filter.categoryBits = BOX_PHYSICS_ROOM_BIT;
     box_physics_room_clear(room);
     room->stale = false;
     room->compound = box_physics_compound_bake(pieces);

@@ -25,6 +25,10 @@
 /** Space of the outdoors, which no sector shares: rooms may lie under the ground */
 #define BOX_PHYSICS_OUTDOORS (0)
 
+/** Category of what stands still in the sectors, which does not stop a body that goes through a
+ * warp (pass.c) */
+#define BOX_PHYSICS_ROOM_BIT (1ull << 61)
+
 /** A Box3D world */
 typedef struct box_physics_space_t {
     b3WorldId world;         /**< The Box3D world, null until the first body */
@@ -66,6 +70,13 @@ void box_physics_spaces_fini(
  */
 void BoxPhysicsSpaces(
     ecs_iter_t *it);
+
+/** Register the system that lets bodies through open warps before a step (pass.c).
+ *
+ * @param world The world
+ */
+void box_physics_pass_import(
+    ecs_world_t *world);
 
 /** Get the space of a sector.
  *
