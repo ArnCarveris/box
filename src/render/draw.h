@@ -227,6 +227,8 @@ typedef struct box_draw_key_t {
     ecs_entity_t owner;     /**< Sector or portal that owns the 3D shapes (box_sector_owner), 0
                              *   for the outdoors: the views that cull by portals draw them only
                              *   where they see it */
+    ecs_entity_t actor;     /**< The shape or its ChildOf ancestor with PortalActor, 0 for none:
+                             *   in a portal its shapes alone draw in both sectors */
     bool surface;           /**< The shapes have a parametric surface: the batch has the
                              *   surface stream, its pages are of the surface store. The mesh
                              *   already tells surfaces apart, the bit selects the store */
@@ -655,6 +657,8 @@ typedef struct box_draw_batch_t {
     uint32_t from_serial;   /**< Serial of that page when the batch moved, see
                              *   box_draw_page_t */
     bool ready;             /**< The backend has the mesh and the instances this frame */
+    bool unseen;            /**< 2D shapes no view of the frame sees the owner of: neither placed
+                             *   nor sent until one does (box_draws_sight) */
     uint32_t binding;       /**< Handle of the binding it holds, 0 for none */
     bool was_ready;         /**< It had them in the last frame, so a caster batch that gets
                              *   them records the regions of its slots */

@@ -1,0 +1,265 @@
+// PowerScreen: the power distribution screen, a ConsoleScreen (equipment/screen.flecs) with the
+// units that supply a PowerGrid (equipment/power.flecs), its load, and a breaker per sector. A
+// breaker (a PowerBreaker with a SiteLabel) is a PowerBreakerCell: the name of its sector, its
+// state (LIVE, NO POWER while no unit is up, OFF while its breaker is off), what it draws and a
+// switch; a click on it trips or closes the breaker. LOAD SHED trips every sector that is not
+// essential (PowerBreaker), ALL ON closes every breaker. The accent turns red without power or in
+// overload.
+//
+// Needs the widgets (ui/widgets.flecs), equipment/screen.flecs and equipment/power.flecs.
+//
+//   bunker {
+//     hall { PowerBreaker: {demand: 20}; SiteLabel: {"HALL", 0}; (PartOf, bunker) }
+//     g1 { PowerGenerator: {...}; SiteLabel: {"UNIT G1", 0}; (PartOf, bunker) }
+//   }
+//   PowerScreen power(grid: bunker.grid)
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.widgets
+
+// A unit that supplies the grid: its state and speed, and the fuel it has left
+template PowerSupplyUnit {
+  prop unit: entity = 0               // Entity with the PowerGenerator
+  prop name: string = "UNIT"
+  prop width: f32 = 200
+  prop rated: f32 = 1500
+
+  const rpm: f32 = unit[PowerGenerator].rpm
+  const kw: f32 = unit[PowerGenerator].load
+  const fuel: f32 = unit[PowerGenerator].fuel
+  const running = unit[PowerGenerator].running
+  const up = rpm > rated * 0.8
+  const color = up ? SCREEN_GREEN : running ? SCREEN_AMBER : SCREEN_RED
+
+  Layout: {direction: Column, spacing: 3}
+
+  ScreenGauge speed(
+    label: name, text: up ? "ONLINE" : running ? "STARTING" : "OFFLINE", fraction: rpm / rated,
+    width: width, red: color.r, green: color.g, blue: color.b)
+
+  about {
+    Text: {value: "{rpm:.0} rpm · {kw:.0} kW · fuel {fuel * 100:.0}%", size: 10}
+    Rgb: SCREEN_DIM
+  }
+}
+
+// Every breaker of a screen is to trip, but the essential ones, or to close. Each cell sets its own:
+// a loop over the sectors that reads and writes their PowerBreaker is started again by its first
+// write.
+event PowerBreakersSet(screen: entity, off: bool)
+
+// The breaker of one sector of a PowerScreen, a button in the color of its state
+template PowerBreakerCell : HeadlessButton {
+  prop sector: entity = 0             // Entity with the PowerBreaker of the sector
+  prop name: string = ""              // Name shown for the sector
+  prop screen: entity = 0             // The PowerScreen it is on
+
+  Layout: {direction: Row, spacing: 8, padding: {4, 4, 8, 8}, v: Middle}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: 42}}
+  Rect: {1, 1}
+
+  if sector != 0 {
+    const off = sector[PowerBreaker].off
+    const dark = sector[PowerBreaker].dark
+    const kw: f32 = sector[PowerBreaker].demand
+
+    // Red off, amber without power, green live
+    const color = off ? SCREEN_RED : dark ? SCREEN_AMBER : SCREEN_GREEN
+
+    Rgb: screen_mix(color, hover ? 0.22 : 0.08)
+    Border: {width: hover ? 2 : 1, color: screen_rgba(hover ? color : screen_mix(color, 0.6), 255)}
+
+    about {
+      Layout: {direction: Column, spacing: 4}
+      Item: {width: {mode: Grow}}
+
+      title {
+        Text: {value: name, size: 11}
+        Rgb: SCREEN_WHITE
+      }
+
+      status {
+        Layout: {direction: Row, spacing: 8, v: Middle}
+
+        word {
+          Text: {value: off ? "OFF" : dark ? "NO POWER" : "LIVE", size: 10}
+          Rgb: color
+        }
+
+        draw {
+          Text: {value: off ? "" : "{kw:.1} kW", size: 10}
+          Rgb: SCREEN_DIM
+        }
+      }
+    }
+
+    ScreenSwitch lever(on: !off, color: color)
+  }
+
+  // Trip a closed breaker, close an open one
+  async {
+    while true {
+      await on.change(this)
+      if sector != 0 {
+        sector[PowerBreaker].off = !sector[PowerBreaker].off
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await PowerBreakersSet
+      if e.screen == screen && sector != 0 {
+        sector[PowerBreaker].off = e.off && !sector[PowerBreaker].essential
+      }
+    }
+  }
+}
+
+// The power distribution screen of a PowerGrid: it finds the units and the sectors of the site of
+// the grid, those with a SiteLabel
+template PowerScreen : ConsoleScreen {
+  prop title: string = "POWER // DISTRIBUTION"
+  prop grid: entity = 0
+
+  mut sectors: entity[] = []
+  mut units: entity[] = []
+
+  const site: entity = grid[PowerGrid].site
+
+  query found_sectors { SiteLabel, [none] PowerBreaker, (PartOf, $site) }
+  query found_units { SiteLabel, [none] PowerGenerator, (PartOf, $site) }
+
+  const count: i32 = sectors.count()
+  const rows: i32 = (count + 2) / 3
+  const open: i32 = sectors.filter((sector) -> { sector[PowerBreaker].off }).count()
+  const up: i32 = grid[PowerStatus].up
+  const load: f32 = grid[PowerStatus].load
+  const capacity: f32 = grid[PowerStatus].capacity
+  const demand: f32 = grid[PowerStatus].demand
+
+  const dead = up == 0
+  const overload = up > 0 && demand > capacity
+  const alert = dead || overload
+  const note = dead ? "NO POWER · START A UNIT" : overload ? "OVERLOAD · START A UNIT" : "{open} of {count} breakers off"
+
+  Border: {width: 2, color: {alert ? 255 : 110, alert ? 70 : 220, alert ? 55 : 255, 115}}
+
+  ScreenHeader header(
+    title: title,
+    status: "{up} UNITS · {load:.0} / {capacity:.0} kW",
+    alert: alert)
+
+  body {
+    Layout: {direction: Row, spacing: 10, padding: {10, 10, 12, 12}}
+    Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+    ScreenPanel supply(
+      title: "SUPPLY", width: 230, height: pixels - 56,
+      color: alert ? SCREEN_RED : SCREEN_CYAN, spacing: 12)
+    {
+      for i in 0..units.count() {
+        "unit_{i}" {
+          PowerSupplyUnit: {unit: units[i], name: units[i][SiteLabel].name, width: 210}
+        }
+      }
+
+      gap {
+        Item: {height: {mode: Grow}}
+      }
+
+      if dead {
+        down {
+          ScreenBlink: {}
+          Text: {value: "GRID DOWN", size: 14}
+          Rgb: SCREEN_RED
+        }
+      }
+
+      ScreenGauge load(
+        label: "LOAD", text: "{demand:.0} / {capacity:.0} kW", width: 210,
+        fraction: capacity > 0 ? demand / capacity : 0,
+        red: alert ? 255 : 110, green: alert ? 70 : 220, blue: alert ? 55 : 255)
+    }
+
+    breakers {
+      Layout: {direction: Column, spacing: 8}
+      Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+      cells {
+        Layout: {direction: Row, spacing: 8}
+        Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+        for c in 0..3 {
+          "column_{c}" {
+            Layout: {direction: Column, spacing: 6}
+            Item: {width: {mode: Grow}}
+
+            for i in c * rows..min(count, (c + 1) * rows) {
+              "sector_{i}" {
+                PowerBreakerCell: {
+                  sector: sectors[i], name: sectors[i][SiteLabel].name, screen: this
+                }
+              }
+            }
+          }
+        }
+      }
+
+      footer {
+        Layout: {direction: Row, spacing: 10, v: Middle}
+        Item: {width: {mode: Grow}}
+
+        ScreenButton restore(label: "ALL ON", color: SCREEN_GREEN, width: 140, height: 28)
+        ScreenButton shed(label: "LOAD SHED", color: SCREEN_ORANGE, width: 140, height: 28)
+
+        gap {
+          Item: {width: {mode: Grow}}
+        }
+
+        message {
+          Text: {value: note, size: 11}
+          Rgb: alert ? SCREEN_RED : SCREEN_DIM
+        }
+      }
+    }
+  }
+
+  // In the order of their labels, as a query has none
+  async {
+    mut found: entity[] = []
+
+    for (e, label) in found_sectors {
+      found.push(e)
+    }
+
+    sectors = found.sort((s) -> { s[SiteLabel].order })
+  }
+
+  async {
+    mut found: entity[] = []
+
+    for (e, label) in found_units {
+      found.push(e)
+    }
+
+    units = found.sort((u) -> { u[SiteLabel].order })
+  }
+
+  // LOAD SHED trips every sector that is not essential, ALL ON closes every breaker
+  async {
+    while true {
+      const e = await on.change(this)
+      const name = e.widget.name()
+      if name == "shed" || name == "restore" {
+        emit PowerBreakersSet(screen: this, off: name == "shed")
+      }
+    }
+  }
+}

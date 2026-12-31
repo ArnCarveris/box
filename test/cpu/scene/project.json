@@ -186,7 +186,8 @@
                     "static_revision",
                     "overlap_shapes",
                     "sector_only",
-                    "shape_owner"
+                    "shape_owner",
+                    "mover_searched_between_updates"
                 ]
             },
             {

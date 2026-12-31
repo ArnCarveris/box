@@ -45,6 +45,20 @@ bool box_render_window_views_see(
     float radius,
     float range);
 
+/** Check whether a view sees anything of the sectors that own something.
+ *
+ * Runs after the views of the frame were extracted and traversed their portals.
+ *
+ * @param p The packet of the frame
+ * @param v The view
+ * @param owner Owner code (box_sector_owner_code)
+ * @return Whether it does, true for a view that does not cull by portals
+ */
+bool box_render_view_sees_owner(
+    const box_render_packet_t *p,
+    const box_render_view_t *v,
+    uint32_t owner);
+
 #ifdef __cplusplus
 }
 #endif

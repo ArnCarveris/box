@@ -1,0 +1,389 @@
+// facility_screen for the box.portal tests, a copy of etc/scenes/equipment/facility_screen.flecs.
+//
+// FacilityScreen: the overview of a facility, a ConsoleScreen (equipment/screen.flecs) with a
+// map of its levels, rooms in the color of their state: bright where the viewer is, red without
+// power (PowerBreaker of equipment/power.flecs), dim otherwise. Doors are dots on the map, green
+// open, red locked and cyan closed, a white dot with a line is the viewer and where it looks, and a
+// panel counts the doors and the power.
+//
+// A level is a MapLevel, the rectangle of the map in metres, and a room a MapRoom, a
+// rectangle in the metres of the scene with the entity of its sector for the power. The levels, the
+// rooms and the doors (PortalDoor, SiteLabel) are the PartOf of a site. The map runs
+// north (+z) up and +x to the left. Where the viewer is is polled twice a second from its Position,
+// so the screen redraws when the viewer enters another room; only its dot moves while it walks in one.
+// A Drone (vehicles/drone.flecs) is a red dot in a light that pulses, as the room it is in does.
+//
+// Needs equipment/screen.flecs, equipment/power.flecs and vehicles/drone.flecs.
+//
+//   FacilityScreen facility(site: bunker, viewer: camera)
+//   bunker {
+//     ground { MapLevel: {"GROUND", 0, 28, 34, 40, 44}; (PartOf, bunker) }
+//     hall { MapRoom: {hall, "HALL", 0, -6, 0, 12, 10}; (PartOf, bunker) }
+//   }
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.portal
+using box.animation
+using box.curve
+
+// A level of the map: its name, its number, 0 for the first, which its rooms name, the greatest x
+// and z and the extent in x and z, in metres
+struct MapLevel(name: string, level: i32, x: f32, z: f32, w: f32, d: f32)
+
+// A room of the map: its sector, name, level, and the smallest x and z and the extent in metres
+struct MapRoom(sector: entity, name: string, level: i32, x: f32, z: f32, w: f32, d: f32)
+
+// A door of the map: a dot in the color of its state
+template MapDoor {
+  prop door: entity = 0               // Entity with the PortalDoor and the Position of the door
+  prop x: f32 = 0                     // Place of the dot on the map in pixels (y down; Item y runs up)
+  prop y: f32 = 0
+
+  const locked = door[PortalDoor].locked
+  const open: f32 = door[PortalCover].open
+
+  // Red locked, green open, cyan closed
+  const red: u8 = locked ? 255 : open > 0.5 ? 90 : 110
+  const green: u8 = locked ? 70 : open > 0.5 ? 255 : 220
+  const blue: u8 = locked ? 55 : open > 0.5 ? 140 : 255
+
+  Item: {
+    h: Left, v: Top, x: x - 3, y: 3 - y,
+    width: {mode: Fixed, value: 6}, height: {mode: Fixed, value: 6}
+  }
+  Rect: {1, 1}
+  Rgb: {red, green, blue}
+}
+
+// A room of the map
+template MapCell {
+  prop sector: entity = 0
+  prop name: string = ""
+  prop here: bool = false             // The viewer is in the room
+  prop x: f32 = 0                     // Place and size on the map in pixels
+  prop y: f32 = 0
+  prop w: f32 = 10
+  prop h: f32 = 10
+
+  const dark = sector != 0 && sector[PowerBreaker].dark
+
+  Layout: {h: Center, v: Middle}
+  Item: {
+    h: Left, v: Top, x: x, y: -y,
+    width: {mode: Fixed, value: w}, height: {mode: Fixed, value: h}
+  }
+  Rect: {1, 1}
+  Rgb: {here ? 22 : dark ? 38 : 10, here ? 70 : dark ? 14 : 30, here ? 88 : dark ? 16 : 38}
+  Border: {
+    width: here ? 2 : 1,
+    color: {here ? 110 : dark ? 255 : 60, here ? 220 : dark ? 70 : 110, here ? 255 : dark ? 55 : 125, here ? 255 : 160}
+  }
+
+  caption {
+    Text: {value: name, size: 8}
+    Rgb: {here ? 235 : 90, here ? 245 : 130, here ? 255 : 145}
+  }
+}
+
+// Swells and fades what it is on, between two opacities
+template MapPulse {
+  prop low: f32 = 0.1
+  prop high: f32 = 0.9
+  prop period: f32 = 1
+
+  Opacity: {low}
+
+  swell {
+    Clip: {duration: period}
+
+    level {
+      Track: {component: Opacity, member: "value", curve: {
+        kind: CurveBezier, keys: [{0, low, 0, 0}, {period / 2, high, 0, 0}, {period, low, 0, 0}]
+      }}
+    }
+  }
+
+  Animator: {clip: swell, mode: Loop}
+}
+
+// The viewer on the map of a level: a dot with a line where it looks, ten times a second. A drone
+// is a red dot in a light that pulses.
+template MapViewer {
+  prop viewer: entity = 0
+  prop level: MapLevel = {}
+  prop lower: bool = false            // The map is of the level below the height below
+  prop below: f32 = -2
+  prop ppm: f32 = 6
+  prop drone: bool = false
+
+  mut x: f32 = 0
+  mut y: f32 = 0
+  mut turn: f32 = 0
+  mut shown = false
+
+  // From the middle of the map, over its rooms and doors
+  if shown && drone {
+    machine {
+      Position: {x, y, 0.3}
+
+      light {
+        Position: {0, 0, 0}
+        MapPulse: {low: 0.1, high: 0.9, period: PI / 3}
+        ScreenGlow glow(width: 24, height: 24, color: SCREEN_RED) { Position: {0, 0, 0} }
+      }
+
+      spot { Position: {0, 0, 0.1}; Circle: {3.5}; Rgb: SCREEN_RED }
+    }
+  }
+
+  if shown && !drone {
+    dot {
+      Position: {x, y, 0.5}
+      Rotation: {0, 0, turn}
+
+      line { Position: {0, 0, 0.1}; Line: {x2: 0, y2: 14, width: 2}; Rgb: SCREEN_WHITE }
+      spot { Position: {0, 0, 0.2}; Circle: {4.5}; Rgb: SCREEN_WHITE }
+    }
+  }
+
+  async {
+    while viewer != 0 {
+      const at = viewer[Position]
+      const px: f32 = (level.x - at.x - level.w / 2) * ppm
+      const py: f32 = (at.z - level.z + level.d / 2) * ppm
+      shown = (at.y < below) == lower && abs(px) < level.w * ppm / 2 && abs(py) < level.d * ppm / 2
+      if shown {
+        x = px
+        y = py
+
+        // A camera looks along -z, down on the map, turned clockwise by its yaw as +x is at the left
+        turn = viewer.has(Rotation) ? PI + viewer[Rotation].y : 0
+      }
+      await delay(0.1)
+    }
+  }
+}
+
+// A sign of the legend of the map
+template MapKey {
+  prop label: string = ""
+  prop color: Rgb = SCREEN_WHITE
+  prop round: bool = false
+
+  Layout: {direction: Row, spacing: 6, v: Middle}
+
+  sign {
+    Item: {width: {mode: Fixed, value: 9}, height: {mode: Fixed, value: 9}}
+    Rect: {1, 1}
+    Border: {radius: round ? 4.5 : 0}
+    Rgb: color
+  }
+
+  caption {
+    Text: {value: label, size: 10}
+    Rgb: SCREEN_DIM
+  }
+}
+
+template FacilityScreen : ConsoleScreen {
+  prop title: string = "FACILITY // OVERVIEW"
+  prop site: entity = 0               // The place whose rooms and doors it shows
+  prop viewer: entity = 0             // Entity whose place is shown, the camera
+  prop drone: entity = 0              // The Drone that is shown, 0 for none
+  prop ppm: f32 = 6                   // Pixels of the map to a metre
+  prop below: f32 = -2                // Height below which the viewer and the doors are on the second level
+
+  // The room the viewer is in, -1 for none; read twice a second from its Position
+  mut here: i32 = -1
+
+  mut levels: MapLevel[] = []
+  mut rooms: MapRoom[] = []
+  mut doors: entity[] = []
+
+  query found_levels { MapLevel, (PartOf, $site) }
+  query found_rooms { MapRoom, (PartOf, $site) }
+  query found_doors { SiteLabel, [none] PortalDoor, (PartOf, $site) }
+
+  const count: i32 = doors.count()
+  const open: i32 = doors.filter((door) -> { door[PortalCover].open > 0.5 }).count()
+  const locked: i32 = doors.filter((door) -> { door[PortalDoor].locked }).count()
+  const live: i32 = rooms.filter((room) -> { !room.sector[PowerBreaker].dark }).count()
+  const total: i32 = rooms.count()
+  const place = here >= 0 && here < total ? rooms[here].name : "OUTSIDE"
+  const alert = total > 0 && live == 0
+
+  Border: {width: 2, color: {alert ? 255 : 110, alert ? 70 : 220, alert ? 55 : 255, 115}}
+
+  ScreenHeader header(
+    title: title,
+    status: "{open}/{count} DOORS OPEN · {live}/{total} SECTORS POWERED",
+    alert: alert)
+
+  body {
+    Layout: {direction: Row, spacing: 10, padding: {8, 8, 12, 12}, h: Center}
+    Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+    for l in 0..levels.count() {
+      "level_{l}" {
+        ScreenPanel: {
+          title: levels[l].name, width: levels[l].w * ppm + 20, height: pixels - 52,
+          color: alert ? SCREEN_RED : SCREEN_CYAN
+        }
+
+        map {
+          Layout: {}
+          Item: {
+            width: {mode: Fixed, value: levels[l].w * ppm},
+            height: {mode: Fixed, value: levels[l].d * ppm}
+          }
+
+          for i in 0..rooms.count() {
+            if rooms[i].level == l {
+              "room_{i}" {
+                MapCell: {
+                  sector: rooms[i].sector, name: rooms[i].name, here: i == here,
+                  x: (levels[l].x - rooms[i].x - rooms[i].w) * ppm,
+                  y: (levels[l].z - rooms[i].z - rooms[i].d) * ppm,
+                  w: rooms[i].w * ppm, h: rooms[i].d * ppm
+                }
+              }
+            }
+          }
+
+          if drone != 0 {
+            for i in 0..rooms.count() {
+              if rooms[i].level == l && rooms[i].sector == drone[DroneStatus].sector {
+                "drone_room_{i}" {
+                  Item: {
+                    h: Left, v: Top,
+                    x: (levels[l].x - rooms[i].x - rooms[i].w) * ppm,
+                    y: -(levels[l].z - rooms[i].z - rooms[i].d) * ppm,
+                    width: {mode: Fixed, value: rooms[i].w * ppm},
+                    height: {mode: Fixed, value: rooms[i].d * ppm}
+                  }
+                  Rect: {1, 1}
+                  Rgb: SCREEN_RED
+                  MapPulse: {low: 0.012, high: 0.06, period: 2 * PI / 5}
+                }
+              }
+            }
+          }
+
+          for i in 0..count {
+            const level: i32 = doors[i][Position].y < below ? 1 : 0
+            if level == l {
+              "door_{i}" {
+                MapDoor: {
+                  door: doors[i],
+                  x: (levels[l].x - doors[i][Position].x) * ppm,
+                  y: (levels[l].z - doors[i][Position].z) * ppm
+                }
+              }
+            }
+          }
+
+          machine {
+            MapViewer: {
+              viewer: drone, level: levels[l], lower: l == 1, below: below, ppm: ppm, drone: true
+            }
+          }
+
+          you {
+            MapViewer: {viewer: viewer, level: levels[l], lower: l == 1, below: below, ppm: ppm}
+          }
+        }
+      }
+    }
+
+    ScreenPanel side(
+      title: "STATUS", width: 280, height: pixels - 52,
+      color: alert ? SCREEN_RED : SCREEN_CYAN, spacing: 10)
+    {
+      ScreenRow you(label: "YOU", text: place)
+
+      if drone != 0 {
+        ScreenRow machine(
+          label: "DRONE 1", text: drone[DroneStatus].name, color: SCREEN_RED)
+      }
+
+      ScreenRow open(label: "DOORS OPEN", text: "{open} of {count}", color: SCREEN_GREEN)
+      ScreenRow locked(
+        label: "DOORS LOCKED", text: "{locked}", color: locked > 0 ? SCREEN_RED : SCREEN_DIM)
+      ScreenRow power(
+        label: "SECTORS POWERED", text: "{live} of {total}",
+        color: live == 0 ? SCREEN_RED : live < total ? SCREEN_AMBER : SCREEN_GREEN)
+
+      gap {
+        Item: {height: {mode: Grow}}
+      }
+
+      keys {
+        Layout: {direction: Row, spacing: 14}
+
+        MapKey open_door(label: "door open", color: SCREEN_GREEN)
+        MapKey locked_door(label: "door locked", color: SCREEN_RED)
+        MapKey viewer(label: "you", round: true)
+
+        if drone != 0 {
+          MapKey machine(label: "drone", color: SCREEN_RED, round: true)
+        }
+      }
+    }
+  }
+
+  async {
+    mut found: MapLevel[] = []
+
+    for (e, level) in found_levels {
+      found.push(level)
+    }
+
+    levels = found.sort((l) -> { l.level })
+  }
+
+  async {
+    mut found: MapRoom[] = []
+
+    for (e, room) in found_rooms {
+      found.push(room)
+    }
+
+    rooms = found.sort((r) -> { r.name })
+  }
+
+  async {
+    mut found: entity[] = []
+
+    for (e, label) in found_doors {
+      found.push(e)
+    }
+
+    doors = found.sort((d) -> { d[SiteLabel].order })
+  }
+
+  // Find the room the viewer is in
+  async {
+    while viewer != 0 {
+      mut found: i32 = -1
+      for i in 0..rooms.count() {
+        const room = rooms[i]
+        const x: f32 = viewer[Position].x
+        const z: f32 = viewer[Position].z
+        const level: i32 = viewer[Position].y < below ? 1 : 0
+        if level == room.level && x >= room.x && x <= room.x + room.w && z >= room.z && z <= room.z + room.d {
+          found = i
+        }
+      }
+      if found != here {
+        here = found
+      }
+      await delay(0.5)
+    }
+  }
+}

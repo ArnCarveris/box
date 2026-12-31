@@ -451,12 +451,14 @@ int32_t box_spatial_movers_place(
     box_spatial_t *index);
 
 /** Get the tree over a group of a mover in its frame, building it when a refit left it stale, so
- * that a mover nobody queries never builds one.
+ * that a mover nobody queries never builds one. Until the refit after a change it has the members
+ * where they were, as the leaves of the scene do.
  *
  * @param index The index, which owns the scratch buffers of the build
  * @param mover The slot of the mover
  * @param group BOX_SPATIAL_SHAPES or BOX_SPATIAL_ELEMENTS
- * @return The tree, NULL when the mover has too few members for one: test them one by one
+ * @return The tree, NULL when the mover has too few members for one or waits for a refit without
+ *         one: test them one by one
  */
 const box_bvh_t* box_spatial_mover_tree(
     box_spatial_t *index,

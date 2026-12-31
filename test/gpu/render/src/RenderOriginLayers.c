@@ -57,7 +57,7 @@
 #define ROL_SAIL (0.05f)
 
 /** Width and height of the background of the screen and the height of its band, in units, as
- * PortalScreen and PortalScreenHeader lay them out */
+ * ConsoleScreen and ScreenHeader lay them out */
 #define ROL_SCREEN_WIDTH (1.92f)
 #define ROL_SCREEN_HEIGHT (0.72f)
 #define ROL_BAND_HEIGHT (0.068f)

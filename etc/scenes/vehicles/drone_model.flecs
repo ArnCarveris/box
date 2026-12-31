@@ -1,0 +1,57 @@
+using box.material
+using box.texture
+using box.transform
+using box.portal
+using box.geometry
+using box.physics
+using box.audio
+using box.audio.synth
+using flecs.script
+using flecs.script.math
+using box.controllers
+
+// What a drone looks and sounds like, for Drone.model and Drone.blades. Its paint has the panels of
+// the kit (kit/textures.flecs).
+
+prefab DroneMat_shell { Rgb: {46, 51, 59}; PbrMaterial: {metallic: 0.6, roughness: 0.36}; PbrTextures: {albedo: KitTex_panels, normal: KitTex_panels_normal}; texture.Mapping: {mode: MappingFrame, size: 0.6667} }
+prefab DroneMat_eye { Rgb: {26, 0, 0}; PbrMaterial: {metallic: 0, roughness: 1}; Emissive: {strength: 4, color: {255, 38, 26}} }
+
+prefab DroneModel {
+  part_0 : DroneMat_shell { Position: {0, 0, 0}; Box: {0.36, 0.16, 0.72} }
+  part_1 : DroneMat_eye { Position: {0, 0, -0.37}; Box: {0.2, 0.1, 0.04} }
+  part_2 : KitMat_metal { Position: {-0.42, 0.04, -0.42}; Cylinder: {segments: 10, length: 0.14, radius: 0.065} }
+  part_3 : KitMat_metal { Position: {0.42, 0.04, -0.42}; Cylinder: {segments: 10, length: 0.14, radius: 0.065} }
+  part_4 : KitMat_metal { Position: {-0.42, 0.04, 0.42}; Cylinder: {segments: 10, length: 0.14, radius: 0.065} }
+  part_5 : KitMat_metal { Position: {0.42, 0.04, 0.42}; Cylinder: {segments: 10, length: 0.14, radius: 0.065} }
+  part_6 : KitMat_metal { Position: {0, 0.03, 0}; Rotation: {0, 0.7854, 0}; Box: {1.18, 0.04, 0.06} }
+  part_7 : KitMat_metal { Position: {0, 0.03, 0}; Rotation: {0, 0.7854, 0}; Box: {0.06, 0.04, 1.18} }
+}
+
+prefab DroneBlades {
+  part_0 : KitMat_metal { Position: {0, 0, 0}; Box: {0.4, 0.012, 0.045} }
+  part_1 : KitMat_metal { Position: {0, 0, 0}; Cylinder: {segments: 8, length: 0.03, radius: 0.025} }
+}
+
+// The four rotors of the drone, two blades each, a little apart so that they beat, over the whine of
+// their motors and the air they push
+prefab DroneSfx_rotors {
+  Sound: {seed: 38}
+  Envelope: {sustain: 1, hold: 2}
+  Filter: {kind: LowPass, cutoff: 2600, resonance: 0.1}
+  blades { Oscillator: {wave: Saw, frequency: 160, level: 0.3} }
+  beat { Oscillator: {wave: Saw, frequency: 163.5, level: 0.3} }
+  motors { Oscillator: {wave: Triangle, frequency: 640, level: 0.12} }
+  air { Oscillator: {wave: Noise, color: NoisePink, level: 0.2} }
+}
+
+// The rotors of a drone, higher as it climbs
+template DroneSound {
+  prop drone: entity = 0              // Entity with the RotorPilot
+
+  const controls = drone[DriveControls]
+  Spatial: {min_distance: 1.5, max_distance: 25, cutoff: 900}
+  Source: {
+    sound: DroneSfx_rotors, loop: true, playing: drone[RotorPilot].running, volume: 0.22,
+    pitch: 1 + 0.15 * controls.lift
+  }
+}

@@ -1,0 +1,189 @@
+using flecs.script
+using box.transform
+using box.view
+using box.portal
+using box.geometry
+using box.material
+using box.light
+using box.streaming
+
+// The bays of the yellow container in the cargo hold (prop_93 of hold.flecs, a
+// FreighterContainerShell): coincident sectors, one container interior each, all at the same spot
+// of the freighter, that the bunker's gate leads into (portal_bunker/bunker/bunker.flecs). Each bay
+// is a Construction with no exterior: its interior is a Sector with an explicit shape and height, a
+// one sided shell facing in, a lamp and a round warp end, and it streams its cargo
+// (StreamingSource), so only the dialed bay loads. The hold's container shell stays the hold's.
+//
+// The warp end of a bay names its own interior as its back: it is dormant (docs/portal.md
+// "Warps") until the gate links to it, and leads back to the gate once it does. Its opening is a
+// square in a round bulkhead; the black disc behind it (warp_screen) shows while it is shut.
+//
+// The container's door (FreighterContainer door) is one PortalDoor from the dialed bay into the
+// hold: the gate's dial sets its front to the bay it dials (equipment/gate_screen.flecs), so the
+// bays share one door and one panel. Each bay has the doorway in its door end.
+//
+// Positions are in the bay's space: the container's floor centre at freighter {57.5, -2, 12}, x
+// across, z along the container, its doors at +z. The end stands 0.5 m in front of the far wall,
+// so a walker's centre crosses it; nothing stands within |x| < 0.5 between it and z -0.8, where a
+// walker comes out.
+
+// The cargo of each bay: the children are instantiated under the bay's content. It stands along the
+// +x wall (x > 0.1), so the way from the warp end (x 0, z -2.4) to the door (x -1..0, z 2.9)
+// stays clear
+prefab FreighterCargoCrates {
+  crate_0 : KitModel_crate { Position: {0.6, 0.1, 2.3} }
+  crate_1 : KitModel_crate { Position: {0.6, 0.1, 1.15}; Rotation: {0, 0.05, 0} }
+  crate_2 : KitModel_crateSmall { Position: {0.6, 1.1, 2.3}; Rotation: {0, 0.4, 0} }
+  crate_3 : KitModel_crateSmall { Position: {0.75, 0.1, 0.1} }
+  crate_4 : KitModel_crateSmall { Position: {0.75, 0.7, 0.1}; Rotation: {0, 0.3, 0} }
+}
+
+prefab FreighterCargoBarrels {
+  barrel_0 : KitModel_barrel { Position: {0.7, 0.1, 2.45} }
+  barrel_1 : KitModel_barrel { Position: {0.7, 0.1, 1.7} }
+  barrel_2 : KitModel_barrel { Position: {0.7, 0.1, 0.95} }
+  barrel_3 : KitModel_barrel { Position: {0.7, 0.1, 0.2} }
+  barrel_4 : KitModel_barrel { Position: {0.7, 0.1, -0.55} }
+}
+
+prefab FreighterCargoArchive {
+  shelf_0 : KitModel_shelf { Position: {0.8, 0.1, -0.6}; Rotation: {0, -1.5708, 0} }
+  desk : KitModel_desk { Position: {0.65, 0.1, 1.8}; Rotation: {0, -1.5708, 0} }
+}
+
+// The interior of a bay: the sector, its shell and its warp end. The cargo is added by the
+// container (StreamingSource), as an interior gets no props of its own
+template FreighterBayInterior : ConstructionPart {
+  Position: {57.5, -2, 12}
+
+  Sector
+  AreaVolume: {shape: [{-1.15, -3}, {1.15, -3}, {1.15, 3}, {-1.15, 3}], height: 2.6}
+  AmbientLight: {sky: {255, 245, 213}, ground: {170, 163, 141}, intensity: 0.012}
+
+  // Walls, floor and ceiling, facing into the bay
+  floor : KitMat_steel { Position: {0, 0.1, 0}; Rotation: {-1.5708, 0, 0}; Quad: {2.2, 5.8} }
+  ceiling : KitMat_containerYellow {
+    Position: {0, 2.5, 0}; Rotation: {1.5708, 0, 0}; Quad: {2.2, 5.8}
+  }
+  wall_w : KitMat_containerYellow {
+    Position: {-1.1, 1.3, 0}; Rotation: {0, 1.5708, 0}; Quad: {5.8, 2.4}
+  }
+  wall_e : KitMat_containerYellow {
+    Position: {1.1, 1.3, 0}; Rotation: {0, -1.5708, 0}; Quad: {5.8, 2.4}
+  }
+  wall_n : KitMat_containerYellow { Position: {0, 1.3, -2.9}; Quad: {2.2, 2.4} }
+  // The door end, round the doorway at x -1..0, y 0.1..2.2 (FreighterContainer door)
+  wall_s_r : KitMat_containerYellow {
+    Position: {0.55, 1.3, 2.9}; Rotation: {0, 3.1416, 0}; Quad: {1.1, 2.4}
+  }
+  wall_s_l : KitMat_containerYellow {
+    Position: {-1.05, 1.3, 2.9}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 2.4}
+  }
+  wall_s_top : KitMat_containerYellow {
+    Position: {-0.5, 2.35, 2.9}; Rotation: {0, 3.1416, 0}; Quad: {1, 0.3}
+  }
+
+  // Lights: the hold's lamps do not light another sector
+  lamp : KitModel_coldLamp {
+    Position: {0, 2.15, 0.6}; Rgb: {255, 236, 200}
+    PointLight: {intensity: 5, range: 6}
+  }
+
+  // The warp end, dormant until the gate dials it: a square opening, as wide as the bay, that its
+  // disc screen fills 0.2 behind the opening (out of an eye's near distance as it crosses), in a
+  // bulkhead. The same size and height over the floor as the gate's
+  warp {
+    Position: {0, 1.2, -2.4}
+    Portal
+    AreaRect: {size: {2.2, 2.2}, normal: {0, 0, -1}}
+    PortalSides: {front: this, back: this}
+
+    warp_screen {
+      Position: {0, 0, -0.2}                     // Faces the bay
+      DynamicTransform                  // Kept under the ship: spread, it drew black at times
+      NGon: {sides: 48, radius: 1.1}
+      Rgb: {0, 0, 0}
+      box.spatial.Ignore                // A picture: no walker bumps into it
+      box.physics.RigidBody: {kind: None}
+    }
+  }
+
+  // The bay is too narrow for the round frame of the other ends (kit/gate_frame): a
+  // bulkhead with a round bore fills it from the opening to the wall behind, a chevron in each
+  // corner. Out of the spatial index, its lower corners catch no walker; the walls keep an eye
+  // within the bore
+  bulkhead_outline {
+    Path2D: iris_outline([{-1.12, -1.11}, {1.12, -1.11}, {1.12, 1.31}, {-1.12, 1.31}])
+  }
+  bulkhead_bore { Path2D: iris_circle(1.1) }
+  bulkhead_profile { Profile2D: {outer: bulkhead_outline, holes: [bulkhead_bore]} }
+
+  bulkhead : KitMat_steel {
+    Position: {0, 1.2, -2.6225}; Rotation: {-1.5708, 0, 0}
+    ProfileExtrusion: {
+      profile: bulkhead_profile, depth: 0.555, cap_start: true, cap_end: true, smooth: true
+    }
+    box.spatial.Ignore
+    box.physics.RigidBody: {kind: None}
+  }
+
+  for i in 0..4 {
+    const a: f32 = 0.7854 + i * 1.5708
+
+    "chevron_{i}" {
+      Position: {1.3 * math.sin(a), 1.2 + 1.3 * math.cos(a), -2.325}
+      Rotation: {0, 0, -a}
+      Box: {0.12, 0.22, 0.08}
+      Rgb: {255, 120, 30}
+      Emissive: {strength: 1, color: {255, 120, 30}}
+      box.spatial.Ignore
+      box.physics.RigidBody: {kind: None}
+    }
+  }
+}
+
+// The yellow container seen from the hold: the outside of its walls, roof and floor, standing
+// clear of the bays' shells inside, and the door end round the doorway. Replaces the solid model
+// in the hold (prop_93), so the door shows the bay behind it
+prefab FreighterContainerShell {
+  roof : KitMat_containerYellow { Position: {0, 2.575, 0}; Box: {2.44, 0.05, 6.06} }
+  floor : KitMat_containerYellow { Position: {0, 0.025, 0}; Box: {2.44, 0.05, 6.06} }
+  side_w : KitMat_containerYellow { Position: {-1.2, 1.3, 0}; Box: {0.04, 2.6, 6.06} }
+  side_e : KitMat_containerYellow { Position: {1.2, 1.3, 0}; Box: {0.04, 2.6, 6.06} }
+  end_n : KitMat_containerYellow { Position: {0, 1.3, -3.01}; Box: {2.44, 2.6, 0.04} }
+  end_r : KitMat_containerYellow { Position: {0.61, 1.3, 3.01}; Box: {1.22, 2.6, 0.04} }
+  end_l : KitMat_containerYellow { Position: {-1.11, 1.3, 3.01}; Box: {0.22, 2.6, 0.04} }
+  end_top : KitMat_containerYellow { Position: {-0.5, 2.4, 3.01}; Box: {1, 0.4, 0.04} }
+  end_sill : KitMat_containerYellow { Position: {-0.5, 0.075, 3.01}; Box: {1, 0.05, 0.04} }
+}
+
+// A bay (kit/construction): its interior, no exterior
+template FreighterBay : Construction {
+  prop inside: value(ConstructionPart) = FreighterBayInterior
+}
+
+// The container: three bays, each with its cargo, and the door from the dialed bay into the hold.
+// A small budget makes a bay load over a few frames, so the gate's lamp shows amber
+template FreighterContainer {
+  prop hold: entity = 0               // The hold's interior, which the door leads into
+
+  FreighterBay bay_crates
+  FreighterBay bay_barrels
+  FreighterBay bay_archive
+
+  bay_crates { interior { StreamingSource: {prefab: FreighterCargoCrates, budget: 1} } }
+  bay_barrels { interior { StreamingSource: {prefab: FreighterCargoBarrels, budget: 1} } }
+  bay_archive { interior { StreamingSource: {prefab: FreighterCargoArchive, budget: 1} } }
+
+  // The door in the door end, between the bays' walls (z 2.9) and the shell's (3.01): its panel
+  // slides into the wall beside it. Its front is the bay the gate dials, bay 1 to begin with
+  door {
+    Position: {57, -0.85, 14.965}
+    Portal
+    AreaRect: {size: {1, 2.1}, normal: {0, 0, 1}}
+    PortalSides: {front: bay_crates.interior, back: hold}
+    // Out to 2.5: at walking pace it is open when the walker reaches it, and stays open for one
+    // who stops just through it
+    PortalDoor: {auto_open: true, radius: 2.5, thickness: 0.04, material: KitMat_steel}
+  }
+}

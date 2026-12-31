@@ -1,0 +1,37 @@
+using flecs.script
+using flecs.script.math
+using box.audio
+using box.transform
+using box.portal
+
+// The gate: a rush as it links to a place, and its hum while it is linked
+template BunkerGateSound {
+  prop gate: entity = 0               // Entity with the PortalLink
+
+  mut last: entity = 0                // The end it was linked to before
+
+  const linked = gate[PortalLink].portal != 0
+
+  hum {
+    Position: {0, 0, 0}
+    Spatial: {min_distance: 1.5, max_distance: 20}
+    Source: {sound: BunkerSfx_gate, loop: true, playing: linked, volume: 0.12}
+  }
+
+  rush {
+    Position: {0, 0, 0}
+    Spatial: {min_distance: 2.5, max_distance: 40}
+    Source: {sound: BunkerSfx_dial, playing: false, volume: 0.7}
+  }
+
+  // Started again by each write of the link
+  async {
+    const end: entity = gate[PortalLink].portal
+
+    if last != 0 && end != 0 && end != last {
+      rush[Source].playing = true
+    }
+
+    last = end
+  }
+}

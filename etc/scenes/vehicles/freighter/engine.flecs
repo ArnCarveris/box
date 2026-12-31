@@ -1,0 +1,102 @@
+using flecs.script
+using box.transform
+using box.view
+using box.portal
+using box.geometry
+using box.material
+using box.light
+
+// The freighter's engine room, aft below the deck: the engine and its screen, and the bulkhead door
+// forward to the hold. Positions are in the freighter's space, at the docked pose, moved to the
+// floor by the interior's Position; the interior's contents are its children, which it owns.
+template FreighterEngineInterior : ConstructionPart {
+  Position: {0, -2, 0}
+
+  Sector
+  AreaVolume: {}
+  AmbientLight: {sky: {255, 235, 213}, ground: {170, 156, 141}, intensity: 0.012}
+  SectorFog: {color: {0.05, 0.04, 0.03}, density: 0.03}
+
+  // Walls, floor and ceiling, facing into the room
+  wall_1 : KitMat_steel { Position: {55, 3.5, -5.9}; Quad: {10, 7} }
+  wall_2 : KitMat_steel { Position: {59.9, 3.5, 0.5}; Rotation: {0, -1.5708, 0}; Quad: {13, 7} }
+  wall_3 : KitMat_steel { Position: {55, 4.7, 6.9}; Rotation: {0, 3.1416, 0}; Quad: {10, 4.6} }
+  wall_4 : KitMat_steel { Position: {52.1, 1.2, 6.9}; Rotation: {0, 3.1416, 0}; Quad: {4.2, 2.4} }
+  wall_5 : KitMat_steel { Position: {57.9, 1.2, 6.9}; Rotation: {0, 3.1416, 0}; Quad: {4.2, 2.4} }
+  wall_6 : KitMat_steel { Position: {50.1, 3.5, 0.5}; Rotation: {0, 1.5708, 0}; Quad: {13, 7} }
+  floor_1 : KitMat_steel { Position: {55, 0.05, 0.5}; Rotation: {-1.5708, 0, 0}; Quad: {10, 13} }
+  ceiling_1 : KitMat_steel { Position: {55, 6.95, -4.75}; Rotation: {1.5708, 0, 0}; Quad: {10, 2.5} }
+  ceiling_2 : KitMat_steel { Position: {55, 6.95, 2.25}; Rotation: {1.5708, 0, 0}; Quad: {10, 9.5} }
+  ceiling_3 : KitMat_steel { Position: {51.25, 6.95, -3}; Rotation: {1.5708, 0, 0}; Quad: {2.5, 1} }
+  ceiling_4 : KitMat_steel { Position: {56.75, 6.95, -3}; Rotation: {1.5708, 0, 0}; Quad: {6.5, 1} }
+
+  // Props
+  prop_85 : ShipModel_engineBlock { Position: {56.5, 0, 1.5} }
+  prop_86 : KitModel_generator { Position: {51.6, 0, 4.5}; Rotation: {0, 1.5708, 0} }
+  prop_87 : KitModel_pipeRun { Position: {59.4, 5.8, 0.5}; Scale: {1, 1, 0.7} }
+  prop_89 : KitModel_barrel { Position: {59, 0, -5.2} }
+  prop_90 : KitModel_barrel { Position: {58.2, 0, -5.4} }
+
+  ShipEngineSound engine_sound(ship: ship) { Position: {56.5, 1.5, 1.5} }
+  ShipAuxiliarySound auxiliary_sound { Position: {53, 1.5, 3} }
+  KitVentSound generator_sound(volume: 0.25) { Position: {51.6, 1, 4.5} }
+
+  // Lights
+  light_45 : KitModel_ceilingLamp { Position: {55, 6.6, -3}; Rgb: {255, 153, 77}; PointLight: {intensity: 8.8, range: 6} }
+  light_46 : KitModel_ceilingLamp { Position: {55, 6.6, 4}; Rgb: {255, 153, 77}; PointLight: {intensity: 8.8, range: 6} }
+  // Signal: pulse
+  light_47 : KitModel_redBeacon { Position: {50.4, 3, 6.4}; Rgb: {255, 38, 26}; PointLight: {intensity: 6.4, range: 4} }
+  light_48 { Position: {56.5, 2.8, 1.5}; Rgb: {77, 255, 128}; PointLight: {intensity: 3.2, range: 3} }
+
+  // Screen: the engine's (equipment/engine_screen.flecs), on the bezel of the engine like a
+  // generator's
+  prop_86 {
+    EngineScreen screen(width: 1.42, height: 0.62, ship: ship) {
+      Position: {0, 1.15, 0.827}
+    }
+  }
+}
+
+// The engine room's outside: the deck over it round the crew deck, which the outdoors owns
+// (no room above it), and the bulkhead door to the hold, a Portal that owns itself. The
+// room holds it beside its interior, not in it
+template FreighterEngineExterior : ConstructionPart {
+  roof_1_xp : KitMat_deck { Position: {60, 5, -5.5}; Rotation: {0, 1.5708, 0}; Quad: {1, 0.02} }
+  roof_1_xn : KitMat_deck { Position: {50, 5, -5.5}; Rotation: {0, -1.5708, 0}; Quad: {1, 0.02} }
+  roof_1_top : KitMat_deck { Position: {55, 5.01, -5.5}; Rotation: {-1.5708, 0, 0}; Quad: {10, 1} }
+  roof_1_zn : KitMat_deck { Position: {55, 5, -6}; Rotation: {0, 3.1416, 0}; Quad: {10, 0.02} }
+  roof_2_xn : KitMat_deck { Position: {50, 5, -4.25}; Rotation: {0, -1.5708, 0}; Quad: {1.5, 0.02} }
+  roof_2_top : KitMat_deck { Position: {50.5, 5.01, -4.25}; Rotation: {-1.5708, 0, 0}; Quad: {1, 1.5} }
+  roof_3_xp : KitMat_deck { Position: {60, 5, -4.25}; Rotation: {0, 1.5708, 0}; Quad: {1.5, 0.02} }
+  roof_3_top : KitMat_deck { Position: {59.5, 5.01, -4.25}; Rotation: {-1.5708, 0, 0}; Quad: {1, 1.5} }
+  roof_4_xp : KitMat_deck { Position: {60, 5, 6}; Rotation: {0, 1.5708, 0}; Quad: {2, 0.02} }
+  roof_4_xn : KitMat_deck { Position: {50, 5, 6}; Rotation: {0, -1.5708, 0}; Quad: {2, 0.02} }
+  roof_4_top : KitMat_deck { Position: {55, 5.01, 6}; Rotation: {-1.5708, 0, 0}; Quad: {10, 2} }
+  roof_5_xn : KitMat_deck { Position: {50, 5, 1.25}; Rotation: {0, -1.5708, 0}; Quad: {7.5, 0.02} }
+  roof_5_top : KitMat_deck { Position: {50.5, 5.01, 1.25}; Rotation: {-1.5708, 0, 0}; Quad: {1, 7.5} }
+  roof_6_xp : KitMat_deck { Position: {60, 5, 1.25}; Rotation: {0, 1.5708, 0}; Quad: {7.5, 0.02} }
+  roof_6_top : KitMat_deck { Position: {59.5, 5.01, 1.25}; Rotation: {-1.5708, 0, 0}; Quad: {1, 7.5} }
+  roof_7_xn : KitMat_deck { Position: {50, 5, -3}; Rotation: {0, -1.5708, 0}; Quad: {1, 0.02} }
+  roof_7_top : KitMat_deck { Position: {50.5, 5.01, -3}; Rotation: {-1.5708, 0, 0}; Quad: {1, 1} }
+  roof_8_xp : KitMat_deck { Position: {60, 5, -3}; Rotation: {0, 1.5708, 0}; Quad: {1, 0.02} }
+  roof_8_top : KitMat_deck { Position: {59.5, 5.01, -3}; Rotation: {-1.5708, 0, 0}; Quad: {1, 1} }
+
+  // The opening, with its frames as children in its space
+  p_bulkhead {
+    Position: {55, -0.8, 7}
+    Portal
+    AreaRect: {size: {1.6, 2.4}, normal: {0, 0, 1}}
+    PortalDoor: {auto_open: true, style: "Ship", material: KitMat_steeldoor}
+
+    p_bulkhead_frame_1 : KitMat_frame { Position: {-0.855, 0, 0}; Box: {0.13, 2.4, 0.3} }
+    p_bulkhead_frame_2 : KitMat_frame { Position: {0.855, 0, 0}; Box: {0.13, 2.4, 0.3} }
+    p_bulkhead_frame_3 : KitMat_frame { Position: {0, 1.255, 0}; Box: {1.84, 0.13, 0.3} }
+  }
+}
+
+// The room the ship holds (kit/construction): its interior and its exterior. The ship
+// hands it the ship (and its route) that the interior's screens show
+template FreighterEngine : Construction { // Freighter Engine Room
+  prop inside: value(ConstructionPart) = FreighterEngineInterior
+  prop outside: value(ConstructionPart)[] = [FreighterEngineExterior]
+}

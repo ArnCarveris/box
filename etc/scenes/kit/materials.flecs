@@ -1,0 +1,40 @@
+using box.material
+using box.texture
+
+// Materials of rooms, furniture and machines. A patterned one samples the texture graphs of its
+// pattern (textures.flecs) in the frame of what it is on, tinted by its Rgb.
+
+prefab KitMat_tiles { Rgb: {133, 138, 143}; PbrMaterial: {metallic: 0, roughness: 0.72}; PbrTextures: {albedo: KitTex_tiles, normal: KitTex_tiles_normal}; texture.Mapping: {mode: MappingFrame, size: 4} }
+prefab KitMat_plaster { Rgb: {158, 153, 140}; PbrMaterial: {metallic: 0, roughness: 0.96}; PbrTextures: {albedo: KitTex_noise}; texture.Mapping: {mode: MappingFrame, size: 5.3333} }
+prefab KitMat_panel { Rgb: {107, 117, 128}; PbrMaterial: {metallic: 0, roughness: 0.8}; PbrTextures: {albedo: KitTex_panels, normal: KitTex_panels_normal}; texture.Mapping: {mode: MappingFrame, size: 4} }
+prefab KitMat_concrete { Rgb: {128, 128, 122}; PbrMaterial: {metallic: 0, roughness: 0.96}; PbrTextures: {albedo: KitTex_noise}; texture.Mapping: {mode: MappingFrame, size: 8.8889} }
+prefab KitMat_roof { Rgb: {71, 74, 79}; PbrMaterial: {metallic: 0, roughness: 0.92}; PbrTextures: {albedo: KitTex_panels, normal: KitTex_panels_normal}; texture.Mapping: {mode: MappingFrame, size: 8} }
+prefab KitMat_woodfloor { Rgb: {128, 87, 51}; PbrMaterial: {metallic: 0, roughness: 0.84}; PbrTextures: {albedo: KitTex_planks, normal: KitTex_planks_normal}; texture.Mapping: {mode: MappingFrame, size: 2} }
+prefab KitMat_frame { Rgb: {56, 61, 69}; PbrMaterial: {metallic: 0.6, roughness: 0.6} }
+prefab KitMat_autodoor { Rgb: {89, 107, 122}; PbrMaterial: {metallic: 0, roughness: 0.52}; PbrTextures: {albedo: KitTex_panels, normal: KitTex_panels_normal}; texture.Mapping: {mode: MappingFrame, size: 1} }
+prefab KitMat_hazard { Rgb: {230, 179, 26}; PbrMaterial: {metallic: 0, roughness: 0.84}; PbrTextures: {albedo: KitTex_hazard}; texture.Mapping: {mode: MappingFrame, size: 1.3333} }
+prefab KitMat_crate { Rgb: {143, 102, 56}; PbrMaterial: {metallic: 0, roughness: 0.96}; PbrTextures: {albedo: KitTex_planks, normal: KitTex_planks_normal}; texture.Mapping: {mode: MappingFrame, size: 1} }
+prefab KitMat_wood { Rgb: {115, 77, 46}; PbrMaterial: {metallic: 0, roughness: 0.88}; PbrTextures: {albedo: KitTex_planks, normal: KitTex_planks_normal}; texture.Mapping: {mode: MappingFrame, size: 1.3333} }
+prefab KitMat_metal { Rgb: {102, 107, 115}; PbrMaterial: {metallic: 0.6, roughness: 0.44} }
+prefab KitMat_machine { Rgb: {71, 92, 77}; PbrMaterial: {metallic: 0, roughness: 0.6}; PbrTextures: {albedo: KitTex_panels, normal: KitTex_panels_normal}; texture.Mapping: {mode: MappingFrame, size: 1.3333} }
+prefab KitMat_pipe { Rgb: {140, 89, 56}; PbrMaterial: {metallic: 0.6, roughness: 0.36} }
+prefab KitMat_barrel { Rgb: {51, 82, 140}; PbrMaterial: {metallic: 0, roughness: 0.6}; PbrTextures: {albedo: KitTex_noise}; texture.Mapping: {mode: MappingFrame, size: 1.3333} }
+prefab KitMat_bezel { Rgb: {13, 14, 15}; PbrMaterial: {metallic: 0, roughness: 0.76} }
+prefab KitMat_display { Rgb: {3, 4, 5}; PbrMaterial: {metallic: 0, roughness: 0.1}; Emissive: {strength: 0.15, color: {13, 64, 89}} }
+prefab KitMat_lamp { Rgb: {255, 255, 255}; PbrMaterial: {metallic: 0, roughness: 1}; Emissive: {strength: 3, color: {255, 217, 153}} }
+prefab KitMat_coldlamp { Rgb: {255, 255, 255}; PbrMaterial: {metallic: 0, roughness: 1}; Emissive: {strength: 3, color: {179, 217, 255}} }
+prefab KitMat_redlamp { Rgb: {255, 77, 51}; PbrMaterial: {metallic: 0, roughness: 1}; Emissive: {strength: 3, color: {255, 51, 26}} }
+prefab KitMat_deck { Rgb: {61, 82, 66}; PbrMaterial: {metallic: 0, roughness: 0.76}; PbrTextures: {albedo: KitTex_panels, normal: KitTex_panels_normal}; texture.Mapping: {mode: MappingFrame, size: 5.7143} }
+prefab KitMat_white { Rgb: {204, 204, 194}; PbrMaterial: {metallic: 0, roughness: 0.76}; PbrTextures: {albedo: KitTex_rust}; texture.Mapping: {mode: MappingFrame, size: 6.6667} }
+prefab KitMat_bulkhead { Rgb: {158, 163, 153}; PbrMaterial: {metallic: 0, roughness: 0.8}; PbrTextures: {albedo: KitTex_panels, normal: KitTex_panels_normal}; texture.Mapping: {mode: MappingFrame, size: 3.3333} }
+prefab KitMat_steeldoor { Rgb: {143, 148, 148}; PbrMaterial: {metallic: 0, roughness: 0.6}; PbrTextures: {albedo: KitTex_panels, normal: KitTex_panels_normal}; texture.Mapping: {mode: MappingFrame, size: 1} }
+prefab KitMat_steel { Rgb: {77, 82, 87}; PbrMaterial: {metallic: 0.6, roughness: 0.6}; PbrTextures: {albedo: KitTex_panels, normal: KitTex_panels_normal}; texture.Mapping: {mode: MappingFrame, size: 2.8571} }
+prefab KitMat_crane { Rgb: {217, 153, 26}; PbrMaterial: {metallic: 0, roughness: 0.76}; PbrTextures: {albedo: KitTex_rust}; texture.Mapping: {mode: MappingFrame, size: 5} }
+prefab KitMat_containerRed { Rgb: {140, 38, 26}; PbrMaterial: {metallic: 0, roughness: 0.76}; PbrTextures: {albedo: KitTex_rust}; texture.Mapping: {mode: MappingFrame, size: 2.6667} }
+prefab KitMat_containerBlue { Rgb: {31, 64, 128}; PbrMaterial: {metallic: 0, roughness: 0.76}; PbrTextures: {albedo: KitTex_rust}; texture.Mapping: {mode: MappingFrame, size: 2.6667} }
+prefab KitMat_containerGreen { Rgb: {46, 102, 56}; PbrMaterial: {metallic: 0, roughness: 0.76}; PbrTextures: {albedo: KitTex_rust}; texture.Mapping: {mode: MappingFrame, size: 2.6667} }
+prefab KitMat_containerYellow { Rgb: {191, 140, 31}; PbrMaterial: {metallic: 0, roughness: 0.76}; PbrTextures: {albedo: KitTex_rust}; texture.Mapping: {mode: MappingFrame, size: 2.6667} }
+
+// Window glass: a faint cool grey-blue pane, drawn blended (casting no shadow), denser and brighter
+// at grazing angles; a portal's glass tint overrides its Rgb and Opacity.
+prefab KitMat_glass { Rgb: {158, 179, 199}; PbrMaterial: {metallic: 0, roughness: 0.05}; Opacity: {0.18}; Fresnel: {color: {204, 224, 242}, strength: 0.6, power: 4, bias: 0.08, opacity: 0.5} }

@@ -14,10 +14,18 @@ template BarracksStair : BlockFurniture {
 
   model : BunkerModel_barracks_stairwell { Position: {0, 0, 0} }
 
-  sill_1 : BunkerMat_plaster { Position: {-0.8, 3.2, -2.21}; Rotation: {-1.5708, 0, 0}; Quad: {2.2, 0.1} }
-  sill_2 : BunkerMat_plaster { Position: {-0.8, 6.4, -2.21}; Rotation: {-1.5708, 0, 0}; Quad: {2.2, 0.1} }
+  sill_1 : KitMat_plaster { Position: {-0.8, 3.2, -2.21}; Rotation: {-1.5708, 0, 0}; Quad: {2.2, 0.1} }
+  sill_2 : KitMat_plaster { Position: {-0.8, 6.4, -2.21}; Rotation: {-1.5708, 0, 0}; Quad: {2.2, 0.1} }
 
   // Lamps on the breaker of the barracks
-  light_1 { Position: {-0.8, 2.9, 1.74}; Rgb: {255, 209, 153}; PortalLamp: {sector: this.parent(), intensity: 3.6, range: 3.84} }
-  light_2 { Position: {-0.8, 6.1, 1.74}; Rgb: {255, 209, 153}; PortalLamp: {sector: this.parent(), intensity: 3.6, range: 3.84} }
+  light_1 {
+    Position: {-0.8, 2.9, 1.74}
+    Rgb: {255, 209, 153}
+    PowerLamp: {sector: this.parent(), intensity: 3.6, range: 3.84}
+  }
+  light_2 {
+    Position: {-0.8, 6.1, 1.74}
+    Rgb: {255, 209, 153}
+    PowerLamp: {sector: this.parent(), intensity: 3.6, range: 3.84}
+  }
 }

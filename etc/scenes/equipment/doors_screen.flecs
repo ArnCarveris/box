@@ -1,0 +1,217 @@
+// DoorsScreen: the access control screen, a ConsoleScreen (equipment/screen.flecs) that lists
+// the doors of a site, what has a PortalDoor and a SiteLabel and is a PartOf of it, and locks them.
+// Locking sets PortalDoor.locked of the door, so a PortalDoor (equipment/door.flecs) shuts and
+// stays shut until it is unlocked.
+//
+// Each door is a DoorRow: its name, its state (OPEN, MOVING, CLOSED, LOCKED, or SEALING
+// while a locked door is still shutting), how far it is open, and a LOCK / UNLOCK button. The rows
+// fill two columns, down the first column first. LOCKDOWN locks every door, RELEASE ALL unlocks
+// every door. The accent turns red while every door is locked.
+//
+// Needs the widgets (ui/widgets.flecs) and equipment/screen.flecs.
+//
+//   bunker {
+//     p_entry { Portal; PortalDoor: {}; SiteLabel: {"ENTRANCE", 0}; (PartOf, bunker) }
+//   }
+//   DoorsScreen doors(site: bunker)
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.portal
+using box.widgets
+
+// One door of a DoorsScreen: a stripe and the background in the color of its state, the
+// name, the state, a bar of how far it is open, and the button that locks or unlocks it.
+template DoorRow {
+  prop door: entity = 0               // Entity with the Portal and the PortalDoor
+  prop name: string = ""              // Name shown for the door
+
+  Layout: {direction: Row, spacing: 10, padding: {0, 0, 0, 8}, v: Middle}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: 38}}
+  Rect: {1, 1}
+
+  if door != 0 {
+    const locked = door[PortalDoor].locked
+    const open: f32 = door[PortalCover].open
+    const free = open > 0.98 ? "OPEN" : open > 0.02 ? "MOVING" : "CLOSED"
+    const shut = open > 0.02 ? "SEALING" : "LOCKED"
+    const state = locked ? shut : free
+
+    // Orange while sealing, red locked, green open, amber moving and cyan closed
+    const red: u8 = match state {
+      "SEALING", "LOCKED", "MOVING": 255
+      "OPEN": 90
+      _: 110
+    }
+    const green: u8 = match state {
+      "SEALING": 154
+      "LOCKED": 70
+      "OPEN": 255
+      "MOVING": 200
+      _: 220
+    }
+    const blue: u8 = match state {
+      "SEALING": 46
+      "LOCKED": 55
+      "OPEN": 140
+      "MOVING": 80
+      _: 255
+    }
+
+    // The state color at 6% over the background of the screen
+    Rgb: {3 + red * 0.06, 12 + green * 0.06, 18 + blue * 0.06}
+
+    stripe {
+      Item: {width: {mode: Fixed, value: 3}, height: {mode: Grow}}
+      Rect: {1, 1}
+      Rgb: {red, green, blue}
+    }
+
+    about {
+      Layout: {direction: Column, spacing: 4}
+      Item: {width: {mode: Grow}}
+
+      title {
+        Text: {value: name, size: 12}
+        Rgb: {235, 245, 255}
+      }
+
+      status {
+        Layout: {direction: Row, spacing: 8, v: Middle}
+
+        word {
+          Text: {value: state, size: 10}
+          Rgb: {red, green, blue}
+        }
+
+        travel {
+          Layout: {}
+          Item: {width: {mode: Fixed, value: 60}, height: {mode: Fixed, value: 6}}
+          Rect: {1, 1}
+          Rgb: {16, 30, 38}
+
+          fill {
+            Item: {
+              width: {mode: Fixed, value: clamp(open, 0, 1) * 60 + 0.01},
+              height: {mode: Fixed, value: 6}
+            }
+            Rect: {1, 1}
+            Rgb: {red, green, blue}
+          }
+        }
+      }
+    }
+
+    ScreenButton lock(
+      label: locked ? "UNLOCK" : "LOCK", color: locked ? SCREEN_GREEN : SCREEN_RED, width: 96)
+  }
+
+  // The button reports a change: lock an unlocked door, unlock a locked one
+  async {
+    while true {
+      await on.change(this)
+      if door != 0 {
+        door[PortalDoor].locked = !door[PortalDoor].locked
+      }
+    }
+  }
+}
+
+// The access control screen of the doors of a site
+template DoorsScreen : ConsoleScreen {
+  prop title: string = "ACCESS CONTROL"
+  prop site: entity = 0               // The place whose doors it lists
+  prop note: string = "locked doors stay shut"
+
+  mut doors: entity[] = []
+
+  // The PortalDoor is only matched ([none]): its values change with every lock
+  query found_doors { SiteLabel, [none] PortalDoor, (PartOf, $site) }
+
+  const count: i32 = doors.count()
+  const rows: i32 = (count + 1) / 2
+  const locked: i32 = doors.filter((door) -> { door[PortalDoor].locked }).count()
+  const alert = count > 0 && locked == count
+
+  Border: {width: 2, color: {alert ? 255 : 110, alert ? 70 : 220, alert ? 55 : 255, 115}}
+
+  ScreenHeader header(
+    title: title,
+    status: "{locked}/{count} LOCKED",
+    alert: alert)
+
+  list {
+    Layout: {direction: Row, spacing: 12, padding: {10, 10, 12, 12}}
+    Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+    first {
+      Layout: {direction: Column, spacing: 4}
+      Item: {width: {mode: Grow}}
+
+      for i in 0..rows {
+        "door_{i}" {
+          DoorRow: {door: doors[i], name: doors[i][SiteLabel].name}
+        }
+      }
+    }
+
+    second {
+      Layout: {direction: Column, spacing: 4}
+      Item: {width: {mode: Grow}}
+
+      for i in rows..count {
+        "door_{i}" {
+          DoorRow: {door: doors[i], name: doors[i][SiteLabel].name}
+        }
+      }
+    }
+  }
+
+  footer {
+    Layout: {direction: Row, spacing: 10, padding: {0, 10, 12, 12}, v: Middle}
+    Item: {width: {mode: Grow}}
+
+    ScreenButton lockdown(
+      label: "LOCKDOWN", color: SCREEN_RED, width: 150, height: 30, lit: alert)
+    ScreenButton release(label: "RELEASE ALL", color: SCREEN_GREEN, width: 150, height: 30)
+
+    gap {
+      Item: {width: {mode: Grow}}
+    }
+
+    note {
+      Text: {value: "{locked} of {count} locked · {note}", size: 11}
+      Rgb: {90, 130, 145}
+    }
+  }
+
+  // In the order of their labels, as a query has none
+  async {
+    mut found: entity[] = []
+
+    for (e, label) in found_doors {
+      found.push(e)
+    }
+
+    doors = found.sort((d) -> { d[SiteLabel].order })
+  }
+
+  // LOCKDOWN locks every door and RELEASE ALL unlocks every door; the rows handle their own
+  async {
+    while true {
+      const e = await on.change(this)
+      const name = e.widget.name()
+      if name == "lockdown" || name == "release" {
+        for i in 0..doors.count() {
+          const door = doors[i]
+          door[PortalDoor].locked = name == "lockdown"
+        }
+      }
+    }
+  }
+}

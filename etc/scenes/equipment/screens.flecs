@@ -1,0 +1,23 @@
+// Every console screen of equipment/ with what it shows, for a scene that includes the widgets
+// first:
+//
+//   include ui/widgets
+//   include equipment/screens
+include label
+include door
+include power
+include screen
+include ship_chart
+include doors_screen
+include gate_screen
+include facility_screen
+include power_screen
+include generator_screen
+include hatch_screen
+include lift_screen
+include ship_feed
+include harbour_screen
+include engine_screen
+include navigation_screen
+include helm_screen
+include cctv_screen

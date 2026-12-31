@@ -1,0 +1,105 @@
+using flecs.script
+using box.transform
+using box.geometry
+using box.material
+using box.view
+using box.portal
+
+// A block: storeys of the same outline (BlockStorey) around a stairwell that runs through all of
+// them, the plan of the barracks (portal_bunker/bunker/barracks) and of the freighter's deckhouse.
+// Every storey has the rooms and openings of core; the ground storey adds ground, the others upper.
+//
+// materials are the surfaces of every room (the stairwell's floor and flights are stair_floor).
+// A block with a demand is one sector of the power grid: the PowerBreaker is on the instance and
+// its lamps follow it; without one its lamps are plain lights.
+
+// The instance's Position places the block, the origin in the middle of the outline at the
+// ground; storey i is floor_<i>, its rooms floor_<i>.<room>, the stairwell stair. A building is a
+// Block with its own plan and its own furniture: a template per storey, applied to floor_<i>,
+// whose props are children of the rooms they are in (lobby { prop_1 {...} }), and the fittings
+// of the stairwell (its flights, model, lamps and sills), applied to stair. Each is derived from
+// BlockFurniture. The place that holds a building instantiates it:
+//
+//   Block barracks(core: {...}, ground: {...}, furniture: [BarracksGround, ...],
+//     fittings: BarracksStair) { Position: {-42, 0, 38} }
+struct BlockFurniture()
+
+template Block {
+  prop half: box.types.vec2 = {8.95, 6.95}   // Half the outline
+  prop height: f32 = 3.2                      // Of a storey
+  prop storeys: i32 = 3
+  prop core: BlockPlan = {}
+  prop ground: BlockPlan = {}
+  prop upper: BlockPlan = {}
+  prop shaft: BlockPlanRoom = {}              // The stairwell
+  prop demand: f32 = 0                        // kW, 0 for a block off the grid
+
+  prop materials: BlockMaterials = {
+    floor: KitMat_tiles, wall: KitMat_plaster, ceiling: KitMat_panel,
+    exterior: KitMat_concrete, roof: KitMat_roof
+  }
+
+  prop stair_floor: entity = KitMat_concrete
+  prop footing: BlockPlanRoom[] = []          // Sectors under the block whose roof it stands on
+  prop furniture: value(BlockFurniture)[] = []   // A template per storey, from the ground up
+  prop fittings: value(BlockFurniture)           // The stairwell's flights, model, lamps and sills
+
+  const none: BlockPlanRoom[] = []
+  const upper_rooms: BlockPlanRoom[] = core.rooms + upper.rooms
+  const power: entity = demand > 0 ? this : 0
+
+  const stair_materials: BlockMaterials = {
+    floor: stair_floor, wall: materials.wall, ceiling: materials.ceiling,
+    exterior: materials.exterior, roof: materials.roof
+  }
+
+  if demand > 0 {
+    PowerBreaker: {demand: demand}
+  }
+
+  for i in 0..storeys {
+    const rooms: BlockPlanRoom[] = core.rooms + (i == 0 ? ground.rooms : upper.rooms)
+    const openings: BlockOpening[] = core.openings + (i == 0 ? ground.openings : upper.openings)
+    const below: BlockPlanRoom[] = i == 0 ? none : core.rooms + (i == 1 ? ground.rooms : upper.rooms)
+    const above: BlockPlanRoom[] = i == storeys - 1 ? none : upper_rooms
+
+    "floor_{i}" {
+      Position: {0, i * height, 0}
+
+      BlockStorey: {
+        rooms: rooms, openings: openings, below: below, above: above,
+        beside: [shaft], half: half, height: height, power: power,
+        materials: materials, footing: footing
+      }
+
+      if i < furniture.count() {
+        furniture[i]
+      }
+    }
+  }
+
+  // The stairwell, with the doors of the core of every storey in its walls; its flights, lamps
+  // and the landings' sills are data of each block
+  stair {
+    BlockRoom: {
+      min: shaft.min, max: shaft.max, height: storeys * height, lamp: false,
+      holes: block_stack(block_holes(none, core.openings, half), storeys, height),
+      materials: stair_materials, power: power
+    }
+
+    fittings
+  }
+
+  const roof: entity = materials.roof
+
+  stair_roof {
+    (IsA, roof)
+    Position: {
+      (shaft.min.x + shaft.max.x) / 2,
+      storeys * height + 0.2,
+      (shaft.min.y + shaft.max.y) / 2
+    }
+    Rotation: {-1.5708, 0, 0}
+    Quad: {shaft.max.x - shaft.min.x, shaft.max.y - shaft.min.y}
+  }
+}

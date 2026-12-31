@@ -220,6 +220,13 @@ void LightCulling_unrendered_surface_view_culled(void) {
     test_int(stats.culled, 1);
     test_int(stats.lights, 0);
 
+    /* The screen is gone while its feed stays: nobody sees it */
+    ecs_set(world, screen, Position, {0, 0, -5});
+    ecs_delete(world, screen);
+    ecs_progress(world, 0);
+    box_render_sync(world);
+    test_assert(!ecs_get(world, feed, SurfaceScheduleStatus)->seen);
+
     ecs_fini(world);
     box_render_null_free(null);
 }

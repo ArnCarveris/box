@@ -19,6 +19,10 @@
 /** Smallest weight of a light that shines into a sector */
 #define BOX_PORTAL_LIGHT_FAINT (1e-4f)
 
+/** How far past the plane of an opening a light still counts as before it, and beside it as in it:
+ * one that passes through it shines both ways (sector_aperture in sectors.wgsl) */
+#define BOX_PORTAL_LIGHT_EDGE (0.01f)
+
 /** A walk from a sector out through its portals: what it looks for and what it found */
 typedef struct box_portal_walk_t {
     const box_portal_index_t *index;          /**< The index */
@@ -145,6 +149,38 @@ static float box_portal_light_reach(
     z = glm_vec3_dot(d, ECS_CONST_CAST(float*, a->normal));
 
     return sqrtf(x * x + y * y + z * z);
+}
+
+int32_t box_portal_light_carried(
+    const box_portal_index_t *index,
+    const ecs_vec_t *apertures,
+    int32_t sector,
+    const float *p)
+{
+    bool known = sector >= 0 && sector < ecs_vec_count(&index->sector->sectors) &&
+        ecs_vec_count(apertures) == ecs_vec_count(&index->portals);
+    box_portal_links_t a = known ? box_portal_sector_links(index, sector) : (box_portal_links_t){0};
+    const int32_t *links = ecs_vec_first_t(&index->links, int32_t);
+    int32_t i, result = sector;
+
+    for (i = 0; i < a.count && result == sector; i ++) {
+        int32_t portal = links[a.first + i];
+        const box_portal_portal_t *t = ecs_vec_get_t(&index->portals, box_portal_portal_t,
+            portal);
+        const box_portal_aperture_t *x = ecs_vec_get_t(apertures, box_portal_aperture_t, portal);
+        float side = t->front == sector ? 1.0f : -1.0f, past;
+        vec3 d;
+
+        glm_vec3_sub(ECS_CONST_CAST(float*, p), ECS_CONST_CAST(float*, x->center), d);
+        past = glm_vec3_dot(d, ECS_CONST_CAST(float*, x->normal)) * side;
+        if (x->open && past > 0 && past < BOX_PORTAL_LIGHT_PAST &&
+            box_portal_light_reach(p, x) <= past + BOX_PORTAL_LIGHT_EDGE)
+        {
+            result = t->front == sector ? t->back : t->front;
+        }
+    }
+
+    return result;
 }
 
 /** Check whether sun rays through one opening reach the rectangle of another: the corners of
@@ -305,7 +341,7 @@ static void box_portal_light_lights(
                 d);
 
             float ahead = glm_vec3_dot(d, ECS_CONST_CAST(float*, a->normal)) * path->far[k];
-            bool near_plane = ahead > 0 && ahead < l->range;
+            bool near_plane = ahead > -BOX_PORTAL_LIGHT_EDGE && ahead < l->range;
             float reach = near_plane ? box_portal_light_reach(l->position, a) : l->range;
             weight *= reach < l->range
                 ? (1.0f - reach / l->range) * (1.0f - reach / l->range)
@@ -604,7 +640,7 @@ static bool box_portal_light_enters(
 
     glm_vec3_sub(ECS_CONST_CAST(float*, light->position), ECS_CONST_CAST(float*, a->center), d);
 
-    return glm_vec3_dot(d, ECS_CONST_CAST(float*, a->normal)) * side <= 0 &&
+    return glm_vec3_dot(d, ECS_CONST_CAST(float*, a->normal)) * side <= BOX_PORTAL_LIGHT_EDGE &&
         box_portal_light_reach(light->position, a) < light->range;
 }
 
@@ -851,7 +887,7 @@ bool box_portal_light_owner_reaches(
 
     for (i = 0; i < 2 && !result; i ++) {
         if (sectors[i] >= 0 && sectors[i] < count) {
-            from.sector = sectors[i];
+            from.sector = box_portal_light_carried(index, apertures, sectors[i], light->position);
             result = box_portal_light_reaches(index, apertures, &from, seen);
         }
     }

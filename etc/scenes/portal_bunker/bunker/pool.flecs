@@ -20,17 +20,17 @@ template BunkerPoolInterior : ConstructionPart {
   AmbientLight: {sky: {213, 236, 255}, ground: {141, 158, 170}, intensity: 0.012}
 
   // Walls, floor and ceiling, facing into the room
-  wall_1 : BunkerMat_tiles { Position: {-19, 5.45, 12.1}; Quad: {10, 1.1} }
-  wall_2 : BunkerMat_tiles { Position: {-22, 3.7, 12.1}; Quad: {4, 2.4} }
-  wall_3 : BunkerMat_tiles { Position: {-16, 3.7, 12.1}; Quad: {4, 2.4} }
-  wall_4 : BunkerMat_tiles { Position: {-14.1, 4.25, 18}; Rotation: {0, -1.5708, 0}; Quad: {12, 3.5} }
-  wall_5 : BunkerMat_tiles { Position: {-19, 4.25, 23.9}; Rotation: {0, 3.1416, 0}; Quad: {10, 3.5} }
-  wall_6 : BunkerMat_tiles { Position: {-23.9, 4.25, 18}; Rotation: {0, 1.5708, 0}; Quad: {12, 3.5} }
-  floor_1 : BunkerMat_tiles { Position: {-19, 2.55, 13.25}; Rotation: {-1.5708, 0, 0}; Quad: {10, 2.5} }
-  floor_2 : BunkerMat_tiles { Position: {-19, 2.55, 23.25}; Rotation: {-1.5708, 0, 0}; Quad: {10, 1.5} }
-  floor_3 : BunkerMat_tiles { Position: {-23, 2.55, 18.5}; Rotation: {-1.5708, 0, 0}; Quad: {2, 8} }
-  floor_4 : BunkerMat_tiles { Position: {-15, 2.55, 18.5}; Rotation: {-1.5708, 0, 0}; Quad: {2, 8} }
-  ceiling_1 : BunkerMat_concrete { Position: {-19, 5.95, 18}; Rotation: {1.5708, 0, 0}; Quad: {10, 12} }
+  wall_1 : KitMat_tiles { Position: {-19, 5.45, 12.1}; Quad: {10, 1.1} }
+  wall_2 : KitMat_tiles { Position: {-22, 3.7, 12.1}; Quad: {4, 2.4} }
+  wall_3 : KitMat_tiles { Position: {-16, 3.7, 12.1}; Quad: {4, 2.4} }
+  wall_4 : KitMat_tiles { Position: {-14.1, 4.25, 18}; Rotation: {0, -1.5708, 0}; Quad: {12, 3.5} }
+  wall_5 : KitMat_tiles { Position: {-19, 4.25, 23.9}; Rotation: {0, 3.1416, 0}; Quad: {10, 3.5} }
+  wall_6 : KitMat_tiles { Position: {-23.9, 4.25, 18}; Rotation: {0, 1.5708, 0}; Quad: {12, 3.5} }
+  floor_1 : KitMat_tiles { Position: {-19, 2.55, 13.25}; Rotation: {-1.5708, 0, 0}; Quad: {10, 2.5} }
+  floor_2 : KitMat_tiles { Position: {-19, 2.55, 23.25}; Rotation: {-1.5708, 0, 0}; Quad: {10, 1.5} }
+  floor_3 : KitMat_tiles { Position: {-23, 2.55, 18.5}; Rotation: {-1.5708, 0, 0}; Quad: {2, 8} }
+  floor_4 : KitMat_tiles { Position: {-15, 2.55, 18.5}; Rotation: {-1.5708, 0, 0}; Quad: {2, 8} }
+  ceiling_1 : KitMat_concrete { Position: {-19, 5.95, 18}; Rotation: {1.5708, 0, 0}; Quad: {10, 12} }
 
   // The basin, x -22 to -16 and z 14.5 to 22.5, facing into the water
   basin_1 : BunkerMat_pooltiles { Position: {-19, 1.3, 14.5}; Quad: {6, 2.5} }
@@ -70,9 +70,9 @@ template BunkerPoolInterior : ConstructionPart {
   bench_2 : BunkerModel_bench { Position: {-14.6, 2.5, 20.5}; Rotation: {0, 1.5708, 0} }
 
   // Lights: two over the water and two in the walls of the basin, under it
-  BunkerLamp light_1(
+  KitLamp light_1(
     sector: room,
-    model: BunkerModel_coldLamp,
+    model: KitModel_coldLamp,
     color: {204, 230, 255},
     intensity: 7.2,
     range: 7
@@ -80,9 +80,9 @@ template BunkerPoolInterior : ConstructionPart {
     Position: {-19, 5.9, 15.5}
   }
 
-  BunkerLamp light_2(
+  KitLamp light_2(
     sector: room,
-    model: BunkerModel_coldLamp,
+    model: KitModel_coldLamp,
     color: {204, 230, 255},
     intensity: 7.2,
     range: 7
@@ -90,9 +90,9 @@ template BunkerPoolInterior : ConstructionPart {
     Position: {-19, 5.9, 21}
   }
 
-  BunkerLamp light_3(
+  KitLamp light_3(
     sector: room,
-    model: BunkerModel_wallLamp,
+    model: KitModel_wallLamp,
     color: {153, 230, 255},
     intensity: 4,
     range: 6
@@ -101,9 +101,9 @@ template BunkerPoolInterior : ConstructionPart {
     Rotation: {0, 1.5708, 0}
   }
 
-  BunkerLamp light_4(
+  KitLamp light_4(
     sector: room,
-    model: BunkerModel_wallLamp,
+    model: KitModel_wallLamp,
     color: {153, 230, 255},
     intensity: 4,
     range: 6

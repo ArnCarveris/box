@@ -1,0 +1,14 @@
+// The labels for the box.portal tests, a copy of etc/scenes/equipment/label.flecs.
+//
+// What a thing says of itself for the screens (equipment/screen.flecs) to find it, with a query for
+// what it is, its SiteLabel and whose it is. The screens so know nothing of the scene they are in.
+//
+//   p_entry { Portal; PortalDoor: {}; SiteLabel: {"ENTRANCE", 0}; (PartOf, bunker) }
+//   DoorsScreen doors(site: bunker)
+
+// The name of a thing on the screens that list it, and its place in their lists
+struct SiteLabel(name: string, order: i32)
+
+// (PartOf, whole): listed with the whole (a building, a ship, a gate, a lift), wherever in the
+// scene it is
+PartOf {}

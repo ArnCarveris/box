@@ -1,0 +1,166 @@
+// The helm screen: the rudder on an arc from 35 degrees port to 35 starboard, heel and trim as a
+// horizon, the order of the engine telegraph in its list, and who steers. The ship is
+// an entity with a ShipStatus (equipment/ship_chart.flecs); the screen only shows it.
+
+using flecs.script
+using flecs.script.math
+using box.types
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+
+template HelmScreen : ConsoleScreen {
+  prop title: string = "HELM // CONDITIONS"
+  prop ship: entity = 0               // Entity with the ShipStatus
+  prop words: string[] = ["FULL ASTERN", "HALF ASTERN", "STOP", "SLOW AHEAD", "HALF AHEAD", "FULL AHEAD"]
+
+  const rudder: f32 = ship[ShipStatus].rudder
+  const heel: f32 = ship[ShipStatus].heel
+  const trim: f32 = ship[ShipStatus].trim
+  const telegraph: i32 = ship[ShipStatus].telegraph
+  const manual = ship[ShipStatus].manual
+
+  // The rudder as a positive angle on its side
+  const angle: f32 = rudder < 0 ? -rudder : rudder
+  const side = rudder < -0.5 ? "PORT" : rudder > 0.5 ? "STBD" : "MIDSHIPS"
+
+  const turn: f32 = PI / 180
+  const most: f32 = 35 * turn
+  const at: f32 = PI / 2 - clamp(rudder, -35, 35) * turn
+  const accent = manual ? SCREEN_ORANGE : SCREEN_CYAN
+
+  const across: f32 = math.round(width / height * pixels)   // The screen in virtual pixels
+  const half: f32 = (across - 34) / 2
+
+  Border: {width: 2, color: {110, 220, 255, 115}}
+
+  ScreenHeader header(title: title, status: manual ? "HELM MANUAL" : "AUTOPILOT", alert: false)
+
+  body {
+    Layout: {direction: Row, spacing: 10, padding: {10, 10, 12, 12}}
+    Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+    left {
+      Layout: {direction: Column, spacing: 8}
+
+      ScreenPanel rudder(
+        title: "RUDDER", width: half, height: (pixels - 64) / 2, color: accent, spacing: 0)
+      {
+        dial {
+          Layout: {}
+          Item: {width: {mode: Grow}, height: {mode: Fixed, value: 100}}
+
+          track_path { Path2D: screen_arc(84, PI / 2 + most, PI / 2 - most) }
+          port_path { Path2D: screen_arc(84, PI / 2 + most, PI / 2 + most * 0.15) }
+          starboard_path { Path2D: screen_arc(84, PI / 2 - most * 0.15, PI / 2 - most) }
+          scale_path { Path2D: screen_scale(76, PI / 2 + most, PI / 2 - most, 10) }
+
+          // From the hub of the needle
+          arc {
+            Position: {0, -42, 0}
+
+            track { Polygon2D: {path: track_path, width: 5}; Rgb: screen_mix(accent, 0.15) }
+            port {
+              Position: {0, 0, 0.1}
+              Polygon2D: {path: port_path, width: 5}
+              Rgb: screen_mix(SCREEN_RED, 0.6)
+            }
+            starboard {
+              Position: {0, 0, 0.1}
+              Polygon2D: {path: starboard_path, width: 5}
+              Rgb: screen_mix(SCREEN_GREEN, 0.6)
+            }
+            scale {
+              Position: {0, 0, 0.1}
+              Polygon2D: {path: scale_path, width: 1.25}
+              Rgb: screen_mix(accent, 0.6)
+            }
+            needle {
+              Position: {0, 0, 0.2}
+              Line: {x2: cos(at) * 78, y2: sin(at) * 78, width: 3}
+              Rgb: SCREEN_WHITE
+            }
+            hub { Position: {0, 0, 0.3}; Circle: {5}; Rgb: accent }
+          }
+        }
+
+        foot {
+          Layout: {direction: Row, v: Bottom}
+          Item: {width: {mode: Grow}}
+
+          port { Text: {value: "PORT", size: 10}; Rgb: SCREEN_RED }
+          before { Item: {width: {mode: Grow}} }
+          amount { Text: {value: "{side} {angle:.0}°", size: 13}; Rgb: SCREEN_WHITE }
+          after { Item: {width: {mode: Grow}} }
+          starboard { Text: {value: "STBD", size: 10}; Rgb: SCREEN_GREEN }
+        }
+      }
+
+      ScreenPanel attitude(
+        title: "ATTITUDE", width: half, height: (pixels - 64) / 2, color: accent, spacing: 0)
+      {
+        middle {
+          Layout: {direction: Row, v: Middle}
+          Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+          angles {
+            Layout: {direction: Column, spacing: 10}
+            Item: {width: {mode: Fixed, value: 120}}
+
+            ScreenRow heel(label: "HEEL", text: "{heel:.1}°")
+            ScreenRow trim(label: "TRIM", text: "{trim:.1}°")
+          }
+
+          horizon {
+            Layout: {}
+            Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+            ring_path { Path2D: screen_arc(54, 0, 2 * PI) }
+            ring { Polygon2D: {path: ring_path, width: 1.5}; Rgb: screen_mix(accent, 0.6) }
+
+            // The horizon as seen from the ship: it leans against the heel and falls as the bow lifts
+            line {
+              Position: {0, clamp(trim * -4, -50, 50), 0.1}
+              Rotation: {0, 0, heel * turn}
+              Line: {x1: -52, x2: 52, width: 2.5}
+              Rgb: SCREEN_GREEN
+            }
+
+            left_wing {
+              Position: {0, 0, 0.2}
+              Line: {x1: -27, x2: -8, width: 2}
+              Rgb: SCREEN_WHITE
+            }
+            right_wing { Position: {0, 0, 0.2}; Line: {x1: 8, x2: 27, width: 2}; Rgb: SCREEN_WHITE }
+          }
+
+          ScreenReadout heading(label: "HEADING", text: "{ship[ShipStatus].heading:.0}°")
+        }
+      }
+    }
+
+    ScreenPanel telegraph(
+      title: "TELEGRAPH", width: half, height: pixels - 56, color: accent, spacing: 6)
+    {
+      for i in 0..words.count() {
+        const order: i32 = words.count() - 1 - i
+        const now = order == telegraph + 2
+        const color = order < 2 ? SCREEN_ORANGE : order == 2 ? SCREEN_AMBER : SCREEN_GREEN
+
+        "order_{order}" {
+          Layout: {direction: Row, h: Center, v: Middle}
+          Item: {width: {mode: Grow}, height: {mode: Fixed, value: 36}}
+          Rect: {1, 1}
+          Rgb: screen_mix(color, now ? 0.85 : 0.06)
+
+          caption {
+            Text: {value: words[order], size: 13}
+            Rgb: now ? SCREEN_INK : screen_mix(color, 0.6)
+          }
+        }
+      }
+    }
+  }
+}

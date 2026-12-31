@@ -87,13 +87,16 @@ static bool box_pilot_steer(
     b3Vec3 left = b3Cross(b3Vec3_axisY, forward);
     float climb = (driven ? glm_clamp(controls->lift, -1, 1) : -1) * pilot->climb;
     float move = driven ? glm_clamp(controls->move, -1, 1) : 0;
+    float side = driven ? glm_clamp(controls->side, -1, 1) : 0;
     float turn = driven ? glm_clamp(controls->turn, -1, 1) : 0;
     float rise = gravity + (climb - v.y) * BOX_PHYSICS_PILOT_CLIMB_RATE, learn = rise > 0 ? dt : 0;
+    float quick = pilot->quick > 0 ? pilot->quick : 1;
     float most = gravity * tanf(pilot->tilt), hold = gravity * BOX_PHYSICS_PILOT_LEAN;
     b3Vec3 want = b3Sub(b3MulSV(move * pilot->speed, forward), v);
+    want = b3Add(want, b3MulSV(side * pilot->speed, left));
     want.y = 0;
-    want = b3MulSV(BOX_PHYSICS_PILOT_SPEED_RATE, want);
-    if (move == 0) {
+    want = b3MulSV(quick * BOX_PHYSICS_PILOT_SPEED_RATE, want);
+    if (move == 0 && side == 0) {
         state->lean[0] = glm_clamp(state->lean[0] + b3Dot(want, left) * learn, -hold, hold);
         state->lean[1] = glm_clamp(state->lean[1] + b3Dot(want, forward) * learn, -hold, hold);
     }
@@ -107,7 +110,7 @@ static bool box_pilot_steer(
     b3Vec3 up = b3InvRotateVector(q, b3Normalize(want)), w = b3Body_GetAngularVelocity(id);
     b3Vec3 rate = b3InvRotateVector(q, (b3Vec3){ 0, turn * pilot->turn, 0 });
     float angle = atan2f(hypotf(up.x, up.z), up.y), across = fmaxf(hypotf(up.x, up.z), 1e-4f);
-    float lean = angle / across * BOX_PHYSICS_PILOT_LEAN_RATE;
+    float lean = angle / across * quick * BOX_PHYSICS_PILOT_LEAN_RATE;
     rate = b3Sub(b3Add(rate, (b3Vec3){ up.z * lean, 0, -up.x * lean }), b3InvRotateVector(q, w));
     state->pitch = box_pilot_pitch(rate.x, BOX_PHYSICS_PILOT_TILT, BOX_PHYSICS_PILOT_CYCLIC, learn,
         &state->trim[0]);

@@ -962,6 +962,8 @@ bool box_draws_key(
     key->fixture = key->shadow && (ecs_has_id(world, e, LightFixture) ||
         ecs_get_target_for_id(world, e, EcsChildOf, LightFixture) != 0);
     key->owner = box_sector_owner(world, e);
+    key->actor = ecs_has_id(world, e, PortalActor)
+        ? e : ecs_get_target_for_id(world, e, EcsChildOf, PortalActor);
     key->wind = !shape2d && (key->features & BOX_RENDER_FEATURE_WIND) &&
         ecs_get(world, e, WindSway) != NULL;
     key->skin = !shape2d && kind == (float)BOX_SKIN_SURFACE;
@@ -1440,6 +1442,7 @@ static void BoxRenderExtractDraws(
     d->stats.frame_bytes = 0;
     d->stats.material_bytes = 0;
     box_draws_materials_resolve(world, d);
+    box_draws_sight(world, d, p);
     box_draws_process(world, d);
     box_draws_order_update(world, d);
     box_draws_clips_send(world, d, p);

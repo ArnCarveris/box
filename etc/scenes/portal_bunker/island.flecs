@@ -22,7 +22,7 @@ island_height_map { Path: {path: "etc/scenes/portal_bunker/island_height.png"} }
 // The layers of the ground: the textures of BunkerMat_sand and BunkerMat_grass tinted by their
 // colors, as the terrain has one Rgb for both
 island_sand_albedo {
-  img { nodes.Image: {texture: BunkerTex_noise} }
+  img { nodes.Image: {texture: KitTex_noise} }
   tinted { nodes.Multiply: {a: img, b_value: {0.3419, 0.2747, 0.147, 1}} }
   Graph: {output: tinted, width: 512}
 }

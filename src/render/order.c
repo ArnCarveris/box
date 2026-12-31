@@ -92,25 +92,14 @@ static bool box_draws_parent_same(
 {
     const ecs_entity_t *children = ecs_vec_get_t(
         &d->ordered_children, ecs_entity_t, p->first);
-    int32_t seen = 0;
-    bool result = ecs_is_alive(world, p->parent);
-    if (!result) {
-        goto done;
+    bool result = ecs_is_alive(world, p->parent) &&
+        ecs_has_id(world, p->parent, EcsOrderedChildren);
+    if (result) {
+        ecs_entities_t now = ecs_get_ordered_children(world, p->parent);
+        result = now.count == p->count &&
+            !ecs_os_memcmp(children, now.ids, now.count * ECS_SIZEOF(ecs_entity_t));
     }
 
-    ecs_iter_t it = ecs_children(world, p->parent);
-    while (ecs_children_next(&it)) {
-        if (!result || seen + it.count > p->count ||
-            ecs_os_memcmp(&children[seen], it.entities, it.count * ECS_SIZEOF(ecs_entity_t)))
-        {
-            result = false;
-        }
-
-        seen += it.count;
-    }
-
-    result = result && seen == p->count;
-done:
     return result;
 }
 

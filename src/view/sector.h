@@ -20,6 +20,10 @@ extern "C" {
  * sector index plus one times it */
 #define BOX_SECTOR_OWNER_SECOND (4096u)
 
+/** Bit of the owner code of a draw whose instances a PortalActor carries: each fragment is lit as
+ * in the sector it is in, as the body may be in a doorway (sector_fragment_owned, sectors.wgsl) */
+#define BOX_SECTOR_OWNER_ACTOR (1u << 30)
+
 /** A room of the index: its outline in world x and z and its height range.
  *
  * A sector keeps its index, its slot, while other sectors come and go, so its owner code stays.

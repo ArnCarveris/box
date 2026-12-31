@@ -1,0 +1,20 @@
+// What rooms, buildings and ships are built of, for any scene: materials, models, furniture and
+// sounds, the blocks of rooms, walls and openings, the lift. A scene includes ui/widgets and
+// equipment/screens before it.
+include textures
+include materials
+include models
+include furniture
+include sounds
+include construction
+include lamp
+include opening
+include railing
+include gate_frame
+include block/plan
+include block/room
+include block/facade
+include block/storey
+include block/flight
+include block/block
+include lift

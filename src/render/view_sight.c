@@ -96,7 +96,9 @@ bool box_render_window_views_see(
     float range)
 {
     WorldTransform buf;
-    const WorldTransform *transform = box_transform_world(world, e, &buf);
+    const WorldTransform *transform = ecs_is_alive(world, e)
+        ? box_transform_world(world, e, &buf)
+        : NULL;
     const box_portal_index_t *index = box_portal_index(ECS_CONST_CAST(ecs_world_t*, world));
     int32_t i, count = ecs_vec_count(&p->views);
     uint32_t owner = 0;
@@ -124,4 +126,15 @@ bool box_render_window_views_see(
 
 done:
     return result;
+}
+
+bool box_render_view_sees_owner(
+    const box_render_packet_t *p,
+    const box_render_view_t *v,
+    uint32_t owner)
+{
+    const float min[3] = { -1e30f, -1e30f, -1e30f }, max[3] = { 1e30f, 1e30f, 1e30f };
+
+    return v->portal_count <= 0 || box_portal_block_sees(
+        ecs_vec_get_t(&p->portals, vec4, v->portal_first), owner, min, max);
 }

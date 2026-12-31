@@ -44,6 +44,10 @@ extern "C" {
 /** Range of the sun taken through a warp, so far that it hardly fades over the opening */
 #define BOX_PORTAL_SUN_RANGE (10.0f * BOX_PORTAL_SUN_FAR)
 
+/** Farthest a light is past an opening of its sector to be in the sector behind that: what a body
+ * carries passes before or after it, and the body has its sector a frame late */
+#define BOX_PORTAL_LIGHT_PAST (0.5f)
+
 /** Distance from the eye at which an opening counts half in the ranking of the lights */
 #define BOX_PORTAL_LIGHT_NEAR (15.0f)
 
@@ -113,6 +117,21 @@ void box_portal_apertures(
 int32_t box_portal_light_sector(
     const box_portal_index_t *index,
     ecs_entity_t scene,
+    const float *p);
+
+/** Find the sector a light is in that its sector owns: the one behind an open portal it is just
+ * past, as a lamp on a body that goes through a doorway, else its own.
+ *
+ * @param index The index
+ * @param apertures The openings of its portals (box_portal_apertures)
+ * @param sector Index of the sector that owns the light
+ * @param p World position of the light
+ * @return Index of the sector it lights from
+ */
+int32_t box_portal_light_carried(
+    const box_portal_index_t *index,
+    const ecs_vec_t *apertures,
+    int32_t sector,
     const float *p);
 
 /** Find the lights that shine into a sector through its open portals, and the sun through

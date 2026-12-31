@@ -19,7 +19,7 @@ for i in 0..shore.count() {
   "surf_{i}" {
     Position: {shore[i].x, -1, shore[i].y}
     Spatial: {min_distance: 7, max_distance: 70, cutoff: 900}
-    Source: {sound: BunkerSfx_surf, loop: true, volume: 0.3}
+    Source: {sound: KitSfx_surf, loop: true, volume: 0.3}
   }
 }
 

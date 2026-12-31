@@ -122,8 +122,10 @@ ECS_STRUCT(DriveControls, {
                    *   automatic one writes it */
     float boost; /**< Share of the force of a Booster, from 0 to 1 */
     float lift;  /**< Climb, from -1 full down to 1 full up */
-    int32_t driven; /**< 1 while there is a driver, without one a RotorPilot lands and stops */
+    int32_t driven; /**< 1 while there is a driver, 2 while a RouteFollower flies it. At 0 a
+                     *   RotorPilot lands and stops */
     float yaw;   /**< Rudder of a Wing, from -1 full right to 1 full left */
+    float side;  /**< What a RotorPilot flies sideways, from -1 full right to 1 full left */
 });
 
 /** Pushes a dynamic body forward while the boost of its DriveControls, which it implies, is set */
@@ -185,16 +187,19 @@ ECS_STRUCT(Propeller, {
 });
 
 /** Flies a dynamic body like a helicopter with its DriveControls, which it implies, only by the
- * pitch of the blades of its Rotors: one that lifts, and one on its side that turns it.
+ * pitch of the blades of its Rotors: one that lifts, and one on its side that turns it. Several
+ * that lift around its middle, neighbors with opposite spins, lean and turn it as on a drone, by
+ * how much each lifts and by the drag of its blades.
  *
- * It keeps its height and place by itself: move leans it forward or back, lift climbs and turn
- * yaws, as far as the blades carry it.
+ * It keeps its height and place by itself: move leans it forward or back, side to a side, lift
+ * climbs and turn yaws, as far as the blades carry it.
  */
 ECS_STRUCT(RotorPilot, {
     float speed;  /**< World units per second forward it aims for at a full move */
     float climb;  /**< World units per second up at a full lift */
     float tilt;   /**< Greatest angle in radians it leans by */
     float turn;   /**< Radians per second it yaws with at a full turn */
+    float quick;  /**< Times faster than a helicopter it gets to its speed, 0 for 1. Small craft */
     bool running; /**< Whether the rotors run: there is a driver or it has not landed, written */
 });
 

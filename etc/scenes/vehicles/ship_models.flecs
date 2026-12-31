@@ -1,0 +1,61 @@
+using box.transform
+using box.portal
+using box.geometry
+using box.physics
+
+// Models of the ships, a prefab per model like those of the kit (kit/models.flecs)
+
+prefab ShipModel_crane {
+  part_0 : KitMat_crane { Position: {0, 3.25, 0}; Cylinder: {segments: 12, length: 6.5, radius: 0.6} }
+  part_1 : KitMat_crane { Position: {0, 7, 0}; Box: {2, 1.6, 2} }
+  part_2 : KitMat_crane { Position: {0, 7.6, 5.5}; Box: {0.5, 0.5, 9} }
+  part_3 : KitMat_metal { Position: {0, 6, 9.8}; Box: {0.04, 3, 0.04} }
+  part_4 : KitMat_hazard { Position: {0, 4.5, 9.8}; Box: {0.4, 0.3, 0.4} }
+}
+
+prefab ShipModel_mast {
+  part_0 : KitMat_white { Position: {0, 5, 0}; Cylinder: {segments: 8, length: 10, radius: 0.18} }
+  part_1 : KitMat_white { Position: {0, 8.5, 0}; Box: {3, 0.12, 0.12} }
+  part_2 : KitMat_redlamp { Position: {0, 10.05, 0}; Box: {0.25, 0.2, 0.25} }
+}
+
+prefab ShipModel_funnel {
+  part_0 : ShipMat_hullpaint { Position: {0, 2, 0}; Box: {2.6, 4, 3.2} }
+  part_1 : ShipMat_antifouling { Position: {0, 4.2, 0}; Box: {2.7, 0.5, 3.3} }
+}
+
+prefab ShipModel_radar {
+  part_0 : KitMat_metal { Position: {0, 0.6, 0}; Cylinder: {segments: 8, length: 1.2, radius: 0.1} }
+  part_1 : KitMat_white { Position: {0, 1.25, 0}; Box: {2.2, 0.12, 0.3} }
+}
+
+prefab ShipModel_lifeboat {
+  part_0 : ShipMat_lifeboat { Position: {0, 0, 0}; Box: {1.8, 1, 5} }
+  part_1 : KitMat_white { Position: {0, 0.7, 0}; Box: {1.6, 0.5, 4} }
+  part_2 : KitMat_metal { Position: {0.9, 1.2, -2}; Box: {0.08, 2.4, 0.08} }
+  part_3 : KitMat_metal { Position: {0.9, 1.2, 2}; Box: {0.08, 2.4, 0.08} }
+}
+
+prefab ShipModel_engineBlock {
+  part_0 : ShipMat_engine { Position: {0, 1.2, 0}; Box: {3, 2.4, 6} }
+  part_1 : KitMat_hazard { Position: {0, 0.1, 0}; Box: {3.4, 0.2, 6.4} }
+  part_2 : KitMat_steel { Position: {-0.8, 3, -2}; Cylinder: {segments: 10, length: 1.2, radius: 0.3} }
+  part_3 : KitMat_steel { Position: {0.8, 3, -2}; Cylinder: {segments: 10, length: 1.2, radius: 0.3} }
+  part_4 : KitMat_steel { Position: {-0.8, 3, 0}; Cylinder: {segments: 10, length: 1.2, radius: 0.3} }
+  part_5 : KitMat_steel { Position: {0.8, 3, 0}; Cylinder: {segments: 10, length: 1.2, radius: 0.3} }
+  part_6 : KitMat_steel { Position: {-0.8, 3, 2}; Cylinder: {segments: 10, length: 1.2, radius: 0.3} }
+  part_7 : KitMat_steel { Position: {0.8, 3, 2}; Cylinder: {segments: 10, length: 1.2, radius: 0.3} }
+  part_8 : KitMat_pipe { Position: {0, 4.2, 0}; Box: {0.5, 0.5, 6} }
+}
+
+prefab ShipModel_helm {
+  part_0 : KitMat_steel { Position: {0, 0.55, 0}; Box: {0.7, 1.1, 0.5} }
+  part_1 : KitMat_steel { Position: {0, 1.2, 0.05}; Box: {0.3, 0.3, 0.3} }
+  part_2 : KitMat_metal { Position: {0, 1.13, 0.05}; Box: {0.36, 0.04, 0.36} }
+}
+
+prefab ShipModel_stairwell {
+  part_0 : KitMat_steel { Position: {-0.8, 1.35, 1.74}; Box: {2.12, 0.2, 0.96} }
+  part_1 : KitMat_steel { Position: {-0.8, 2.8, -1.74}; Box: {2.12, 0.2, 0.96} }
+  part_2 : KitMat_bulkhead { Position: {-0.8, 1.45, 0}; Box: {0.2, 2.9, 2.52} }
+}

@@ -257,7 +257,9 @@
                     "walker_rides",
                     "hold_stays_dry",
                     "volume_alone_stays_dry",
-                    "invalid_route_stays"
+                    "invalid_route_stays",
+                    "flies_and_hovers",
+                    "turns_away_from_a_wall"
                 ]
             },
             {

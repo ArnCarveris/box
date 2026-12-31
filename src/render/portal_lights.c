@@ -426,6 +426,8 @@ void box_render_portal_lights_tag(
 
             if (sector < 0) {
                 sector = box_portal_light_sector(s->index, scene, at);
+            } else {
+                sector = box_portal_light_carried(s->index, &s->apertures, sector, at);
             }
 
             l->sector = (uint32_t)sector + 1u;

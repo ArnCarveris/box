@@ -22,11 +22,11 @@
 
 include physics/cfg
 include physics/island
-include physics/car
-include physics/bike
-include physics/boat
-include physics/helicopter
-include physics/plane
+include vehicles/car
+include vehicles/bike
+include vehicles/boat
+include vehicles/helicopter
+include vehicles/plane
 include physics/figure
 
 using box.transform

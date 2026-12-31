@@ -1331,6 +1331,8 @@ typedef struct box_render_batch_t {
                                  *   set with shadow */
     ecs_entity_t owner;         /**< Sector or portal that owns the instances, 0 for the outdoors
                                  *   (box_sector_owner) */
+    ecs_entity_t actor;         /**< PortalActor that carries the instances through portals, 0
+                                 *   for none */
     uint32_t sector;            /**< Owner code of the instances (box_sector_owner_code), 0 for
                                  *   instances every portal block sees: the cull draws them only
                                  *   where the portal traversal of a view sees one of its

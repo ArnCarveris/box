@@ -12,6 +12,7 @@
 #include "reflect.h"
 #include "packet_material.h"
 #include "portal_lights.h"
+#include "view_sight.h"
 #include <math.h>
 
 /** Aspect ratio the frustum of a camera that follows its surface is assumed to have at most
@@ -243,11 +244,10 @@ static bool box_planar_seen(
     const box_render_view_t *v,
     const box_planar_entry_t *e)
 {
-    const float min[3] = { -1e30f, -1e30f, -1e30f }, max[3] = { 1e30f, 1e30f, 1e30f };
     const box_portal_index_t *index = v->portal_count > 0 ? box_portal_index(world) : NULL;
 
-    return !index || box_portal_block_sees(ecs_vec_get_t(&p->portals, vec4, v->portal_first),
-        box_sector_owner_code(index->sector, box_sector_owner(world, e->entity)), min, max);
+    return !index || box_render_view_sees_owner(p, v,
+        box_sector_owner_code(index->sector, box_sector_owner(world, e->entity)));
 }
 
 /** Get the plane of a mirror as a view sees it: a double sided one faces its camera.

@@ -1,0 +1,62 @@
+// engine_screen for the box.portal tests, a copy of etc/scenes/equipment/engine_screen.flecs.
+//
+// The engine screen: shaft speed, load and exhaust of the main engine on dials, the order of the
+// engine telegraph, and the oil and the water of the engine, worked out from its speed and load.
+// The engine is the one of the ShipStatus of the ship (equipment/ship_chart.flecs); the screen
+// only shows it.
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+
+template EngineScreen : ConsoleScreen {
+  prop title: string = "MAIN ENGINE"
+  prop ship: entity = 0               // Entity with the ShipStatus
+  prop rated: f32 = 120               // Rated shaft speed in rpm
+  prop words: string[] = ["FULL ASTERN", "HALF ASTERN", "STOP", "SLOW AHEAD", "HALF AHEAD", "FULL AHEAD"]
+
+  const rpm: f32 = ship[ShipStatus].rpm
+  const load: f32 = ship[ShipStatus].load
+  const exhaust: f32 = ship[ShipStatus].exhaust
+  const telegraph: i32 = ship[ShipStatus].telegraph
+  const accent = exhaust > 410 ? SCREEN_ORANGE : SCREEN_CYAN
+  const word = rpm < 5 ? "STOPPED" : telegraph == 0 ? "IDLE" : "RUNNING"
+
+  Border: {width: 2, color: {110, 220, 255, 115}}
+
+  ScreenHeader header(title: title, status: word, alert: rpm < 5)
+
+  body {
+    Layout: {direction: Row, spacing: 12, padding: {10, 10, 12, 12}}
+    Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+    gauges {
+      Layout: {direction: Row, spacing: 18, h: Center, v: Middle}
+      Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+      ScreenDial speed(
+        label: "SHAFT RPM", text: "{rpm:.0}", fraction: rpm / (rated * 1.1), color: accent)
+      ScreenDial load(
+        label: "LOAD %", text: "{load * 100:.0}", fraction: load / 1.1, danger: 0.85, color: accent)
+      ScreenDial exhaust(
+        label: "EXHAUST °C", text: "{exhaust:.0}", fraction: exhaust / 500, danger: 0.84, color: accent)
+    }
+
+    ScreenPanel side(
+      title: "TELEGRAPH", width: 230, height: pixels - 56, color: accent, spacing: 14)
+    {
+      order {
+        Text: {value: words[telegraph + 2], size: 18}
+        Rgb: telegraph == 0 ? SCREEN_AMBER : telegraph < 0 ? SCREEN_ORANGE : SCREEN_GREEN
+      }
+
+      ScreenRow oil(label: "LUBE OIL", text: "{3.2 + 1.4 * rpm / rated:.1} bar")
+      ScreenRow water(label: "JACKET WATER", text: "{62 + 22 * load:.0} °C")
+      ScreenRow way(label: "SPEED", text: "{ship[ShipStatus].speed:.1} kn")
+    }
+  }
+}

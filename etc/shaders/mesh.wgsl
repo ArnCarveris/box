@@ -1375,7 +1375,7 @@ fn water_lit_below(f: VertexOut, s: Surface) -> vec4f {
     range_fragment(f);
     planet_fragment(f);
     let m = vo_water(f);
-    sector_fragment(f.world, s.geometric, f.planar >> 19u);
+    sector_fragment_owned(f.world, s.geometric, f.planar >> 19u);
     let v = normalize(view.camera.xyz - f.world);
     let ap = surface_medium(f.pos, f.world, false);
     var screen_uv = water_refracted_uv(f, s, m.water_refraction);
@@ -1413,7 +1413,7 @@ fn water_lit(f: VertexOut, shaded: Surface, height: f32) -> vec4f {
     planet_fragment(f);
     let m = vo_water(f);
     var s = shaded;
-    sector_fragment(f.world, s.geometric, f.planar >> 19u);
+    sector_fragment_owned(f.world, s.geometric, f.planar >> 19u);
     s.metallic = 0.0;
     s.albedo = vec3f(1.0);
     let v = normalize(view.camera.xyz - f.world);
@@ -1538,7 +1538,7 @@ fn lit(f: VertexOut, shaded: Surface) -> vec4f {
     range_fragment(f);
     planet_fragment(f);
     var s = shaded;
-    sector_fragment(f.world, s.geometric, f.planar >> 19u);
+    sector_fragment_owned(f.world, s.geometric, f.planar >> 19u);
     s.occlusion *= vo_occlusion(f);
 #ifndef BOX_BLENDED
     s.occlusion = min(s.occlusion, view_occlusion(f.pos, f.world));

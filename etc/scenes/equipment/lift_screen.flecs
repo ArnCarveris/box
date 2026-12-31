@@ -1,0 +1,206 @@
+// The screens of a lift, ConsoleScreens (equipment/screen.flecs): LiftScreen for its car, with a
+// button for each floor and buttons for the doors, and LiftCallScreen for a landing, which calls
+// the car. Both show where the car is.
+//
+// A lift is an entity with a LiftState and its LiftFloors, which it keeps (the Lift of kit/lift
+// finds its floors with a query). The screens ask it with LiftCall and LiftDoorsSet. A floor's
+// number (stop) is its place among the lift's floors from the lowest, 0, up.
+//
+//   lift {
+//     LiftState: {stop: 0, target: 0, y: 0, open: true}
+//     LiftFloors: {[{"HOLD", 0}, {"DECK", 4}]}
+//   }
+//   LiftScreen car(lift: lift)
+//   LiftCallScreen landing(lift: lift, stop: 1)
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.layout
+using box.text
+using box.widgets
+
+// A floor of a lift: its name, its height above the lift's origin and the room its landing is in
+struct LiftStop(name: string, height: f32, room: entity)
+
+// The floors of a lift, from the lowest up
+struct LiftFloors(list: LiftStop[])
+
+// What a lift's doors and screens read: the floor its car stands at (or left), the floor it goes
+// to, the height of its car, whether its doors are wanted open, and whether it travels
+struct LiftState(stop: i32, target: i32, y: f32, open: bool, moving: bool)
+
+// A screen calls a lift's car to a floor, or opens the doors when the car stands there
+event LiftCall(lift: entity, stop: i32)
+
+// The car's screen opens or shuts its doors
+event LiftDoorsSet(lift: entity, open: bool)
+
+// The floor whose height is nearest to y
+fn lift_near(floors: vector(LiftStop), y: f32) -> i32 {
+  mut best: i32 = 0
+
+  for i in 0..floors.count() {
+    if abs(floors[i].height - y) < abs(floors[best].height - y) {
+      best = i
+    }
+  }
+
+  best
+}
+
+// Where the car is: the name of the floor nearest to it, which way it goes, and a bar (bar pixels
+// wide) of its height between the lowest and the highest floor
+template LiftIndicator {
+  prop lift: entity = 0
+  prop bar: f32 = 200
+
+  const floors: LiftStop[] = lift[LiftFloors].list
+
+  Layout: {direction: Column, spacing: 4, padding: {6, 4, 12, 12}}
+  Item: {width: {mode: Grow}}
+
+  if floors.count() > 0 {
+    const state = lift[LiftState]
+    const near: i32 = lift_near(floors, state.y)
+    const low: f32 = floors[0].height
+    const high: f32 = floors[floors.count() - 1].height
+    const up = floors[state.target].height > state.y
+    const way = state.moving ? (up ? "UP" : "DOWN") : (state.open ? "OPEN" : "SHUT")
+    const travel: f32 = clamp((state.y - low) / max(high - low, 0.01), 0, 1)
+
+    // Amber while it travels, cyan while it stands
+    const red: u8 = state.moving ? 255 : 110
+    const green: u8 = state.moving ? 200 : 220
+    const blue: u8 = state.moving ? 80 : 255
+
+    line {
+      Layout: {direction: Row, spacing: 8, v: Middle}
+      Item: {width: {mode: Grow}}
+
+      floor_name {
+        Item: {width: {mode: Grow}}
+        Text: {value: floors[near].name, size: 16}
+        Rgb: {235, 245, 255}
+      }
+
+      way_word {
+        Text: {value: way, size: 11}
+        Rgb: {red, green, blue}
+      }
+    }
+
+    track {
+      Layout: {}
+      Item: {width: {mode: Fixed, value: bar}, height: {mode: Fixed, value: 4}}
+      Rect: {1, 1}
+      Rgb: {16, 30, 38}
+
+      fill {
+        Item: {width: {mode: Fixed, value: travel * bar + 0.01}, height: {mode: Fixed, value: 4}}
+        Rect: {1, 1}
+        Rgb: {red, green, blue}
+      }
+    }
+  }
+}
+
+// A button that calls the car to a floor, lit while the car stands there or goes there
+template LiftFloorButton {
+  prop lift: entity = 0
+  prop stop: i32 = 0
+  prop label: string = ""
+  prop width: f32 = 192
+
+  const lit = lift[LiftState].target == stop
+
+  Layout: {direction: Row}
+  Item: {width: {mode: Grow}}
+
+  ScreenButton press(
+    label: label, color: lit ? SCREEN_GREEN : SCREEN_CYAN, lit: lit, width: width, height: 22)
+
+  async {
+    while true {
+      await on.change(this)
+      emit LiftCall(lift: lift, stop: stop)
+    }
+  }
+}
+
+// A button of the car that opens or shuts its doors
+template LiftDoorButton {
+  prop lift: entity = 0
+  prop open: bool = true
+  prop label: string = ""
+
+  Layout: {direction: Row}
+  Item: {width: {mode: Grow}}
+
+  ScreenButton press(label: label, width: 97, height: 22)
+
+  async {
+    while true {
+      await on.change(this)
+      emit LiftDoorsSet(lift: lift, open: open)
+    }
+  }
+}
+
+// The car's screen: where the car is, a button for each floor, the highest first, in a list
+// that scrolls when they do not fit, and under it the buttons that open and shut its doors
+template LiftScreen : ConsoleScreen {
+  prop lift: entity = 0
+
+  const floors: LiftStop[] = lift[LiftFloors].list
+
+  Border: {width: 2, color: {110, 220, 255, 115}}
+
+  ScreenHeader header(title: "LIFT")
+
+  LiftIndicator where(lift: lift, bar: 196)
+
+  list {
+    Layout: {direction: Column, spacing: 6, padding: {4, 8, 12, 12}}
+    Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+    ScrollView stops(frame: false, transparent: true, focusable: false, bar: 6, step: 28) {
+      for i in 0..floors.count() {
+        const k: i32 = floors.count() - 1 - i
+
+        "floor_{k}" {
+          LiftFloorButton: {lift: lift, stop: k, label: floors[k].name}
+        }
+      }
+    }
+
+    doors {
+      Layout: {direction: Row, spacing: 6}
+      Item: {width: {mode: Grow}}
+
+      LiftDoorButton open_doors(lift: lift, open: true, label: "OPEN")
+      LiftDoorButton shut_doors(lift: lift, open: false, label: "CLOSE")
+    }
+  }
+}
+
+// A landing's screen: where the car is, and the button that calls it to this floor (stop)
+template LiftCallScreen : ConsoleScreen {
+  prop lift: entity = 0
+  prop stop: i32 = 0
+
+  Border: {width: 2, color: {110, 220, 255, 115}}
+
+  ScreenHeader header(title: "LIFT")
+
+  LiftIndicator where(lift: lift, bar: 136)
+
+  list {
+    Layout: {direction: Column, padding: {4, 10, 12, 12}}
+    Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+    LiftFloorButton call(lift: lift, stop: stop, label: "CALL", width: 137)
+  }
+}

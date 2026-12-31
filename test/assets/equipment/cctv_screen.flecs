@@ -1,0 +1,290 @@
+// CctvScreen for the box.portal tests, a copy of etc/scenes/equipment/cctv_screen.flecs.
+//
+// CCTV: security cameras, the feed that renders the selected one into a texture, and the screen that
+// lists the cameras and shows the feed (the original's securityCamera and cctv screen), with the
+// traffic (equipment/harbour_screen.flecs) as its second page.
+//
+// A SecurityCamera is a camera with no geometry (its housing is a prop) that pans to either side
+// of its yaw (Pan). A CctvFeed renders the camera that its state selects into its texture
+// through its own view, which culls by the portals its camera sees like the view of the window. Its
+// Schedule (SurfaceSchedule) renders the feed only while its screen is seen, a few times a second,
+// and never for an offline camera or behind the traffic. A CctvScreen finds the
+// cameras itself; the one chosen from its list is the one the feed renders.
+//
+//   cctv_state { CctvState: {}; TrafficState: {} }
+//   cameras { cam01 : SecurityCamera { Position: {5.4, 4.4, 0.6}; ... } }
+//   cctv_feed { texture {} }
+//   console {
+//     CctvScreen cctv(state: cctv_state, picture: cctv_feed.texture) {...}
+//   }
+//   cctv_feed { CctvFeed: {state: cctv_state, seen: console.cctv} }
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.camera
+using box.view
+using box.effects
+using box.surface
+using box.movement
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.spatial
+using box.widgets
+
+// What the screen shows of a camera: its label in the list, its title and place on the picture, and
+// whether it is offline (no picture)
+struct SecurityCameraInfo(label: string, title: string, place: string, offline: bool)
+
+// The camera a feed and its screens show, 0 before there is one, and whether the screen shows the
+// traffic instead
+struct CctvState(camera: entity, traffic: bool)
+
+// A security camera: it looks along yaw and pitch (radians) and pans sweep radians to either side at
+// speed radians per second, from phase; 1.2 radians of vertical field of view, 0.05 to 60 m.
+template SecurityCamera {
+  prop label: string = "CAM"
+  prop title: string = ""
+  prop place: string = ""
+  prop offline: bool = false
+  prop yaw: f32 = 0
+  prop pitch: f32 = 0
+  prop sweep: f32 = 0.35
+  prop speed: f32 = 0.3
+  prop phase: f32 = 0
+
+  Rotation: {pitch, yaw, 0}
+  Pan: {center: yaw, amplitude: sweep, speed: speed, phase: phase}
+  Camera: {fov: 68.75, near_: 0.05, far_: 60}
+  SecurityCameraInfo: {label: label, title: title, place: place, offline: offline}
+}
+
+// The picture of the selected camera of state, rendered into texture (the child the screen shows) at
+// width by height pixels, every interval seconds while seen (the screen) is in view within range
+// metres. An offline camera renders nothing.
+template CctvFeed {
+  prop state: entity = 0
+  prop seen: entity = 0
+  prop width: i32 = 512
+  prop height: i32 = 384
+  prop interval: f32 = 0.066
+  prop range: f32 = 12
+
+  const camera: entity = state[CctvState].camera
+  const offline: bool = camera == 0 || camera[SecurityCameraInfo].offline
+
+  texture {}
+
+  views {
+    view {
+      tonemap { Tonemap: {} }
+      View: {
+        camera: camera,
+        clear: {enabled: true, color: {191, 219, 255, 255}},
+        effects: [{effect: tonemap}]
+      }
+    }
+  }
+
+  Surface: {width: width, height: height, texture: texture, view_root: views}
+  Schedule: {interval: interval, seen: seen, radius: 1.2, range: range, paused: offline || state[CctvState].traffic}
+}
+
+// The page of the cameras: one chosen from a list, its picture with its label, title and place, or
+// NO SIGNAL while it is offline. cameras is a list that is not empty.
+template CctvCameraPage {
+  prop title: string = "SECURITY // CCTV"
+  prop cameras: entity[] = []
+  prop state: entity = 0
+  prop picture: entity = 0
+  prop pixels: f32 = 360
+
+  const count: i32 = cameras.count()
+  const index: i32 = max(cameras.index_of(state[CctvState].camera), 0)
+  const camera: entity = cameras[index]
+  const offline: bool = camera[SecurityCameraInfo].offline
+  const online: i32 = cameras.filter((c) -> { !c[SecurityCameraInfo].offline }).count()
+  const caption: string = camera[SecurityCameraInfo].label
+  const named: string = camera[SecurityCameraInfo].title
+  const place: string = camera[SecurityCameraInfo].place
+
+  // The picture fits 4:3 in the body under the header
+  const ph: f32 = 270
+  const pw: f32 = 360
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+  ScreenHeader header(
+    title: title,
+    status: "{online}/{count} ONLINE",
+    alert: false)
+
+  body {
+    Layout: {direction: Row, spacing: 12, padding: {10, 10, 12, 12}, h: Center}
+    Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+    ScreenPanel list(title: "CAMERA", width: 260, height: pixels - 56, spacing: 12) {
+      ScreenDropdown pick(
+        options: cameras.map((c) -> { "{c[SecurityCameraInfo].label}  {c[SecurityCameraInfo].title}" }),
+        value: index, width: 240)
+      {
+        async {
+          while true {
+            await on.change(this)
+            state[CctvState].camera = cameras[this[ScreenDropdown.mut].current]
+          }
+        }
+      }
+
+      ScreenRow signal(
+        label: "SIGNAL", text: offline ? "OFFLINE" : "ONLINE",
+        color: offline ? SCREEN_RED : SCREEN_GREEN)
+      ScreenRow where(label: "PLACE", text: place)
+    }
+
+    ScreenPanel feed(title: "FEED", width: pw + 20, height: pixels - 56) {
+      frame {
+        Layout: {}
+        Item: {width: {mode: Fixed, value: pw}, height: {mode: Fixed, value: ph}}
+        Rect: {1, 1}
+        Rgb: {3, 16, 22}
+
+        if !offline {
+          image {
+            Item: {h: Left, v: Top, width: {mode: Fixed, value: pw}, height: {mode: Fixed, value: ph}}
+            Rect: {1, 1}
+            Image: {texture: picture, u0: 0, v0: 0, u1: 1, v1: 1}
+            Rgb: {200, 255, 215}
+            Ignore
+          }
+
+          label {
+            Item: {h: Left, v: Top, x: 8, y: -6}
+            Text: {value: "{caption}  {named}", size: 12}
+            Rgb: {255, 255, 255}
+            Ignore
+          }
+
+          where {
+            Item: {h: Left, v: Bottom, x: 26, y: 6}
+            Text: {value: "REC  {place}", size: 11}
+            Rgb: {255, 70, 55}
+            Ignore
+          }
+
+          dot {
+            Item: {
+              h: Left, v: Bottom, x: 10, y: 9,
+              width: {mode: Fixed, value: 8}, height: {mode: Fixed, value: 8}
+            }
+            Rect: {1, 1}
+            Border: {radius: 4}
+            Rgb: {255, 70, 55}
+            ScreenBlink: {}
+            Ignore
+          }
+        }
+
+        if offline {
+          signal {
+            Item: {h: Center, v: Middle}
+            Text: {value: "NO SIGNAL", size: 18}
+            Rgb: {255, 70, 55}
+            Ignore
+          }
+
+          which {
+            Item: {h: Left, v: Top, x: 8, y: -6}
+            Text: {value: "{caption}  {named}", size: 12}
+            Rgb: {90, 130, 145}
+            Ignore
+          }
+        }
+      }
+    }
+  }
+}
+
+// The CCTV screen, with two pages behind the tabs in its header, of which only the one that shows
+// exists: the cameras of the world and the traffic of its ships and drones (TrafficPage).
+//
+// It finds the cameras (SecurityCameraInfo) and the routes (ChartRoute) with queries, so that one
+// that comes or goes is listed at once. picture is the texture of the CctvFeed of its state.
+template CctvScreen : ConsoleScreen {
+  prop state: entity = 0              // Entity with the CctvState and the TrafficState
+  prop picture: entity = 0
+  prop viewer: entity = 0             // Who looks, 0 for always looked at
+  prop room: entity = 0               // The sector the screen is in
+
+  mut cameras: entity[] = []
+  mut crafts: entity[] = []
+
+  query found_cameras { SecurityCameraInfo }
+  query found_crafts { ChartRoute }
+
+  const traffic: bool = state[CctvState].traffic
+
+  Border: {width: 2, color: {110, 220, 255, 115}}
+
+  // By label, as a query has no order. The feed shows the first camera until one is chosen, and
+  // when that is gone
+  async {
+    mut found: entity[] = []
+
+    for (e, info) in found_cameras {
+      found.push(e)
+    }
+
+    const sorted: entity[] = found.sort((c) -> { c[SecurityCameraInfo].label })
+    cameras = sorted
+
+    if sorted.count() > 0 && !sorted.contains(state[CctvState].camera) {
+      state[CctvState].camera = sorted[0]
+    }
+  }
+
+  async {
+    mut found: entity[] = []
+
+    for (e, route) in found_crafts {
+      found.push(e)
+    }
+
+    crafts = found.sort((s) -> { s[ChartRoute].name })
+  }
+
+  if traffic && crafts.count() > 0 {
+    TrafficPage harbour(
+      crafts: crafts, state: state, pixels: pixels, across: math.round(width / height * pixels),
+      viewer: viewer, room: room)
+  } else if !traffic && cameras.count() > 0 {
+    CctvCameraPage cctv(cameras: cameras, state: state, picture: picture, pixels: pixels)
+  }
+
+  tabs {
+    Float: {h: Center, v: Top, anchor_h: Center, anchor_v: Top, y: -5}
+    Layout: {direction: Row, spacing: 6}
+
+    ScreenButton cctv(label: "CAMERAS", lit: !traffic, width: 110) {
+      async {
+        while true {
+          await on.change(this)
+          state[CctvState].traffic = false
+        }
+      }
+    }
+
+    ScreenButton harbour(label: "TRAFFIC", lit: traffic, width: 110) {
+      async {
+        while true {
+          await on.change(this)
+          state[CctvState].traffic = true
+        }
+      }
+    }
+  }
+}

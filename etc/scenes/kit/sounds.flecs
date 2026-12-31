@@ -1,0 +1,85 @@
+using box.audio
+using box.audio.synth
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.portal
+using box.physics
+using box.controllers
+
+// Sounds of the sea, of ducts and machines, made by the synth. The loops of machines hold whole
+// cycles of every wave, so they start over unheard; those of noise last long and fade.
+
+// The sea on the shore and round the hulls, each wave of its own length
+prefab KitSfx_surf {
+  Sound: {seed: 21}
+  Envelope: {attack: 0.5, sustain: 1, hold: 58, release: 0.5}
+  Filter: {kind: LowPass, cutoff: 1100, resonance: 0.05}
+  body { Oscillator: {wave: Noise, color: NoisePink, level: 0.8} }
+  foam { Oscillator: {wave: Noise, level: 0.12} }
+  waves { Lfo: {wave: LfoSine, rate: 0.13, random_phase: true, amplitude: 0.75, cutoff: 0.8} }
+}
+
+// Air in the ducts, over the hum of the mains
+prefab KitSfx_vent {
+  Sound: {seed: 25}
+  Envelope: {attack: 0.2, sustain: 1, hold: 39, release: 0.2}
+  Filter: {kind: LowPass, cutoff: 380}
+  air { Oscillator: {wave: Noise, color: NoisePink, level: 0.6} }
+  hum { Oscillator: {wave: Triangle, frequency: 100, level: 0.12} }
+}
+
+// A diesel at its rated 1500 rpm: four cylinders fire 50 times a second, every other harder, over
+// the clatter of the injection and the hum of what it drives. The auxiliary engines of the ships
+// too
+prefab KitSfx_generator {
+  Sound: {seed: 26}
+  Envelope: {sustain: 1, hold: 2}
+  Drive: {drive: 0.4}
+  Filter: {kind: LowPass, cutoff: 320, resonance: 0.1}
+  fire { Oscillator: {wave: Square, pulse_width: 0.2, frequency: 50, level: 0.4} }
+  uneven { Oscillator: {wave: Square, pulse_width: 0.12, frequency: 25, level: 0.35} }
+  clatter {
+    Oscillator: {wave: Noise, color: NoisePink, level: 0.35}
+    Lfo: {wave: LfoSaw, rate: 50, amplitude: 0.9}
+  }
+}
+
+// The motor of the lift and of the hatch covers
+prefab KitSfx_motor {
+  Sound: {seed: 30}
+  Envelope: {sustain: 1, hold: 2}
+  Filter: {kind: LowPass, cutoff: 800}
+  drive { Oscillator: {wave: Saw, frequency: 60, level: 0.35} }
+  gears { Oscillator: {wave: Square, frequency: 180, level: 0.1} }
+  beat { Oscillator: {wave: Triangle, frequency: 121, level: 0.25} }
+}
+
+prefab KitSfx_chime {
+  Sound: {seed: 31}
+  Envelope: {attack: 0.002, decay: 0.9}
+  first { Oscillator: {wave: Sine, frequency: 784, level: 0.45} }
+  over { Oscillator: {wave: Sine, frequency: 1568, level: 0.12} }
+}
+
+// Air from a duct, while the breaker of its room feeds the fan
+template KitVentSound {
+  prop sector: entity = 0             // Entity with the PowerBreaker, 0 for always on
+  prop volume: f32 = 0.07
+
+  const dark = sector != 0 && sector[PowerBreaker].dark
+  Spatial: {min_distance: 2.5, max_distance: 22}
+  Source: {sound: KitSfx_vent, loop: true, playing: !dark, volume: volume}
+}
+
+// A generator unit, at its speed
+template KitGeneratorSound {
+  prop unit: entity = 0               // Entity with the PowerGenerator
+
+  const rpm: f32 = unit[PowerGenerator].rpm
+  Spatial: {min_distance: 2, max_distance: 35, cutoff: 500}
+  Source: {
+    sound: KitSfx_generator, loop: true, playing: rpm > 60, volume: 0.28 * min(rpm / 1200, 1),
+    pitch: 0.3 + 0.7 * rpm / 1500
+  }
+}

@@ -1,0 +1,141 @@
+// HatchScreen for the box.portal tests, a copy of etc/scenes/equipment/hatch_screen.flecs.
+//
+// HatchScreen: the hatch control screen, a ConsoleScreen (equipment/screen.flecs) with a row per
+// hatch of a site: its state, a bar full while its covers are up or going up, and a button that opens
+// it, or shuts it when open.
+//
+// A hatch is what has a Hatch and a SiteLabel and is a PartOf of the site.
+// The screen only shows its Hatch and asks it with HatchToggle; the hatch does the rest.
+//
+//   HatchScreen hatches(site: ship)
+//   ship { hatch { Hatch: {open: open, moving: moving}; SiteLabel: {"NO. 1", 0}; (PartOf, ship) } }
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.widgets
+
+// A hatch: whether its covers are open, or opening while they move
+struct Hatch(open: bool, moving: bool)
+
+// A screen or a button asks a hatch to open, or to shut when it is open
+event HatchToggle(hatch: entity)
+
+// The row of one hatch
+template HatchRow {
+  prop hatch: entity = 0              // Entity with the Hatch
+  prop name: string = ""
+
+  const open: bool = hatch[Hatch].open
+  const moving: bool = hatch[Hatch].moving
+  const up: f32 = open ? 1 : 0
+  const still = open ? "OPEN" : "CLOSED"
+  const state = moving ? (open ? "OPENING" : "CLOSING") : still
+
+  // Green open, amber moving, cyan closed
+  const red: u8 = state == "OPEN" ? 90 : state == "CLOSED" ? 110 : 255
+  const green: u8 = state == "OPEN" ? 255 : state == "CLOSED" ? 220 : 200
+  const blue: u8 = state == "OPEN" ? 140 : state == "CLOSED" ? 255 : 80
+
+  Layout: {direction: Row, spacing: 10, padding: {0, 0, 0, 8}, v: Middle}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: 44}}
+  Rect: {1, 1}
+  Rgb: {3 + red * 0.06, 12 + green * 0.06, 18 + blue * 0.06}
+
+  stripe {
+    Item: {width: {mode: Fixed, value: 3}, height: {mode: Grow}}
+    Rect: {1, 1}
+    Rgb: {red, green, blue}
+  }
+
+  about {
+    Layout: {direction: Column, spacing: 4}
+    Item: {width: {mode: Grow}}
+
+    title {
+      Text: {value: name, size: 12}
+      Rgb: {235, 245, 255}
+    }
+
+    status {
+      Layout: {direction: Row, spacing: 8, v: Middle}
+
+      word {
+        Text: {value: state, size: 10}
+        Rgb: {red, green, blue}
+      }
+
+      travel {
+        Layout: {}
+        Item: {width: {mode: Fixed, value: 80}, height: {mode: Fixed, value: 6}}
+        Rect: {1, 1}
+        Rgb: {16, 30, 38}
+
+        fill {
+          Item: {width: {mode: Fixed, value: up * 80 + 0.01}, height: {mode: Fixed, value: 6}}
+          Rect: {1, 1}
+          Rgb: {red, green, blue}
+        }
+      }
+    }
+  }
+
+  ScreenButton toggle(
+    label: open ? "CLOSE" : "OPEN", color: open ? SCREEN_RED : SCREEN_GREEN, width: 90, height: 26)
+
+  // The button asks the hatch to open or to shut
+  async {
+    while true {
+      await on.change(this)
+      emit HatchToggle(hatch: hatch)
+    }
+  }
+}
+
+// The screen: its header and the rows of the hatches
+template HatchScreen : ConsoleScreen {
+  prop title: string = "HATCHES"
+  prop site: entity = 0               // The place whose hatches it lists
+  prop note: string = ""
+
+  mut hatches: entity[] = []
+
+  query found_hatches { SiteLabel, [none] Hatch, (PartOf, $site) }
+
+  const opened: i32 = hatches.filter((h) -> { h[Hatch].open }).count()
+
+  Border: {width: 2, color: {110, 220, 255, 115}}
+
+  ScreenHeader header(title: title, status: "{opened}/{hatches.count()} OPEN")
+
+  list {
+    Layout: {direction: Column, spacing: 6, padding: {10, 10, 12, 12}}
+    Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+    for i in 0..hatches.count() {
+      "hatch_{i}" {
+        HatchRow: {hatch: hatches[i], name: hatches[i][SiteLabel].name}
+      }
+    }
+
+    about {
+      Text: {value: note, size: 10}
+      Rgb: {90, 130, 145}
+    }
+  }
+
+  // In the order of their labels, as a query has none
+  async {
+    mut found: entity[] = []
+
+    for (e, label) in found_hatches {
+      found.push(e)
+    }
+
+    hatches = found.sort((h) -> { h[SiteLabel].order })
+  }
+}

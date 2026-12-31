@@ -1,0 +1,98 @@
+using box.transform
+using box.view
+using box.portal
+using box.geometry
+using box.material
+using box.light
+
+// The freighter's cargo hold below the deck, under the cargo hatch. Positions are in the
+// freighter's space, at the docked pose, moved to the floor by the interior's Position; the
+// interior's contents are its children, which it owns.
+template FreighterHoldInterior : ConstructionPart {
+  Position: {0, -2, 0}
+
+  Sector
+  AreaVolume: {}
+  AmbientLight: {sky: {235, 245, 255}, ground: {156, 163, 170}, intensity: 0.012}
+
+  // Walls, floor and ceiling, facing into the room
+  wall_1 : ShipMat_hullpaint { Position: {55, 4.7, 7.1}; Quad: {10, 4.6} }
+  wall_2 : ShipMat_hullpaint { Position: {52.1, 1.2, 7.1}; Quad: {4.2, 2.4} }
+  wall_3 : ShipMat_hullpaint { Position: {57.9, 1.2, 7.1}; Quad: {4.2, 2.4} }
+  wall_4 : ShipMat_hullpaint { Position: {59.9, 3.5, 28.5}; Rotation: {0, -1.5708, 0}; Quad: {43, 7} }
+  wall_5 : ShipMat_hullpaint { Position: {55, 3.5, 49.9}; Rotation: {0, 3.1416, 0}; Quad: {10, 7} }
+  wall_6 : ShipMat_hullpaint { Position: {50.1, 3.5, 28.5}; Rotation: {0, 1.5708, 0}; Quad: {43, 7} }
+  floor_1 : KitMat_steel { Position: {55, 0.05, 28.5}; Rotation: {-1.5708, 0, 0}; Quad: {10, 43} }
+  ceiling_1 : KitMat_steel { Position: {55, 6.95, 11}; Rotation: {1.5708, 0, 0}; Quad: {10, 8} }
+  ceiling_2 : KitMat_steel { Position: {55, 6.95, 39.5}; Rotation: {1.5708, 0, 0}; Quad: {10, 21} }
+  ceiling_3 : KitMat_steel { Position: {51, 6.95, 22}; Rotation: {1.5708, 0, 0}; Quad: {2, 14} }
+  ceiling_4 : KitMat_steel { Position: {59, 6.95, 22}; Rotation: {1.5708, 0, 0}; Quad: {2, 14} }
+
+  // Props
+  prop_91 : KitModel_containerRed { Position: {52.5, 0, 12} }
+  prop_92 : KitModel_containerBlue { Position: {52.5, 2.6, 12} }
+  prop_93 : FreighterContainerShell { Position: {57.5, 0, 12} }   // with its door (container.flecs)
+  prop_94 : KitModel_containerGreen { Position: {52.5, 0, 40} }
+  prop_95 : KitModel_containerRed { Position: {57.5, 0, 40} }
+  prop_96 : KitModel_containerBlue { Position: {57.5, 2.6, 40} }
+  prop_97 : KitModel_containerYellow { Position: {52.5, 0, 46.5} }
+  prop_98 : KitModel_crate { Position: {55, 0, 24}; Rotation: {0, 0.3491, 0} }
+  prop_99 : KitModel_crate { Position: {56.2, 0, 25.2}; Rotation: {0, -0.1396, 0} }
+
+  // Lights
+  light_49 : KitModel_coldLamp { Position: {55, 6.6, 10}; Rgb: {179, 204, 255}; PointLight: {intensity: 8, range: 8} }
+  light_50 : KitModel_coldLamp { Position: {55, 6.6, 36}; Rgb: {179, 204, 255}; PointLight: {intensity: 8, range: 8} }
+  // Signal: flicker
+  light_51 : KitModel_coldLamp { Position: {55, 6.6, 46}; Rgb: {179, 204, 255}; PointLight: {intensity: 8, range: 8} }
+  light_52 : KitModel_wallLamp { Position: {50.3, 2.5, 26}; Rgb: {255, 179, 102}; PointLight: {intensity: 4.8, range: 4} }
+}
+
+// The cargo hold's outside: the deck over it round the cargo hatch, which the outdoors owns,
+// and the hatch, a Portal that owns itself. The room holds it beside its interior, not in it
+template FreighterHoldExterior : ConstructionPart {
+  roof_1_xp : KitMat_deck { Position: {60, 5.1, 11}; Rotation: {0, 1.5708, 0}; Quad: {8, 0.2} }
+  roof_1_xn : KitMat_deck { Position: {50, 5.1, 11}; Rotation: {0, -1.5708, 0}; Quad: {8, 0.2} }
+  roof_1_top : KitMat_deck { Position: {55, 5.2, 11}; Rotation: {-1.5708, 0, 0}; Quad: {10, 8} }
+  roof_1_zp : KitMat_deck { Position: {55, 5.1, 15}; Quad: {10, 0.2} }
+  roof_1_zn : KitMat_deck { Position: {55, 5.1, 7}; Rotation: {0, 3.1416, 0}; Quad: {10, 0.2} }
+  roof_2_xp : KitMat_deck { Position: {60, 5.1, 30.525}; Rotation: {0, 1.5708, 0}; Quad: {3.05, 0.2} }
+  roof_2_xn : KitMat_deck { Position: {50, 5.1, 30.525}; Rotation: {0, -1.5708, 0}; Quad: {3.05, 0.2} }
+  roof_2_top : KitMat_deck { Position: {55, 5.2, 30.525}; Rotation: {-1.5708, 0, 0}; Quad: {10, 3.05} }
+  roof_2_zn : KitMat_deck { Position: {55, 5.1, 29}; Rotation: {0, 3.1416, 0}; Quad: {10, 0.2} }
+  roof_3_xp : KitMat_deck { Position: {60, 5.1, 46.975}; Rotation: {0, 1.5708, 0}; Quad: {6.05, 0.2} }
+  roof_3_xn : KitMat_deck { Position: {50, 5.1, 46.975}; Rotation: {0, -1.5708, 0}; Quad: {6.05, 0.2} }
+  roof_3_top : KitMat_deck { Position: {55, 5.2, 46.975}; Rotation: {-1.5708, 0, 0}; Quad: {10, 6.05} }
+  roof_3_zp : KitMat_deck { Position: {55, 5.1, 50}; Quad: {10, 0.2} }
+  roof_4_xp : KitMat_deck { Position: {52, 5.1, 22}; Rotation: {0, 1.5708, 0}; Quad: {14, 0.2} }
+  roof_4_xn : KitMat_deck { Position: {50, 5.1, 22}; Rotation: {0, -1.5708, 0}; Quad: {14, 0.2} }
+  roof_4_top : KitMat_deck { Position: {51, 5.2, 22}; Rotation: {-1.5708, 0, 0}; Quad: {2, 14} }
+  roof_5_xp : KitMat_deck { Position: {60, 5.1, 22}; Rotation: {0, 1.5708, 0}; Quad: {14, 0.2} }
+  roof_5_xn : KitMat_deck { Position: {58, 5.1, 22}; Rotation: {0, -1.5708, 0}; Quad: {14, 0.2} }
+  roof_5_top : KitMat_deck { Position: {59, 5.2, 22}; Rotation: {-1.5708, 0, 0}; Quad: {2, 14} }
+
+  // The opening, with its frames as children in its space
+  p_cargo_hatch {
+    Position: {55, 5, 22}
+    Portal
+    AreaRect: {size: {6, 14}, normal: {0, 1, 0}}
+    PortalDoor: {
+      auto_open: true,
+      slide: Down,
+      radius: 11,
+      lift: 0.1,
+      speed: 0.6,
+      material: KitMat_deck
+    }
+
+    p_cargo_hatch_frame_1 : KitMat_frame { Position: {-3.055, 0, 0}; Box: {0.13, 0.3, 14} }
+    p_cargo_hatch_frame_2 : KitMat_frame { Position: {3.055, 0, 0}; Box: {0.13, 0.3, 14} }
+    p_cargo_hatch_frame_3 : KitMat_frame { Position: {0, 0, 7.055}; Box: {6.24, 0.3, 0.13} }
+    p_cargo_hatch_frame_4 : KitMat_frame { Position: {0, 0, -7.055}; Box: {6.24, 0.3, 0.13} }
+  }
+}
+
+// The room the ship holds (kit/construction): its interior and its exterior
+template FreighterHold : Construction { // Freighter Cargo Hold
+  prop inside: value(ConstructionPart) = FreighterHoldInterior
+  prop outside: value(ConstructionPart)[] = [FreighterHoldExterior]
+}

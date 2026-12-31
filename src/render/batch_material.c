@@ -1567,6 +1567,7 @@ void box_draws_batch_record(
     out->shadow = b->key.shadow;
     out->fixture = b->key.fixture;
     out->owner = b->key.owner;
+    out->actor = b->key.actor;
     out->bake = b->key.bake;
     out->surface = b->key.surface;
     out->box_shadow = b->key.box_shadow;

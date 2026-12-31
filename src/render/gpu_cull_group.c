@@ -826,7 +826,7 @@ done:
  * @param gpu The backend
  * @param m The mesh
  * @param first First visible entry of the draw
- * @param owner Owner code of the batch (box_render_batch_t.sector)
+ * @param owner Owner code of the batch (box_render_batch_t.sector), with BOX_SECTOR_OWNER_ACTOR
  */
 static void box_gpu_cull_args_add(
     box_gpu_t *gpu,
@@ -881,6 +881,7 @@ static void box_gpu_cull_batch_part(
     const box_gpu_cull_group_t *g = ecs_vec_get_t(&c->groups, box_gpu_cull_group_t, group);
     const box_gpu_batch_t *r = box_gpu_batch_at(gpu, batch);
     bool view = hist >= 0 && ((mask >> hist) & 1u);
+    uint32_t owner = b->sector | (b->actor ? BOX_SECTOR_OWNER_ACTOR : 0);
     bool late = view && b->view == -1 && box_render_is_mesh(b->pipeline);
     uint32_t skips = *ecs_vec_get_t(&c->skips, uint32_t, batch);
     int32_t available = box_gpu_batch_levels(r, c->lod_levels);
@@ -932,7 +933,7 @@ static void box_gpu_cull_batch_part(
         pg->used += range->count * (twice ? 2u : 1u);
         for (i = 0; i < (twice ? 2 : 1); i ++) {
             box_gpu_cull_args_add(gpu, level ? r->level_meshes[level] : r->geometry,
-                d->base + (uint32_t)i * d->count, b->sector);
+                d->base + (uint32_t)i * d->count, owner);
             if (b->terrain_grid) {
                 uint32_t *args = ecs_vec_first(&c->arg_data);
                 args[(d->args + i) * BOX_GPU_DRAW_ARGS + BOX_GPU_DRAW_ASSETS] = r->mesh->asset_base;
@@ -962,7 +963,7 @@ static void box_gpu_cull_batch_part(
                             (uint32_t)l * d->count;
                     }
 
-                    box_gpu_cull_args_add(gpu, r->level_meshes[l], run, b->sector);
+                    box_gpu_cull_args_add(gpu, r->level_meshes[l], run, owner);
                 }
             }
 

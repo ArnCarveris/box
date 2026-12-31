@@ -625,6 +625,39 @@ void box_render_portals(
     box_portal_vis_fini(&vis);
 }
 
+/** Give what an actor carries the pair code of both sectors while it stands in the portal between
+ * them, so both draw it: with its own alone, the part past the portal is missing in every view.
+ *
+ * @param world The world
+ * @param index The index
+ * @param p The packet, with the owner codes of its batches
+ */
+static void box_render_portals_actors(
+    const ecs_world_t *world,
+    const box_portal_index_t *index,
+    box_render_packet_t *p)
+{
+    ecs_iter_t it = ecs_each_id(world, PortalActor);
+    int32_t i, k, count = ecs_vec_count(&p->batches);
+
+    while (ecs_each_next(&it)) {
+        for (i = 0; i < it.count; i ++) {
+            ecs_entity_t owner = box_sector_owner(world, it.entities[i]);
+            uint32_t code = box_sector_owner_code(index->sector, owner);
+            int32_t across = code && code < BOX_SECTOR_OWNER_SECOND
+                ? box_portal_actor_across(world, index, it.entities[i], (int32_t)code - 1)
+                : -1;
+
+            for (k = 0; k < count && across >= 0; k ++) {
+                box_render_batch_t *b = ecs_vec_get_t(&p->batches, box_render_batch_t, k);
+                if (b->actor == it.entities[i] && b->sector == code) {
+                    b->sector = box_sector_pair_code((int32_t)code - 1, across);
+                }
+            }
+        }
+    }
+}
+
 void box_render_portals_owners(
     ecs_world_t *world,
     box_render_packet_t *p)
@@ -635,6 +668,10 @@ void box_render_portals_owners(
     for (i = 0; i < count; i ++) {
         box_render_batch_t *b = ecs_vec_get_t(&p->batches, box_render_batch_t, i);
         b->sector = index ? box_sector_owner_code(index->sector, b->owner) : 0;
+    }
+
+    if (index) {
+        box_render_portals_actors(world, index, p);
     }
 }
 

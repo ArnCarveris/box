@@ -183,11 +183,13 @@ ECS_ENUM(RouteMode, {
  * DriveControls.driven is set the driver has the controls; let go, it steers back onto the route.
  * RouteStop, Mooring and RouteBackoff add what they say, each by itself.
  *
- * What the controls do comes from the parts of the body: Wheels, Propellers, Wings. While path has
+ * What the controls do comes from the parts of the body: Wheels, Propellers, Rotors. While path has
  * no valid closed Path3D it stays as it is. Implies DriveControls, RouteStatus, Position, Rotation
  * and DynamicTransform.
  *
- * shortcut: it steers in the horizontal plane; have it write lift too for a route that climbs.
+ * It steers in the horizontal plane. One with a climb, a craft with a RotorPilot, follows the
+ * height of its route too, flies sideways while it turns, slows before a bend and hovers at its
+ * RouteStop. The smaller its throttle, the less it leans to change its speed.
  */
 ECS_STRUCT(RouteFollower, {
     ecs_entity_t path;    /**< Entity with the closed Path3D to follow */
@@ -198,6 +200,7 @@ ECS_STRUCT(RouteFollower, {
     float turn;           /**< Turn per radian it is off its course, 3 by default */
     float damping;        /**< Turn per radian per second it turns slower than the route, 8 */
     float throttle;       /**< Share of cruise it is too slow by at a full move, 0.1 by default */
+    float climb;          /**< Lift per unit it is below its route, 0 by default to not fly */
 });
 
 /** Halts a RouteFollower at a waypoint of its route. It starts there at rest, waits, goes round and
@@ -213,7 +216,7 @@ ECS_STRUCT(Mooring, {
     float rate;           /**< Rate per second at which it closes in on the stop, 0.4 by default */
 });
 
-/** Backs a RouteFollower away from what holds it up, steering the other way */
+/** Backs a RouteFollower away from what holds it up, steering the other way, or on if it flies */
 ECS_STRUCT(RouteBackoff, {
     float after;          /**< Seconds it is held up before it does, 15 by default */
     float time;           /**< Seconds it backs away for, 10 by default */

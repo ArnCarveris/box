@@ -284,6 +284,7 @@ static void box_seat_control(
         float yaw = (float)(held[BoxControllerYawLeft] - held[BoxControllerYawRight]);
         controls->lift += glm_clamp(lift - controls->lift, -step, step);
         controls->yaw += glm_clamp(yaw - controls->yaw, -step, step);
+        controls->side = 0;
         controls->driven = 1;
         if (geared && in->pressed[BoxControllerAutomatic]) {
             gearbox->automatic = !gearbox->automatic;

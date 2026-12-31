@@ -381,7 +381,7 @@ void box_gpu_cull_add(
         base.hiz[0] = hiz->width;
         base.hiz[1] = hiz->height;
         base.hiz[2] = hiz->levels;
-        view.flags |= BOX_GPU_CULL_HISTORY;
+        view.flags |= BOX_GPU_CULL_HISTORY | (v->mark_count ? BOX_GPU_CULL_MARKED : 0);
     }
 
     int32_t receivers = cascades

@@ -1,0 +1,126 @@
+using box.transform
+using box.geometry
+using box.material
+using box.controllers
+using box.physics
+using box.audio
+using flecs.script.math
+
+// An open workboat, whose well has its floor 1.4 m under the sea and only the sky above. Its
+// Position is on the waterline at the middle of the boat, its front +Z.
+//
+// The well is no Sector: its DryVolume keeps the sea off who stands or crouches in it. The Cutout of
+// its floor only stops the sea from being drawn there.
+workboat_outline {
+  Path2D: {
+    start: {-1.8, -4.5},
+    segments: [
+      {kind: Line, end: {1.8, -4.5}},
+      {kind: Line, end: {1.8, 4.5}},
+      {kind: Line, end: {-1.8, 4.5}}
+    ],
+    closed: true
+  }
+}
+
+template Workboat {
+  prop sea: entity = 0                // The Water that the well is cut out of
+  prop level: f32 = -1.2              // World height of the water
+
+  RigidBody: {density: 886}
+  Buoyancy: {size: {3.6, 2.7, 9}, place: {0.04, -0.35, -0.27}, level: level, drag: {3, 3, 0.1}}
+
+  DryVolume: {outline: workboat_outline, bottom: -1.7, top: 1}
+  DriveControls: {brake: 1}
+  DriveSeat: {place: {0, 2.65, -2.6}, exit: {0, 1.05, -2.9}, reach: 1.6}
+  texture.Frame
+
+  const controls = this[DriveControls]
+
+  // The hull round the well (x within 1.65, z -1.2 to 2.4), solid fore and aft of it. No roof: what
+  // is under one is dry without a DryVolume
+  floor : KitMat_steel {
+    Position: {0, -1.55, 0.6}
+    Box: {3.6, 0.3, 3.6}
+    Cutout: {target: sea, mode: CutProjected, axis: CutY, depth: 6}
+  }
+
+  fore : ShipMat_hullpaint { Position: {0, -0.35, 3.45}; Box: {3.6, 2.7, 2.1} }
+  aft : ShipMat_hullpaint { Position: {0, -0.35, -2.85}; Box: {3.6, 2.7, 3.3} }
+
+  for side in 0..2 {
+    "side_{side}" : ShipMat_hullpaint {
+      Position: {1.725 - 3.45 * side, -0.2, 0.6}
+      Box: {0.15, 2.4, 3.6}
+    }
+
+    "fender_{side}" : ShipMat_antifouling {
+      Position: {1.84 - 3.68 * side, 0.75, 0}
+      Box: {0.12, 0.25, 9}
+    }
+  }
+
+  // The planks of the decks, and the stairs down into the well on its port side
+  deck_fore : KitMat_crate { Position: {0, 1.02, 3.45}; Box: {3.4, 0.04, 2} }
+  deck_aft : KitMat_crate { Position: {0, 1.02, -2.85}; Box: {3.4, 0.04, 3.2} }
+
+  for i in 0..4 {
+    "step_{i}" : KitMat_steel {
+      Position: {1.1, -0.44 - 0.24 * i, -1 + 0.4 * i}
+      Box: {1.1, 1.92 - 0.48 * i, 0.4}
+    }
+  }
+
+  helm {
+    Position: {0, 1, -2}
+    post : KitMat_steel { Position: {0, 0.5, 0}; Box: {0.3, 1, 0.25} }
+
+    steering {
+      Position: {0, 1.05, -0.16}
+      Rotation: {-1.2, 0, 0}
+      RigidBody: {kind: None}
+
+      wheel : KitMat_steel {
+        Rotation: {0, 2.6 * controls.turn, 0}
+        texture.Frame
+        Torus: {segments: 24, rings: 8, smooth: true, radius: 0.24, tube: 0.02}
+        spoke_0 : KitMat_steel { Position: {0, 0, 0}; Box: {0.46, 0.02, 0.03} }
+        spoke_1 : KitMat_steel { Position: {0, 0, 0}; Box: {0.03, 0.02, 0.46} }
+      }
+    }
+  }
+
+  ShipSides sides(length: 8.4, draft: 0.8) {
+    Position: {0, -0.9, 0}
+  }
+
+  ShipRudder rudder(
+    ship: this, size: {0.12, 1.4, 0.9}, middle: {0, 0, -0.45}, span: 1.4, chord: 0.55
+  ) {
+    Position: {0, -0.9, -5.1}
+  }
+
+  screw {
+    Position: {0, -1.1, -4.8}
+    Rotation: {1.5708, 0, 0}
+    RigidBody: {kind: None}
+    Rotor: {radius: 0.5, chord: 0.35, blades: 4, spin: 40, drag: 0.02, wet: true}
+    Propeller: {advance: 1.2, power: 150000, reverse: 0.5}
+
+    wheel {
+      Position: {0, 0, 0}
+      box.movement.AngularVelocity: {0, controls.move * 25, 0}
+      blade_0 : KitMat_pipe { Position: {0, 0, 0}; Box: {0.96, 0.05, 0.2} }
+      blade_1 : KitMat_pipe { Position: {0, 0, 0}; Box: {0.2, 0.05, 0.96} }
+    }
+  }
+
+  engine {
+    Position: {0, 0, -3}
+    Spatial: {min_distance: 3, max_distance: 60, cutoff: 300}
+    Source: {
+      sound: ShipSfx_engine, loop: true, playing: controls.driven != 0,
+      volume: 0.2 + 0.15 * abs(controls.move), pitch: 0.9 + 0.6 * abs(controls.move)
+    }
+  }
+}

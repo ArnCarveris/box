@@ -1157,6 +1157,16 @@ static void box_draws_send_batch(
     bool moved = box_draws_from_held(d, b);
     bool changed = moved || b->from_count || b->full || count != b->sent;
     int32_t s;
+    if (b->unseen) {
+        b->full = box_draws_batch_kinds(b);
+        b->from_count = 0;
+        for (s = 0; s < BOX_DRAWS_STREAMS; s ++) {
+            ecs_vec_clear(&b->changed[s]);
+        }
+
+        goto done;
+    }
+
     if (b->from_count && !moved) {
         b->full = box_draws_batch_kinds(b);
     }
@@ -1716,7 +1726,9 @@ static void box_draws_fill_transform(
         }
 
         box_draw_batch_t *b = box_draws_batch(d, slots[i].batch);
-        if (!b->key.dynamic_transform || slots[i].slot >= ecs_vec_count(&b->entities)) {
+        if (!b->key.dynamic_transform || b->unseen ||
+            slots[i].slot >= ecs_vec_count(&b->entities))
+        {
             continue;
         }
 

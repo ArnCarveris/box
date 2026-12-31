@@ -1,0 +1,218 @@
+// The ship of the ship screens (harbour, engine, navigation, helm) and a chart of its route.
+//
+// A ShipStatus on an entity is what the ship screens show: its place on the chart in metres,
+// its heading, speed, rudder, engine telegraph and engine, heel and trim, and when it sails or
+// arrives. Nothing here moves the ship: the values are written by whatever runs the ship (the
+// screens only read them), and the scene sets them to the ship at its mooring.
+//
+//   freighter { ShipStatus: {x: 55, z: 30, speed: 0, moored: true, sails: 272} }
+//
+// A RouteChart draws a route of ChartWaypoint on a card of pixels: a line through the waypoints
+// (the last one back to the first), a mark on each waypoint, a ring round the first, the dock, and
+// the ship, turned to its heading, with the waypoint it goes to next.
+
+using flecs.script
+using flecs.script.math
+using box.types
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+
+// The ship: place (m), heading (degrees from north, clockwise), speed (knots), rudder (degrees,
+// positive to starboard), telegraph (-2 full astern .. 0 stop .. 3 full ahead), engine shaft speed
+// (rpm), load (0..1) and exhaust (degrees Celsius), heel and trim (degrees), seconds to arrival
+// (-1 not underway) and to sailing (-1 not moored), moored and steered by hand
+struct ShipStatus(
+  x: f32, z: f32, heading: f32, speed: f32, rudder: f32, telegraph: i32, rpm: f32, load: f32,
+  exhaust: f32, heel: f32, trim: f32, eta: i32, sails: i32, moored: bool, manual: bool)
+
+// A waypoint of a route: its name and place in metres
+struct ChartWaypoint(name: string, x: f32, z: f32)
+
+// A way between two waypoints of a route, by their index, past a point, such as a door
+struct ChartRouteWay(a: i32, b: i32, x: f32, z: f32)
+
+// The route of a ship or a drone, on the entity with its ShipStatus: its name in a list of
+// routes, its waypoints and the ways between them, none for a round from each to the next. The
+// traffic page of the CCTV screen lists every route there is.
+struct ChartRoute(name: string, points: ChartWaypoint[], ways: ChartRouteWay[])
+
+// Where a drone is and the place, by its index, that it is on the way to
+struct DroneStatus(sector: entity, name: string, goal: i32)
+
+fn chart_waypoint(name: string, x: f32, z: f32) -> ChartWaypoint {
+  const v: ChartWaypoint = {name, x, z}
+  v
+}
+
+fn chart_route_way(a: i32, b: i32, by: vec3) -> ChartRouteWay {
+  const v: ChartRouteWay = {a, b, by.x, by.z}
+  v
+}
+
+// The waypoint of a route a ship at x and z goes to next: the end of the leg it is nearest to
+fn chart_next_waypoint(points: ChartWaypoint[], x: f32, z: f32) -> i32 {
+  mut next: i32 = 0
+  mut least: f32 = 1000000
+  for i in 0..points.count() {
+    const a = points[i]
+    const b = points[i + 1 < points.count() ? i + 1 : 0]
+    const leg: f32 = sqrt((b.x - a.x) * (b.x - a.x) + (b.z - a.z) * (b.z - a.z))
+    const from: f32 = sqrt((x - a.x) * (x - a.x) + (z - a.z) * (z - a.z))
+    const to: f32 = sqrt((x - b.x) * (x - b.x) + (z - b.z) * (z - b.z))
+    if from + to - leg < least {
+      least = from + to - leg
+      next = i + 1 < points.count() ? i + 1 : 0
+    }
+  }
+  next
+}
+
+// The closed line through the waypoints of a route, on a chart as ChartShip
+fn chart_route(points: ChartWaypoint[], x: f32, z: f32, fit: f32) -> Path2D {
+  mut line: vec2[] = []
+  for i in 0..points.count() + 1 {
+    const w = points[i < points.count() ? i : 0]
+    const p: vec2 = {(x - w.x) * fit, (w.z - z) * fit}
+    line.push(p)
+  }
+  screen_path(line, false)
+}
+
+// The ship on a chart: a triangle turned to its heading and, underway, a line to its next waypoint
+// with a ring round it. x and z are the middle of the chart in metres, fit its pixels to a metre.
+template ChartShip {
+  prop points: ChartWaypoint[] = []
+  prop ship: entity = 0               // Entity with the ShipStatus
+  prop x: f32 = 0
+  prop z: f32 = 0
+  prop fit: f32 = 1
+  prop goal: i32 = -1                 // The waypoint it goes to by ways, -1 for the next of a round
+
+  // Member by member, so that a change of another one draws nothing again
+  const sx: f32 = ship[ShipStatus].x
+  const sz: f32 = ship[ShipStatus].z
+  const heading: f32 = ship[ShipStatus].heading
+  const moored = ship[ShipStatus].moored
+  const px: f32 = (x - sx) * fit
+  const py: f32 = (sz - z) * fit
+
+  if !moored && points.count() > 0 {
+    const next: i32 = goal >= 0 ? goal : chart_next_waypoint(points, sx, sz)
+    const nx: f32 = (x - points[next].x) * fit
+    const ny: f32 = (points[next].z - z) * fit
+
+    if goal < 0 {
+      course {
+        Line: {x1: px, y1: py, x2: nx, y2: ny, width: 1}
+        Rgb: screen_mix(SCREEN_AMBER, 0.5)
+      }
+    }
+
+    ring {
+      Position: {nx, ny, 0.1}
+      Circle: {8}
+      Rgb: SCREEN_BACK
+      Border: {width: 1.5, color: screen_rgba(SCREEN_AMBER, 255)}
+
+      middle { Position: {0, 0, 0.1}; Circle: {3}; Rgb: SCREEN_AMBER }
+    }
+  }
+
+  shape { Path2D: screen_path([{0, 11}, {6, -8}, {0, -4.5}, {-6, -8}], true) }
+
+  mark {
+    Position: {px, py, 0.4}
+    Rotation: {0, 0, heading * -0.01745329}
+    Polygon2D: {path: shape}
+    Rgb: moored ? SCREEN_AMBER : SCREEN_GREEN
+  }
+}
+
+// A chart of a route. The place shown is the box from (x0, z0) to (x1, z1) in metres, fitted in
+// the middle of the card of width by height pixels with a margin of 20, north (+z) up and east (-x) right, as the map
+// of the facility screen.
+template RouteChart {
+  prop title: string = "CHART"
+  prop points: ChartWaypoint[] = []
+  prop ways: ChartRouteWay[] = []    // Those of the route, none for a round
+  prop goal: i32 = -1                 // The waypoint the ship goes to by ways
+  prop ship: entity = 0               // Entity with the ShipStatus, 0 for none
+  prop x0: f32 = -100
+  prop z0: f32 = -100
+  prop x1: f32 = 100
+  prop z1: f32 = 100
+  prop width: f32 = 400
+  prop height: f32 = 280
+
+  const count: i32 = points.count()
+  const fit: f32 = min((width - 40) / max(x1 - x0, 1), (height - 40) / max(z1 - z0, 1))
+  const mx: f32 = (x0 + x1) / 2
+  const mz: f32 = (z0 + z1) / 2
+
+  Layout: {}
+  Item: {width: {mode: Fixed, value: width}, height: {mode: Fixed, value: height}}
+  Path2D: screen_chamfer(width, height, 8)
+  Polygon2D: {path: this}
+  Rgb: SCREEN_PANEL
+  Border: {width: 1.5, color: screen_rgba(screen_mix(SCREEN_CYAN, 0.75), 255)}
+
+  ScreenTag tag(title: title) {
+    Item: {h: Left, v: Top, x: 10}
+  }
+
+  if count > 1 && ways.count() == 0 {
+    line_path { Path2D: chart_route(points, mx, mz, fit) }
+    line {
+      Position: {0, 0, 0.1}
+      Polygon2D: {path: line_path, width: 1.5}
+      Rgb: screen_mix(SCREEN_CYAN, 0.55)
+    }
+  }
+
+  for i in 0..ways.count() {
+    const a = points[ways[i].a]
+    const b = points[ways[i].b]
+    const bend: vec2 = {(mx - ways[i].x) * fit, (ways[i].z - mz) * fit}
+
+    "way_{i}" {
+      Position: {0, 0, 0.1}
+
+      bends {
+        Path2D: screen_path(
+          [{(mx - a.x) * fit, (a.z - mz) * fit}, bend, {(mx - b.x) * fit, (b.z - mz) * fit}], false)
+      }
+
+      line {
+        Position: {0, 0, 0}
+        Polygon2D: {path: bends, width: 1.5}
+        Rgb: screen_mix(SCREEN_CYAN, 0.55)
+      }
+    }
+  }
+
+  for i in 0..count {
+    "waypoint_{i}" {
+      Position: {(mx - points[i].x) * fit, (points[i].z - mz) * fit, 0.2}
+      Circle: {3}
+      Rgb: i == 0 && ways.count() == 0 ? SCREEN_AMBER : SCREEN_CYAN
+    }
+  }
+
+  if count > 0 && ways.count() == 0 {
+    dock {
+      Position: {(mx - points[0].x) * fit, (points[0].z - mz) * fit, 0.15}
+      Circle: {7}
+      Rgb: SCREEN_BACK
+      Border: {width: 1.5, color: screen_rgba(SCREEN_AMBER, 255)}
+    }
+  }
+
+  if ship != 0 && count > 0 {
+    ChartShip vessel(points: points, ship: ship, x: mx, z: mz, fit: fit, goal: goal) {
+      Position: {0, 0, 0.3}
+    }
+  }
+}

@@ -135,7 +135,7 @@ done:
 }
 
 /** Check whether a draw of a cull view is dormant: a draw of a frustum with a history whose
- * batch is dormant (box_gpu_cull_batch_dormant).
+ * batch is dormant (box_gpu_cull_batch_dormant), unless the view has portal marks.
  *
  * @param gpu The backend
  * @param cv The cull view
@@ -147,7 +147,9 @@ static bool box_gpu_cull_pool_dormant(
     const box_gpu_cull_view_t *cv,
     const box_gpu_cull_draw_t *d)
 {
-    return (cv->flags & BOX_GPU_CULL_HISTORY) && !d->skip && d->args != UINT32_MAX &&
+    const uint32_t flags = cv->flags & (BOX_GPU_CULL_HISTORY | BOX_GPU_CULL_MARKED);
+
+    return flags == BOX_GPU_CULL_HISTORY && !d->skip && d->args != UINT32_MAX &&
         box_gpu_cull_batch_dormant(gpu, d->batch);
 }
 

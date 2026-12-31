@@ -358,3 +358,138 @@ void RouteFollower_invalid_route_stays(void) {
 
     ecs_fini(world);
 }
+
+/** A craft with four rotors on a route that climbs from 2 to 6 m, round a corner to its stop */
+#define FOLLOWER_CRAFT \
+    "using box.transform\n" \
+    "using box.geometry\n" \
+    "using box.controllers\n" \
+    "using box.physics\n" \
+    "route {\n" \
+    "  Path3D: {start: {0, 2, 0}, closed: true, segments: [\n" \
+    "    {end: {0, 6, 8}}, {end: {8, 6, 8}}, {end: {8, 2, 0}}\n" \
+    "  ]}\n" \
+    "}\n" \
+    "ship {\n" \
+    "  Position: {0, 2, 0}\n" \
+    "  Rotation: {0, 0, 0}\n" \
+    "  Box: {0.36, 0.16, 0.72}\n" \
+    "  RigidBody: {density: 56}\n" \
+    "  RotorPilot: {speed: 4.5, climb: 2, tilt: 0.3, turn: 3, quick: 3}\n" \
+    "  RouteFollower: {path: route, cruise: 3, accel: 0.8, lookahead: 1.2, turn: 0.8,\n" \
+    "    damping: 0.45, throttle: 0.1, climb: 0.7}\n" \
+    "  RouteStop: {waypoint: 2, wait: 60, reach: 0.3}\n" \
+    "  RouteStatus: {mode: RouteCruising, placed: true}\n" \
+    "  for i in 0..4 {\n" \
+    "    \"motor_{i}\" {\n" \
+    "      Position: {i % 2 == 0 ? -0.42 : 0.42, 0.04, i < 2 ? -0.42 : 0.42}\n" \
+    "      box.geometry.Cylinder: {segments: 10, length: 0.14, radius: 0.065}\n" \
+    "    }\n" \
+    "  }\n" \
+    "  arm_0 { Position: {0, 0.03, 0}; Rotation: {0, 0.7854, 0}\n" \
+    "    box.geometry.Box: {1.18, 0.04, 0.06} }\n" \
+    "  arm_1 { Position: {0, 0.03, 0}; Rotation: {0, 0.7854, 0}\n" \
+    "    box.geometry.Box: {0.06, 0.04, 1.18} }\n" \
+    "  for i in 0..4 {\n" \
+    "    const x = i % 2 == 0 ? -0.42 : 0.42\n" \
+    "    const z = i < 2 ? -0.42 : 0.42\n" \
+    "    \"rotor_{i}\" {\n" \
+    "      Position: {x, 0.115, z}\n" \
+    "      Rotor: {radius: 0.2, chord: 0.04, blades: 2, spin: x * z > 0 ? 500 : -500,\n" \
+    "        pitch: 0.105, drag: 0.02}\n" \
+    "    }\n" \
+    "  }\n" \
+    "}\n"
+
+/** How a craft leans as it flies */
+typedef struct follower_lean_t {
+    float most;       /**< Farthest it leaned, in radians */
+    int32_t turns;    /**< Times it went from leaning forward to back or the other way */
+    int32_t side;     /**< 1 when it leaned forward last, -1 back, 0 at first */
+} follower_lean_t;
+
+/** Take the lean of a craft in one frame into account.
+ *
+ * @param world The world
+ * @param e The craft
+ * @param lean How it leaned so far, updated
+ */
+static void follower_lean(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    follower_lean_t *lean)
+{
+    const WorldTransform *t = ecs_get(world, e, WorldTransform);
+    float pitch = asinf(glm_clamp(-t->basis[2][1], -1, 1));
+    int32_t side = pitch > 0.04f ? 1 : pitch < -0.04f ? -1 : lean->side;
+
+    lean->most = fmaxf(lean->most, acosf(glm_clamp(t->basis[1][1], -1, 1)));
+    lean->turns += lean->side && side != lean->side;
+    lean->side = side;
+}
+
+void RouteFollower_flies_and_hovers(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_assert(ecs_script(world, { .code = FOLLOWER_CRAFT }) != 0);
+    ecs_entity_t craft = ecs_lookup(world, "ship");
+    const Position *p = ecs_get(world, craft, Position);
+    follower_lean_t lean = { 0 };
+
+    /* Up its route and round the corner, where it slows to turn */
+    for (int32_t i = 0; i < 900 && follower_status(world)->mode != RouteStopped; i ++) {
+        ecs_progress(world, FOLLOWER_DT);
+        p = ecs_get(world, craft, Position);
+        follower_lean(world, craft, &lean);
+        float share = glm_clamp((float)p->z / 8, 0, 1);
+        test_assert(fabs(p->y - (2 + 4 * share)) < 1);
+        test_assert(p->z < 9);
+        test_assert(p->x < 1.5 || p->z > 7);
+    }
+
+    /* It leaned gently: to speed up, to brake at the bend, to speed up and to brake at its stop */
+    test_assert(lean.most < 0.1f);
+    test_assert(lean.turns <= 3);
+
+    /* It hovers at its stop, with its rotors running though nobody drives it */
+    follower_run(world, 10);
+    p = ecs_get(world, craft, Position);
+    test_int(follower_status(world)->mode, RouteStopped);
+    test_assert(ecs_get(world, craft, RotorPilot)->running);
+    test_assert(fabs(p->x - 8) < 0.7 && fabs(p->y - 6) < 0.3 && fabs(p->z - 8) < 0.7);
+
+    /* A driver has the controls, and let go right there it hovers at its stop again */
+    ecs_ensure(world, craft, DriveControls)->driven = 1;
+    follower_run(world, 0.1f);
+    test_int(follower_status(world)->mode, RouteDriven);
+    ecs_ensure(world, craft, DriveControls)->driven = 0;
+    follower_run(world, 0.1f);
+    test_int(follower_status(world)->mode, RouteStopped);
+    test_assert(ecs_get(world, craft, RotorPilot)->running);
+
+    ecs_fini(world);
+}
+
+void RouteFollower_turns_away_from_a_wall(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_assert(ecs_script(world, { .code = FOLLOWER_CRAFT
+        "wall {\n"
+        "  Position: {4, 6, 8.45}\n"
+        "  Box: {30, 12, 0.2}\n"
+        "  RigidBody: {kind: Static}\n"
+        "}\n" }) != 0);
+    ecs_entity_t craft = ecs_lookup(world, "ship");
+
+    /* Its nose flat against the wall, where the push to its route keeps it from turning */
+    ecs_set(world, craft, RouteBackoff, { .after = 1.5f, .time = 0.5f });
+    ecs_set(world, craft, Position, { 1, 6, 7.95 });
+    ecs_set(world, craft, Rotation, { 0, 0, 0 });
+    ecs_set(world, craft, RouteStatus, { .mode = RouteCruising, .distance = 8.5f, .placed = true });
+    for (int32_t i = 0; i < 480 && follower_status(world)->mode != RouteStopped; i ++) {
+        ecs_progress(world, FOLLOWER_DT);
+    }
+
+    test_int(follower_status(world)->mode, RouteStopped);
+    ecs_fini(world);
+}

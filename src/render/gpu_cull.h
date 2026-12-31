@@ -115,6 +115,11 @@ typedef struct box_gpu_cull_history_t {
  * over its cache */
 #define BOX_GPU_CULL_DYNAMIC (1u << 10)
 
+/** Flag of the frustum of a view with portal marks, which its early phase draws: a dormant batch
+ * that wakes would draw after them, and what it holds before an opening be missing in it, so none
+ * is dormant there */
+#define BOX_GPU_CULL_MARKED (1u << 11)
+
 /** Bytes between the uniforms of two dispatches, the dynamic offset alignment of webgpu */
 #define BOX_GPU_CULL_STRIDE (256)
 

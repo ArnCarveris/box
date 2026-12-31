@@ -1,0 +1,34 @@
+// The ships, for any scene: the cargo ship, the freighter and the open workboat. A scene includes
+// ui/widgets, equipment/screens, kit/kit, which has what their rooms are built of, and this file.
+//
+//   harbour_route { Path3D: {start: {0, 0, 0}, segments: [...], closed: true} }
+//   CargoShip ship(path: harbour_route, route: [chart_waypoint("QUAY", 0, 0), ...]) {
+//     Position: {0, 0, 0}
+//   }
+//   Workboat boat(sea: water) { Position: {30, -1.2, 0} }
+//   shaders { water { box.material.MeshShader: {water: true, alpha_cutout: true, double_sided: true} } }
+//
+// path is a closed Path3D: a ship starts at rest at its first waypoint, whatever its Position, and
+// sails round it once its RouteStop.wait is over, 180 s for the cargo ship, 30 s for the freighter.
+// Without a path it lies where it is placed until someone takes the helm. The water is at level,
+// -1.2 unless given; the ships and their path are 1.2 above it, the workboat on it. The sea can be
+// cut out of the workboat's well where its shader has alpha_cutout.
+//
+// The doors open for a PortalActor (box.view), which the camera that walks aboard has besides its
+// FirstPersonController with physics.
+//
+// The wheelhouse of the cargo ship and the container of the freighter have the far ends of a gate
+// (equipment/gate_screen.flecs), shut until one dials them.
+include ship_materials
+include ship_models
+include ship_sounds
+include ship_parts
+include freighter/freighter
+include cargo_ship/cargo_ship
+include workboat
+
+// What their steel and the glass of their windows and doors draw with
+boat_shaders {
+  opaque { box.material.MeshShader: {surfaces: true} }
+  blended { box.material.MeshShader: {blend: AlphaBlend, fresnel: true} }
+}

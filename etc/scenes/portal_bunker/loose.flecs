@@ -1,0 +1,99 @@
+using flecs.script
+using flecs.script.math
+using box.audio
+using box.transform
+using box.view
+using box.physics
+using box.geometry
+using box.material
+
+// Things to pick up, carry and throw (the Grabber of the walker). Each is a body whose origin is
+// its middle, the point that goes through a door or the gate and takes it into the room beyond
+// (PortalActor), and floats in the sea and the pool. Place it with an InSector of its room.
+
+// What a body with BodyImpacts sounds like as it hits something or falls into water, the harder the
+// louder. A child of the body
+template BunkerImpactSound {
+  prop body: entity = 0
+  prop hit: entity = 0                // Sound of a hit
+  prop full: f32 = 7                  // Speed of a hit or splash at full volume
+
+  mut hits: i32 = 0                   // Those of BodyImpacts when it was last written
+  mut splashes: i32 = 0
+
+  const hit_now: i32 = body[BodyImpacts].hits
+  const splash_now: i32 = body[BodyImpacts].splashes
+
+  hitting {
+    Position: {0, 0, 0}
+    Spatial: {min_distance: 2, max_distance: 40, cutoff: 2500}
+    Source: {sound: hit, playing: false}
+  }
+
+  splashing {
+    Position: {0, 0, 0}
+    Spatial: {min_distance: 3, max_distance: 50, cutoff: 2500}
+    Source: {sound: BunkerSfx_splash, playing: false}
+  }
+
+  async {
+    if hit_now != hits {
+      hits = hit_now
+      hitting[Source].volume = 0.1 + 0.8 * min(body[BodyImpacts].hit_speed / full, 1)
+      hitting[Source].playing = true
+    }
+
+    if splash_now != splashes {
+      splashes = splash_now
+      splashing[Source].volume = 0.1 + 0.55 * min(body[BodyImpacts].splash_speed / full, 1)
+      splashing[Source].playing = true
+    }
+  }
+}
+
+template LooseCrate {
+  prop size: f32 = 0.45
+
+  PortalActor
+  texture.Frame
+  RigidBody: {density: 260, friction: 0.7}
+  Buoyancy: {size: {size, size, size}, level: -10000, drag: {1.5, 2, 1.5}, find: true}
+  BodyImpacts: {threshold: 1.2}
+  BunkerImpactSound sound(body: this, hit: BunkerSfx_hit_crate) { Position: {0, 0, 0} }
+  side : KitMat_crate { Position: {0, 0, 0}; Box: {size, size, size} }
+}
+
+template LooseBarrel {
+  prop radius: f32 = 0.2
+  prop length: f32 = 0.6
+
+  PortalActor
+  texture.Frame
+  RigidBody: {density: 260, friction: 0.5}
+  Buoyancy: {
+    size: {1.77 * radius, length, 1.77 * radius}, level: -10000, drag: {1.5, 2, 1.5}, find: true
+  }
+  BodyImpacts: {threshold: 1.2}
+  BunkerImpactSound sound(body: this, hit: BunkerSfx_hit_barrel) { Position: {0, 0, 0} }
+  drum : KitMat_barrel {
+    Position: {0, 0, 0}; Cylinder: {segments: 16, length: length, radius: radius}
+  }
+
+  lid : KitMat_metal {
+    Position: {0, length / 2, 0}; Cylinder: {segments: 16, length: 0.02, radius: 0.9 * radius}
+  }
+}
+
+template LooseBall {
+  prop radius: f32 = 0.16
+
+  PortalActor
+  RigidBody: {density: 200, friction: 0.6, restitution: 0.65}
+  Buoyancy: {
+    size: {1.45 * radius, 2 * radius, 1.45 * radius}, level: -10000, drag: {1.5, 2, 1.5},
+    find: true
+  }
+  BodyImpacts: {threshold: 1.2}
+  BunkerImpactSound sound(body: this, hit: BunkerSfx_hit_ball) { Position: {0, 0, 0} }
+  skin : ShipMat_lifeboat { Position: {0, 0, 0}; Sphere: {radius: radius, segments: 24, smooth: true} }
+}

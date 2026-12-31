@@ -505,7 +505,12 @@ static void box_draws_text_fill(
         }
 
         const box_draw_glyph_slot_t *first = ecs_vec_first(&ts->slots);
-        uint8_t kinds = box_draws_dynamic_kinds(box_draws_batch(d, first->batch));
+        const box_draw_batch_t *b = box_draws_batch(d, first->batch);
+        if (b->unseen) {
+            continue;
+        }
+
+        uint8_t kinds = box_draws_dynamic_kinds(b);
         box_draw_tint_t tint = { .keep = 1.0f };
         box_draw_material_t material = { .fade = 1.0f };
         const TextSpans *spans = NULL;

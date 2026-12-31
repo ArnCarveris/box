@@ -1,4 +1,4 @@
-// PortalDoor for the box.portal tests, a copy of etc/scenes/portal/door.flecs: a door made of
+// PortalDoor for the box.portal tests, a copy of etc/scenes/equipment/door.flecs: a door made of
 // data, a template added to the entity that holds the Portal it
 // fills (see include/box/portal.h).
 //

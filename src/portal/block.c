@@ -3,9 +3,9 @@
  * @brief Packs what a portal traversal saw into the block the cull pass tests instances against,
  * and the same test on the CPU.
  *
- * A block is a run of vec4, indexed from its first: a header (the sectors of the index, unused,
- * the entries of the outdoors), one vec4 per other sector at its index (its entries, none for a
- * sector of another scene), then BOX_PORTAL_BLOCK_PLANES planes per entry.
+ * A block is a run of vec4, indexed from its first: a header (the sectors of the index, the entries
+ * it holds, those of the outdoors), one vec4 per other sector at its index (its entries, none for a
+ * sector of another scene), then BOX_PORTAL_BLOCK_PLANES planes per entry, its portal's last.
  *
  * A shape is tested against the sector or the two sectors of its owner code
  * (box_sector_owner_code).
@@ -89,8 +89,10 @@ static void box_portal_block_entries(
         vec4 *planes = ecs_vec_grow_t(NULL, out, vec4, BOX_PORTAL_BLOCK_PLANES);
 
         for (k = 0; k < BOX_PORTAL_BLOCK_PLANES; k ++) {
-            if (k <= e->hull_count) {
-                const float *n = e->planes[k];
+            bool last = k == BOX_PORTAL_BLOCK_PLANES - 1;
+
+            if (last || k < e->hull_count) {
+                const float *n = e->planes[last ? e->hull_count : k];
                 double w = (double)n[3];
                 if (origin) {
                     w += (double)n[0] * origin[0] + (double)n[1] * origin[1] +
@@ -146,6 +148,7 @@ bool box_portal_block_pack(
     header[0] = (float)sector_count;
     box_portal_block_collect(vis, 0, BOX_PORTAL_BLOCK_OUTDOOR_ENTRIES, &seen);
     box_portal_block_entries(vis, &seen, origin, out, first, &header[2]);
+    header[1] = (float)((ecs_vec_count(out) - first - sector_count) / BOX_PORTAL_BLOCK_PLANES);
     glm_vec4_copy(header, *ecs_vec_get_t(out, vec4, first));
 
     result = ecs_vec_count(out) - first <= max;

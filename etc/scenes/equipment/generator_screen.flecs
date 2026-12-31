@@ -1,0 +1,114 @@
+// GeneratorScreen: the screen of one generator unit, a ConsoleScreen (equipment/screen.flecs)
+// that shows the PowerGenerator of the unit (equipment/power.flecs): its speed against the rated
+// speed, its load against its capacity and the coolant temperature on dials, the fuel, and a START
+// and a STOP button. STOP lets the unit spin down, START brings it back; while no unit is up to speed
+// the sectors of a PowerGrid have no power.
+//
+// Needs the widgets (ui/widgets.flecs), equipment/screen.flecs and equipment/power.flecs.
+//
+//   GeneratorScreen g1(width: 1.42, height: 0.62, unit: bunker.g1, title: "GENERATOR G1")
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.widgets
+
+template GeneratorScreen : ConsoleScreen {
+  prop title: string = "GENERATOR"
+  prop unit: entity = 0               // Entity with the PowerGenerator
+  prop rated: f32 = 1500              // Rated speed in rpm
+
+  const rpm: f32 = unit[PowerGenerator].rpm
+  const kw: f32 = unit[PowerGenerator].load
+  const capacity: f32 = unit[PowerGenerator].capacity
+  const coolant: f32 = unit[PowerGenerator].coolant
+  const fuel: f32 = unit[PowerGenerator].fuel
+  const running = unit[PowerGenerator].running
+
+  const online = rpm > rated * 0.8
+  const word = fuel <= 0 ? "NO FUEL" : running ? (online ? "ONLINE" : "STARTING") : (rpm > 30 ? "SPINNING DOWN" : "STOPPED")
+  const alert = !running || fuel <= 0
+
+  // Green online, amber on its way, red stopped
+  const color = alert ? SCREEN_RED : online ? SCREEN_GREEN : SCREEN_AMBER
+  const accent = coolant > 95 || (running && fuel <= 0) ? SCREEN_RED : running ? SCREEN_CYAN : SCREEN_AMBER
+
+  // What it feeds the grid, 400 V at 50 Hz when up to speed
+  const hertz: f32 = 50 * rpm / rated
+  const volts: f32 = online ? 400 : 400 * rpm / rated
+
+  Border: {width: 2, color: {alert ? 255 : 110, alert ? 70 : 220, alert ? 55 : 255, 115}}
+
+  ScreenHeader header(title: title, status: word, alert: alert)
+
+  body {
+    Layout: {direction: Row, spacing: 12, padding: {10, 10, 12, 12}}
+    Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+    gauges {
+      Layout: {direction: Column, spacing: 22, h: Center, v: Middle}
+      Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+      dials {
+        Layout: {direction: Row, spacing: 16}
+
+        ScreenDial speed(
+          label: "RPM", text: "{rpm:.0}", fraction: rpm / (rated * 1.2), danger: 0.9, color: accent)
+
+        ScreenDial load(
+          label: "LOAD %", text: "{capacity > 0 ? kw / capacity * 100 : 0:.0}",
+          fraction: capacity > 0 ? kw / capacity / 1.25 : 0, danger: 0.8, color: accent)
+
+        ScreenDial coolant(
+          label: "COOLANT °C", text: "{coolant:.0}", fraction: coolant / 120, danger: 0.79, color: accent)
+      }
+
+      supply {
+        Text: {value: "{hertz:.1} Hz · {volts:.0} V · {kw * 1.44:.0} A", size: 13}
+        Rgb: SCREEN_WHITE
+      }
+    }
+
+    ScreenPanel side(title: "UNIT", width: 220, height: 304, color: accent, spacing: 14) {
+      state {
+        Text: {value: word, size: 18}
+        Rgb: color
+      }
+
+      ScreenGauge fuel(
+        label: "FUEL", text: "{fuel * 100:.0}%", fraction: fuel, width: 200,
+        red: fuel < 0.15 ? 255 : 110, green: fuel < 0.15 ? 70 : 220, blue: fuel < 0.15 ? 55 : 255)
+
+      ScreenRow output(label: "OUTPUT", text: "{kw:.1} / {capacity:.0} kW")
+      ScreenRow left(label: "RUN TIME", text: "{fuel * 100 / 0.9:.0} h")
+
+      gap {
+        Item: {height: {mode: Grow}}
+      }
+
+      buttons {
+        Layout: {direction: Row, spacing: 10}
+
+        ScreenButton start(
+          label: "START", color: SCREEN_GREEN, width: 95, height: 32, lit: running && online)
+        ScreenButton stop(
+          label: "STOP", color: SCREEN_RED, width: 95, height: 32, lit: !running && rpm < 5)
+      }
+    }
+  }
+
+  // START and STOP report a change
+  async {
+    while true {
+      const e = await on.change(this)
+      const name = e.widget.name()
+      if name == "start" || name == "stop" {
+        unit[PowerGenerator].running = name == "start"
+      }
+    }
+  }
+}

@@ -1,0 +1,258 @@
+using box.transform
+using box.view
+using box.portal
+using box.geometry
+using box.material
+using box.light
+
+// The crew deck in the aft deckhouse, above the engine room and under the bridge, with its doors to
+// the deck, its portholes and the hatches up to the bridge and down to the engine room. Positions
+// are in the freighter's space, at the docked pose, moved to the floor by the interior's Position;
+// the interior's contents are its children, which it owns.
+template FreighterMessInterior : ConstructionPart {
+  Position: {0, 5, 0}
+
+  Sector
+  AreaVolume: {}
+  AmbientLight: {sky: {255, 243, 231}, ground: {170, 162, 153}, intensity: 0.02}
+
+  // Walls, floor and ceiling, facing into the room
+  wall_1 : KitMat_bulkhead { Position: {55, 1.5, -4.9}; Quad: {8, 3} }
+  wall_2_sill : KitMat_bulkhead { Position: {58.95, 0.1, 0}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 10} }
+  wall_2 : KitMat_bulkhead { Position: {58.9, 0.05, 0}; Rotation: {0, -1.5708, 0}; Quad: {10, 0.1} }
+  wall_3 : KitMat_bulkhead { Position: {58.9, 2.55, 0}; Rotation: {0, -1.5708, 0}; Quad: {10, 0.9} }
+  wall_4 : KitMat_bulkhead { Position: {58.9, 0.8, -2.5}; Rotation: {0, -1.5708, 0}; Quad: {5, 1.4} }
+  wall_5 : KitMat_bulkhead { Position: {58.9, 1.8, -4.15}; Rotation: {0, -1.5708, 0}; Quad: {1.7, 0.6} }
+  wall_6 : KitMat_bulkhead { Position: {58.9, 1.8, -1.35}; Rotation: {0, -1.5708, 0}; Quad: {2.7, 0.6} }
+  wall_7 : KitMat_bulkhead { Position: {58.9, 1.1, 3}; Rotation: {0, -1.5708, 0}; Quad: {4, 2} }
+  wall_8_sill : KitMat_bulkhead { Position: {55, 0.1, 4.95}; Rotation: {-1.5708, 0, 0}; Quad: {8, 0.1} }
+  wall_8 : KitMat_bulkhead { Position: {55, 0.05, 4.9}; Rotation: {0, 3.1416, 0}; Quad: {8, 0.1} }
+  wall_9 : KitMat_bulkhead { Position: {55, 2.55, 4.9}; Rotation: {0, 3.1416, 0}; Quad: {8, 0.9} }
+  wall_10 : KitMat_bulkhead { Position: {52.75, 1.1, 4.9}; Rotation: {0, 3.1416, 0}; Quad: {3.5, 2} }
+  wall_11 : KitMat_bulkhead { Position: {57.25, 1.1, 4.9}; Rotation: {0, 3.1416, 0}; Quad: {3.5, 2} }
+  wall_12_sill : KitMat_bulkhead { Position: {51.05, 0.1, 0}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 10} }
+  wall_12 : KitMat_bulkhead { Position: {51.1, 0.05, 0}; Rotation: {0, 1.5708, 0}; Quad: {10, 0.1} }
+  wall_13 : KitMat_bulkhead { Position: {51.1, 2.55, 0}; Rotation: {0, 1.5708, 0}; Quad: {10, 0.9} }
+  wall_14 : KitMat_bulkhead { Position: {51.1, 0.8, -2.5}; Rotation: {0, 1.5708, 0}; Quad: {5, 1.4} }
+  wall_15 : KitMat_bulkhead { Position: {51.1, 1.8, -4.15}; Rotation: {0, 1.5708, 0}; Quad: {1.7, 0.6} }
+  wall_16 : KitMat_bulkhead { Position: {51.1, 1.8, -1.35}; Rotation: {0, 1.5708, 0}; Quad: {2.7, 0.6} }
+  wall_17 : KitMat_bulkhead { Position: {51.1, 1.1, 3}; Rotation: {0, 1.5708, 0}; Quad: {4, 2} }
+  floor_1 : KitMat_tiles { Position: {55, 0.05, -4.25}; Rotation: {-1.5708, 0, 0}; Quad: {8, 1.5} }
+  floor_2 : KitMat_tiles { Position: {55, 0.05, 1.25}; Rotation: {-1.5708, 0, 0}; Quad: {8, 7.5} }
+  floor_3 : KitMat_tiles { Position: {51.75, 0.05, -3}; Rotation: {-1.5708, 0, 0}; Quad: {1.5, 1} }
+  floor_4 : KitMat_tiles { Position: {56.25, 0.05, -3}; Rotation: {-1.5708, 0, 0}; Quad: {5.5, 1} }
+  ceiling_1 : KitMat_panel { Position: {55, 2.95, -4}; Rotation: {1.5708, 0, 0}; Quad: {8, 2} }
+  ceiling_2 : KitMat_panel { Position: {55, 2.95, 1.5}; Rotation: {1.5708, 0, 0}; Quad: {8, 7} }
+  ceiling_3 : KitMat_panel { Position: {53.5, 2.95, -2.5}; Rotation: {1.5708, 0, 0}; Quad: {5, 1} }
+  ceiling_4 : KitMat_panel { Position: {58, 2.95, -2.5}; Rotation: {1.5708, 0, 0}; Quad: {2, 1} }
+
+  // Props
+  prop_100 : KitModel_messTable { Position: {57, 0, 2.6} }
+  prop_101 : KitModel_bunk { Position: {51.6, 0, -3.6} }
+  prop_102 : KitModel_bunk { Position: {58.4, 0, -3.6} }
+
+  // Lights
+  light_53 : KitModel_bulb { Position: {53, 2.4, 2}; Rgb: {255, 204, 140}; PointLight: {intensity: 7.2, range: 4.5} }
+  light_54 : KitModel_bulb { Position: {57, 2.4, 2}; Rgb: {255, 204, 140}; PointLight: {intensity: 7.2, range: 4.5} }
+  light_55 : KitModel_bulb { Position: {54, 2.4, -3}; Rgb: {255, 204, 140}; PointLight: {intensity: 6.4, range: 4.5} }
+}
+
+// The crew deck's outside: the exterior faces of its walls and its roof, which the outdoors
+// owns, and its openings, Portals that own themselves. The room holds it beside its interior,
+// not in it
+template FreighterMessExterior : ConstructionPart {
+  ext_1_top : KitMat_white { Position: {55, 8.2, -5.05}; Rotation: {-1.5708, 0, 0}; Quad: {8, 0.1} }
+  ext_1_zn : KitMat_white { Position: {55, 6.6, -5.1}; Rotation: {0, 3.1416, 0}; Quad: {8, 3.2} }
+  ext_2_xp : KitMat_white { Position: {59.1, 5.05, 0}; Rotation: {0, 1.5708, 0}; Quad: {10, 0.1} }
+  ext_2_top : KitMat_white { Position: {59.05, 5.1, 0}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 10} }
+  ext_3_xp : KitMat_white { Position: {59.1, 7.65, 0}; Rotation: {0, 1.5708, 0}; Quad: {10, 1.1} }
+  ext_3_top : KitMat_white { Position: {59.05, 8.2, 0}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 10} }
+  ext_3_bottom : KitMat_white { Position: {59.05, 7.1, 0}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 10} }
+  ext_4_xp : KitMat_white { Position: {59.1, 5.8, -2.5}; Rotation: {0, 1.5708, 0}; Quad: {5, 1.4} }
+  ext_4_top : KitMat_white { Position: {59.05, 6.5, -2.5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 5} }
+  ext_4_zp : KitMat_white { Position: {59.05, 5.8, 0}; Quad: {0.1, 1.4} }
+  ext_5_xp : KitMat_white { Position: {59.1, 6.8, -4.15}; Rotation: {0, 1.5708, 0}; Quad: {1.7, 0.6} }
+  ext_5_zp : KitMat_white { Position: {59.05, 6.8, -3.3}; Quad: {0.1, 0.6} }
+  ext_6_xp : KitMat_white { Position: {59.1, 6.8, -1.35}; Rotation: {0, 1.5708, 0}; Quad: {2.7, 0.6} }
+  ext_6_zp : KitMat_white { Position: {59.05, 6.8, 0}; Quad: {0.1, 0.6} }
+  ext_6_zn : KitMat_white { Position: {59.05, 6.8, -2.7}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 0.6} }
+  ext_7_xp : KitMat_white { Position: {59.1, 6.1, 3}; Rotation: {0, 1.5708, 0}; Quad: {4, 2} }
+  ext_7_zn : KitMat_white { Position: {59.05, 6.1, 1}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 2} }
+  ext_8_top : KitMat_white { Position: {55, 5.1, 5.05}; Rotation: {-1.5708, 0, 0}; Quad: {8, 0.1} }
+  ext_8_zp : KitMat_white { Position: {55, 5.05, 5.1}; Quad: {8, 0.1} }
+  ext_9_top : KitMat_white { Position: {55, 8.2, 5.05}; Rotation: {-1.5708, 0, 0}; Quad: {8, 0.1} }
+  ext_9_bottom : KitMat_white { Position: {55, 7.1, 5.05}; Rotation: {1.5708, 0, 0}; Quad: {8, 0.1} }
+  ext_9_zp : KitMat_white { Position: {55, 7.65, 5.1}; Quad: {8, 1.1} }
+  ext_10_xp : KitMat_white { Position: {54.5, 6.1, 5.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 2} }
+  ext_10_zp : KitMat_white { Position: {52.75, 6.1, 5.1}; Quad: {3.5, 2} }
+  ext_11_xn : KitMat_white { Position: {55.5, 6.1, 5.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 2} }
+  ext_11_zp : KitMat_white { Position: {57.25, 6.1, 5.1}; Quad: {3.5, 2} }
+  ext_12_xn : KitMat_white { Position: {50.9, 5.05, 0}; Rotation: {0, -1.5708, 0}; Quad: {10, 0.1} }
+  ext_12_top : KitMat_white { Position: {50.95, 5.1, 0}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 10} }
+  ext_13_xn : KitMat_white { Position: {50.9, 7.65, 0}; Rotation: {0, -1.5708, 0}; Quad: {10, 1.1} }
+  ext_13_top : KitMat_white { Position: {50.95, 8.2, 0}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 10} }
+  ext_13_bottom : KitMat_white { Position: {50.95, 7.1, 0}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 10} }
+  ext_14_xn : KitMat_white { Position: {50.9, 5.8, -2.5}; Rotation: {0, -1.5708, 0}; Quad: {5, 1.4} }
+  ext_14_top : KitMat_white { Position: {50.95, 6.5, -2.5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 5} }
+  ext_14_zp : KitMat_white { Position: {50.95, 5.8, 0}; Quad: {0.1, 1.4} }
+  ext_15_xn : KitMat_white { Position: {50.9, 6.8, -4.15}; Rotation: {0, -1.5708, 0}; Quad: {1.7, 0.6} }
+  ext_15_zp : KitMat_white { Position: {50.95, 6.8, -3.3}; Quad: {0.1, 0.6} }
+  ext_16_xn : KitMat_white { Position: {50.9, 6.8, -1.35}; Rotation: {0, -1.5708, 0}; Quad: {2.7, 0.6} }
+  ext_16_zp : KitMat_white { Position: {50.95, 6.8, 0}; Quad: {0.1, 0.6} }
+  ext_16_zn : KitMat_white { Position: {50.95, 6.8, -2.7}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 0.6} }
+  ext_17_xn : KitMat_white { Position: {50.9, 6.1, 3}; Rotation: {0, -1.5708, 0}; Quad: {4, 2} }
+  ext_17_zn : KitMat_white { Position: {50.95, 6.1, 1}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 2} }
+  ext_18_xn : KitMat_white { Position: {50.9, 6.6, -5.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 3.2} }
+  ext_18_top : KitMat_white { Position: {50.95, 8.2, -5.05}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  ext_18_zp : KitMat_white { Position: {50.95, 6.6, -5}; Quad: {0.1, 3.2} }
+  ext_18_zn : KitMat_white { Position: {50.95, 6.6, -5.1}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 3.2} }
+  ext_19_xp : KitMat_white { Position: {59.1, 6.6, -5.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 3.2} }
+  ext_19_top : KitMat_white { Position: {59.05, 8.2, -5.05}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  ext_19_zp : KitMat_white { Position: {59.05, 6.6, -5}; Quad: {0.1, 3.2} }
+  ext_19_zn : KitMat_white { Position: {59.05, 6.6, -5.1}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 3.2} }
+  ext_20_xp : KitMat_white { Position: {59.1, 6.6, 5.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 3.2} }
+  ext_20_xn : KitMat_white { Position: {59, 6.6, 5.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 3.2} }
+  ext_20_top : KitMat_white { Position: {59.05, 8.2, 5.05}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  ext_20_zp : KitMat_white { Position: {59.05, 6.6, 5.1}; Quad: {0.1, 3.2} }
+  ext_20_zn : KitMat_white { Position: {59.05, 6.6, 5}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 3.2} }
+  ext_21_xp : KitMat_white { Position: {51, 6.6, 5.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 3.2} }
+  ext_21_xn : KitMat_white { Position: {50.9, 6.6, 5.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 3.2} }
+  ext_21_top : KitMat_white { Position: {50.95, 8.2, 5.05}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  ext_21_zp : KitMat_white { Position: {50.95, 6.6, 5.1}; Quad: {0.1, 3.2} }
+  ext_21_zn : KitMat_white { Position: {50.95, 6.6, 5}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 3.2} }
+  roof_1 : KitMat_deck { Position: {55, 8.2, -4.5}; Rotation: {-1.5708, 0, 0}; Quad: {8, 1} }
+  roof_2 : KitMat_deck { Position: {51.5, 8.2, -3.5}; Rotation: {-1.5708, 0, 0}; Quad: {1, 1} }
+  roof_3 : KitMat_deck { Position: {58.5, 8.2, -3.5}; Rotation: {-1.5708, 0, 0}; Quad: {1, 1} }
+  roof_4 : KitMat_deck { Position: {55, 8.2, 4}; Rotation: {-1.5708, 0, 0}; Quad: {8, 2} }
+  roof_5 : KitMat_deck { Position: {51.5, 8.2, 0.5}; Rotation: {-1.5708, 0, 0}; Quad: {1, 5} }
+  roof_6 : KitMat_deck { Position: {58.5, 8.2, 0.5}; Rotation: {-1.5708, 0, 0}; Quad: {1, 5} }
+  roof_7 : KitMat_deck { Position: {51.5, 8.2, -2.5}; Rotation: {-1.5708, 0, 0}; Quad: {1, 1} }
+  roof_8 : KitMat_deck { Position: {58.5, 8.2, -2.5}; Rotation: {-1.5708, 0, 0}; Quad: {1, 1} }
+
+  // The railing round the edge of the roof, the deck round the bridge, which its door opens onto.
+  // The sides have the corner posts
+  Railing rail_stbd(length: 9.94, posts: 9, material: KitMat_white) {
+    Position: {58.97, 8.2, 0}
+    Rotation: {0, 1.5708, 0}
+  }
+
+  Railing rail_port(length: 9.94, posts: 9, material: KitMat_white) {
+    Position: {51.03, 8.2, 0}
+    Rotation: {0, 1.5708, 0}
+  }
+
+  Railing rail_fwd(length: 7.94, posts: 7, ends: false, material: KitMat_white) {
+    Position: {55, 8.2, 4.97}
+  }
+
+  Railing rail_aft(length: 7.94, posts: 7, ends: false, material: KitMat_white) {
+    Position: {55, 8.2, -4.97}
+  }
+
+  // Openings, with their frames and panes as children in the opening's space
+  p_port {
+    Position: {51, 6.1, 0.5}
+    Portal
+    AreaRect: {size: {1, 2}, normal: {-1, 0, 0}}
+    PortalDoor: {auto_open: true, style: "Ship", material: KitMat_steeldoor}
+
+    p_port_frame_1 : KitMat_frame { Position: {0, 0, -0.555}; Box: {0.3, 2, 0.13} }
+    p_port_frame_2 : KitMat_frame { Position: {0, 0, 0.555}; Box: {0.3, 2, 0.13} }
+    p_port_frame_3 : KitMat_frame { Position: {0, 1.055, 0}; Box: {0.3, 0.13, 1.24} }
+  }
+
+  p_stbd {
+    Position: {59, 6.1, 0.5}
+    Portal
+    AreaRect: {size: {1, 2}, normal: {1, 0, 0}}
+    PortalDoor: {auto_open: true, style: "Ship", material: KitMat_steeldoor}
+
+    p_stbd_frame_1 : KitMat_frame { Position: {0, 0, -0.555}; Box: {0.3, 2, 0.13} }
+    p_stbd_frame_2 : KitMat_frame { Position: {0, 0, 0.555}; Box: {0.3, 2, 0.13} }
+    p_stbd_frame_3 : KitMat_frame { Position: {0, 1.055, 0}; Box: {0.3, 0.13, 1.24} }
+  }
+
+  p_fwd {
+    Position: {55, 6.1, 5}
+    Portal
+    AreaRect: {size: {1, 2}, normal: {0, 0, 1}}
+    PortalDoor: {auto_open: true, style: "Ship", material: KitMat_steeldoor}
+
+    p_fwd_frame_1 : KitMat_frame { Position: {-0.555, 0, 0}; Box: {0.13, 2, 0.3} }
+    p_fwd_frame_2 : KitMat_frame { Position: {0.555, 0, 0}; Box: {0.13, 2, 0.3} }
+    p_fwd_frame_3 : KitMat_frame { Position: {0, 1.055, 0}; Box: {1.24, 0.13, 0.3} }
+  }
+
+  p_porthole_p {
+    Position: {51, 6.8, -3}
+    Portal
+    AreaRect: {size: {0.6, 0.6}, normal: {-1, 0, 0}}
+    PortalGlass: {tint: {0.5, 0.6, 0.6, 0.18}}
+
+    p_porthole_p_frame_1 : KitMat_frame { Position: {0, 0, -0.355}; Box: {0.3, 0.6, 0.13} }
+    p_porthole_p_frame_2 : KitMat_frame { Position: {0, 0, 0.355}; Box: {0.3, 0.6, 0.13} }
+    p_porthole_p_frame_3 : KitMat_frame { Position: {0, 0.355, 0}; Box: {0.3, 0.13, 0.84} }
+    p_porthole_p_frame_4 : KitMat_frame { Position: {0, -0.355, 0}; Box: {0.3, 0.13, 0.84} }
+    p_porthole_p_pane_1 : KitMat_glass { Position: {0, 0, 0}; Box: {0.02, 0.6, 0.6}; Rgb: {128, 153, 153}; Opacity: {0.18} }
+  }
+
+  p_porthole_s {
+    Position: {59, 6.8, -3}
+    Portal
+    AreaRect: {size: {0.6, 0.6}, normal: {1, 0, 0}}
+    PortalGlass: {tint: {0.5, 0.6, 0.6, 0.18}}
+
+    p_porthole_s_frame_1 : KitMat_frame { Position: {0, 0, -0.355}; Box: {0.3, 0.6, 0.13} }
+    p_porthole_s_frame_2 : KitMat_frame { Position: {0, 0, 0.355}; Box: {0.3, 0.6, 0.13} }
+    p_porthole_s_frame_3 : KitMat_frame { Position: {0, 0.355, 0}; Box: {0.3, 0.13, 0.84} }
+    p_porthole_s_frame_4 : KitMat_frame { Position: {0, -0.355, 0}; Box: {0.3, 0.13, 0.84} }
+    p_porthole_s_pane_1 : KitMat_glass { Position: {0, 0, 0}; Box: {0.02, 0.6, 0.6}; Rgb: {128, 153, 153}; Opacity: {0.18} }
+  }
+
+  p_hatch_up {
+    Position: {56.5, 8, -2.5}
+    Portal
+    AreaRect: {size: {1, 1}, normal: {0, 1, 0}}
+    PortalDoor: {
+      auto_open: true,
+      style: "Ship",
+      radius: 2.2,
+      lift: 0.05,
+      material: KitMat_steeldoor
+    }
+
+    p_hatch_up_frame_1 : KitMat_frame { Position: {-0.555, 0, 0}; Box: {0.13, 0.3, 1} }
+    p_hatch_up_frame_2 : KitMat_frame { Position: {0.555, 0, 0}; Box: {0.13, 0.3, 1} }
+    p_hatch_up_frame_3 : KitMat_frame { Position: {0, 0, 0.555}; Box: {1.24, 0.3, 0.13} }
+    p_hatch_up_frame_4 : KitMat_frame { Position: {0, 0, -0.555}; Box: {1.24, 0.3, 0.13} }
+
+    // Part of the hatch, so that a climber keeps hold of it on both sides
+    ladder : KitModel_ladder { Position: {0, -3, 0.55}; Scale: {1, 0.86, 1} }
+  }
+
+  p_hatch_down {
+    Position: {53, 5, -3}
+    Portal
+    AreaRect: {size: {1, 1}, normal: {0, 1, 0}}
+    PortalDoor: {
+      auto_open: true,
+      style: "Ship",
+      radius: 2.2,
+      lift: 0.05,
+      material: KitMat_steeldoor
+    }
+
+    p_hatch_down_frame_1 : KitMat_frame { Position: {-0.555, 0, 0}; Box: {0.13, 0.3, 1} }
+    p_hatch_down_frame_2 : KitMat_frame { Position: {0.555, 0, 0}; Box: {0.13, 0.3, 1} }
+    p_hatch_down_frame_3 : KitMat_frame { Position: {0, 0, 0.555}; Box: {1.24, 0.3, 0.13} }
+    p_hatch_down_frame_4 : KitMat_frame { Position: {0, 0, -0.555}; Box: {1.24, 0.3, 0.13} }
+
+    ladder : KitModel_ladder { Position: {0, -7, 0.55}; Scale: {1, 2, 1} }  // As that of hatch_up
+  }
+}
+
+// The room the ship holds (kit/construction): its interior and its exterior
+template FreighterMess : Construction { // Freighter Crew Deck
+  prop inside: value(ConstructionPart) = FreighterMessInterior
+  prop outside: value(ConstructionPart)[] = [FreighterMessExterior]
+}

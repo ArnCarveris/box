@@ -1,0 +1,622 @@
+// screen for the box.portal tests, a copy of etc/scenes/equipment/screen.flecs.
+//
+// ConsoleScreen: a world-space console screen, the template the screens of
+// equipment/doors_screen.flecs inherit. It lays out UI in the 3D scene on the display face of a
+// prop, in virtual pixels scaled to metres, and ScreenHeader is the bar along its top.
+//
+// The scene places a screen as a child of its prop, on the face of the display, turned so that
+// +z of the screen looks out of the face. The screen is used with the pointer, the crosshair of a
+// walker, within range metres (PickRange); a click from further away goes past it.
+//
+//   console {
+//     DoorsScreen doors(width: 1.92, height: 0.72, site: bunker) {
+//       Position: {0, 1.35, 0.207}
+//       Rotation: {0, PI, 0}
+//     }
+//   }
+//
+// A screen template inherits ConsoleScreen and adds a Border in its accent, a ScreenHeader
+// and its content below it, in a column.
+//
+// A screen finds what it lists with a query for the parts of its site (equipment/label.flecs), so
+// it knows nothing of the scene. equipment/screens.flecs includes all of the screens.
+include label
+
+using flecs.script
+using flecs.script.math
+using box.types
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.movement
+using box.transition
+using box.widgets
+
+// The widgets of a screen are the ones of the WebGPU Entities consoles. Their colors are display
+// values: a stroke with a channel near 255 is bright enough for the Bloom of the view, so a widget
+// takes its full color for what it shows and a mix of it with the background for what is idle.
+
+export const SCREEN_CYAN: Rgb = {110, 220, 255}
+export const SCREEN_ORANGE: Rgb = {255, 154, 46}
+export const SCREEN_AMBER: Rgb = {255, 200, 80}
+export const SCREEN_RED: Rgb = {255, 70, 55}
+export const SCREEN_GREEN: Rgb = {90, 255, 140}
+export const SCREEN_WHITE: Rgb = {235, 245, 255}
+export const SCREEN_DIM: Rgb = {90, 130, 145}
+export const SCREEN_INK: Rgb = {3, 16, 22}
+export const SCREEN_BACK: Rgb = {3, 12, 18}
+export const SCREEN_PANEL: Rgb = {6, 23, 32}   // Of a panel or a row over the background
+
+// How a widget goes from one look to the next
+export const ScreenFade: Spec = {duration: 0.12, timing_function: EaseOut}
+
+// A color at a part t over another one
+fn screen_over(b: Rgb, c: Rgb, t: f32) -> Rgb {
+  const v: Rgb = {lerp(b.r, c.r, t), lerp(b.g, c.g, t), lerp(b.b, c.b, t)}
+  v
+}
+
+// A color at a part t over the background of a screen
+fn screen_mix(c: Rgb, t: f32) -> Rgb {
+  screen_over(SCREEN_BACK, c, t)
+}
+
+fn screen_rgba(c: Rgb, a: u8) -> rgba {
+  const v: rgba = {c.r, c.g, c.b, a}
+  v
+}
+
+fn screen_line(to: vec2) -> PathSegment2D {
+  const s: PathSegment2D = {kind: Line, end: to}
+  s
+}
+
+fn screen_path(points: vec2[], closed: bool) -> Path2D {
+  const p: Path2D = {
+    start: points[0], closed: closed,
+    segments: points[1..points.count()].map((q) -> { screen_line(q) })
+  }
+  p
+}
+
+// A rectangle about the origin with its top left and bottom right corners cut off
+fn screen_chamfer(w: f32, h: f32, cut: f32) -> Path2D {
+  const x = w / 2
+  const y = h / 2
+  const points: vec2[] = [{cut - x, y}, {x, y}, {x, cut - y}, {x - cut, -y}, {-x, -y}, {-x, y - cut}]
+  screen_path(points, true)
+}
+
+// An arc about the origin between two angles in radians, counterclockwise from +x
+fn screen_arc(radius: f32, from: f32, to: f32) -> Path2D {
+  const steps: i32 = max(1, ceil(abs(to - from) * 7))
+  mut points: vec2[] = []
+  for i in 0..steps + 1 {
+    const a: f32 = from + (to - from) * i / steps
+    const p: vec2 = {cos(a) * radius, sin(a) * radius}
+    points.push(p)
+  }
+  screen_path(points, false)
+}
+
+// The scale of a gauge in one stroke: an arc with ticks inwards, every fifth one longer
+fn screen_scale(radius: f32, from: f32, to: f32, ticks: i32) -> Path2D {
+  mut points: vec2[] = []
+  for i in 0..ticks + 1 {
+    const a: f32 = from + (to - from) * i / ticks
+    const inner: f32 = radius - (i % 5 == 0 ? 11 : 6)
+    const p: vec2 = {cos(a) * radius, sin(a) * radius}
+    const q: vec2 = {cos(a) * inner, sin(a) * inner}
+    points.push(p)
+    points.push(q)
+    points.push(p)
+  }
+  screen_path(points, false)
+}
+
+// The grid of a screen of w by h pixels, 24 apart below its header, in one stroke that turns on
+// the edges
+fn screen_grid(w: f32, h: f32) -> Path2D {
+  const top: f32 = h / 2 - 35
+  mut points: vec2[] = []
+  mut up = false
+  for i in 0..floor(w / 24) + 1 {
+    const x: f32 = i * 24 - w / 2
+    const p: vec2 = {x, up ? -h / 2 : top}
+    const q: vec2 = {x, up ? top : -h / 2}
+    points.push(p)
+    points.push(q)
+    up = !up
+  }
+  for i in 0..floor((h - 35) / 24) + 1 {
+    const y: f32 = top - i * 24
+    const p: vec2 = {up ? -w / 2 : w / 2, y}
+    const q: vec2 = {up ? w / 2 : -w / 2, y}
+    points.push(p)
+    points.push(q)
+    up = !up
+  }
+  screen_path(points, false)
+}
+
+// Asks to come closer to a screen of width by height pixels while the pointer is on it from further
+// than it is used, up to four times its range in metres. From closer something in front of it is hit.
+template ScreenRangeHint {
+  prop width: f32 = 960
+  prop height: f32 = 360
+  prop range: f32 = 3
+
+  mut away = false
+
+  Layout: {}
+  Item: {h: Center, v: Top, width: {mode: Fixed, value: width}, height: {mode: Fixed, value: height}}
+  PickRange: {distance: range * 4}
+  Interactive
+
+  if away {
+    hint {
+      Float: {h: Center, v: Bottom, anchor_h: Center, anchor_v: Bottom, y: 10}
+      Layout: {direction: Row, padding: {5, 5, 14, 14}}
+      Rect: {1, 1}
+      Rgb: SCREEN_INK
+      Border: {width: 1, color: screen_rgba(SCREEN_ORANGE, 255)}
+
+      caption {
+        Text: {value: "MOVE CLOSER TO USE", size: 12}
+        Rgb: SCREEN_ORANGE
+      }
+    }
+  }
+
+  async {
+    while true {
+      await on.enter(this)
+      away = true
+      await on.leave(this)
+      away = false
+    }
+  }
+}
+
+// What is under everything on a screen of width by height pixels: its grid, and what takes the
+// pointer where the screen has no control
+template ScreenBack {
+  prop width: f32 = 960
+  prop height: f32 = 360
+  prop range: f32 = 3
+
+  Layout: {}
+  Item: {width: {mode: Fixed, value: width}, height: {mode: Fixed, value: 0.01}}
+
+  grid_path { Path2D: screen_grid(width, height) }
+  grid { Position: {0, -height / 2, 0}; Polygon2D: {path: grid_path, width: 0.75}; Rgb: {8, 22, 30}; PickThrough }
+
+  // Behind what the screen shows, so that a list on it keeps the wheel and its scroll bar
+  ScreenRangeHint far(width: width, height: height, range: range) { Position: {0, 0, -0.1} }
+
+  // In front of far, within the range of the screen
+  near {
+    Position: {0, 0, -0.05}
+    Item: {h: Center, v: Top, width: {mode: Fixed, value: width}, height: {mode: Fixed, value: height}}
+    Interactive
+  }
+}
+
+template ConsoleScreen {
+  prop width: f32 = 1.92              // Width of the screen in metres
+  prop height: f32 = 0.72             // Height of the screen in metres
+  prop pixels: f32 = 360              // Virtual pixels across the height
+  prop range: f32 = 3                 // Greatest distance from which it is used, in metres
+
+  const scale: f32 = height / pixels
+
+  Scale: {scale, scale, scale}
+  Layout: {direction: Column}
+  Item: {
+    width: {mode: Fixed, value: math.round(width / scale)},
+    height: {mode: Fixed, value: pixels}
+  }
+  Rect: {1, 1}
+  Rgb: {3, 12, 18}
+  PickRange: {distance: range}
+  InputBlocker
+
+  ScreenBack back(width: math.round(width / scale), height: pixels, range: range)
+}
+
+// The header of a screen: a mark, the title and a status at the right on a band of the accent,
+// with a line of the accent under it. The accent is red while alert and cyan otherwise.
+template ScreenHeader {
+  prop title: string = "SCREEN"
+  prop status: string = ""
+  prop alert: bool = false
+
+  const red: u8 = alert ? 255 : 110
+  const green: u8 = alert ? 70 : 220
+  const blue: u8 = alert ? 55 : 255
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow}}
+
+  band {
+    Layout: {direction: Row, padding: {0, 0, 14, 14}, spacing: 10, v: Middle}
+    Item: {width: {mode: Grow}, height: {mode: Fixed, value: 34}}
+    Rect: {1, 1}
+
+    // The accent at 16% over the background, mixed here as Rgb takes no alpha
+    Rgb: {alert ? 43 : 20, alert ? 21 : 45, alert ? 24 : 56}
+
+    mark {
+      Item: {width: {mode: Fixed, value: 12}, height: {mode: Fixed, value: 12}}
+      AngularVelocity: {0, 0, -0.8}
+      Rect: {1, 1}
+      Rgb: {20, 45, 56}
+      Border: {width: 2, color: {red, green, blue, 255}}
+    }
+
+    caption {
+      Text: {value: title, size: 16}
+      Rgb: {235, 245, 255}
+    }
+
+    gap {
+      Item: {width: {mode: Grow}}
+    }
+
+    state {
+      Text: {value: status, size: 12}
+      Rgb: {red, green, blue}
+    }
+  }
+
+  line {
+    Item: {width: {mode: Grow}, height: {mode: Fixed, value: 2}}
+    Rect: {1, 1}
+    Rgb: {red, green, blue}
+  }
+}
+
+// A gauge: a label, a value at the right and a bar of a fraction from 0 to 1, in a color. A
+// bar needs the width of the gauge in virtual pixels.
+template ScreenGauge {
+  prop label: string = ""
+  prop text: string = ""
+  prop fraction: f32 = 0
+  prop width: f32 = 200
+  prop red: u8 = 110
+  prop green: u8 = 220
+  prop blue: u8 = 255
+
+  Layout: {direction: Column, spacing: 3}
+  Item: {width: {mode: Fixed, value: width}}
+
+  head {
+    Layout: {direction: Row, v: Bottom}
+    Item: {width: {mode: Grow}}
+
+    caption {
+      Text: {value: label, size: 10}
+      Rgb: {90, 130, 145}
+    }
+
+    gap {
+      Item: {width: {mode: Grow}}
+    }
+
+    amount {
+      Text: {value: text, size: 14}
+      Rgb: {red, green, blue}
+    }
+  }
+
+  track {
+    Layout: {}
+    Item: {width: {mode: Grow}, height: {mode: Fixed, value: 6}}
+    Rect: {1, 1}
+    Rgb: {16, 30, 38}
+
+    fill {
+      Item: {
+        width: {mode: Fixed, value: clamp(fraction, 0, 1) * width + 0.01},
+        height: {mode: Fixed, value: 6}
+      }
+      Rect: {1, 1}
+      Rgb: {red, green, blue}
+    }
+  }
+}
+
+// A readout: a small label over a larger value, in a color
+template ScreenReadout {
+  prop label: string = ""
+  prop text: string = ""
+  prop red: u8 = 235
+  prop green: u8 = 245
+  prop blue: u8 = 255
+
+  Layout: {direction: Column, spacing: 2}
+
+  caption {
+    Text: {value: label, size: 9}
+    Rgb: {90, 130, 145}
+  }
+
+  amount {
+    Text: {value: text, size: 18}
+    Rgb: {red, green, blue}
+  }
+}
+
+// Blinks what it is on: hidden for every other period of seconds
+// Never quite opaque: a change between opaque and blended sorts the 2D shapes of the world again
+template ScreenBlink {
+  prop period: f32 = 0.5
+
+  mut dark: bool = false
+
+  Opacity: {dark ? 0 : 0.99}
+
+  async {
+    while true {
+      await delay(period)
+      dark = !dark
+    }
+  }
+}
+
+// An ellipse of a color that fades out from its middle: the shadow of a dot, stretched
+template ScreenGlow {
+  prop width: f32 = 96
+  prop height: f32 = 24
+  prop color: Rgb = SCREEN_CYAN
+
+  Scale: {width / 2, height / 2, 1}
+  Circle: {0.001}
+  Rgb: color
+  BoxShadow: {blur: 0.4, spread: 0.35, color: screen_rgba(color, 255)}
+}
+
+// A push button of a screen in a color: an outline with cut corners over a faint fill, brighter
+// with a white label under the pointer and a light from its middle, filled while held or lit.
+// It reports its change as a Button does.
+template ScreenButton : HeadlessButton {
+  prop color: Rgb = SCREEN_CYAN
+  prop lit: bool = false
+  prop width: f32 = 96
+  prop height: f32 = 24
+
+  const full = down || lit
+
+  Layout: {}
+  Item: {width: {mode: Fixed, value: width}, height: {mode: Fixed, value: height}}
+  Path2D: screen_chamfer(width, height, min(7, height / 4))
+
+  body {
+    Position: {0, 0, 0.1}
+    Polygon2D: {path: this}
+    Rgb: screen_over(SCREEN_PANEL, color, full ? 0.9 : hover ? 0.35 : 0.1)
+    Border: {width: hover ? 2 : 1.25, color: screen_rgba(screen_over(SCREEN_PANEL, color, hover ? 0.94 : 0.75), 255)}
+  }
+
+  // Its light reaches 12 past the outline, and is stronger on the fill
+  if hover && !full {
+    ScreenGlow around(
+      width: width + 24, height: height + 24, color: screen_over(SCREEN_PANEL, color, 0.12))
+    ScreenGlow within(width: width, height: height, color: screen_over(SCREEN_PANEL, color, 0.44)) {
+      Position: {0, 0, 0.15}
+    }
+  }
+
+  caption {
+    Position: {0, 0, 0.2}
+    Text: {value: label, size: clamp(floor(height * 0.42), 10, 15)}
+    Rgb: full ? SCREEN_INK : hover ? SCREEN_WHITE : color
+  }
+}
+
+// A choice from a list in the look of a ScreenButton: the chosen option and a chevron, and while
+// open the options below it. The keys stay with the walker, open or not.
+template ScreenDropdown : HeadlessDropdown {
+  prop color: Rgb = SCREEN_CYAN
+  prop width: f32 = 200
+  prop height: f32 = 26
+  prop row: f32 = 24
+  prop inset: f32 = 4
+  prop keyboard: bool = false
+
+  const count: i32 = options.count()
+
+  Layout: {direction: Row, padding: {0, 0, 12, 8}, v: Middle}
+  Item: {width: {mode: Fixed, value: width}, height: {mode: Fixed, value: height}}
+  Path2D: screen_chamfer(width, height, 6)
+  Polygon2D: {path: this}
+  Rgb: screen_over(SCREEN_PANEL, color, hover || open ? 0.35 : 0.1)
+  Border: {width: hover ? 2 : 1.25, color: screen_rgba(screen_over(SCREEN_PANEL, color, hover ? 0.94 : 0.75), 255)}
+
+  caption {
+    Text: {value: options[min(current, count - 1)], size: 12}
+    Rgb: hover || open ? SCREEN_WHITE : color
+  }
+
+  gap {
+    Item: {width: {mode: Grow}}
+  }
+
+  Chevron chevron(direction: open ? "up" : "down", color: color)
+
+  list {
+    if open {
+      Layout: {direction: Column, padding: {inset, inset, inset, inset}}
+      Item: {width: {mode: Grow}}
+      Rect: {1, 1}
+      Rgb: SCREEN_INK
+      Border: {width: 1.25, color: screen_rgba(screen_mix(color, 0.75), 255)}
+
+      for i in 0..count {
+        "option_{i}" {
+          Layout: {direction: Row, padding: {0, 0, 8, 8}, v: Middle}
+          Item: {width: {mode: Grow}, height: {mode: Fixed, value: row}}
+          Rect: {1, 1}
+          Rgb: i == highlight ? screen_mix(color, 0.35) : SCREEN_INK
+
+          caption {
+            Text: {value: options[i], size: 12}
+            Rgb: i == current ? SCREEN_GREEN : i == highlight ? SCREEN_WHITE : color
+          }
+        }
+      }
+    }
+  }
+}
+
+// The tag with the title of a group of a screen
+template ScreenTag {
+  prop title: string = ""
+  prop color: Rgb = SCREEN_CYAN
+
+  Layout: {direction: Row, padding: {1, 2, 6, 6}}
+  Rect: {1, 1}
+  Rgb: screen_mix(color, 0.85)
+
+  caption {
+    Text: {value: title, size: 10}
+    Rgb: SCREEN_INK
+  }
+}
+
+// A group of a screen: cut corners, an outline and a tag with its title. Its children are laid
+// out in a column below the tag.
+template ScreenPanel {
+  prop title: string = ""
+  prop width: f32 = 200
+  prop height: f32 = 200
+  prop color: Rgb = SCREEN_CYAN
+  prop spacing: f32 = 8
+
+  Layout: {direction: Column, padding: {0, 8, 10, 10}, spacing: spacing}
+  Item: {width: {mode: Fixed, value: width}, height: {mode: Fixed, value: height}}
+  Path2D: screen_chamfer(width, height, 8)
+  Polygon2D: {path: this}
+  Rgb: SCREEN_PANEL
+  Border: {width: 1.5, color: screen_rgba(screen_mix(color, 0.75), 255)}
+
+  ScreenTag tag(title: title, color: color)
+}
+
+// A label at the left and its value at the right
+template ScreenRow {
+  prop label: string = ""
+  prop text: string = ""
+  prop color: Rgb = SCREEN_WHITE
+  prop size: f32 = 13
+
+  Layout: {direction: Row, v: Middle}
+  Item: {width: {mode: Grow}}
+
+  caption {
+    Text: {value: label, size: size - 2}
+    Rgb: SCREEN_DIM
+  }
+
+  gap {
+    Item: {width: {mode: Grow}}
+  }
+
+  amount {
+    Text: {value: text, size: size}
+    Rgb: color
+  }
+}
+
+// A round gauge from half past seven to half past four: a scale, an arc of a fraction from 0 to 1
+// in a color, red beyond the fraction danger, a needle, and the value over its label
+template ScreenDial {
+  prop label: string = ""
+  prop text: string = ""
+  prop fraction: f32 = 0
+  prop danger: f32 = 0.88
+  prop radius: f32 = 76
+  prop color: Rgb = SCREEN_CYAN
+
+  const part: f32 = clamp(fraction, 0, 1)
+  const first: f32 = PI * 1.25
+  const sweep: f32 = -PI * 1.5
+  const at: f32 = first + sweep * part
+
+  Layout: {}
+  Item: {
+    width: {mode: Fixed, value: radius * 2 + 8}, height: {mode: Fixed, value: radius * 2 + 8}
+  }
+
+  track_path { Path2D: screen_arc(radius, first, first + sweep) }
+  danger_path { Path2D: screen_arc(radius, first + sweep * danger, first + sweep) }
+  value_path { Path2D: screen_arc(radius, first, first + sweep * max(part, 0.002)) }
+  scale_path { Path2D: screen_scale(radius - 8, first, first + sweep, 20) }
+
+  track {
+    Position: {0, 0, 0.1}
+    Polygon2D: {path: track_path, width: 5}
+    Rgb: screen_mix(color, 0.15)
+  }
+  zone {
+    Position: {0, 0, 0.2}
+    Polygon2D: {path: danger_path, width: 5}
+    Rgb: screen_mix(SCREEN_RED, 0.55)
+  }
+  scale {
+    Position: {0, 0, 0.3}
+    Polygon2D: {path: scale_path, width: 1.25}
+    Rgb: screen_mix(color, 0.5)
+  }
+
+  value {
+    Position: {0, 0, 0.4}
+    Polygon2D: {path: value_path, width: 5}
+    Rgb: part > danger ? SCREEN_RED : color
+  }
+
+  needle {
+    Position: {0, 0, 0.5}
+    Line: {x2: cos(at) * (radius - 12), y2: sin(at) * (radius - 12), width: 2.5}
+    Rgb: SCREEN_WHITE
+  }
+
+  hub { Position: {0, 0, 0.6}; Circle: {5}; Rgb: color }
+
+  amount {
+    Position: {0, -0.56 * radius, 0.7}
+    Text: {value: text, size: 17}
+    Rgb: SCREEN_WHITE
+  }
+
+  caption {
+    Position: {0, -0.56 * radius - 16, 0.7}
+    Text: {value: label, size: 10}
+    Rgb: SCREEN_DIM
+  }
+}
+
+// The look of a switch in a color: a knob in a groove, at the right while on
+template ScreenSwitch {
+  prop on: bool = false
+  prop color: Rgb = SCREEN_CYAN
+
+  Layout: {}
+  Item: {width: {mode: Fixed, value: 32}, height: {mode: Fixed, value: 12}}
+
+  groove {
+    Rect: {32, 12}
+    Rgb: screen_mix(color, 0.3)
+    Border: {radius: 6}
+  }
+
+  knob {
+    Position: {on ? 10 : -10, 0, 0.1}
+    Circle: {5}
+    Rgb: color
+    Transition: [Position: ScreenFade, Rgb: ScreenFade]
+  }
+}

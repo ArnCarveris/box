@@ -11,53 +11,53 @@ template BunkerYard {
   // Props of the yard and the quay
   prop_0 : BunkerModel_lampPost { Position: {3, 0, -3} }
   prop_1 : BunkerModel_barrierWall { Position: {-20, 0, -5} }
-  prop_2 : BunkerModel_barrel { Position: {-3.5, 0, -2} }
-  prop_3 : BunkerModel_barrel { Position: {-4.3, 0, -1.6} }
-  prop_4 : BunkerModel_crate { Position: {5, 0, -2.5}; Rotation: {0, 0.3491, 0} }
+  prop_2 : KitModel_barrel { Position: {-3.5, 0, -2} }
+  prop_3 : KitModel_barrel { Position: {-4.3, 0, -1.6} }
+  prop_4 : KitModel_crate { Position: {5, 0, -2.5}; Rotation: {0, 0.3491, 0} }
   prop_22 : BunkerModel_camHousing { Position: {5.355, 6.214, -0.635}; Rotation: {0, -1.8047, 0} }
   prop_61 : BunkerModel_quay { Position: {44, 0, 20} }
   prop_62 : BunkerModel_gantry { Position: {44, 0.5, 32}; Scale: {1, 1.3, 1} }
-  prop_63 : BunkerModel_bollard { Position: {47.3, 0.5, 0} }
-  prop_64 : BunkerModel_bollard { Position: {47.3, 0.5, 20} }
-  prop_65 : BunkerModel_bollard { Position: {47.3, 0.5, 40} }
-  prop_66 : BunkerModel_bollard { Position: {47.3, 0.5, 60} }
+  prop_63 : KitModel_bollard { Position: {47.3, 0.5, 0} }
+  prop_64 : KitModel_bollard { Position: {47.3, 0.5, 20} }
+  prop_65 : KitModel_bollard { Position: {47.3, 0.5, 40} }
+  prop_66 : KitModel_bollard { Position: {47.3, 0.5, 60} }
   prop_67 : BunkerModel_lampPost { Position: {41, 0.5, 5} }
   prop_68 : BunkerModel_lampPost { Position: {41, 0.5, 50} }
-  prop_69 : BunkerModel_containerRed { Position: {42, 0.5, -12} }
-  prop_70 : BunkerModel_containerBlue { Position: {42, 3.1, -12} }
-  prop_71 : BunkerModel_containerGreen { Position: {44.8, 0.5, -12} }
-  prop_72 : BunkerModel_containerYellow { Position: {42, 0.5, -4} }
-  prop_73 : BunkerModel_containerBlue { Position: {43, 0.5, 64}; Rotation: {0, 1.5708, 0} }
-  prop_74 : BunkerModel_crate { Position: {45.5, 0.5, 8}; Rotation: {0, 0.2094, 0} }
-  prop_75 : BunkerModel_barrel { Position: {46.4, 0.5, 9.2} }
+  prop_69 : KitModel_containerRed { Position: {42, 0.5, -12} }
+  prop_70 : KitModel_containerBlue { Position: {42, 3.1, -12} }
+  prop_71 : KitModel_containerGreen { Position: {44.8, 0.5, -12} }
+  prop_72 : KitModel_containerYellow { Position: {42, 0.5, -4} }
+  prop_73 : KitModel_containerBlue { Position: {43, 0.5, 64}; Rotation: {0, 1.5708, 0} }
+  prop_74 : KitModel_crate { Position: {45.5, 0.5, 8}; Rotation: {0, 0.2094, 0} }
+  prop_75 : KitModel_barrel { Position: {46.4, 0.5, 9.2} }
 
   // The steps of the gangway from the quay up to the bulwark of the cargo ship's well deck
-  step_1_0 : BunkerMat_steel { Position: {47.8111, 2.625, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 4.25, 0.2778} }
-  step_1_1 : BunkerMat_steel { Position: {47.5333, 2.5, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 4, 0.2778} }
-  step_1_2 : BunkerMat_steel { Position: {47.2556, 2.375, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 3.75, 0.2778} }
-  step_1_3 : BunkerMat_steel { Position: {46.9778, 2.25, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 3.5, 0.2778} }
-  step_1_4 : BunkerMat_steel { Position: {46.7, 2.125, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 3.25, 0.2778} }
-  step_1_5 : BunkerMat_steel { Position: {46.4222, 2, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 3, 0.2778} }
-  step_1_6 : BunkerMat_steel { Position: {46.1444, 1.875, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 2.75, 0.2778} }
-  step_1_7 : BunkerMat_steel { Position: {45.8667, 1.75, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 2.5, 0.2778} }
-  step_1_8 : BunkerMat_steel { Position: {45.5889, 1.625, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 2.25, 0.2778} }
-  step_1_9 : BunkerMat_steel { Position: {45.3111, 1.5, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 2, 0.2778} }
-  step_1_10 : BunkerMat_steel { Position: {45.0333, 1.375, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 1.75, 0.2778} }
-  step_1_11 : BunkerMat_steel { Position: {44.7556, 1.25, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 1.5, 0.2778} }
-  step_1_12 : BunkerMat_steel { Position: {44.4778, 1.125, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 1.25, 0.2778} }
-  step_1_13 : BunkerMat_steel { Position: {44.2, 1, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 1, 0.2778} }
-  step_1_14 : BunkerMat_steel { Position: {43.9222, 0.875, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 0.75, 0.2778} }
-  step_1_15 : BunkerMat_steel { Position: {43.6444, 0.75, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 0.5, 0.2778} }
-  step_1_16 : BunkerMat_steel { Position: {43.3667, 0.625, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 0.25, 0.2778} }
-  step_1_17 : BunkerMat_steel { Position: {43.0889, 0.525, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 0.05, 0.2778} }
+  step_1_0 : KitMat_steel { Position: {47.8111, 2.625, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 4.25, 0.2778} }
+  step_1_1 : KitMat_steel { Position: {47.5333, 2.5, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 4, 0.2778} }
+  step_1_2 : KitMat_steel { Position: {47.2556, 2.375, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 3.75, 0.2778} }
+  step_1_3 : KitMat_steel { Position: {46.9778, 2.25, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 3.5, 0.2778} }
+  step_1_4 : KitMat_steel { Position: {46.7, 2.125, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 3.25, 0.2778} }
+  step_1_5 : KitMat_steel { Position: {46.4222, 2, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 3, 0.2778} }
+  step_1_6 : KitMat_steel { Position: {46.1444, 1.875, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 2.75, 0.2778} }
+  step_1_7 : KitMat_steel { Position: {45.8667, 1.75, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 2.5, 0.2778} }
+  step_1_8 : KitMat_steel { Position: {45.5889, 1.625, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 2.25, 0.2778} }
+  step_1_9 : KitMat_steel { Position: {45.3111, 1.5, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 2, 0.2778} }
+  step_1_10 : KitMat_steel { Position: {45.0333, 1.375, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 1.75, 0.2778} }
+  step_1_11 : KitMat_steel { Position: {44.7556, 1.25, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 1.5, 0.2778} }
+  step_1_12 : KitMat_steel { Position: {44.4778, 1.125, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 1.25, 0.2778} }
+  step_1_13 : KitMat_steel { Position: {44.2, 1, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 1, 0.2778} }
+  step_1_14 : KitMat_steel { Position: {43.9222, 0.875, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 0.75, 0.2778} }
+  step_1_15 : KitMat_steel { Position: {43.6444, 0.75, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 0.5, 0.2778} }
+  step_1_16 : KitMat_steel { Position: {43.3667, 0.625, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 0.25, 0.2778} }
+  step_1_17 : KitMat_steel { Position: {43.0889, 0.525, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 0.05, 0.2778} }
 
   // Lamp posts
   light_40 { Position: {3.7, 4, -3}; Rgb: {255, 217, 153}; PointLight: {intensity: 6, range: 9} }
   light_41 { Position: {41.7, 4, 5}; Rgb: {255, 217, 153}; PointLight: {intensity: 6, range: 10} }
   light_42 { Position: {41.7, 4, 50}; Rgb: {255, 217, 153}; PointLight: {intensity: 6, range: 10} }
 
-  // Security camera on the hall's roof (portal/cctv_screen.flecs)
-  PortalSecurityCamera cam06(
+  // Security camera on the hall's roof (equipment/cctv_screen.flecs)
+  SecurityCamera cam06(
     label: "CAM-06", title: "HARBOUR", place: "HALL ROOF / SOUTH EDGE",
     yaw: -1.8046, pitch: -0.0916, phase: 5.5
   ) {

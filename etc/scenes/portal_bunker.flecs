@@ -6,7 +6,7 @@
 // portal_bunker/views. This file holds the settings, the walker's camera and its view.
 
 // Rooms, openings and occluders are Sector, Portal and Occluder (include/box/portal.h),
-// the doors PortalDoor templates (portal/door.flecs); what is behind closed or unseen portals is
+// the doors PortalDoor templates (equipment/door.flecs); what is behind closed or unseen portals is
 // not drawn. Walk with WASD (Shift runs, Space jumps, W/S climb ladders) and click to look around
 // with the mouse, Escape lets go of it. E or F takes the helm of a ship beside it and lets go. The
 // command `fly` in the console flies where the camera looks.
@@ -23,46 +23,19 @@
 // the island's sky (portal_bunker/worlds/town) and an orbital dock among the stars, with a sky and
 // lights of its own (portal_bunker/worlds/cosmos). CLOSE on the dialed row shuts the gate.
 include ui/widgets
-include portal/door
-include portal/power
-include portal/screen
-include portal/doors_screen
-include portal/gate_screen
-include portal/facility_screen
-include portal/power_screen
-include portal/generator_screen
-include portal/ship_chart
-include portal/ship_feed
-include portal/harbour_screen
-include portal/engine_screen
-include portal/navigation_screen
-include portal/helm_screen
-include portal/cctv_screen
+include equipment/screens
+include kit/kit
+include vehicles/ships
+include vehicles/drone
 include portal_bunker/assets/textures
 include portal_bunker/assets/materials
 include portal_bunker/assets/models
 include portal_bunker/assets/furniture
 include portal_bunker/assets/sounds
-include portal_bunker/kit/sound
-include portal_bunker/kit/ship
-include portal_bunker/kit/loose
-include portal_bunker/kit/construction
-include portal_bunker/kit/lamp
-include portal_bunker/kit/opening
-include portal_bunker/kit/railing
-include portal_bunker/kit/gate_frame
-include portal_bunker/kit/block/plan
-include portal_bunker/kit/block/room
-include portal_bunker/kit/block/facade
-include portal_bunker/kit/block/storey
-include portal_bunker/kit/block/flight
-include portal_bunker/kit/block/block
-include portal_bunker/kit/lift
+include portal_bunker/gate_sound
+include portal_bunker/loose
 include portal_bunker/island
-include portal_bunker/freighter/freighter
 include portal_bunker/bunker/bunker
-include portal_bunker/cargo_ship/cargo_ship
-include portal_bunker/workboat
 include town/town
 include portal_bunker/worlds/town
 include spaceship/parts
@@ -81,38 +54,191 @@ using box.geometry
 using box.material
 using box.layout
 using box.picking
+using box.physics
 
 // The camera is the viewer of the facility screen (portal_bunker/bunker/control): declared here so
-// that the compound can name it before the camera below adds to it
+// that the ships and the compound can name it before the camera below adds to it
 camera {}
 
-// The freighter at anchor east of the quay (portal_bunker/freighter), its frame's origin 60 m
-// west and 11 m south of the anchorage, heading north
-Freighter freighter {
-  Position: {60, 0, 11}
-}
+// The voyage of the freighter (vehicles/freighter): its route in world space (x, z), a wide loop
+// round the island from its anchorage east of the quay, and the outline of its hull at the deck
+// in its local frame (x, z), which the seabed and the quay must stay clear of
+freighter_voyage {
+  route {
+    Path3D: {
+      start: {115, 0, 40},
+      segments: [
+        {kind: CatmullRom, end: {115, 0, 140}},
+        {kind: CatmullRom, end: {95, 0, 230}},
+        {kind: CatmullRom, end: {20, 0, 268}},
+        {kind: CatmullRom, end: {-90, 0, 262}},
+        {kind: CatmullRom, end: {-190, 0, 215}},
+        {kind: CatmullRom, end: {-235, 0, 110}},
+        {kind: CatmullRom, end: {-238, 0, -20}},
+        {kind: CatmullRom, end: {-205, 0, -150}},
+        {kind: CatmullRom, end: {-120, 0, -215}},
+        {kind: CatmullRom, end: {0, 0, -222}},
+        {kind: CatmullRom, end: {85, 0, -188}},
+        {kind: CatmullRom, end: {118, 0, -110}},
+        {kind: CatmullRom, end: {116, 0, -35}}
+      ],
+      closed: true
+    }
+  }
 
-// The cargo ship at the quay (portal_bunker/cargo_ship), heading north
-CargoShip cargo_ship {
-  Position: {60, 0, 29}
-}
-
-// The bays of the freighter's yellow container (portal_bunker/freighter/container), the
-// destinations of the bunker's gate, and the container's door that the gate's dial switches to
-// the dialed bay. Their sectors, warp ends and the door are made by the container's templates, so
-// they are declared here for the compound to name them
-freighter {
-  ship_container {
-    door {}
-    bay_crates { interior { warp {} } }
-    bay_barrels { interior { warp {} } }
-    bay_archive { interior { warp {} } }
+  outline {
+    Path2D: {
+      start: {49, -6},
+      segments: [
+        {kind: Line, end: {50, -8}},
+        {kind: Line, end: {60, -8}},
+        {kind: Line, end: {61, -6}},
+        {kind: Line, end: {61, 52}},
+        {kind: Line, end: {58.5, 60}},
+        {kind: Line, end: {55, 66}},
+        {kind: Line, end: {51.5, 60}},
+        {kind: Line, end: {49, 52}}
+      ],
+      closed: true
+    }
   }
 }
 
-// The cargo ship's wheelhouse (portal_bunker/cargo_ship/deckhouse), the gate's last destination:
-// its warp end on the after wall. The room is made by the bridge's storey, so it is declared here
-cargo_ship { bridge { wheelhouse { warp {} } } }
+// The marks of its route round the island (every other waypoint of the route), the chart of its
+// bridge's navigation screen and of the harbour traffic
+const freighter_route: ChartWaypoint[] = [
+  {"ANCHORAGE", 115, 40}, {"EAST ROADS", 95, 230}, {"NORTH SOUND", -90, 262},
+  {"WEST REACH", -235, 110}, {"SOUTH WEST", -205, -150}, {"SOUTH ROADS", 0, -222},
+  {"EAST REACH", 118, -110}
+]
+
+// The freighter at anchor east of the quay (vehicles/freighter), its frame's origin 60 m
+// west and 11 m south of the anchorage, heading north
+Freighter freighter(
+  path: freighter_voyage.route, route: freighter_route, viewer: camera)
+{
+  Position: {60, 0, 11}
+}
+
+// The voyage of the cargo ship (vehicles/cargo_ship): its route in world space (x, z), round the
+// island inside the freighter's, its bends as wide as so long a ship turns. It lies at the quay at
+// the first waypoint, heading north, its legs past the quay wide of the shore by its beam; its
+// hull's outline is in vehicles/cargo_ship/outline.flecs.
+cargo_ship_voyage {
+  route {
+    Path3D: {
+      start: {60, 0, 29},
+      segments: [
+        {kind: CatmullRom, end: {60, 0, 80}},
+        {kind: CatmullRom, end: {60, 0, 130}},
+        {kind: CatmullRom, end: {39, 0, 181}},
+        {kind: CatmullRom, end: {-8, 0, 218}},
+        {kind: CatmullRom, end: {-78, 0, 225}},
+        {kind: CatmullRom, end: {-132, 0, 194}},
+        {kind: CatmullRom, end: {-186, 0, 125}},
+        {kind: CatmullRom, end: {-198, 0, 22}},
+        {kind: CatmullRom, end: {-161, 0, -125}},
+        {kind: CatmullRom, end: {-82, 0, -178}},
+        {kind: CatmullRom, end: {-7, 0, -176}},
+        {kind: CatmullRom, end: {39, 0, -141}},
+        {kind: CatmullRom, end: {60, 0, -80}},
+        {kind: CatmullRom, end: {60, 0, -30}}
+      ],
+      closed: true
+    }
+  }
+}
+
+// The marks of its route (every other waypoint), the chart of its bridge's navigation screen and
+// of the harbour traffic
+const cargo_ship_route: ChartWaypoint[] = [
+  {"QUAY", 60, 29}, {"NORTH CHANNEL", 60, 130}, {"NORTH CAPE", -8, 218},
+  {"NORTH BAY", -132, 194}, {"WEST POINT", -198, 22}, {"SOUTH WEST", -161, -125},
+  {"SOUTH BAR", -7, -176}, {"FAIRWAY", 60, -80}
+]
+
+// The cargo ship at the quay (vehicles/cargo_ship), heading north
+CargoShip cargo_ship(
+  path: cargo_ship_voyage.route, route: cargo_ship_route, viewer: camera)
+{
+  Position: {60, 0, 29}
+}
+
+// The control room has the screen of the harbour traffic, which shows both
+bunker { control { interior { (ShipScreens, freighter); (ShipScreens, cargo_ship) } } }
+
+// The jetty off the beach north of the quay
+jetty {
+  Position: {42, 0, 91}
+  deck : KitMat_crate { Position: {0, -0.1, 0}; Box: {2, 0.2, 19}; RigidBody: {kind: Static} }
+
+  for i in 0..4 {
+    for side in 0..2 {
+      "pile_{i}_{side}" : KitMat_steel {
+        Position: {0.8 - 1.6 * side, -5, -3 + 4 * i}
+        Cylinder: {segments: 12, length: 9.8, radius: 0.14, smooth: true}
+        RigidBody: {kind: Static}
+      }
+    }
+  }
+}
+
+// Alongside the jetty, clear of the routes of both ships
+Workboat workboat(sea: island.sea) {
+  Position: {39, -1.2, 95}
+}
+
+// The destinations of the bunker's gate, which its dial (equipment/gate_screen) finds: warp ends
+// that are a PartOf of the gate. The gate is made by the compound below, so it is declared here
+bunker { warp_gate {} }
+
+// The bays of the freighter's yellow container (vehicles/freighter/container), and the
+// container's door that the dial switches to the dialed bay
+freighter {
+  container {
+    door {}
+    bay_crates {
+      interior {
+        warp {
+          GateEnd: {door: freighter.container.door}
+          SiteLabel: {"FREIGHTER · BAY 1 · CRATES", 0}
+          (PartOf, bunker.warp_gate)
+        }
+      }
+    }
+    bay_barrels {
+      interior {
+        warp {
+          GateEnd: {door: freighter.container.door}
+          SiteLabel: {"FREIGHTER · BAY 2 · BARRELS", 1}
+          (PartOf, bunker.warp_gate)
+        }
+      }
+    }
+    bay_archive {
+      interior {
+        warp {
+          GateEnd: {door: freighter.container.door}
+          SiteLabel: {"FREIGHTER · BAY 3 · ARCHIVE", 2}
+          (PartOf, bunker.warp_gate)
+        }
+      }
+    }
+  }
+}
+
+// The cargo ship's wheelhouse (vehicles/cargo_ship/deckhouse): its warp end on the after wall
+cargo_ship {
+  bridge {
+    wheelhouse {
+      warp {
+        GateEnd: {}
+        SiteLabel: {"CARGO SHIP · WHEELHOUSE", 3}
+        (PartOf, bunker.warp_gate)
+      }
+    }
+  }
+}
 
 // The town world (portal_bunker/worlds/town), a destination of the gate: a world apart that
 // shares its position with the bunker, 1 m under the sea level, which only the gate leads into
@@ -120,7 +246,13 @@ TownWorld town_world {
   Position: {0, -1, 0}
 }
 
-town_world { warp {} }
+town_world {
+  warp {
+    GateEnd: {}
+    SiteLabel: {"TOWN · SAKURA MACHI", 4}
+    (PartOf, bunker.warp_gate)
+  }
+}
 
 // The cosmos world (portal_bunker/worlds/cosmos), the gate's last destination: a world apart too,
 // the spaceship scene's orbital dock
@@ -128,36 +260,18 @@ CosmosWorld cosmos_world {
   Position: {0, 0, 0}
 }
 
-cosmos_world { warp {} }
+cosmos_world {
+  warp {
+    GateEnd: {}
+    SiteLabel: {"COSMOS · ORBITAL DOCK", 5}
+    (PartOf, bunker.warp_gate)
+  }
+}
 
-// The bunker compound (portal_bunker/bunker), with the cargo ship and the marks of its route
-// (cargo_ship_route, portal_bunker/cargo_ship/voyage) that its harbour screen shows, the
-// destinations its gate dials (the bays, the cargo ship's wheelhouse and the worlds apart) and the
-// container's door out of the bays
+// The bunker compound (portal_bunker/bunker), its gate linked to the first bay to begin with
 Bunker bunker(
-  ship: cargo_ship,
-  route: cargo_ship_route,
   viewer: camera,
-  gates: [
-    freighter.ship_container.bay_crates.interior.warp,
-    freighter.ship_container.bay_barrels.interior.warp,
-    freighter.ship_container.bay_archive.interior.warp,
-    cargo_ship.bridge.wheelhouse.warp,
-    town_world.warp,
-    cosmos_world.warp
-  ],
-  gate_sectors: [
-    freighter.ship_container.bay_crates.interior,
-    freighter.ship_container.bay_barrels.interior,
-    freighter.ship_container.bay_archive.interior,
-    cargo_ship.bridge.wheelhouse,
-    town_world,
-    cosmos_world
-  ],
-  gate_names: ["FREIGHTER · BAY 1 · CRATES", "FREIGHTER · BAY 2 · BARRELS",
-    "FREIGHTER · BAY 3 · ARCHIVE", "CARGO SHIP · WHEELHOUSE", "TOWN · SAKURA MACHI", "COSMOS · ORBITAL DOCK"],
-  gate_doors: [freighter.ship_container.door, freighter.ship_container.door,
-    freighter.ship_container.door, 0, 0, 0])
+  gate_to: freighter.container.bay_crates.interior.warp)
 {
   Position: {0, 0, 0}
 }
@@ -169,12 +283,9 @@ $ {
     terrain: {texture_blend: true}}
 }
 
-// The mesh shaders of the scene: the opaque shapes (lofts among them), the window glass and
-// the tinted openings (blended, with a Fresnel), and the sea, which mirrors
-// the ships and the island
+// The mesh shaders of the scene, besides those of the opaque shapes and the window glass
+// (vehicles/ships): the sea, which mirrors the ships and the island
 shaders {
-  opaque { box.material.MeshShader: {surfaces: true} }
-  blended { box.material.MeshShader: {blend: AlphaBlend, fresnel: true} }
   // alpha_cutout: the sea is cut out of the workboat's well
   water { box.material.MeshShader: {water: true, texture_scroll: true, planar_reflection: true,
     double_sided: true, alpha_cutout: true} }
@@ -214,7 +325,7 @@ camera {
 helm_key { box.input.Binding: {action: box.controllers.first_person.Use, key: F} }
 throw_key { box.input.Binding: {action: box.controllers.first_person.Throw, key: MouseLeft} }
 
-// What lies about to be picked up (portal_bunker/kit/loose), in rooms that templates make, so they
+// What lies about to be picked up (portal_bunker/loose), in rooms that templates make, so they
 // are declared here
 bunker {
   hall { interior {} }

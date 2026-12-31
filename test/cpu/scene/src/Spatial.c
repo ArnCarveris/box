@@ -3386,3 +3386,84 @@ void Spatial_shape_owner(void) {
 
     ecs_fini(world);
 }
+
+/** Find the shapes in a box of the default scene.
+ *
+ * @param world The world
+ * @param min Minimum corner of the box
+ * @param max Maximum corner of the box
+ * @param found Receives them, box_spatial_shape_t
+ * @return How many there are
+ */
+static int32_t spatial_shapes(
+    const ecs_world_t *world,
+    const vec3 min,
+    const vec3 max,
+    ecs_vec_t *found)
+{
+    ecs_vec_clear(found);
+    box_spatial_overlap_shapes(world, 0, min, max, NULL, found);
+
+    return ecs_vec_count(found);
+}
+
+/** Check whether a shape was found.
+ *
+ * @param found The shapes, box_spatial_shape_t
+ * @param e The shape
+ * @return Whether it is one of them
+ */
+static bool spatial_shapes_have(
+    const ecs_vec_t *found,
+    ecs_entity_t e)
+{
+    bool result = false;
+    int32_t i;
+
+    for (i = 0; i < ecs_vec_count(found); i ++) {
+        result |= ecs_vec_get_t(found, box_spatial_shape_t, i)->entity == e;
+    }
+
+    return result;
+}
+
+void Spatial_mover_searched_between_updates(void) {
+    // spatial_perf/picking_cost
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t mover = ecs_new(world), parts[12];
+    ecs_add(world, mover, DynamicTransform);
+    ecs_set(world, mover, Position, {100, 0, 0});
+    int32_t i;
+    for (i = 0; i < 12; i ++) {
+        parts[i] = ecs_new_w_pair(world, EcsChildOf, mover);
+        ecs_set(world, parts[i], Position, {(float)i * 10, 0, 0});
+        ecs_set(world, parts[i], Box, {1, 1, 1});
+    }
+
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+
+    ecs_vec_t found;
+    ecs_vec_init_t(NULL, &found, box_spatial_shape_t, 0);
+    test_int(spatial_shapes(world, (vec3){129, -1, -1}, (vec3){131, 1, 1}, &found), 1);
+
+    /* A part moves, one goes and one comes: the others are found meanwhile, the gone one is not */
+    ecs_set(world, parts[0], Position, {0, 50, 0});
+    ecs_delete(world, parts[5]);
+    ecs_entity_t late = ecs_new_w_pair(world, EcsChildOf, mover);
+    ecs_set(world, late, Position, {0, 90, 0});
+    ecs_set(world, late, Box, {1, 1, 1});
+    test_int(spatial_shapes(world, (vec3){129, -1, -1}, (vec3){161, 1, 1}, &found), 3);
+    test_bool(spatial_shapes_have(&found, parts[3]), true);
+    test_bool(spatial_shapes_have(&found, parts[4]), true);
+    test_bool(spatial_shapes_have(&found, parts[6]), true);
+
+    /* The next update has them all in place */
+    ecs_progress(world, 0);
+    test_int(spatial_shapes(world, (vec3){99, 49, -1}, (vec3){101, 91, 1}, &found), 2);
+    test_int(spatial_shapes(world, (vec3){99, -1, -1}, (vec3){101, 1, 1}, &found), 0);
+
+    ecs_vec_fini_t(NULL, &found, box_spatial_shape_t);
+    ecs_fini(world);
+}

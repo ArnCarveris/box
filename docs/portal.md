@@ -90,7 +90,7 @@ rest on the shell, not on the content.
 
 ### Doors
 
-`PortalDoor` (`etc/scenes/portal/door.flecs`) does not open while `this[StreamingStatus]` is not
+`PortalDoor` (`etc/scenes/equipment/door.flecs`) does not open while `this[StreamingStatus]` is not
 `Loaded`, as if locked. It does not write its `locked`, which stays the lock that scripts
 such as the doors screen set. `status_lamp: true` adds a lamp over the door: red unloaded or
 failed, amber loading or unloading, green loaded. `test/assets/portal/stream.flecs` shows one.
@@ -160,9 +160,9 @@ gate {
 A `PortalDoor` on the gate stays shut until the dialed sector is `Loaded`, and its lamp shows that
 sector's state. A `PortalSensor` on a warp end also notices actors within its radius of the
 other end, so the door stays open for a walker that went through and comes back.
-`etc/scenes/portal/gate_screen.flecs` is a dial screen; portal_bunker's corridor gate leads into
-coincident bays of the freighter's container (`portal_bunker/freighter/container`), into the
-cargo ship's wheelhouse (`portal_bunker/cargo_ship/deckhouse`), a room that is not streamed, and
+`etc/scenes/equipment/gate_screen.flecs` is a dial screen; portal_bunker's corridor gate leads into
+coincident bays of the freighter's container (`vehicles/freighter/container`), into the
+cargo ship's wheelhouse (`vehicles/cargo_ship/deckhouse`), a room that is not streamed, and
 into a town and an orbital dock, worlds apart (below).
 
 To close the gate set its `PortalLink.portal` to 0 (in a script, from an `entity` prop that holds 0,

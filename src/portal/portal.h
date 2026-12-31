@@ -933,6 +933,21 @@ bool box_portal_warp_clip(
     const dvec3 eye,
     double out[4]);
 
+/** Get the sector on the other side of the open portal an actor stands in, which sees it too. A
+ * warp is no such portal: its other side is elsewhere.
+ *
+ * @param world The world
+ * @param index The index
+ * @param e The actor
+ * @param sector Index of the sector it is in, 0 for the outdoors
+ * @return Index of the other sector, -1 when it stands in no open portal of its sector
+ */
+int32_t box_portal_actor_across(
+    const ecs_world_t *world,
+    const box_portal_index_t *index,
+    ecs_entity_t e,
+    int32_t sector);
+
 /** Get how far the bodies that pass a portal stick out of it: the actors (PortalActor) of its
  * front sector that stand in its opening. A view through a warp cuts that much later where it
  * sees them.

@@ -17,29 +17,29 @@ template BunkerGeneratorInterior : ConstructionPart {
   AmbientLight: {sky: {255, 213, 188}, ground: {170, 141, 124}, intensity: 0.012}
 
   // Walls, floor and ceiling, facing into the room
-  wall_1 : BunkerMat_panel { Position: {-8, 1.75, 6.1}; Quad: {12, 3.5} }
-  wall_2 : BunkerMat_panel { Position: {-2.1, 1.75, 9}; Rotation: {0, -1.5708, 0}; Quad: {6, 3.5} }
-  wall_3 : BunkerMat_panel { Position: {-8, 1.75, 11.9}; Rotation: {0, 3.1416, 0}; Quad: {12, 3.5} }
-  wall_4 : BunkerMat_panel { Position: {-13.9, 2.95, 9}; Rotation: {0, 1.5708, 0}; Quad: {6, 1.1} }
-  wall_5 : BunkerMat_panel { Position: {-13.9, 1.2, 7}; Rotation: {0, 1.5708, 0}; Quad: {2, 2.4} }
-  wall_6 : BunkerMat_panel { Position: {-13.9, 1.2, 11}; Rotation: {0, 1.5708, 0}; Quad: {2, 2.4} }
+  wall_1 : KitMat_panel { Position: {-8, 1.75, 6.1}; Quad: {12, 3.5} }
+  wall_2 : KitMat_panel { Position: {-2.1, 1.75, 9}; Rotation: {0, -1.5708, 0}; Quad: {6, 3.5} }
+  wall_3 : KitMat_panel { Position: {-8, 1.75, 11.9}; Rotation: {0, 3.1416, 0}; Quad: {12, 3.5} }
+  wall_4 : KitMat_panel { Position: {-13.9, 2.95, 9}; Rotation: {0, 1.5708, 0}; Quad: {6, 1.1} }
+  wall_5 : KitMat_panel { Position: {-13.9, 1.2, 7}; Rotation: {0, 1.5708, 0}; Quad: {2, 2.4} }
+  wall_6 : KitMat_panel { Position: {-13.9, 1.2, 11}; Rotation: {0, 1.5708, 0}; Quad: {2, 2.4} }
   floor_1 : BunkerMat_wetconcrete { Position: {-8, 0.05, 9}; Rotation: {-1.5708, 0, 0}; Quad: {12, 6} }
-  ceiling_1 : BunkerMat_concrete { Position: {-8, 3.45, 9}; Rotation: {1.5708, 0, 0}; Quad: {12, 6} }
+  ceiling_1 : KitMat_concrete { Position: {-8, 3.45, 9}; Rotation: {1.5708, 0, 0}; Quad: {12, 6} }
 
   // Props
   prop_21 : BunkerModel_camHousing { Position: {-2.382, 3.054, 6.425}; Rotation: {0, 2.138, 0} }
   // Screen: generator
-  prop_53 : BunkerModel_generator { Position: {-9, 0, 9.6}; Rotation: {0, 3.1416, 0} }
+  prop_53 : KitModel_generator { Position: {-9, 0, 9.6}; Rotation: {0, 3.1416, 0} }
   // Screen: generator
-  prop_54 : BunkerModel_generator { Position: {-4.5, 0, 9.6}; Rotation: {0, 3.1416, 0} }
-  prop_55 : BunkerModel_pipeRun { Position: {-8, 3.2, 11.7}; Rotation: {0, 1.5708, 0}; Scale: {1, 1, 0.66} }
+  prop_54 : KitModel_generator { Position: {-4.5, 0, 9.6}; Rotation: {0, 3.1416, 0} }
+  prop_55 : KitModel_pipeRun { Position: {-8, 3.2, 11.7}; Rotation: {0, 1.5708, 0}; Scale: {1, 1, 0.66} }
   // Screen: power
-  prop_56 : BunkerModel_console { Position: {-12.8, 0, 7.5}; Rotation: {0, -1.5708, 0} }
+  prop_56 : KitModel_console { Position: {-12.8, 0, 7.5}; Rotation: {0, -1.5708, 0} }
 
   // Lights
-  BunkerLamp light_34(
+  KitLamp light_34(
     sector: room,
-    model: BunkerModel_ceilingLamp,
+    model: KitModel_ceilingLamp,
     color: {255, 153, 64},
     intensity: 8.8,
     range: 5
@@ -47,9 +47,9 @@ template BunkerGeneratorInterior : ConstructionPart {
     Position: {-9, 3.4, 7.5}
   }
 
-  BunkerLamp light_35(
+  KitLamp light_35(
     sector: room,
-    model: BunkerModel_ceilingLamp,
+    model: KitModel_ceilingLamp,
     color: {255, 153, 64},
     intensity: 8.8,
     range: 5
@@ -57,14 +57,14 @@ template BunkerGeneratorInterior : ConstructionPart {
     Position: {-4.5, 3.4, 10.5}
   }
 
-  BunkerLamp light_36(sector: room, color: {77, 255, 128}, intensity: 4, range: 2.5) {
+  KitLamp light_36(sector: room, color: {77, 255, 128}, intensity: 4, range: 2.5) {
     Position: {-9, 1.6, 8.4}
   }
 
   // Signal: pulse
-  BunkerLamp light_37(
+  KitLamp light_37(
     sector: room,
-    model: BunkerModel_redBeacon,
+    model: KitModel_redBeacon,
     color: {255, 51, 26},
     intensity: 6.4,
     range: 4,
@@ -73,8 +73,8 @@ template BunkerGeneratorInterior : ConstructionPart {
     Position: {-2.4, 2.6, 6.4}
   }
 
-  // Security camera (portal/cctv_screen.flecs)
-  PortalSecurityCamera cam05(
+  // Security camera (equipment/cctv_screen.flecs)
+  SecurityCamera cam05(
     label: "CAM-05", title: "GENERATOR ROOM", place: "LEVEL -1 / EAST WALL",
     yaw: 2.1375, pitch: -0.3662, phase: -2.5
   ) {
@@ -90,28 +90,21 @@ template BunkerGenerator : Construction { // Generator Room
 }
 
 // The screens of the generator room: the power distribution on the console (prop_56,
-// portal/power_screen.flecs, see BunkerControlScreens for a console's face) and a screen on each
-// generator unit (prop_53, prop_54, portal/generator_screen.flecs), on the +z face of the bezel of
-// the generator model, 1.5 by 0.7 m at {0, 1.15, 0.81}.
+// equipment/power_screen.flecs, see BunkerControlScreens for a console's face) and a screen on each
+// generator unit (prop_53, prop_54, equipment/generator_screen.flecs), on the +z face of the bezel
+// of the generator model, 1.5 by 0.7 m at {0, 1.15, 0.81}.
 //
-// The building hands in the grid, its sectors and the two units.
+// The building hands in the grid and the two units.
 template BunkerGeneratorScreens {
-  prop grid: entity = 0               // Entity with the PortalGrid
-  prop sectors: entity[] = []          // The sectors of the grid, in the order of the names below
-  prop g1: entity = 0                 // The units, entities with the PortalGenerator
+  prop grid: entity = 0               // Entity with the PowerGrid
+  prop g1: entity = 0                 // The units, entities with the PowerGenerator
   prop g2: entity = 0
 
   prop_56 {
-    PortalPowerScreen screen(
+    PowerScreen screen(
       width: 1.92,
       height: 0.72,
-      grid: grid,
-      sectors: sectors,
-      names: [
-        "ENTRANCE HALL", "L-CORRIDOR", "CONTROL ROOM", "LOFT", "ATRIUM", "STORAGE", "BRICK SHED",
-        "STAIRWELL", "BASEMENT HALL", "GENERATOR ROOM", "VAULT", "BARRACKS",
-        "POOL"
-      ])
+      grid: grid)
     {
       Position: {0, 1.35, 0.208}
       Rotation: {0, 3.14159265, 0}
@@ -119,9 +112,9 @@ template BunkerGeneratorScreens {
   }
 
   prop_53 {
-    BunkerGeneratorSound sound(unit: g1) { Position: {0, 1, 0} }
+    KitGeneratorSound sound(unit: g1) { Position: {0, 1, 0} }
 
-    PortalGeneratorScreen screen(
+    GeneratorScreen screen(
       width: 1.42,
       height: 0.62,
       unit: g1,
@@ -133,9 +126,9 @@ template BunkerGeneratorScreens {
   }
 
   prop_54 {
-    BunkerGeneratorSound sound(unit: g2) { Position: {0, 1, 0} }
+    KitGeneratorSound sound(unit: g2) { Position: {0, 1, 0} }
 
-    PortalGeneratorScreen screen(
+    GeneratorScreen screen(
       width: 1.42,
       height: 0.62,
       unit: g2,

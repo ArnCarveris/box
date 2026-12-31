@@ -48,11 +48,13 @@ template Chevron {
 
 // Behavior of a dropdown, a select-only combobox: current is the chosen index of options, open
 // whether its list shows and highlight the option the list marks. While open the dropdown has
-// KeyCapture, so the keys stay out of the bindings.
+// KeyCapture, so the keys stay out of the bindings; without keyboard it leaves every key to them
+// and works with the pointer alone, as on a screen in the world whose user walks.
 template HeadlessDropdown {
   prop options = ["Option"]
   prop value: i32 = 0
   prop disabled: bool = false
+  prop keyboard: bool = true
   prop width: f32 = 0
   prop row: f32 = 0
   prop inset: f32 = 0
@@ -76,7 +78,7 @@ template HeadlessDropdown {
     Cursor: {CursorNotAllowed}
   }
 
-  if open {
+  if open && keyboard {
     KeyCapture
   }
 
@@ -203,7 +205,7 @@ template HeadlessDropdown {
     while true {
       const e = await on.key_down(this)
 
-      if !disabled {
+      if !disabled && keyboard {
         if open {
           if e.key == "Escape" {
             open = false

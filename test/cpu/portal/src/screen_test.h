@@ -114,7 +114,7 @@ static void screen_click(
     screen_run(world, 6);
 }
 
-/** Get a number or bool member of a component a script declared, such as PortalBreaker.
+/** Get a number or bool member of a component a script declared, such as PowerBreaker.
  *
  * @param world The world
  * @param path Path of the entity with the component

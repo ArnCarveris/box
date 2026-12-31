@@ -45,11 +45,14 @@
                 ]
             },
             {
-                "id": "PortalCctv",
+                "id": "Cctv",
                 "testcases": [
                     "lists_cameras",
                     "camera_pans",
                     "click_selects_camera",
+                    "finds_cameras",
+                    "harbour_tab",
+                    "drone_traffic",
                     "feed_renders_while_seen",
                     "feed_keeps_interval",
                     "offline_feed_renders_nothing",
@@ -140,12 +143,22 @@
                 ]
             },
             {
-                "id": "PortalScreen",
+                "id": "Parts",
+                "testcases": [
+                    "hatches",
+                    "lift",
+                    "gate"
+                ]
+            },
+            {
+                "id": "ConsoleScreen",
                 "testcases": [
                     "lists_doors",
+                    "finds_doors",
                     "lock_shuts_door",
                     "unlock_opens_again",
                     "lockdown_and_release",
+                    "hover",
                     "out_of_range"
                 ]
             },
@@ -159,6 +172,7 @@
                     "through_sun",
                     "reaches",
                     "owner_reaches",
+                    "carried_through",
                     "shade_sectors",
                     "shade_facing",
                     "shade_facing_many",
@@ -171,7 +185,7 @@
                 ]
             },
             {
-                "id": "PortalPower",
+                "id": "Power",
                 "testcases": [
                     "lit_at_start",
                     "tripped_breaker_darkens_sector",
@@ -181,7 +195,7 @@
                 ]
             },
             {
-                "id": "PortalPowerScreen",
+                "id": "PowerScreen",
                 "testcases": [
                     "shows_sectors",
                     "breaker_button",
@@ -192,7 +206,7 @@
                 ]
             },
             {
-                "id": "PortalGauge",
+                "id": "ScreenGauge",
                 "testcases": [
                     "shows_label_and_value",
                     "bar_follows_fraction",
@@ -202,13 +216,14 @@
                 ]
             },
             {
-                "id": "PortalShip",
+                "id": "Ship",
                 "testcases": [
                     "chart_marks",
                     "chart_ship_mark",
                     "harbour",
                     "engine",
                     "navigation",
+                    "navigation_without_route",
                     "helm"
                 ]
             },
@@ -226,7 +241,18 @@
                 ]
             },
             {
-                "id": "PortalFacility",
+                "id": "Drone",
+                "testcases": [
+                    "flies_through_door",
+                    "finds_another_way",
+                    "stays_behind_locked_doors",
+                    "flies_on_when_carried_off",
+                    "flies_on_when_knocked_aside",
+                    "shown_on_facility_screen"
+                ]
+            },
+            {
+                "id": "Facility",
                 "testcases": [
                     "counts_doors_and_sectors",
                     "follows_doors_and_power",

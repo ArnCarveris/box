@@ -295,8 +295,9 @@ struct VertexOut {
     // for none or without BOX_PLANAR (planar_owner). Bits 2..9: the planet light slot of the
     // instance, 0 for none or without BOX_PLANET_LIGHT. Bits 10..18: the dither code of the
     // DrawRange of the instance with draw_range (range_code), 0 without. Bits 19..30: the owner
-    // code of its batch when one sector owns it, 0 otherwise (vertex_owner). One varying, as the
-    // fragment stage has no inter stage variable left.
+    // code of its batch when one sector owns it, 0 otherwise, and bit 31 whether that is a body that
+    // passes doorways (vertex_owner_out). One varying, as the fragment stage has no inter stage
+    // variable left.
     @location(9) @interpolate(flat) planar: u32,
 };
 #endif
@@ -953,10 +954,13 @@ fn vertex_range_out(o: ptr<function, VertexOut>, v: VertexIn) {
 
 // Pass the owner code of the batch of an instance when one sector owns it (1 < code < 4096), which
 // shades its fragments wherever another sector shares its position (sector_fragment); 0 for the
-// outdoors, a portal or no owner, whose fragments take their sector by position.
+// outdoors, a portal or no owner, whose fragments take their sector by position. Of a body that
+// passes doorways its own sector, the first of the pair in one, with bit 12 (sector_fragment_owned).
 fn vertex_owner_out(o: ptr<function, VertexOut>, v: VertexIn) {
-    if (v.draw.z > 1u && v.draw.z < 4096u) {
-        (*o).planar |= v.draw.z << 19u;
+    let actor = (v.draw.z & SECTOR_OWNER_ACTOR) != 0u;
+    let owner = select(v.draw.z, v.draw.z & 0xFFFu, actor);
+    if (owner > 1u && owner < 4096u) {
+        (*o).planar |= (owner << 19u) | select(0u, 1u << 31u, actor);
     }
 }
 #endif

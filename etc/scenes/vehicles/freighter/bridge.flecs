@@ -1,0 +1,234 @@
+using flecs.script
+using box.transform
+using box.view
+using box.portal
+using box.geometry
+using box.material
+using box.light
+
+// The bridge on top of the aft deckhouse: its consoles with the navigation and helm screens, its
+// door and windows; the ship has the helm. Positions are in the freighter's space, at the docked
+// pose, moved to the floor by the interior's Position; the interior's contents are its children,
+// which it owns.
+template FreighterBridgeInterior : ConstructionPart {
+  Position: {0, 8, 0}
+
+  Sector
+  AreaVolume: {}
+  AmbientLight: {sky: {225, 240, 255}, ground: {149, 160, 170}, intensity: 0.04}
+
+  // Walls, floor and ceiling, facing into the room
+  wall_1 : KitMat_bulkhead { Position: {55, 1.5, -3.9}; Quad: {6, 3} }
+  wall_2_sill : KitMat_bulkhead { Position: {57.95, 0.1, -0.5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 7} }
+  wall_2 : KitMat_bulkhead { Position: {57.9, 0.05, -0.5}; Rotation: {0, -1.5708, 0}; Quad: {7, 0.1} }
+  wall_3 : KitMat_bulkhead { Position: {57.9, 2.575, -0.5}; Rotation: {0, -1.5708, 0}; Quad: {7, 0.85} }
+  wall_4 : KitMat_bulkhead { Position: {57.9, 2.125, -1.65}; Rotation: {0, -1.5708, 0}; Quad: {4.7, 0.05} }
+  wall_5 : KitMat_bulkhead { Position: {57.9, 2.125, 2.45}; Rotation: {0, -1.5708, 0}; Quad: {1.1, 0.05} }
+  wall_6 : KitMat_bulkhead { Position: {57.9, 1.1, -3.25}; Rotation: {0, -1.5708, 0}; Quad: {1.5, 2} }
+  wall_7 : KitMat_bulkhead { Position: {57.9, 0.675, 0.75}; Rotation: {0, -1.5708, 0}; Quad: {4.5, 1.15} }
+  wall_8 : KitMat_bulkhead { Position: {57.9, 1.675, -0.4}; Rotation: {0, -1.5708, 0}; Quad: {2.2, 0.85} }
+  wall_9 : KitMat_bulkhead { Position: {57.9, 1.675, 2.45}; Rotation: {0, -1.5708, 0}; Quad: {1.1, 0.85} }
+  wall_10 : KitMat_bulkhead { Position: {55, 0.625, 2.9}; Rotation: {0, 3.1416, 0}; Quad: {6, 1.25} }
+  wall_11 : KitMat_bulkhead { Position: {55, 2.575, 2.9}; Rotation: {0, 3.1416, 0}; Quad: {6, 0.85} }
+  wall_12 : KitMat_bulkhead { Position: {52.425, 1.7, 2.9}; Rotation: {0, 3.1416, 0}; Quad: {0.85, 0.9} }
+  wall_13 : KitMat_bulkhead { Position: {54.25, 1.7, 2.9}; Rotation: {0, 3.1416, 0}; Quad: {0.2, 0.9} }
+  wall_14 : KitMat_bulkhead { Position: {55.75, 1.7, 2.9}; Rotation: {0, 3.1416, 0}; Quad: {0.2, 0.9} }
+  wall_15 : KitMat_bulkhead { Position: {57.575, 1.7, 2.9}; Rotation: {0, 3.1416, 0}; Quad: {0.85, 0.9} }
+  wall_16 : KitMat_bulkhead { Position: {52.1, 0.625, -0.5}; Rotation: {0, 1.5708, 0}; Quad: {7, 1.25} }
+  wall_17 : KitMat_bulkhead { Position: {52.1, 2.575, -0.5}; Rotation: {0, 1.5708, 0}; Quad: {7, 0.85} }
+  wall_18 : KitMat_bulkhead { Position: {52.1, 1.7, -2.25}; Rotation: {0, 1.5708, 0}; Quad: {3.5, 0.9} }
+  wall_19 : KitMat_bulkhead { Position: {52.1, 1.7, 2.25}; Rotation: {0, 1.5708, 0}; Quad: {1.5, 0.9} }
+  floor_1 : KitMat_woodfloor { Position: {55, 0.05, -3.5}; Rotation: {-1.5708, 0, 0}; Quad: {6, 1} }
+  floor_2 : KitMat_woodfloor { Position: {55, 0.05, 0.5}; Rotation: {-1.5708, 0, 0}; Quad: {6, 5} }
+  floor_3 : KitMat_woodfloor { Position: {54, 0.05, -2.5}; Rotation: {-1.5708, 0, 0}; Quad: {4, 1} }
+  floor_4 : KitMat_woodfloor { Position: {57.5, 0.05, -2.5}; Rotation: {-1.5708, 0, 0}; Quad: {1, 1} }
+  ceiling_1 : KitMat_panel { Position: {55, 2.95, -0.5}; Rotation: {1.5708, 0, 0}; Quad: {6, 7} }
+
+  // Props
+  prop_104 : KitModel_bridgeConsole { Position: {53.6, 0, 2.4} }
+  prop_105 : KitModel_bridgeConsole { Position: {56.4, 0, 2.4} }
+  prop_106 : ShipModel_helm { Position: {55, 0, 2.1} }
+
+  // Lights
+  light_56 : KitModel_coldLamp { Position: {55, 2.9, -1}; Rgb: {179, 217, 255}; PointLight: {intensity: 6.4, range: 5} }
+  light_57 { Position: {55, 1.4, 2.7}; Rgb: {51, 255, 153}; PointLight: {intensity: 4, range: 3} }
+
+  // Screens on the sloping face of the consoles: navigation (equipment/navigation_screen.flecs)
+  // and helm (equipment/helm_screen.flecs)
+  prop_104 {
+    NavigationScreen screen(
+      width: 1.12, height: 0.47,
+      ship: ship, route: route
+    ) {
+      Position: {0, 1.0483, 0.0938}
+      Rotation: {-0.6109, 3.14159265, 0}
+    }
+  }
+
+  prop_105 {
+    HelmScreen screen(width: 1.12, height: 0.47, ship: ship) {
+      Position: {0, 1.0483, 0.0938}
+      Rotation: {-0.6109, 3.14159265, 0}
+    }
+  }
+}
+
+// The bridge's outside: the exterior faces of its walls and its roof, which the outdoors owns,
+// and its door and windows, Portals that own themselves. The room holds it beside its interior,
+// not in it
+template FreighterBridgeExterior : ConstructionPart {
+  ext_1_top : KitMat_white { Position: {55, 11.2, -4.05}; Rotation: {-1.5708, 0, 0}; Quad: {6, 0.1} }
+  ext_1_zn : KitMat_white { Position: {55, 9.6, -4.1}; Rotation: {0, 3.1416, 0}; Quad: {6, 3.2} }
+  ext_2_xp : KitMat_white { Position: {58.1, 8.05, -0.5}; Rotation: {0, 1.5708, 0}; Quad: {7, 0.1} }
+  ext_2_top : KitMat_white { Position: {58.05, 8.1, -0.5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 7} }
+  ext_3_xp : KitMat_white { Position: {58.1, 10.675, -0.5}; Rotation: {0, 1.5708, 0}; Quad: {7, 1.05} }
+  ext_3_top : KitMat_white { Position: {58.05, 11.2, -0.5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 7} }
+  ext_3_bottom : KitMat_white { Position: {58.05, 10.15, -0.5}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 7} }
+  ext_4_xp : KitMat_white { Position: {58.1, 10.125, -1.65}; Rotation: {0, 1.5708, 0}; Quad: {4.7, 0.05} }
+  ext_4_bottom : KitMat_white { Position: {58.05, 10.1, -1.65}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 4.7} }
+  ext_4_zp : KitMat_white { Position: {58.05, 10.125, 0.7}; Quad: {0.1, 0.05} }
+  ext_5_xp : KitMat_white { Position: {58.1, 10.125, 2.45}; Rotation: {0, 1.5708, 0}; Quad: {1.1, 0.05} }
+  ext_5_zn : KitMat_white { Position: {58.05, 10.125, 1.9}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 0.05} }
+  ext_6_xp : KitMat_white { Position: {58.1, 9.1, -3.25}; Rotation: {0, 1.5708, 0}; Quad: {1.5, 2} }
+  ext_6_zp : KitMat_white { Position: {58.05, 9.1, -2.5}; Quad: {0.1, 2} }
+  ext_7_xp : KitMat_white { Position: {58.1, 8.675, 0.75}; Rotation: {0, 1.5708, 0}; Quad: {4.5, 1.15} }
+  ext_7_top : KitMat_white { Position: {58.05, 9.25, 0.75}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 4.5} }
+  ext_7_zn : KitMat_white { Position: {58.05, 8.675, -1.5}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 1.15} }
+  ext_8_xp : KitMat_white { Position: {58.1, 9.675, -0.4}; Rotation: {0, 1.5708, 0}; Quad: {2.2, 0.85} }
+  ext_8_zp : KitMat_white { Position: {58.05, 9.675, 0.7}; Quad: {0.1, 0.85} }
+  ext_8_zn : KitMat_white { Position: {58.05, 9.675, -1.5}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 0.85} }
+  ext_9_xp : KitMat_white { Position: {58.1, 9.675, 2.45}; Rotation: {0, 1.5708, 0}; Quad: {1.1, 0.85} }
+  ext_9_zn : KitMat_white { Position: {58.05, 9.675, 1.9}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 0.85} }
+  ext_10_top : KitMat_white { Position: {55, 9.25, 3.05}; Rotation: {-1.5708, 0, 0}; Quad: {6, 0.1} }
+  ext_10_zp : KitMat_white { Position: {55, 8.625, 3.1}; Quad: {6, 1.25} }
+  ext_11_top : KitMat_white { Position: {55, 11.2, 3.05}; Rotation: {-1.5708, 0, 0}; Quad: {6, 0.1} }
+  ext_11_bottom : KitMat_white { Position: {55, 10.15, 3.05}; Rotation: {1.5708, 0, 0}; Quad: {6, 0.1} }
+  ext_11_zp : KitMat_white { Position: {55, 10.675, 3.1}; Quad: {6, 1.05} }
+  ext_12_xp : KitMat_white { Position: {52.85, 9.7, 3.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 0.9} }
+  ext_12_zp : KitMat_white { Position: {52.425, 9.7, 3.1}; Quad: {0.85, 0.9} }
+  ext_13_xp : KitMat_white { Position: {54.35, 9.7, 3.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 0.9} }
+  ext_13_xn : KitMat_white { Position: {54.15, 9.7, 3.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 0.9} }
+  ext_13_zp : KitMat_white { Position: {54.25, 9.7, 3.1}; Quad: {0.2, 0.9} }
+  ext_14_xp : KitMat_white { Position: {55.85, 9.7, 3.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 0.9} }
+  ext_14_xn : KitMat_white { Position: {55.65, 9.7, 3.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 0.9} }
+  ext_14_zp : KitMat_white { Position: {55.75, 9.7, 3.1}; Quad: {0.2, 0.9} }
+  ext_15_xn : KitMat_white { Position: {57.15, 9.7, 3.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 0.9} }
+  ext_15_zp : KitMat_white { Position: {57.575, 9.7, 3.1}; Quad: {0.85, 0.9} }
+  ext_16_xn : KitMat_white { Position: {51.9, 8.625, -0.5}; Rotation: {0, -1.5708, 0}; Quad: {7, 1.25} }
+  ext_16_top : KitMat_white { Position: {51.95, 9.25, -0.5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 7} }
+  ext_17_xn : KitMat_white { Position: {51.9, 10.675, -0.5}; Rotation: {0, -1.5708, 0}; Quad: {7, 1.05} }
+  ext_17_top : KitMat_white { Position: {51.95, 11.2, -0.5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 7} }
+  ext_17_bottom : KitMat_white { Position: {51.95, 10.15, -0.5}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 7} }
+  ext_18_xn : KitMat_white { Position: {51.9, 9.7, -2.25}; Rotation: {0, -1.5708, 0}; Quad: {3.5, 0.9} }
+  ext_18_zp : KitMat_white { Position: {51.95, 9.7, -0.5}; Quad: {0.1, 0.9} }
+  ext_19_xn : KitMat_white { Position: {51.9, 9.7, 2.25}; Rotation: {0, -1.5708, 0}; Quad: {1.5, 0.9} }
+  ext_19_zn : KitMat_white { Position: {51.95, 9.7, 1.5}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 0.9} }
+  ext_20_xn : KitMat_white { Position: {51.9, 9.6, -4.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 3.2} }
+  ext_20_top : KitMat_white { Position: {51.95, 11.2, -4.05}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  ext_20_zp : KitMat_white { Position: {51.95, 9.6, -4}; Quad: {0.1, 3.2} }
+  ext_20_zn : KitMat_white { Position: {51.95, 9.6, -4.1}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 3.2} }
+  ext_21_xp : KitMat_white { Position: {58.1, 9.6, -4.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 3.2} }
+  ext_21_top : KitMat_white { Position: {58.05, 11.2, -4.05}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  ext_21_zp : KitMat_white { Position: {58.05, 9.6, -4}; Quad: {0.1, 3.2} }
+  ext_21_zn : KitMat_white { Position: {58.05, 9.6, -4.1}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 3.2} }
+  ext_22_xp : KitMat_white { Position: {58.1, 9.6, 3.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 3.2} }
+  ext_22_xn : KitMat_white { Position: {58, 9.6, 3.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 3.2} }
+  ext_22_top : KitMat_white { Position: {58.05, 11.2, 3.05}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  ext_22_zp : KitMat_white { Position: {58.05, 9.6, 3.1}; Quad: {0.1, 3.2} }
+  ext_22_zn : KitMat_white { Position: {58.05, 9.6, 3}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 3.2} }
+  ext_23_xp : KitMat_white { Position: {52, 9.6, 3.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 3.2} }
+  ext_23_xn : KitMat_white { Position: {51.9, 9.6, 3.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 3.2} }
+  ext_23_top : KitMat_white { Position: {51.95, 11.2, 3.05}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  ext_23_zp : KitMat_white { Position: {51.95, 9.6, 3.1}; Quad: {0.1, 3.2} }
+  ext_23_zn : KitMat_white { Position: {51.95, 9.6, 3}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 3.2} }
+  roof_1 : KitMat_deck { Position: {55, 11.2, -0.5}; Rotation: {-1.5708, 0, 0}; Quad: {6, 7} }
+
+  // Openings, with their frames and panes as children in the opening's space
+  p_bridge_door {
+    Position: {58, 9.1, -2}
+    Portal
+    AreaRect: {size: {1, 2}, normal: {1, 0, 0}}
+    PortalDoor: {auto_open: true, style: "Ship", material: KitMat_steeldoor}
+
+    p_bridge_door_frame_1 : KitMat_frame { Position: {0, 0, -0.555}; Box: {0.3, 2, 0.13} }
+    p_bridge_door_frame_2 : KitMat_frame { Position: {0, 0, 0.555}; Box: {0.3, 2, 0.13} }
+    p_bridge_door_frame_3 : KitMat_frame { Position: {0, 1.055, 0}; Box: {0.3, 0.13, 1.24} }
+  }
+
+  p_bridge_win_1 {
+    Position: {53.5, 9.7, 3}
+    Portal
+    AreaRect: {size: {1.3, 0.9}, normal: {0, 0, 1}}
+    PortalGlass: {tint: {0.4, 0.55, 0.6, 0.12}}
+    PortalCover: {sound: 0.4}
+
+    p_bridge_win_1_frame_1 : KitMat_frame { Position: {-0.705, 0, 0}; Box: {0.13, 0.9, 0.3} }
+    p_bridge_win_1_frame_2 : KitMat_frame { Position: {0.705, 0, 0}; Box: {0.13, 0.9, 0.3} }
+    p_bridge_win_1_frame_3 : KitMat_frame { Position: {0, 0.505, 0}; Box: {1.54, 0.13, 0.3} }
+    p_bridge_win_1_frame_4 : KitMat_frame { Position: {0, -0.505, 0}; Box: {1.54, 0.13, 0.3} }
+    p_bridge_win_1_pane_1 : KitMat_glass { Position: {0, 0, 0}; Box: {1.3, 0.9, 0.02}; Rgb: {102, 140, 153}; Opacity: {0.12} }
+  }
+
+  p_bridge_win_2 {
+    Position: {55, 9.7, 3}
+    Portal
+    AreaRect: {size: {1.3, 0.9}, normal: {0, 0, 1}}
+    PortalGlass: {tint: {0.4, 0.55, 0.6, 0.12}}
+    PortalCover: {sound: 0.4}
+
+    p_bridge_win_2_frame_1 : KitMat_frame { Position: {-0.705, 0, 0}; Box: {0.13, 0.9, 0.3} }
+    p_bridge_win_2_frame_2 : KitMat_frame { Position: {0.705, 0, 0}; Box: {0.13, 0.9, 0.3} }
+    p_bridge_win_2_frame_3 : KitMat_frame { Position: {0, 0.505, 0}; Box: {1.54, 0.13, 0.3} }
+    p_bridge_win_2_frame_4 : KitMat_frame { Position: {0, -0.505, 0}; Box: {1.54, 0.13, 0.3} }
+    p_bridge_win_2_pane_1 : KitMat_glass { Position: {0, 0, 0}; Box: {1.3, 0.9, 0.02}; Rgb: {102, 140, 153}; Opacity: {0.12} }
+  }
+
+  p_bridge_win_3 {
+    Position: {56.5, 9.7, 3}
+    Portal
+    AreaRect: {size: {1.3, 0.9}, normal: {0, 0, 1}}
+    PortalGlass: {tint: {0.4, 0.55, 0.6, 0.12}}
+    PortalCover: {sound: 0.4}
+
+    p_bridge_win_3_frame_1 : KitMat_frame { Position: {-0.705, 0, 0}; Box: {0.13, 0.9, 0.3} }
+    p_bridge_win_3_frame_2 : KitMat_frame { Position: {0.705, 0, 0}; Box: {0.13, 0.9, 0.3} }
+    p_bridge_win_3_frame_3 : KitMat_frame { Position: {0, 0.505, 0}; Box: {1.54, 0.13, 0.3} }
+    p_bridge_win_3_frame_4 : KitMat_frame { Position: {0, -0.505, 0}; Box: {1.54, 0.13, 0.3} }
+    p_bridge_win_3_pane_1 : KitMat_glass { Position: {0, 0, 0}; Box: {1.3, 0.9, 0.02}; Rgb: {102, 140, 153}; Opacity: {0.12} }
+  }
+
+  p_bridge_win_p {
+    Position: {52, 9.7, 0.5}
+    Portal
+    AreaRect: {size: {2, 0.9}, normal: {-1, 0, 0}}
+    PortalGlass: {tint: {0.4, 0.55, 0.6, 0.12}}
+    PortalCover: {sound: 0.4}
+
+    p_bridge_win_p_frame_1 : KitMat_frame { Position: {0, 0, -1.055}; Box: {0.3, 0.9, 0.13} }
+    p_bridge_win_p_frame_2 : KitMat_frame { Position: {0, 0, 1.055}; Box: {0.3, 0.9, 0.13} }
+    p_bridge_win_p_frame_3 : KitMat_frame { Position: {0, 0.505, 0}; Box: {0.3, 0.13, 2.24} }
+    p_bridge_win_p_frame_4 : KitMat_frame { Position: {0, -0.505, 0}; Box: {0.3, 0.13, 2.24} }
+    p_bridge_win_p_pane_1 : KitMat_glass { Position: {0, 0, 0}; Box: {0.02, 0.9, 2}; Rgb: {102, 140, 153}; Opacity: {0.12} }
+  }
+
+  p_bridge_win_s {
+    Position: {58, 9.7, 1.3}
+    Portal
+    AreaRect: {size: {1.2, 0.9}, normal: {1, 0, 0}}
+    PortalGlass: {tint: {0.4, 0.55, 0.6, 0.12}}
+    PortalCover: {sound: 0.4}
+
+    p_bridge_win_s_frame_1 : KitMat_frame { Position: {0, 0, -0.655}; Box: {0.3, 0.9, 0.13} }
+    p_bridge_win_s_frame_2 : KitMat_frame { Position: {0, 0, 0.655}; Box: {0.3, 0.9, 0.13} }
+    p_bridge_win_s_frame_3 : KitMat_frame { Position: {0, 0.505, 0}; Box: {0.3, 0.13, 1.44} }
+    p_bridge_win_s_frame_4 : KitMat_frame { Position: {0, -0.505, 0}; Box: {0.3, 0.13, 1.44} }
+    p_bridge_win_s_pane_1 : KitMat_glass { Position: {0, 0, 0}; Box: {0.02, 0.9, 1.2}; Rgb: {102, 140, 153}; Opacity: {0.12} }
+  }
+}
+
+// The room the ship holds (kit/construction): its interior and its exterior. The ship
+// hands it the ship (and its route) that the interior's screens show
+template FreighterBridge : Construction { // Freighter Bridge
+  prop inside: value(ConstructionPart) = FreighterBridgeInterior
+  prop outside: value(ConstructionPart)[] = [FreighterBridgeExterior]
+}

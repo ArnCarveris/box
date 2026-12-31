@@ -1,0 +1,11 @@
+using box.material
+using box.texture
+
+// Materials of the ships and what stands on them, beside those of the kit (kit/materials.flecs)
+
+prefab ShipMat_hullpaint { Rgb: {107, 28, 18}; PbrMaterial: {metallic: 0, roughness: 0.76}; PbrTextures: {albedo: KitTex_rust}; texture.Mapping: {mode: MappingFrame, size: 8} }
+prefab ShipMat_engine { Rgb: {51, 77, 71}; PbrMaterial: {metallic: 0.6, roughness: 0.52}; PbrTextures: {albedo: KitTex_panels, normal: KitTex_panels_normal}; texture.Mapping: {mode: MappingFrame, size: 2} }
+prefab ShipMat_lifeboat { Rgb: {242, 107, 20}; PbrMaterial: {metallic: 0, roughness: 0.68} }
+
+// Antifouling: the dark band of the freighter's hull below the paint line.
+prefab ShipMat_antifouling { Rgb: {23, 23, 26}; PbrMaterial: {metallic: 0, roughness: 0.8}; PbrTextures: {albedo: KitTex_rust}; texture.Mapping: {mode: MappingFrame, size: 8} }

@@ -345,6 +345,48 @@ void PortalLight_owner_reaches(void) {
     ecs_fini(world);
 }
 
+void PortalLight_carried_through(void) {
+    ecs_world_t *world = portal_light_world();
+    const box_portal_index_t *index = box_portal_index(world);
+    int32_t hall = portal_test_sector(world, "lit.hall");
+    int32_t vault = portal_test_sector(world, "lit.vault");
+    bool *seen = ecs_os_calloc_n(bool, ecs_vec_count(&index->sector->sectors));
+    box_portal_light_t lamp = { .position = { 0, 1.2f, -0.2f }, .range = 4, .intensity = 1 };
+    const box_portal_aperture_t *shut;
+    ecs_vec_t apertures;
+
+    ecs_vec_init_t(NULL, &apertures, box_portal_aperture_t, 0);
+    box_portal_apertures(world, index, &apertures);
+
+    /* A lamp the hall owns is outdoors as soon as it is past the entry (z 0), and back */
+    test_int(box_portal_light_carried(index, &apertures, hall, (vec3){0, 1.2f, 0.2f}), hall);
+    test_int(box_portal_light_carried(index, &apertures, hall, lamp.position), 0);
+    test_int(box_portal_light_carried(index, &apertures, 0, lamp.position), 0);
+    test_int(box_portal_light_carried(index, &apertures, 0, (vec3){0, 1.2f, 0.2f}), hall);
+
+    /* Not beside the opening, not far past it, and not through a shut door */
+    test_int(box_portal_light_carried(index, &apertures, hall, (vec3){1.5f, 1.2f, -0.2f}), hall);
+    test_int(box_portal_light_carried(index, &apertures, hall, (vec3){0, 1.2f, -2}), hall);
+    shut = ecs_vec_get_t(&apertures, box_portal_aperture_t,
+        portal_light_portal(world, "lit.store_vault"));
+    vec3 near[2];
+    glm_vec3_copy(ECS_CONST_CAST(float*, shut->center), near[0]);
+    glm_vec3_muladds(ECS_CONST_CAST(float*, shut->normal), 0.2f, near[0]);
+    glm_vec3_copy(ECS_CONST_CAST(float*, shut->center), near[1]);
+    glm_vec3_muladds(ECS_CONST_CAST(float*, shut->normal), -0.2f, near[1]);
+    test_int(box_portal_light_carried(index, &apertures, vault, near[0]), vault);
+    test_int(box_portal_light_carried(index, &apertures, vault, near[1]), vault);
+
+    /* An eye outdoors sees its light the whole time */
+    seen[0] = true;
+    test_bool(box_portal_light_owner_reaches(index, &apertures, &lamp, (uint32_t)hall + 1u, seen),
+        true);
+
+    ecs_os_free(seen);
+    ecs_vec_fini_t(NULL, &apertures, box_portal_aperture_t);
+    ecs_fini(world);
+}
+
 /** Pack the shading block of a camera in the hall looking south at the entry.
  *
  * @param world The world

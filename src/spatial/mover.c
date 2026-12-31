@@ -674,7 +674,7 @@ const box_bvh_t* box_spatial_mover_tree(
     box_spatial_group_t *g = &box_spatial_mover(index, mover)->groups[group];
     const box_bvh_t *result = NULL;
     int32_t i, count = ecs_vec_count(&g->members);
-    if (m->dirty || g->live < BOX_SPATIAL_MOVER_TREE) {
+    if ((m->dirty && !g->built) || g->live < BOX_SPATIAL_MOVER_TREE) {
         goto done;
     }
 

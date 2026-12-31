@@ -1,18 +1,8 @@
 using box.audio
 using box.audio.synth
 
-// The sounds of the bunker, its island and its ships, made by the synth. The loops of machines hold
-// whole cycles of every wave, so they start over unheard; those of noise last long and fade.
-
-// The sea on the shore and round the hulls, each wave of its own length
-prefab BunkerSfx_surf {
-  Sound: {seed: 21}
-  Envelope: {attack: 0.5, sustain: 1, hold: 58, release: 0.5}
-  Filter: {kind: LowPass, cutoff: 1100, resonance: 0.05}
-  body { Oscillator: {wave: Noise, color: NoisePink, level: 0.8} }
-  foam { Oscillator: {wave: Noise, level: 0.12} }
-  waves { Lfo: {wave: LfoSine, rate: 0.13, random_phase: true, amplitude: 0.75, cutoff: 0.8} }
-}
+// The sounds of the bunker and its island, made by the synth. The loops of machines hold whole
+// cycles of every wave, so they start over unheard; those of noise last long and fade.
 
 prefab BunkerSfx_wind {
   Sound: {seed: 22}
@@ -37,91 +27,6 @@ prefab BunkerSfx_pool {
   Filter: {kind: BandPass, cutoff: 900, resonance: 0.35}
   lap { Oscillator: {wave: Noise, color: NoisePink, level: 0.7} }
   slosh { Lfo: {wave: LfoSine, rate: 0.55, random_phase: true, amplitude: 0.7, cutoff: 0.7} }
-}
-
-// Air in the ducts, over the hum of the mains
-prefab BunkerSfx_vent {
-  Sound: {seed: 25}
-  Envelope: {attack: 0.2, sustain: 1, hold: 39, release: 0.2}
-  Filter: {kind: LowPass, cutoff: 380}
-  air { Oscillator: {wave: Noise, color: NoisePink, level: 0.6} }
-  hum { Oscillator: {wave: Triangle, frequency: 100, level: 0.12} }
-}
-
-// A diesel at its rated 1500 rpm: four cylinders fire 50 times a second, every other harder, over
-// the clatter of the injection and the hum of what it drives. The auxiliary engines of the ships
-// too
-prefab BunkerSfx_generator {
-  Sound: {seed: 26}
-  Envelope: {sustain: 1, hold: 2}
-  Drive: {drive: 0.4}
-  Filter: {kind: LowPass, cutoff: 320, resonance: 0.1}
-  fire { Oscillator: {wave: Square, pulse_width: 0.2, frequency: 50, level: 0.4} }
-  uneven { Oscillator: {wave: Square, pulse_width: 0.12, frequency: 25, level: 0.35} }
-  clatter {
-    Oscillator: {wave: Noise, color: NoisePink, level: 0.35}
-    Lfo: {wave: LfoSaw, rate: 50, amplitude: 0.9}
-  }
-}
-
-// The main engine of a ship at full ahead, a big slow diesel: six cylinders fire 12 times a second,
-// each a thump of the hull with a burst of combustion noise. The harmonics from 60 to 150 Hz carry
-// it on small speakers. Short pulses, as a saw would spend its level below what is heard
-prefab BunkerSfx_engine {
-  Sound: {seed: 27}
-  Envelope: {sustain: 1, hold: 4}
-  Drive: {drive: 0.4}
-  Filter: {kind: LowPass, cutoff: 260}
-  fire { Oscillator: {wave: Square, pulse_width: 0.09, frequency: 12, level: 0.5} }
-  uneven { Oscillator: {wave: Square, pulse_width: 0.05, frequency: 6, level: 0.2} }
-  hull { Oscillator: {wave: Sine, frequency: 36, level: 0.12} }
-  frame { Oscillator: {wave: Triangle, frequency: 84, level: 0.3} }
-  combustion {
-    Oscillator: {wave: Noise, color: NoisePink, level: 0.45}
-    Lfo: {wave: LfoSaw, rate: 12, amplitude: 0.95}
-  }
-}
-
-// The water a ship throws up
-prefab BunkerSfx_wash {
-  Sound: {seed: 28}
-  Envelope: {attack: 0.2, sustain: 1, hold: 39, release: 0.2}
-  Filter: {kind: LowPass, cutoff: 1500}
-  foam { Oscillator: {wave: Noise, color: NoisePink, level: 0.8} }
-  churn { Lfo: {wave: LfoTriangle, rate: 1.7, amplitude: 0.2} }
-}
-
-prefab BunkerSfx_horn {
-  Sound: {seed: 29}
-  Envelope: {attack: 0.12, sustain: 1, hold: 2.6, release: 0.7}
-  Filter: {kind: LowPass, cutoff: 750, resonance: 0.1}
-  low { Oscillator: {wave: Saw, frequency: 98, level: 0.4} }
-  high { Oscillator: {wave: Saw, frequency: 123, level: 0.3} }
-}
-
-// The motor of the lift and of the hatch covers
-prefab BunkerSfx_motor {
-  Sound: {seed: 30}
-  Envelope: {sustain: 1, hold: 2}
-  Filter: {kind: LowPass, cutoff: 800}
-  drive { Oscillator: {wave: Saw, frequency: 60, level: 0.35} }
-  gears { Oscillator: {wave: Square, frequency: 180, level: 0.1} }
-  beat { Oscillator: {wave: Triangle, frequency: 121, level: 0.25} }
-}
-
-// The engine telegraph as it rings a new order
-prefab BunkerSfx_bell {
-  Sound: {seed: 36}
-  Envelope: {attack: 0.002, decay: 0.5}
-  strike { Oscillator: {wave: Triangle, frequency: 1870, level: 0.4} }
-  body { Oscillator: {wave: Sine, frequency: 2790, level: 0.2} }
-}
-
-prefab BunkerSfx_chime {
-  Sound: {seed: 31}
-  Envelope: {attack: 0.002, decay: 0.9}
-  first { Oscillator: {wave: Sine, frequency: 784, level: 0.45} }
-  over { Oscillator: {wave: Sine, frequency: 1568, level: 0.12} }
 }
 
 // The gate while it is open: two tones that beat

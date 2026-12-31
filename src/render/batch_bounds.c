@@ -14,6 +14,8 @@
 #include "draw_batch.h"
 #include "draw_mover.h"
 #include "shadows.h"
+#include "view_sight.h"
+#include "../portal/portal.h"
 #include "wind.h"
 #include <float.h>
 #include <math.h>
@@ -800,4 +802,33 @@ bool box_draws_screen_bounds(
     result = isfinite(out[0]) && isfinite(out[1]) && isfinite(out[2]) && isfinite(out[3]);
 done:
     return result;
+}
+
+ecs_world_t *SLOT_WORLD;
+void box_draws_sight(
+    ecs_world_t *world,
+    box_render_draws_t *d,
+    const box_render_packet_t *p)
+{
+    const box_portal_index_t *index = box_portal_index(world);
+    int32_t i, k, views = ecs_vec_count(&p->views);
+
+    for (i = 0; i < ecs_vec_count(&d->batches); i ++) {
+        box_draw_batch_t *b = box_draws_batch(d, i);
+        b->unseen = false;
+        if (!index || !b->alive || b->key.pipeline != BOX_RENDER_SHADER_SHAPE2D) {
+            continue;
+        }
+
+        uint32_t owner = box_sector_owner_code(index->sector, b->key.owner);
+        for (k = 0; k < views; k ++) {
+            const box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, k);
+            if (v->scene == b->key.scene) {
+                b->unseen = !box_render_view_sees_owner(p, v, owner);
+                if (!b->unseen) {
+                    break;
+                }
+            }
+        }
+    }
 }

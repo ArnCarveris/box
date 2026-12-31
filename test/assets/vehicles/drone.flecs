@@ -1,0 +1,390 @@
+// drone for the box.portal tests, a copy of etc/scenes/vehicles/drone.flecs.
+//
+// Drone: a machine that flies from place to place through the doors of a facility. It goes
+// to its places in their order, round and round, each by the shortest way whose doors are not
+// locked, and rests a second there; it skips one that no way leads to. A door that opens for actors
+// opens for it: it waits before one that is still shut, and turns back to find another way when one
+// ahead of it is locked.
+//
+// It is a craft of box.physics, like a helicopter but with four rotors: the air around their blades
+// carries it, a RotorPilot keeps it upright and a RouteFollower flies it, as one sails the ships.
+// The task below only lays the route to where it goes next, through all doors on the way, and has it
+// halt at the RouteStop before a shut one. So it leans into its way, drifts a little and
+// bumps into what stands in it.
+//
+// Its places and the ways between them are the PartOf of it with a DronePlace, where it hovers and
+// the sector that is in, or a DroneWay, from one place to another through a door or, without one,
+// straight across. It finds them with queries and keeps them as a DroneMap. It flies in straight
+// lines, so a room with a corner in it needs a place on either side of the corner. It starts at the
+// first of them. DroneStatus (equipment/ship_chart.flecs) tells where it is.
+//
+// The entity is a PortalActor, which gives it and what it carries the sector it is in. Its front is
+// +z, as that of every craft; the model looks along -z, as cameras do.
+//
+// A scene includes ui/widgets, equipment/screens and kit/kit before this file. DroneModel,
+// DroneBlades and DroneSound are in drone_model.flecs; others will do.
+//
+//   Drone drone(model: DroneModel, blades: DroneBlades) {
+//     Position: {0, 1.8, 5}
+//     at_hall { DronePlace: {"HALL", 0, hall, {0, 1.8, 5}}; (PartOf, drone) }
+//     at_vault { DronePlace: {"VAULT", 1, vault, {12, 1.8, 5}}; (PartOf, drone) }
+//     by_door { DroneWay: {at_hall, at_vault, hall_door}; (PartOf, drone) }
+//   }
+
+using flecs.script
+using flecs.script.math
+using box.types
+using box.transform
+using box.movement
+using box.light
+using box.material
+using box.physics
+using box.controllers
+using box.geometry
+using box.view
+using box.portal
+
+// A place a drone flies to: its name, its turn on the round, from 0, the sector it is in, 0
+// outdoors, and where the drone hovers
+struct DronePlace(name: string, order: i32, sector: entity, at: vec3)
+
+// A way between two places: the entities with their DronePlace, and the one with the Portal and
+// PortalDoor it leads through, 0 for none
+struct DroneWay(a: entity, b: entity, door: entity)
+
+// A DroneWay with its places by their index in the DroneMap
+struct DroneLink(a: i32, b: i32, door: entity)
+
+// The places a drone found, in the order of its round, and the ways between them
+struct DroneMap(places: DronePlace[], ways: DroneLink[])
+
+// A way on the route of a drone, a leg: how far along the route and at which waypoint of it the
+// drone is before its door, or near its end without one
+struct DroneLeg(way: i32, brink: f32, front: i32)
+
+fn drone_length(a: vec3, b: vec3) -> f32 {
+  sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y) + (b.z - a.z) * (b.z - a.z))
+}
+
+// Where a drone passes a door: 1.5 m over its sill, or lower under a low lintel, and in the middle
+// of a hatch
+fn drone_gate(way: DroneLink, places: DronePlace[]) -> vec3 {
+  mut at: vec3 = places[way.b].at
+  if way.door != 0 {
+    const p = way.door[Position]
+    const rect = way.door[AreaRect]
+    const half: f32 = rect.size.y / 2
+    at = {p.x, abs(rect.normal.y) > 0.5 ? p.y : p.y + min(1.5 - half, half - 0.4), p.z}
+  }
+  at
+}
+
+// Where a drone flies to pass a door: a metre before it, or behind it, seen from where it comes from
+fn drone_side(way: DroneLink, gate: vec3, from: vec3, behind: bool) -> vec3 {
+  mut at: vec3 = gate
+  if way.door != 0 {
+    const n = way.door[AreaRect].normal
+    const s: f32 = (from.x - gate.x) * n.x + (from.y - gate.y) * n.y + (from.z - gate.z) * n.z
+    const off: f32 = (s < 0) == behind ? 1 : -1
+    at = {gate.x + n.x * off, gate.y + n.y * off, gate.z + n.z * off}
+  }
+  at
+}
+
+// Whether a drone at a point is past a door, seen from where it comes from
+fn drone_past(way: DroneLink, gate: vec3, from: vec3, at: vec3) -> bool {
+  const n = way.door[AreaRect].normal
+  const s: f32 = (from.x - gate.x) * n.x + (from.y - gate.y) * n.y + (from.z - gate.z) * n.z
+  const t: f32 = (at.x - gate.x) * n.x + (at.y - gate.y) * n.y + (at.z - gate.z) * n.z
+  s * t < 0
+}
+
+// The segments of a route through points, after the first
+fn drone_route(points: vec3[]) -> PathSegment3D[] {
+  mut segments: PathSegment3D[] = []
+  for i in 1..points.count() {
+    segments.push({end: points[i]})
+  }
+  segments
+}
+
+// The way to take from a place to get to another by the shortest route, -1 when there is none
+fn drone_next(
+  ways: DroneLink[], lengths: f32[], count: i32, from: i32, goal: i32
+) -> i32 {
+  mut left: f32[] = []
+  for i in 0..count {
+    left.push(i == goal ? 0 : 1000000)
+  }
+
+  mut next: i32 = -1
+  mut changed = true
+  while changed {
+    changed = false
+    for i in 0..ways.count() {
+      const way = ways[i]
+      const length = lengths[i]
+      if way.door == 0 || !way.door[PortalDoor].locked {
+        if left[way.b] + length < left[way.a] - 0.01 {
+          left[way.a] = left[way.b] + length
+          changed = true
+          next = way.a == from ? i : next
+        }
+        if left[way.a] + length < left[way.b] - 0.01 {
+          left[way.b] = left[way.a] + length
+          changed = true
+          next = way.b == from ? i : next
+        }
+      }
+    }
+  }
+  next
+}
+
+// The place nearest to where a drone is, of those in the room it is in if there are any
+fn drone_nearest(places: DronePlace[], at: vec3, room: entity) -> i32 {
+  mut result: i32 = 0
+  mut least: f32 = 1000000
+  for i in 0..places.count() {
+    const sector = places[i].sector
+    const here = room == sector || (room != 0 && room.parent() == sector)
+    const length: f32 = drone_length(at, places[i].at) + (here ? 0 : 10000)
+    if length < least {
+      least = length
+      result = i
+    }
+  }
+  result
+}
+
+template Drone {
+  prop model: entity = 0              // Prefab of what is seen and collides, looking along -z
+  prop blades: entity = 0             // Prefab of the blades of a rotor, 0.2 m long, about y
+  prop speed: f32 = 3.2               // Metres per second
+  prop lamp: Rgb = {255, 64, 38}      // Light under it
+  prop intensity: f32 = 6.4
+  prop range: f32 = 4
+
+  mut places: DronePlace[] = []
+  mut ways: DroneLink[] = []
+
+  // Kept here, as the task below starts again whenever a door that it looked at changes
+  mut place: i32 = 0                  // The place it is at or flies to
+  mut goal: i32 = 0                   // The place it is on the way to
+  mut way: i32 = -1                   // The way it takes to the next, -1 on the way to place
+  mut trip: i32 = 0                   // Counts the places it went for, in their order
+  mut through: bool = false           // It is past the door of way, place is behind it
+  mut legs: DroneLeg[] = []           // The ways on its route
+  mut leg: i32 = 0                    // The one it is on, that of way
+  mut end: i32 = 0                    // The waypoint at place
+  mut late: f32 = 0                   // Seconds that it has been on this route
+
+  const drone: entity = this          // $this is the matched entity in a query
+  query found_places { DronePlace, (PartOf, $drone) }
+  query found_ways { DroneWay, (PartOf, $drone) }
+
+  DroneMap: {places, ways}
+
+  // Where it flies along, at first a mere metre: it hovers at the start
+  route {
+    const start: vec3 = places.count() > 0 ? places[0].at : {0, 0, 0}
+    Path3D: {start: start, segments: [{end: {start.x, start.y, start.z + 1}}], closed: true}
+  }
+
+  PortalActor
+  texture.Frame                       // Its texture flies along
+  RigidBody: {density: 56, friction: 0.3}
+  RotorPilot: {speed: speed * 1.4, climb: 2, tilt: 0.3, turn: 3, quick: 3}
+  DriveControls: {driven: 2}
+  RouteFollower: {
+    path: places.count() > 0 ? route : 0,   // It puts the drone on its path at once
+    cruise: speed, accel: 0.8, lookahead: 1.2, turn: 0.8, damping: 0.45, throttle: 0.1,
+    climb: 0.7
+  }
+  RouteStop: {wait: 1000000, reach: 0.3}
+  RouteBackoff: {after: 1.5, time: 0.5}
+  DroneStatus: {
+    sector: places.count() > 0 ? places[0].sector : 0,
+    name: places.count() > 0 ? places[0].name : ""
+  }
+
+  const running = this[RotorPilot].running
+
+  body {
+    Position: {0, 0, 0}
+    Rotation: {0, PI, 0}
+
+    if model != 0 {
+      (IsA, model)
+    }
+  }
+
+  lamp {
+    Position: {0, -0.2, 0}
+    PointLight: {intensity: intensity, range: range}
+    Rgb: lamp
+  }
+
+  // Neighbors turn against each other, and slower than they push, or they would seem to stand
+  for i in 0..4 {
+    const x: f32 = i % 2 == 0 ? -0.42 : 0.42
+    const z: f32 = i < 2 ? -0.42 : 0.42
+    const way_round: f32 = x * z > 0 ? 1 : -1
+    "rotor_air_{i}" {
+      Position: {x, 0.115, z}
+      Rotor: {
+        radius: 0.2, chord: 0.04, blades: 2, spin: way_round * 500, pitch: 0.105, drag: 0.02
+      }
+    }
+    "rotor_{i}" {
+      Position: {x, 0.115, z}
+      RigidBody: {kind: None}
+      AngularVelocity: {0, running ? way_round * 40 : 0, 0}
+
+      if blades != 0 {
+        (IsA, blades)
+      }
+    }
+  }
+
+  // In the order of the round, as a query has none
+  async {
+    mut found: entity[] = []
+
+    for (e, place) in found_places {
+      found.push(e)
+    }
+
+    const round: entity[] = found.sort((e) -> { e[DronePlace].order })
+    mut links: DroneLink[] = []
+
+    for (e, way) in found_ways {
+      const a: i32 = round.index_of(way.a)
+      const b: i32 = round.index_of(way.b)
+
+      if a >= 0 && b >= 0 {
+        links.push({a, b, way.door})
+      }
+    }
+
+    places = round.map((e) -> { e[DronePlace] })
+    ways = links
+  }
+
+  async {
+    await delay(0.5)
+
+    // Here, as a const outside keeps the empty map that the task started with
+    const gates: vec3[] = ways.map((way) -> { drone_gate(way, places) })
+    const lengths: f32[] = ways.map((way) -> {
+      drone_length(places[way.a].at, drone_gate(way, places)) +
+        drone_length(drone_gate(way, places), places[way.b].at)
+    })
+
+    while places.count() > 1 {
+      const p = this[Position]
+      const at: vec3 = {p.x, p.y, p.z}
+      const status = this[RouteStatus]
+      const door = way >= 0 ? ways[way].door : 0
+      mut lay = false
+
+      if way >= 0 && !through && status.distance > legs[leg].brink &&
+        (door == 0 || drone_past(ways[way], gates[way], places[place].at, at))
+      {
+        through = true
+        place = ways[way].a == place ? ways[way].b : ways[way].a
+        this[DroneStatus] = {places[place].sector, places[place].name, goal}
+        if leg + 1 < legs.count() {
+          leg += 1
+          way = legs[leg].way
+          through = false
+          late = 0
+        }
+      }
+
+      // On the way to place, at it or, when that is not where it goes, near it
+      const rests = status.mode == RouteStopped
+      const there = way < 0 || through
+      const next_door = way >= 0 ? ways[way].door : 0
+      const rest: vec3 = there ? places[place].at :
+        drone_side(ways[way], gates[way], places[place].at, false)
+      late += 0.05
+      if (late > 30 && !rests) || (rests && drone_length(at, rest) > 1.5) {
+        // It was carried off or something is in its way, as its longest leg takes 10 seconds: on
+        // from the nearest place in its room
+        place = drone_nearest(places, at, this.target(InSector))
+        goal = place
+        way = -1
+        lay = true
+      } else if there && (rests || (place != goal && status.to_stop < 0.5)) {
+        if place == goal {
+          await delay(1)
+          trip += 1
+          goal = trip % places.count()
+        }
+        way = drone_next(ways, lengths, places.count(), place, goal)
+        goal = way < 0 ? place : goal
+        lay = way >= 0
+      } else if next_door != 0 && !through && next_door[PortalDoor].locked {
+        way = -1
+        lay = true
+      }
+
+      if lay {
+        late = 0
+        this[DroneStatus].goal = goal
+        // Half a metre aside when it is at the place already, as a route needs a length
+        const near = way < 0 && drone_length(at, places[place].at) < 0.5
+        const from: vec3 = {at.x, at.y, near ? at.z + 0.5 : at.z}
+        mut points: vec3[] = [from]
+        mut target = place
+        mut along: f32 = 0
+        mut next = way
+        through = false
+        leg = 0
+        legs = []
+        while next >= 0 {
+          const start: vec3 = places[target].at
+          const last: vec3 = points[points.count() - 1]
+          const gate: vec3 = gates[next]
+          target = ways[next].a == target ? ways[next].b : ways[next].a
+          const over: vec3 = places[target].at
+          if ways[next].door != 0 {
+            const before: vec3 = drone_side(ways[next], gate, start, false)
+            const behind: vec3 = drone_side(ways[next], gate, start, true)
+            along += drone_length(last, before)
+            legs.push({next, along, points.count()})
+            points.push(before)
+            points.push(behind)
+            along += drone_length(before, behind) + drone_length(behind, over)
+          } else {
+            along += drone_length(last, over)
+            legs.push({next, along - 1, points.count()})
+          }
+          points.push(over)
+          next = target == goal ? -1 :
+            drone_next(ways, lengths, places.count(), target, goal)
+        }
+        if way < 0 {
+          points.push(places[place].at)
+        }
+        end = points.count() - 1
+        route[Path3D] = {start: from, segments: drone_route(points), closed: true}
+        this[RouteStop] = {waypoint: end, wait: 1000000, reach: 0.3}
+        this[RouteStatus] = {mode: RouteCruising, placed: true}
+      }
+
+      // Before a shut door it waits, and flies on as that is open
+      const ahead = way >= 0 && !through ? ways[way].door : 0
+      const now = this[RouteStatus]
+      const shut = ahead != 0 && ahead[PortalCover].open < 0.9 &&
+        now.distance < legs[leg].brink + 0.01
+      const stop = shut ? legs[leg].front : end
+      if this[RouteStop].waypoint != stop {
+        this[RouteStop] = {waypoint: stop, wait: 1000000, reach: 0.3}
+        this[RouteStatus] = {mode: RouteCruising, distance: now.distance, placed: true}
+      }
+      await delay(0.05)
+    }
+  }
+}

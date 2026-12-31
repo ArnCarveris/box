@@ -90,6 +90,7 @@ template HeadlessDropdown {
   prop options = ["Option"]
   prop value: i32 = 0
   prop disabled: bool = false
+  prop keyboard: bool = true
   prop width: f32 = 0
   prop row: f32 = 0
   prop inset: f32 = 0
@@ -113,7 +114,7 @@ template HeadlessDropdown {
     Cursor: {CursorNotAllowed}
   }
 
-  if open {
+  if open && keyboard {
     KeyCapture
   }
 
@@ -234,7 +235,7 @@ template HeadlessDropdown {
   async {
     while true {
       const e = await on.key_down(this)
-      if !disabled {
+      if !disabled && keyboard {
         if open {
           if e.key == "Escape" {
             open = false

@@ -129,6 +129,7 @@
                     "rotor_descends_through_its_wake",
                     "rotor_flies_and_lands",
                     "rotor_takes_off_after_held_down",
+                    "four_rotors_fly_and_turn",
                     "wing_lifts_by_its_angle",
                     "wings_fly_steadily",
                     "wings_roll_around",

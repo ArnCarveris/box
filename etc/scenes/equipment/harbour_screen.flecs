@@ -1,0 +1,141 @@
+// The traffic, a page of the CCTV screen (equipment/cctv_screen.flecs): a route chosen from a list
+// on a chart, and who is on it. A ship (ShipStatus, equipment/ship_chart.flecs) goes round the
+// island and shows when it sails, a drone (DroneStatus, vehicles/drone.flecs) between rooms.
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.widgets
+using box.controllers
+using box.physics
+using box.view
+
+// The entity with the ChartRoute that the traffic shows, 0 for the first one
+struct TrafficState(craft: entity)
+
+// What the traffic shows of a drone. It writes where the chart shows it while it exists, five
+// times a second, or every two seconds while the viewer is not in the room.
+template DroneRows {
+  prop drone: entity = 0
+  prop points: ChartWaypoint[] = []
+  prop viewer: entity = 0             // Who looks, 0 for always looked at
+  prop room: entity = 0               // The sector the screen is in
+
+  mut speed: f32 = 0
+  mut height: f32 = 0
+
+  const goal: i32 = drone[DroneStatus].goal
+
+  Layout: {direction: Column, spacing: 12}
+  Item: {width: {mode: Grow}}
+
+  ScreenRow state(
+    label: "STATUS", text: speed < 0.2 ? "HOVERING" : "FLYING",
+    color: speed < 0.2 ? SCREEN_AMBER : SCREEN_GREEN)
+  ScreenRow speed(label: "SPEED", text: "{speed:.1} m/s")
+  ScreenRow heading(label: "HEADING", text: "{drone[ShipStatus].heading:.0}°")
+  ScreenRow height(label: "HEIGHT", text: "{height:.1} m")
+  ScreenRow place(label: "PLACE", text: drone[DroneStatus].name)
+  ScreenRow goal(label: "NEXT", text: points[goal].name, color: SCREEN_AMBER)
+
+  async {
+    while true {
+      const at = drone[Position]
+      const heading: f32 = math.round(drone[RouteStatus].heading * -57.29578)
+      drone[ShipStatus].x = at.x
+      drone[ShipStatus].z = at.z
+      drone[ShipStatus].heading = heading < 0 ? heading + 360 : heading
+      height = at.y
+      speed = abs(drone[DriveStatus].speed)
+      await delay(viewer == 0 || viewer.target(InSector) == room ? 0.2 : 2)
+    }
+  }
+}
+
+// crafts is a list that is not empty; a choice from it is written to state
+template TrafficPage {
+  prop crafts: entity[] = []          // Entities with a ChartRoute
+  prop state: entity = 0              // Entity with the TrafficState
+  prop pixels: f32 = 360
+  prop across: f32 = 960              // Width of the screen in virtual pixels
+  prop viewer: entity = 0             // Who looks, 0 for always looked at
+  prop room: entity = 0               // The sector the screen is in
+
+  const index: i32 = max(crafts.index_of(state[TrafficState].craft), 0)
+  const ship: entity = crafts[index]
+  const drone: bool = ship?[DroneStatus]
+  const points: ChartWaypoint[] = ship[ChartRoute].points
+  const moored = ship[ShipStatus].moored
+  const manual = ship[ShipStatus].manual
+  const sails: i32 = ship[ShipStatus].sails
+  const minutes: i32 = sails / 60
+  const seconds: i32 = sails - minutes * 60
+  const pad = seconds < 10 ? "0" : ""
+  const sailing = moored ? "SAILS IN {minutes}:{pad}{seconds}" : manual ? "HELM MANUAL" : "AUTOPILOT"
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+  ScreenHeader header(
+    title: drone ? "DRONE // TRAFFIC" : "HARBOUR // TRAFFIC", status: drone ? "PATROL" : sailing,
+    alert: false)
+
+  body {
+    Layout: {direction: Row, spacing: 12, padding: {10, 10, 12, 12}}
+    Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+    RouteChart chart(
+      points: points, ship: ship, ways: ship[ChartRoute].ways,
+      goal: drone ? ship[DroneStatus].goal : -1,
+      x0: points.min((p) -> { p.x }), z0: points.min((p) -> { p.z }),
+      x1: points.max((p) -> { p.x }), z1: points.max((p) -> { p.z }),
+      width: max(across - 350, 100), height: pixels - 56)
+
+    ScreenPanel side(title: "ROUTE", width: 300, height: pixels - 56, spacing: 12) {
+      ScreenDropdown pick(
+        options: crafts.map((s) -> { s[ChartRoute].name }), value: index, width: 280)
+      {
+        async {
+          while true {
+            await on.change(this)
+            state[TrafficState].craft = crafts[this[ScreenDropdown.mut].current]
+          }
+        }
+      }
+
+      if drone {
+        DroneRows flight(drone: ship, points: points, viewer: viewer, room: room)
+      } else {
+        ScreenRow state(
+          label: "STATUS", text: moored ? "MOORED" : "UNDERWAY",
+          color: moored ? SCREEN_AMBER : SCREEN_GREEN)
+        ScreenRow speed(label: "SPEED", text: "{ship[ShipStatus].speed:.1} kn")
+        ScreenRow heading(label: "HEADING", text: "{ship[ShipStatus].heading:.0}°")
+        ScreenRow steering(
+          label: "HELM", text: manual ? "HELM MANUAL" : "AUTOPILOT",
+          color: manual ? SCREEN_ORANGE : SCREEN_GREEN)
+
+        gap {
+          Item: {height: {mode: Grow}}
+        }
+
+        if moored {
+          boarding {
+            ScreenBlink: {period: 1}
+            Text: {value: "BOARDING · GANGWAY DOWN", size: 11}
+            Rgb: SCREEN_AMBER
+          }
+        } else {
+          underway {
+            Text: {value: "UNDER WAY · GANGWAY RAISED", size: 11}
+            Rgb: SCREEN_GREEN
+          }
+        }
+      }
+    }
+  }
+}

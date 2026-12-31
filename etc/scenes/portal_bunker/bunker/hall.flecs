@@ -13,39 +13,39 @@ template BunkerHallInterior : ConstructionPart {
   AreaVolume: {}
   AmbientLight: {sky: {233, 233, 255}, ground: {155, 155, 170}, intensity: 0.022}
 
-  BunkerVentSound vent(sector: room) { Position: {0, 3.2, 5} }
+  KitVentSound vent(sector: room) { Position: {0, 3.2, 5} }
 
   // Walls, floor and ceiling, facing into the room
-  wall_1 : BunkerMat_plaster { Position: {0, 3.9, 0.1}; Quad: {12, 2.2} }
-  wall_2 : BunkerMat_plaster { Position: {-3.55, 1.4, 0.1}; Quad: {4.9, 2.8} }
-  wall_3 : BunkerMat_plaster { Position: {3.55, 1.4, 0.1}; Quad: {4.9, 2.8} }
-  wall_4 : BunkerMat_plaster { Position: {5.9, 0.6, 5}; Rotation: {0, -1.5708, 0}; Quad: {10, 1.2} }
-  wall_5 : BunkerMat_plaster { Position: {5.9, 4, 5}; Rotation: {0, -1.5708, 0}; Quad: {10, 2} }
-  wall_6 : BunkerMat_plaster { Position: {5.9, 2.1, 1.75}; Rotation: {0, -1.5708, 0}; Quad: {3.5, 1.8} }
-  wall_7 : BunkerMat_plaster { Position: {5.9, 2.1, 8.25}; Rotation: {0, -1.5708, 0}; Quad: {3.5, 1.8} }
-  wall_8 : BunkerMat_plaster { Position: {0, 3.8, 9.9}; Rotation: {0, 3.1416, 0}; Quad: {12, 2.4} }
-  wall_9 : BunkerMat_plaster { Position: {-3.6, 1.3, 9.9}; Rotation: {0, 3.1416, 0}; Quad: {4.8, 2.6} }
-  wall_10 : BunkerMat_plaster { Position: {3.6, 1.3, 9.9}; Rotation: {0, 3.1416, 0}; Quad: {4.8, 2.6} }
-  wall_11 : BunkerMat_plaster { Position: {-5.9, 3.7, 5}; Rotation: {0, 1.5708, 0}; Quad: {10, 2.6} }
-  wall_12 : BunkerMat_plaster { Position: {-5.9, 1.2, 1.05}; Rotation: {0, 1.5708, 0}; Quad: {2.1, 2.4} }
-  wall_13 : BunkerMat_plaster { Position: {-5.9, 1.2, 6.95}; Rotation: {0, 1.5708, 0}; Quad: {6.1, 2.4} }
-  floor_1 : BunkerMat_tiles { Position: {0, 0.05, 5}; Rotation: {-1.5708, 0, 0}; Quad: {12, 10} }
-  ceiling_1 : BunkerMat_panel { Position: {0, 4.95, 5}; Rotation: {1.5708, 0, 0}; Quad: {12, 10} }
+  wall_1 : KitMat_plaster { Position: {0, 3.9, 0.1}; Quad: {12, 2.2} }
+  wall_2 : KitMat_plaster { Position: {-3.55, 1.4, 0.1}; Quad: {4.9, 2.8} }
+  wall_3 : KitMat_plaster { Position: {3.55, 1.4, 0.1}; Quad: {4.9, 2.8} }
+  wall_4 : KitMat_plaster { Position: {5.9, 0.6, 5}; Rotation: {0, -1.5708, 0}; Quad: {10, 1.2} }
+  wall_5 : KitMat_plaster { Position: {5.9, 4, 5}; Rotation: {0, -1.5708, 0}; Quad: {10, 2} }
+  wall_6 : KitMat_plaster { Position: {5.9, 2.1, 1.75}; Rotation: {0, -1.5708, 0}; Quad: {3.5, 1.8} }
+  wall_7 : KitMat_plaster { Position: {5.9, 2.1, 8.25}; Rotation: {0, -1.5708, 0}; Quad: {3.5, 1.8} }
+  wall_8 : KitMat_plaster { Position: {0, 3.8, 9.9}; Rotation: {0, 3.1416, 0}; Quad: {12, 2.4} }
+  wall_9 : KitMat_plaster { Position: {-3.6, 1.3, 9.9}; Rotation: {0, 3.1416, 0}; Quad: {4.8, 2.6} }
+  wall_10 : KitMat_plaster { Position: {3.6, 1.3, 9.9}; Rotation: {0, 3.1416, 0}; Quad: {4.8, 2.6} }
+  wall_11 : KitMat_plaster { Position: {-5.9, 3.7, 5}; Rotation: {0, 1.5708, 0}; Quad: {10, 2.6} }
+  wall_12 : KitMat_plaster { Position: {-5.9, 1.2, 1.05}; Rotation: {0, 1.5708, 0}; Quad: {2.1, 2.4} }
+  wall_13 : KitMat_plaster { Position: {-5.9, 1.2, 6.95}; Rotation: {0, 1.5708, 0}; Quad: {6.1, 2.4} }
+  floor_1 : KitMat_tiles { Position: {0, 0.05, 5}; Rotation: {-1.5708, 0, 0}; Quad: {12, 10} }
+  ceiling_1 : KitMat_panel { Position: {0, 4.95, 5}; Rotation: {1.5708, 0, 0}; Quad: {12, 10} }
 
   // Props
-  prop_5 : BunkerModel_crate { Position: {-4.5, 0, 8}; Rotation: {0, 0.0873, 0} }
-  prop_6 : BunkerModel_crate { Position: {-4.4, 1, 8}; Rotation: {0, -0.1745, 0} }
-  prop_7 : BunkerModel_crateSmall { Position: {-3.2, 0, 8.4}; Rotation: {0, 0.5236, 0} }
-  prop_8 : BunkerModel_desk { Position: {3.5, 0, 2.5}; Rotation: {0, 1.5708, 0} }
-  prop_9 : BunkerModel_barrel { Position: {4.8, 0, 8.6} }
-  prop_10 : BunkerModel_barrel { Position: {4, 0, 8.9} }
+  prop_5 : KitModel_crate { Position: {-4.5, 0, 8}; Rotation: {0, 0.0873, 0} }
+  prop_6 : KitModel_crate { Position: {-4.4, 1, 8}; Rotation: {0, -0.1745, 0} }
+  prop_7 : KitModel_crateSmall { Position: {-3.2, 0, 8.4}; Rotation: {0, 0.5236, 0} }
+  prop_8 : KitModel_desk { Position: {3.5, 0, 2.5}; Rotation: {0, 1.5708, 0} }
+  prop_9 : KitModel_barrel { Position: {4.8, 0, 8.6} }
+  prop_10 : KitModel_barrel { Position: {4, 0, 8.9} }
   prop_11 : BunkerModel_bench { Position: {-2.8, 0, 1} }
   prop_17 : BunkerModel_camHousing { Position: {5.497, 4.461, 0.503}; Rotation: {0, 2.3562, 0} }
 
   // Lights
-  BunkerLamp light_0(
+  KitLamp light_0(
     sector: room,
-    model: BunkerModel_ceilingLamp,
+    model: KitModel_ceilingLamp,
     color: {255, 204, 140},
     intensity: 10.4,
     range: 6
@@ -53,9 +53,9 @@ template BunkerHallInterior : ConstructionPart {
     Position: {-3.5, 4.85, 2.5}
   }
 
-  BunkerLamp light_1(
+  KitLamp light_1(
     sector: room,
-    model: BunkerModel_ceilingLamp,
+    model: KitModel_ceilingLamp,
     color: {255, 204, 140},
     intensity: 10.4,
     range: 6
@@ -63,9 +63,9 @@ template BunkerHallInterior : ConstructionPart {
     Position: {3.5, 4.85, 2.5}
   }
 
-  BunkerLamp light_2(
+  KitLamp light_2(
     sector: room,
-    model: BunkerModel_ceilingLamp,
+    model: KitModel_ceilingLamp,
     color: {255, 204, 140},
     intensity: 10.4,
     range: 6
@@ -73,9 +73,9 @@ template BunkerHallInterior : ConstructionPart {
     Position: {-3.5, 4.85, 7.5}
   }
 
-  BunkerLamp light_3(
+  KitLamp light_3(
     sector: room,
-    model: BunkerModel_ceilingLamp,
+    model: KitModel_ceilingLamp,
     color: {255, 204, 140},
     intensity: 10.4,
     range: 6
@@ -83,9 +83,9 @@ template BunkerHallInterior : ConstructionPart {
     Position: {3.5, 4.85, 7.5}
   }
 
-  BunkerLamp light_4(
+  KitLamp light_4(
     sector: room,
-    model: BunkerModel_wallLamp,
+    model: KitModel_wallLamp,
     color: {255, 179, 102},
     intensity: 6.4,
     range: 3.5
@@ -93,9 +93,9 @@ template BunkerHallInterior : ConstructionPart {
     Position: {0, 2.8, 0.3}
   }
 
-  BunkerLamp light_5(
+  KitLamp light_5(
     sector: room,
-    model: BunkerModel_wallLamp,
+    model: KitModel_wallLamp,
     color: {128, 204, 255},
     intensity: 5.6,
     range: 3.5
@@ -103,8 +103,8 @@ template BunkerHallInterior : ConstructionPart {
     Position: {-5.8, 2.9, 3}
   }
 
-  // Security camera (portal/cctv_screen.flecs)
-  PortalSecurityCamera cam01(
+  // Security camera (equipment/cctv_screen.flecs)
+  SecurityCamera cam01(
     label: "CAM-01", title: "ENTRANCE HALL", place: "HALL / NE CORNER",
     yaw: 2.3562, pitch: -0.4189, phase: 5.4
   ) {
@@ -115,64 +115,64 @@ template BunkerHallInterior : ConstructionPart {
 // The hall's outside: the exterior faces of its walls and its roof, which the outdoors owns (no
 // room above them); the room holds it beside its interior, not in it
 template BunkerHallExterior : ConstructionPart {
-  hall_ext_1_top : BunkerMat_concrete { Position: {0, 5.2, -0.05}; Rotation: {-1.5708, 0, 0}; Quad: {12, 0.1} }
-  hall_ext_1_bottom : BunkerMat_concrete { Position: {0, 2.8, -0.05}; Rotation: {1.5708, 0, 0}; Quad: {12, 0.1} }
-  hall_ext_1_zn : BunkerMat_concrete { Position: {0, 4, -0.1}; Rotation: {0, 3.1416, 0}; Quad: {12, 2.4} }
-  hall_ext_2_xp : BunkerMat_concrete { Position: {-1.1, 1.4, -0.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 2.8} }
-  hall_ext_2_bottom : BunkerMat_concrete { Position: {-3.55, 0, -0.05}; Rotation: {1.5708, 0, 0}; Quad: {4.9, 0.1} }
-  hall_ext_2_zn : BunkerMat_concrete { Position: {-3.55, 1.4, -0.1}; Rotation: {0, 3.1416, 0}; Quad: {4.9, 2.8} }
-  hall_ext_3_xn : BunkerMat_concrete { Position: {1.1, 1.4, -0.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 2.8} }
-  hall_ext_3_bottom : BunkerMat_concrete { Position: {3.55, 0, -0.05}; Rotation: {1.5708, 0, 0}; Quad: {4.9, 0.1} }
-  hall_ext_3_zn : BunkerMat_concrete { Position: {3.55, 1.4, -0.1}; Rotation: {0, 3.1416, 0}; Quad: {4.9, 2.8} }
-  hall_ext_4_xp : BunkerMat_concrete { Position: {6.1, 0.6, 5}; Rotation: {0, 1.5708, 0}; Quad: {10, 1.2} }
-  hall_ext_4_top : BunkerMat_concrete { Position: {6.05, 1.2, 5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 10} }
-  hall_ext_4_bottom : BunkerMat_concrete { Position: {6.05, 0, 5}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 10} }
-  hall_ext_5_xp : BunkerMat_concrete { Position: {6.1, 4.1, 5}; Rotation: {0, 1.5708, 0}; Quad: {10, 2.2} }
-  hall_ext_5_top : BunkerMat_concrete { Position: {6.05, 5.2, 5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 10} }
-  hall_ext_5_bottom : BunkerMat_concrete { Position: {6.05, 3, 5}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 10} }
-  hall_ext_6_xp : BunkerMat_concrete { Position: {6.1, 2.1, 1.75}; Rotation: {0, 1.5708, 0}; Quad: {3.5, 1.8} }
-  hall_ext_6_zp : BunkerMat_concrete { Position: {6.05, 2.1, 3.5}; Quad: {0.1, 1.8} }
-  hall_ext_7_xp : BunkerMat_concrete { Position: {6.1, 2.1, 8.25}; Rotation: {0, 1.5708, 0}; Quad: {3.5, 1.8} }
-  hall_ext_7_zn : BunkerMat_concrete { Position: {6.05, 2.1, 6.5}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 1.8} }
-  hall_ext_8_top : BunkerMat_concrete { Position: {0, 5.2, 10.05}; Rotation: {-1.5708, 0, 0}; Quad: {12, 0.1} }
-  hall_ext_8_bottom : BunkerMat_concrete { Position: {0, 3, 10.05}; Rotation: {1.5708, 0, 0}; Quad: {12, 0.1} }
-  hall_ext_8_zp : BunkerMat_concrete { Position: {0, 4.1, 10.1}; Quad: {12, 2.2} }
-  hall_ext_9_bottom : BunkerMat_concrete { Position: {-3.75, 0, 10.05}; Rotation: {1.5708, 0, 0}; Quad: {4.5, 0.1} }
-  hall_ext_9_zp : BunkerMat_concrete { Position: {-3.75, 1.5, 10.1}; Quad: {4.5, 3} }
-  hall_ext_10_bottom : BunkerMat_concrete { Position: {3.75, 0, 10.05}; Rotation: {1.5708, 0, 0}; Quad: {4.5, 0.1} }
-  hall_ext_10_zp : BunkerMat_concrete { Position: {3.75, 1.5, 10.1}; Quad: {4.5, 3} }
-  hall_ext_11_xn : BunkerMat_concrete { Position: {-6.1, 4.1, 5}; Rotation: {0, -1.5708, 0}; Quad: {10, 2.2} }
-  hall_ext_11_top : BunkerMat_concrete { Position: {-6.05, 5.2, 5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 10} }
-  hall_ext_11_bottom : BunkerMat_concrete { Position: {-6.05, 3, 5}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 10} }
-  hall_ext_12_xn : BunkerMat_concrete { Position: {-6.1, 1.5, 0.5}; Rotation: {0, -1.5708, 0}; Quad: {1, 3} }
-  hall_ext_12_bottom : BunkerMat_concrete { Position: {-6.05, 0, 0.5}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 1} }
-  hall_ext_13_xn : BunkerMat_concrete { Position: {-6.1, 1.5, 7.5}; Rotation: {0, -1.5708, 0}; Quad: {5, 3} }
-  hall_ext_13_bottom : BunkerMat_concrete { Position: {-6.05, 0, 7.5}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 5} }
-  hall_ext_14_xp : BunkerMat_concrete { Position: {-6, 2.6, -0.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 5.2} }
-  hall_ext_14_xn : BunkerMat_concrete { Position: {-6.1, 2.6, -0.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 5.2} }
-  hall_ext_14_top : BunkerMat_concrete { Position: {-6.05, 5.2, -0.05}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
-  hall_ext_14_bottom : BunkerMat_concrete { Position: {-6.05, 0, -0.05}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 0.1} }
-  hall_ext_14_zp : BunkerMat_concrete { Position: {-6.05, 2.6, 0}; Quad: {0.1, 5.2} }
-  hall_ext_14_zn : BunkerMat_concrete { Position: {-6.05, 2.6, -0.1}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 5.2} }
-  hall_ext_15_xp : BunkerMat_concrete { Position: {6.1, 2.6, -0.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 5.2} }
-  hall_ext_15_xn : BunkerMat_concrete { Position: {6, 2.6, -0.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 5.2} }
-  hall_ext_15_top : BunkerMat_concrete { Position: {6.05, 5.2, -0.05}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
-  hall_ext_15_bottom : BunkerMat_concrete { Position: {6.05, 0, -0.05}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 0.1} }
-  hall_ext_15_zp : BunkerMat_concrete { Position: {6.05, 2.6, 0}; Quad: {0.1, 5.2} }
-  hall_ext_15_zn : BunkerMat_concrete { Position: {6.05, 2.6, -0.1}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 5.2} }
-  hall_ext_16_xp : BunkerMat_concrete { Position: {6.1, 2.6, 10.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 5.2} }
-  hall_ext_16_xn : BunkerMat_concrete { Position: {6, 2.6, 10.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 5.2} }
-  hall_ext_16_top : BunkerMat_concrete { Position: {6.05, 5.2, 10.05}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
-  hall_ext_16_bottom : BunkerMat_concrete { Position: {6.05, 0, 10.05}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 0.1} }
-  hall_ext_16_zp : BunkerMat_concrete { Position: {6.05, 2.6, 10.1}; Quad: {0.1, 5.2} }
-  hall_ext_16_zn : BunkerMat_concrete { Position: {6.05, 2.6, 10}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 5.2} }
-  hall_ext_17_xp : BunkerMat_concrete { Position: {-6, 2.6, 10.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 5.2} }
-  hall_ext_17_xn : BunkerMat_concrete { Position: {-6.1, 2.6, 10.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 5.2} }
-  hall_ext_17_top : BunkerMat_concrete { Position: {-6.05, 5.2, 10.05}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
-  hall_ext_17_bottom : BunkerMat_concrete { Position: {-6.05, 0, 10.05}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 0.1} }
-  hall_ext_17_zp : BunkerMat_concrete { Position: {-6.05, 2.6, 10.1}; Quad: {0.1, 5.2} }
-  hall_ext_17_zn : BunkerMat_concrete { Position: {-6.05, 2.6, 10}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 5.2} }
-  hall_roof_1 : BunkerMat_roof { Position: {0, 5.2, 5}; Rotation: {-1.5708, 0, 0}; Quad: {12, 10} }
+  hall_ext_1_top : KitMat_concrete { Position: {0, 5.2, -0.05}; Rotation: {-1.5708, 0, 0}; Quad: {12, 0.1} }
+  hall_ext_1_bottom : KitMat_concrete { Position: {0, 2.8, -0.05}; Rotation: {1.5708, 0, 0}; Quad: {12, 0.1} }
+  hall_ext_1_zn : KitMat_concrete { Position: {0, 4, -0.1}; Rotation: {0, 3.1416, 0}; Quad: {12, 2.4} }
+  hall_ext_2_xp : KitMat_concrete { Position: {-1.1, 1.4, -0.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 2.8} }
+  hall_ext_2_bottom : KitMat_concrete { Position: {-3.55, 0, -0.05}; Rotation: {1.5708, 0, 0}; Quad: {4.9, 0.1} }
+  hall_ext_2_zn : KitMat_concrete { Position: {-3.55, 1.4, -0.1}; Rotation: {0, 3.1416, 0}; Quad: {4.9, 2.8} }
+  hall_ext_3_xn : KitMat_concrete { Position: {1.1, 1.4, -0.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 2.8} }
+  hall_ext_3_bottom : KitMat_concrete { Position: {3.55, 0, -0.05}; Rotation: {1.5708, 0, 0}; Quad: {4.9, 0.1} }
+  hall_ext_3_zn : KitMat_concrete { Position: {3.55, 1.4, -0.1}; Rotation: {0, 3.1416, 0}; Quad: {4.9, 2.8} }
+  hall_ext_4_xp : KitMat_concrete { Position: {6.1, 0.6, 5}; Rotation: {0, 1.5708, 0}; Quad: {10, 1.2} }
+  hall_ext_4_top : KitMat_concrete { Position: {6.05, 1.2, 5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 10} }
+  hall_ext_4_bottom : KitMat_concrete { Position: {6.05, 0, 5}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 10} }
+  hall_ext_5_xp : KitMat_concrete { Position: {6.1, 4.1, 5}; Rotation: {0, 1.5708, 0}; Quad: {10, 2.2} }
+  hall_ext_5_top : KitMat_concrete { Position: {6.05, 5.2, 5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 10} }
+  hall_ext_5_bottom : KitMat_concrete { Position: {6.05, 3, 5}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 10} }
+  hall_ext_6_xp : KitMat_concrete { Position: {6.1, 2.1, 1.75}; Rotation: {0, 1.5708, 0}; Quad: {3.5, 1.8} }
+  hall_ext_6_zp : KitMat_concrete { Position: {6.05, 2.1, 3.5}; Quad: {0.1, 1.8} }
+  hall_ext_7_xp : KitMat_concrete { Position: {6.1, 2.1, 8.25}; Rotation: {0, 1.5708, 0}; Quad: {3.5, 1.8} }
+  hall_ext_7_zn : KitMat_concrete { Position: {6.05, 2.1, 6.5}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 1.8} }
+  hall_ext_8_top : KitMat_concrete { Position: {0, 5.2, 10.05}; Rotation: {-1.5708, 0, 0}; Quad: {12, 0.1} }
+  hall_ext_8_bottom : KitMat_concrete { Position: {0, 3, 10.05}; Rotation: {1.5708, 0, 0}; Quad: {12, 0.1} }
+  hall_ext_8_zp : KitMat_concrete { Position: {0, 4.1, 10.1}; Quad: {12, 2.2} }
+  hall_ext_9_bottom : KitMat_concrete { Position: {-3.75, 0, 10.05}; Rotation: {1.5708, 0, 0}; Quad: {4.5, 0.1} }
+  hall_ext_9_zp : KitMat_concrete { Position: {-3.75, 1.5, 10.1}; Quad: {4.5, 3} }
+  hall_ext_10_bottom : KitMat_concrete { Position: {3.75, 0, 10.05}; Rotation: {1.5708, 0, 0}; Quad: {4.5, 0.1} }
+  hall_ext_10_zp : KitMat_concrete { Position: {3.75, 1.5, 10.1}; Quad: {4.5, 3} }
+  hall_ext_11_xn : KitMat_concrete { Position: {-6.1, 4.1, 5}; Rotation: {0, -1.5708, 0}; Quad: {10, 2.2} }
+  hall_ext_11_top : KitMat_concrete { Position: {-6.05, 5.2, 5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 10} }
+  hall_ext_11_bottom : KitMat_concrete { Position: {-6.05, 3, 5}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 10} }
+  hall_ext_12_xn : KitMat_concrete { Position: {-6.1, 1.5, 0.5}; Rotation: {0, -1.5708, 0}; Quad: {1, 3} }
+  hall_ext_12_bottom : KitMat_concrete { Position: {-6.05, 0, 0.5}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 1} }
+  hall_ext_13_xn : KitMat_concrete { Position: {-6.1, 1.5, 7.5}; Rotation: {0, -1.5708, 0}; Quad: {5, 3} }
+  hall_ext_13_bottom : KitMat_concrete { Position: {-6.05, 0, 7.5}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 5} }
+  hall_ext_14_xp : KitMat_concrete { Position: {-6, 2.6, -0.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 5.2} }
+  hall_ext_14_xn : KitMat_concrete { Position: {-6.1, 2.6, -0.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 5.2} }
+  hall_ext_14_top : KitMat_concrete { Position: {-6.05, 5.2, -0.05}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  hall_ext_14_bottom : KitMat_concrete { Position: {-6.05, 0, -0.05}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  hall_ext_14_zp : KitMat_concrete { Position: {-6.05, 2.6, 0}; Quad: {0.1, 5.2} }
+  hall_ext_14_zn : KitMat_concrete { Position: {-6.05, 2.6, -0.1}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 5.2} }
+  hall_ext_15_xp : KitMat_concrete { Position: {6.1, 2.6, -0.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 5.2} }
+  hall_ext_15_xn : KitMat_concrete { Position: {6, 2.6, -0.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 5.2} }
+  hall_ext_15_top : KitMat_concrete { Position: {6.05, 5.2, -0.05}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  hall_ext_15_bottom : KitMat_concrete { Position: {6.05, 0, -0.05}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  hall_ext_15_zp : KitMat_concrete { Position: {6.05, 2.6, 0}; Quad: {0.1, 5.2} }
+  hall_ext_15_zn : KitMat_concrete { Position: {6.05, 2.6, -0.1}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 5.2} }
+  hall_ext_16_xp : KitMat_concrete { Position: {6.1, 2.6, 10.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 5.2} }
+  hall_ext_16_xn : KitMat_concrete { Position: {6, 2.6, 10.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 5.2} }
+  hall_ext_16_top : KitMat_concrete { Position: {6.05, 5.2, 10.05}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  hall_ext_16_bottom : KitMat_concrete { Position: {6.05, 0, 10.05}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  hall_ext_16_zp : KitMat_concrete { Position: {6.05, 2.6, 10.1}; Quad: {0.1, 5.2} }
+  hall_ext_16_zn : KitMat_concrete { Position: {6.05, 2.6, 10}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 5.2} }
+  hall_ext_17_xp : KitMat_concrete { Position: {-6, 2.6, 10.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 5.2} }
+  hall_ext_17_xn : KitMat_concrete { Position: {-6.1, 2.6, 10.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 5.2} }
+  hall_ext_17_top : KitMat_concrete { Position: {-6.05, 5.2, 10.05}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  hall_ext_17_bottom : KitMat_concrete { Position: {-6.05, 0, 10.05}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  hall_ext_17_zp : KitMat_concrete { Position: {-6.05, 2.6, 10.1}; Quad: {0.1, 5.2} }
+  hall_ext_17_zn : KitMat_concrete { Position: {-6.05, 2.6, 10}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 5.2} }
+  hall_roof_1 : KitMat_roof { Position: {0, 5.2, 5}; Rotation: {-1.5708, 0, 0}; Quad: {12, 10} }
 }
 
 // The room the bunker holds (kit/construction): its interior, its exterior and its breaker

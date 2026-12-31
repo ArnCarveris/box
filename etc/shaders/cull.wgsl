@@ -225,9 +225,10 @@ fn portal_sector_sees(b: InstanceBox, base: u32, sector: u32) -> bool {
 }
 
 // Whether the portal traversal of the view of a frustum sees a world space box of an owner
-// (box_portal_block_sees). The block holds a header (the sectors of the index, unused, the
-// entries of the outdoors), one vec4 per sector of the index at its index (its entries) and the
-// planes of the entries. The owner code holds the index plus one of the sector that owns the box,
+// (box_portal_block_sees). The block holds a header (the sectors of the index, the number of
+// entries, those of the outdoors), one vec4 per sector of the index at its index (its entries) and
+// the planes of the entries, that of the portal last.
+// The owner code holds the index plus one of the sector that owns the box,
 // and for a box in a portal the index plus one of its other sector times PORTAL_OWNER_SECOND; the
 // box is seen when an entry of one of them sees it. A code of 0 and a frustum without a block
 // see every box.
@@ -244,6 +245,36 @@ fn portal_visible(b: InstanceBox, f: u32, owner: u32) -> bool {
     }
 
     return second != 0u && portal_sector_sees(b, base, second - 1u);
+}
+
+// Whether a world space box may cover an opening the view of a frustum sees through: it reaches into
+// the hull of an entry on the near side of its portal. The marks of the portals are drawn after the
+// early phase alone, so what the late phase drew before an opening would be missing in it.
+// shortcut: a sector seen whole through too many openings to list holds none of them, list the
+// openings apart from the sectors when that shows.
+fn portal_covers(b: InstanceBox, f: u32) -> bool {
+    let base = frustums[f].flags.w;
+    if (base == 0u) {
+        return false;
+    }
+
+    let first = base + u32(portals[base].x);
+    let count = u32(portals[base].y);
+    for (var e = 0u; e < count; e++) {
+        let at = first + e * PORTAL_PLANES;
+        let p = portals[at + PORTAL_PLANES - 1u];
+        var inside = dot(p.xyz, b.center) + p.w - dot(abs(p.xyz), b.extent) < 0.0;
+        for (var i = 0u; inside && i < PORTAL_PLANES - 1u; i++) {
+            let h = portals[at + i];
+            inside = dot(h.xyz, b.center) + h.w + dot(abs(h.xyz), b.extent) >= 0.0;
+        }
+
+        if (inside) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 // Whether a world space box reaches into a frustum of the group and is large enough there.
@@ -410,7 +441,8 @@ fn phase_of(f: u32) -> u32 {
 
 // Whether a frustum draws an instance in its phase, and whether it is outside the frustum. An
 // instance out of its draw range (ranged) is never drawn, the callers count it as range culled.
-// The late phase writes the history of a job that has one.
+// The early phase draws what the history holds visible and what may cover an opening, the late phase
+// the rest; it writes the history of a job that has one.
 fn decide(job: Job, slot: u32, m: mat4x4f, own_box: InstanceBox, b: InstanceBox, f: u32,
     ranged: bool) -> vec2<bool>
 {
@@ -419,12 +451,13 @@ fn decide(job: Job, slot: u32, m: mat4x4f, own_box: InstanceBox, b: InstanceBox,
         portal_visible(b, f, u32(job.range.w)) && receives(b, f);
     var draw = inside;
     if (phase == PHASE_EARLY) {
-        draw = inside && (job.history == NONE || history[job.history + slot] == 0u);
+        draw = inside && (job.history == NONE || history[job.history + slot] == 0u ||
+            portal_covers(b, f));
     } else if (phase == PHASE_LATE) {
         let now = inside && !occluded(job, own_box, m);
         draw = now;
         if (job.history != NONE) {
-            draw = now && history[job.history + slot] != 0u;
+            draw = now && history[job.history + slot] != 0u && !portal_covers(b, f);
             history[job.history + slot] = select(1u, 0u, now);
         }
     }

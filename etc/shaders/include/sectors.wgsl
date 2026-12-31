@@ -42,6 +42,12 @@ const SECTOR_FACING_COS: f32 = 0.7071;
 // Distance toward the sun at which it is traced as a point light, BOX_PORTAL_SUN_FAR.
 const SECTOR_SUN_FAR: f32 = 1000.0;
 
+// Bit of the owner code of a draw of a body that passes doorways, BOX_SECTOR_OWNER_ACTOR.
+const SECTOR_OWNER_ACTOR: u32 = 0x40000000u;
+
+// How far past the plane of an opening a light still shines back through it, BOX_PORTAL_LIGHT_EDGE.
+const SECTOR_APERTURE_EDGE = 0.01;
+
 // Distance outside the planes of an entry a fragment still counts as seen through it.
 const SECTOR_ENTRY_SLACK: f32 = 0.02;
 
@@ -157,6 +163,67 @@ fn sector_fragment(relative: vec3f, geometric: vec3f, owned: u32) {
     fragment_record = u32(header.z) + SECTOR_RECORD * u32(sector);
 }
 
+// The same for a fragment of a mesh, whose code has bit 12 set for a body that passes doorways
+// (vertex_owner_out).
+fn sector_fragment_owned(relative: vec3f, geometric: vec3f, code: u32) {
+    sector_fragment(relative, geometric, code & 0xFFFu);
+    if (code > 0xFFFu && fragment_sector > 0) {
+        fragment_sector = sector_straddled(sector_world(relative), fragment_sector);
+        fragment_record = u32(sector_block[0].z) + SECTOR_RECORD * u32(fragment_sector);
+    }
+}
+
+// The sector a point p of a body that owner owns is in while the body is in a doorway, so that its
+// light does not change at once when its owner does: owner while that holds it, else the sector of
+// the same place that does, or the outdoors past an opening of owner to them.
+fn sector_straddled(p: vec3f, owner: i32) -> i32 {
+    let header = sector_block[0];
+    let boxes = min(u32(header.x), (SECTOR_BLOCK - 1u) / 2u);
+    let records = u32(header.z);
+    let place = sector_block[records + SECTOR_RECORD * u32(owner) + 3u].w;
+    var other = -1;
+    for (var i = 0u; i < boxes; i++) {
+        let lo = sector_block[1u + 2u * i];
+        let hi = sector_block[2u + 2u * i];
+        let at = sector_rest(p, u32(hi.w), boxes);
+        if (all(at >= lo.xyz) && all(at <= hi.xyz)) {
+            let sector = i32(lo.w);
+            if (sector == owner) {
+                return owner;
+            }
+
+            if (other < 0 && sector_block[records + SECTOR_RECORD * u32(sector) + 3u].w == place) {
+                other = sector;
+            }
+        }
+    }
+
+    if (other >= 0) {
+        return other;
+    }
+
+    let first = records + SECTOR_RECORD * u32(header.y);
+    let room = select(0u, (SECTOR_BLOCK - 1u - first) * 8u / 25u, first < SECTOR_BLOCK);
+    let count = min(u32(sector_block[min(first, SECTOR_BLOCK - 1u)].x), room);
+    for (var i = 0u; i < count; i++) {
+        let c = sector_block[first + 1u + 3u * i];
+        if (i32(c.w) != owner) {
+            continue;
+        }
+
+        let r = sector_block[first + 2u + 3u * i];
+        let u = sector_block[first + 3u + 3u * i].xyz;
+        let d = p - c.xyz;
+        if (dot(d, cross(r.xyz, u)) * r.w < 0.0 && abs(dot(d, r.xyz)) <= dot(r.xyz, r.xyz) &&
+            abs(dot(d, u)) <= dot(u, u))
+        {
+            return 0;
+        }
+    }
+
+    return owner;
+}
+
 // Give a fragment the outdoors wherever it is, for surfaces that are always outdoors: the
 // terrain, which runs on under the rooms, so the lamps of a room reach it only through the
 // openings of the room.
@@ -216,23 +283,25 @@ fn sector_lights(light: Light) -> bool {
 
 // How much of a light at l reaches p through the opening at a of the block (center, half width,
 // half height): the segment from p to l has to cross it. Its edges cast a penumbra as wide as an
-// emitter of the size makes it at p.
+// emitter of the size makes it at p, but no wider than the opening: a light that passes through it
+// lights the other side in full, as it does past it.
 fn sector_aperture(p: vec3f, l: vec3f, a: u32, size: f32) -> f32 {
     let c = sector_block[a].xyz;
     let r = sector_block[a + 1u].xyz;
     let u = sector_block[a + 2u].xyz;
     let n = normalize(cross(r, u));
     let sp = dot(p - c, n);
-    let sl = dot(l - c, n);
-    if (sp * sl > 0.0 || abs(sp - sl) < 1e-5) {
+    let past = dot(l - c, n) * sign(sp);
+    if (past > SECTOR_APERTURE_EDGE) {
         return 0.0;
     }
 
-    let h = p + (l - p) * (sp / (sp - sl)) - c;
+    let sl = max(-past, 1e-3);
+    let h = p + (l - p) * (abs(sp) / (abs(sp) + sl)) - c;
     let rl = max(length(r), 1e-4);
     let ul = max(length(u), 1e-4);
     let edge = min(rl - abs(dot(h, r)) / rl, ul - abs(dot(h, u)) / ul);
-    let w = size * abs(sp) / max(abs(sl), 1e-3) + 0.01;
+    let w = min(size * abs(sp) / sl + 0.01, min(rl, ul));
     return smoothstep(-w, w, edge);
 }
 

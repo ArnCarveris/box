@@ -570,7 +570,8 @@
                     "sector_light_settings",
                     "apart_own_sun",
                     "apart_own_sky",
-                    "apart_own_shadows"
+                    "apart_own_shadows",
+                    "flat_shapes_only_seen"
                 ]
             },
             {

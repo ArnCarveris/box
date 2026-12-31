@@ -2153,12 +2153,15 @@
                     "other_sees_own_props",
                     "lamp_stays_in_sector",
                     "portal_opens_view",
+                    "revealed_covers_portal",
                     "apart_sun_stays",
                     "apart_sun_shadows",
                     "lamp_lights_own_particles",
                     "lamp_lights_sea_through_window",
                     "fog_covers_sky_and_sea",
-                    "fog_stays_in_sector"
+                    "fog_stays_in_sector",
+                    "lamp_carried_through_door",
+                    "hull_carried_through_door"
                 ]
             },
             {

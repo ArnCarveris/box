@@ -1,0 +1,187 @@
+// What the ship screens show of a ship of the physics with a RouteFollower (box.controllers): a
+// ShipFeed writes the ShipStatus (equipment/ship_chart.flecs) of a ship four times a
+// second, its place once, the engine room's numbers made up from the throttle. What only the
+// screens show is written every two seconds while the viewer is in no room with a screen of the
+// ship (ShipScreens), which the feed finds with a query.
+//
+//   ShipFeed ship_feed(ship: freighter, viewer: camera)
+//   bridge { (ShipScreens, freighter) }
+//
+// A ship without a path is moored while it lies still with nobody at the helm.
+
+using flecs.script
+using flecs.script.math
+using box.controllers
+using box.physics
+using box.transform
+using box.view
+
+// (ShipScreens, ship): on a sector with screens of the ship in it
+ShipScreens {}
+
+template ShipFeed {
+  prop ship: entity = 0               // Entity with the RouteFollower and the ShipStatus
+  prop period: f32 = 0.25             // Seconds between two writes
+  prop viewer: entity = 0             // Entity with the InSector of who looks, 0 for always looked at
+
+  query found_rooms { (ShipScreens, $ship) }
+
+  async {
+    mut rpm: f32 = 0
+    mut load: f32 = 0
+    mut exhaust: f32 = 140
+    mut skipped: i32 = 0
+    mut plotted: i32 = 4
+    mut first = true
+
+    // What was written last, at first what no ship has. Read from the ship it would start the block
+    // again at every write
+    mut was: ShipStatus = {
+      x: 1000000, z: 1000000, heading: -1, speed: -1, rudder: 100, telegraph: 9, rpm: -1, load: -1,
+      exhaust: -1, heel: 1000, trim: 1000, eta: -2, sails: -2
+    }
+
+    while true {
+      await delay(period)
+
+      mut throttle: f32 = ship[DriveControls].move
+      mut speed: f32 = ship[DriveStatus].speed
+      mut routed = ship[RouteFollower].path != 0
+      mut driven = routed ? ship[RouteStatus].mode == RouteDriven : ship[DriveControls].driven != 0
+      mut ahead: f32 = throttle < 0 ? -throttle : throttle
+      mut moving: f32 = speed < 0 ? -speed : speed
+      mut docked = routed ? ship[RouteStatus].mode == RouteStopped : !driven && moving < 0.2
+
+      // Clockwise from north, where east is -x
+      mut yaw: f32 = ship[Rotation].y
+      mut heading: f32 = yaw * -57.29578
+
+      // The pivot of its route, which a RouteStatus has only on a path
+      mut px: f32 = ship[RouteFollower].pivot.x
+      mut pz: f32 = ship[RouteFollower].pivot.z
+      mut x: f32 = ship[Position].x + px * cos(yaw) + pz * sin(yaw)
+      mut z: f32 = ship[Position].z + pz * cos(yaw) - px * sin(yaw)
+      mut astern: i32 = throttle < -0.3 ? -2 : -1
+      mut order: i32 = throttle < 0.45 ? 1 : throttle < 0.8 ? 2 : 3
+      mut turning: f32 = docked && ahead < 0.03 ? 0 : 22 + 98 * ahead
+
+      rpm = rpm + (turning - rpm) * 0.15
+      load = load + (ahead - load) * 0.15
+      exhaust = exhaust + (160 + 280 * ahead - exhaust) * 0.04
+
+      // Whether the viewer is in a room with a screen of the ship
+      mut seen = viewer == 0
+      if viewer != 0 {
+        const room = viewer.target(InSector)
+        for e in found_rooms {
+          if e == room {
+            seen = true
+          }
+        }
+      }
+
+      // Rounded to what the screens show, and written only when it differs: a write evaluates and
+      // draws again what shows the value, also when it is the same
+      const now: ShipStatus = {
+        x: math.round(x * 2) / 2,
+        z: math.round(z * 2) / 2,
+        heading: math.round(heading < -0.5 ? heading + 360 : heading < 0 ? 0 : heading),
+        speed: math.round(moving * 19.438) / 10,
+        rudder: math.round(0 - ship[DriveControls].turn * 35),
+        telegraph: throttle < -0.03 ? astern : throttle < 0.03 ? 0 : order,
+        rpm: math.round(rpm),
+        load: math.round(load * 100) / 100,
+        exhaust: math.round(exhaust),
+        heel: math.round(ship[Rotation].z * 572.9578) / 10,
+        trim: math.round(ship[Rotation].x * -572.9578) / 10,
+        eta: docked || !routed ? -1 : ship[RouteStatus].to_stop / max(moving, 0.5),
+        sails: docked && routed ? ship[RouteStatus].wait : -1,
+        moored: docked,
+        manual: driven
+      }
+
+      // First what the ship is heard and driven by too (kit)
+      if first || now.moored != was.moored {
+        ship[ShipStatus].moored = now.moored
+        was.moored = now.moored
+      }
+      if first || now.manual != was.manual {
+        ship[ShipStatus].manual = now.manual
+        was.manual = now.manual
+      }
+      first = false
+      if now.telegraph != was.telegraph {
+        ship[ShipStatus].telegraph = now.telegraph
+        was.telegraph = now.telegraph
+      }
+      if now.speed != was.speed {
+        ship[ShipStatus].speed = now.speed
+        was.speed = now.speed
+      }
+      if now.rudder != was.rudder {
+        ship[ShipStatus].rudder = now.rudder
+        was.rudder = now.rudder
+      }
+      if now.rpm != was.rpm {
+        ship[ShipStatus].rpm = now.rpm
+        was.rpm = now.rpm
+      }
+
+      // What only the screens show, every eighth time while nobody is there to see it. A few values a
+      // frame, as all in one frame are a hitch
+      skipped = skipped + 1
+      if seen || skipped >= 8 {
+        skipped = 0
+
+        // The place every fourth time: the charts and the distances to every waypoint follow it
+        plotted = plotted + 1
+        if plotted >= 4 || !seen {
+          plotted = 0
+          await next_frame()
+          if now.x != was.x {
+            ship[ShipStatus].x = now.x
+            was.x = now.x
+          }
+          if now.z != was.z {
+            ship[ShipStatus].z = now.z
+            was.z = now.z
+          }
+        }
+
+        await next_frame()
+        if now.heading != was.heading {
+          ship[ShipStatus].heading = now.heading
+          was.heading = now.heading
+        }
+        if now.eta != was.eta {
+          ship[ShipStatus].eta = now.eta
+          was.eta = now.eta
+        }
+        if now.sails != was.sails {
+          ship[ShipStatus].sails = now.sails
+          was.sails = now.sails
+        }
+
+        await next_frame()
+        if now.heel != was.heel {
+          ship[ShipStatus].heel = now.heel
+          was.heel = now.heel
+        }
+        if now.trim != was.trim {
+          ship[ShipStatus].trim = now.trim
+          was.trim = now.trim
+        }
+
+        await next_frame()
+        if now.load != was.load {
+          ship[ShipStatus].load = now.load
+          was.load = now.load
+        }
+        if now.exhaust != was.exhaust {
+          ship[ShipStatus].exhaust = now.exhaust
+          was.exhaust = now.exhaust
+        }
+      }
+    }
+  }
+}

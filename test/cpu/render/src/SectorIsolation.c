@@ -23,6 +23,8 @@
 #include <bake_test.h>
 #include <math.h>
 #include "render.h"
+#include "draw.h"
+#include "draw_batch.h"
 #include "bake.h"
 #include "captures.h"
 #include "lights.h"
@@ -816,6 +818,60 @@ void SectorIsolation_apart_own_shadows(void) {
     p = isolation_frame(world, null);
     test_bool(isolation_packet_view(p, views[1])->shadows.apart, false);
     isolation_casts(world, p, isolation_packet_view(p, views[1]), false, false);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+/** Count the runs of 2D shapes a packet draws.
+ *
+ * @param p The packet
+ * @return The runs
+ */
+static int32_t isolation_runs(
+    const box_render_packet_t *p)
+{
+    return ecs_vec_count(&p->runs);
+}
+
+void SectorIsolation_flat_shapes_only_seen(void) {
+    // portal/isolation
+    box_render_null_t *null;
+    ecs_world_t *world = isolation_world(&null);
+    ecs_entity_t b = isolation_get(world, "b");
+    isolation_view(world, isolation_get(world, "a"));
+
+    /* A label of b on something that moves, behind the gate */
+    ecs_entity_t mover = ecs_new(world), label = ecs_new_w_pair(world, EcsChildOf, mover);
+    ecs_add(world, mover, DynamicTransform);
+    ecs_set(world, mover, Position, {-3, 1, 8});
+    ecs_set(world, label, Position, {0, 0, 0});
+    ecs_set(world, label, Rect, {1, 1});
+    ecs_add_pair(world, mover, InSector, b);
+    ecs_add_pair(world, label, InSector, b);
+
+    /* No view sees b while its gate is shut: the label is neither drawn nor placed */
+    ecs_entity_t gate = isolation_get(world, "gate");
+    ecs_set(world, gate, PortalCover, {.open = 0});
+    isolation_frame(world, null);
+    const box_render_packet_t *p = isolation_frame(world, null);
+    test_int(isolation_runs(p), 0);
+    ecs_set(world, label, Position, {2, 0, 0});
+    ecs_set(world, label, Rgb, {255, 0, 0});
+    p = isolation_frame(world, null);
+    test_int(isolation_runs(p), 0);
+
+    /* Seen from its own room it is drawn, where it is by now */
+    isolation_view(world, b);
+    p = isolation_frame(world, null);
+    test_int(isolation_runs(p), 1);
+
+    box_render_draws_t *d = box_draws_state(world);
+    const DrawSlot *slot = ecs_get(world, label, DrawSlot);
+    box_draw_batch_t *batch = box_draws_batch(d, slot->batch);
+    test_bool(batch->unseen, false);
+    test_int(batch->full, 0);
+    test_flt(box_draws_slot_transform(batch, slot->slot)->rows[0][3], -1);
 
     ecs_fini(world);
     box_render_null_free(null);

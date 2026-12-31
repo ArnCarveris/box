@@ -1,0 +1,72 @@
+// The navigation screen: a chart of the route with the ship, the waypoints with their distance from
+// the ship, and speed, heading and the time to arrive at the dock. The ship is an entity with a
+// ShipStatus (equipment/ship_chart.flecs).
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+
+template NavigationScreen : ConsoleScreen {
+  prop title: string = "NAVIGATION // CHART"
+  prop ship: entity = 0               // Entity with the ShipStatus
+  prop route: ChartWaypoint[] = []
+
+  const sx: f32 = ship[ShipStatus].x
+  const sz: f32 = ship[ShipStatus].z
+  const manual = ship[ShipStatus].manual
+  const next: i32 = chart_next_waypoint(route, sx, sz)
+  const underway = !ship[ShipStatus].moored
+  const eta: i32 = ship[ShipStatus].eta
+  const minutes: i32 = eta / 60
+  const seconds: i32 = eta - minutes * 60
+  const pad = seconds < 10 ? "0" : ""
+  const arrival = underway && eta >= 0 ? "{minutes}:{pad}{seconds}" : "--:--"
+
+  const across: f32 = math.round(width / height * pixels)   // The screen in virtual pixels
+  const area: ChartWaypoint[] = route.count() > 0 ? route : [chart_waypoint("", 0, 0)]
+
+  Border: {width: 2, color: {110, 220, 255, 115}}
+
+  ScreenHeader header(title: title, status: underway ? "UNDERWAY" : "MOORED", alert: false)
+
+  body {
+    Layout: {direction: Row, spacing: 10, padding: {10, 10, 12, 12}}
+    Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+    RouteChart chart(
+      points: route, ship: ship,
+      x0: area.min((p) -> { p.x }), z0: area.min((p) -> { p.z }),
+      x1: area.max((p) -> { p.x }), z1: area.max((p) -> { p.z }),
+      width: max(across - 468, 100), height: pixels - 56)
+
+    ScreenPanel waypoints(title: "WAYPOINTS", width: 212, height: pixels - 56, spacing: 7) {
+      for i in 0..route.count() {
+        const dx: f32 = route[i].x - sx
+        const dz: f32 = route[i].z - sz
+
+        "row_{i}" {
+          ScreenRow: {
+            label: route[i].name, text: "{sqrt(dx * dx + dz * dz):.0} m",
+            color: underway && i == next ? SCREEN_AMBER : SCREEN_CYAN
+          }
+        }
+      }
+    }
+
+    ScreenPanel side(title: "VOYAGE", width: 212, height: pixels - 56, spacing: 12) {
+      ScreenRow speed(label: "SPEED", text: "{ship[ShipStatus].speed:.1} kn")
+      ScreenRow heading(label: "HEADING", text: "{ship[ShipStatus].heading:.0}°")
+      ScreenRow next(
+        label: "NEXT", text: underway && route.count() > 0 ? route[next].name : "-",
+        color: SCREEN_AMBER)
+      ScreenRow eta(label: "ETA AT DOCK", text: arrival, color: SCREEN_GREEN)
+      ScreenRow steering(
+        label: "MODE", text: manual ? "MANUAL" : "ROUTE",
+        color: manual ? SCREEN_ORANGE : SCREEN_GREEN)
+    }
+  }
+}

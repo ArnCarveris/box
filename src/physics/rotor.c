@@ -18,6 +18,12 @@
 /** Least upward part of its axis for a rotor to lift the body, others turn it */
 #define BOX_PHYSICS_ROTOR_UPRIGHT (0.5f)
 
+/** Least distance of a rotor that lifts from the center of mass, in radii, to be one of several */
+#define BOX_PHYSICS_ROTOR_APART (1.0f)
+
+/** Share of PhysicsPilot.yaw it gets, which also changes how much it lifts */
+#define BOX_PHYSICS_ROTOR_TWIST (0.4f)
+
 /** Seconds the wake takes to follow the thrust */
 #define BOX_PHYSICS_ROTOR_LAG (0.1f)
 
@@ -36,7 +42,8 @@ typedef struct box_rotor_flow_t {
 } box_rotor_flow_t;
 
 /** Get the pitch a RotorPilot gives to a blade. A rotor on its side also gets what makes up for the
- * twist of the one that lifts and for its own wake.
+ * twist of the one that lifts and for its own wake. One of several that lift has the same pitch all
+ * around, by the side of the body it is on and, to turn the body by its twist, by its spin.
  *
  * @param pilot The PhysicsPilot
  * @param rotor The Rotor
@@ -58,7 +65,11 @@ static float box_rotor_pitch(
     float lever = b3Cross(arm, axis).y, result = 0;
     if (axis.y > BOX_PHYSICS_ROTOR_UPRIGHT) {
         b3Vec3 tilt = b3InvRotateVector(place.q, (b3Vec3){ pilot->pitch, 0, pilot->roll });
-        result = pilot->lift + b3Cross(tilt, way).y;
+        b3Vec3 side = b3InvRotateVector(place.q, (b3Vec3){ arm.x, 0, arm.z });
+        bool apart = b3Length(side) > BOX_PHYSICS_ROTOR_APART * rotor->radius;
+        result = pilot->lift + b3Cross(tilt, apart ? b3Normalize(side) : way).y;
+        float twist = BOX_PHYSICS_ROTOR_TWIST * pilot->yaw;
+        result += !apart ? 0 : rotor->spin < 0 ? twist : -twist;
     } else if (lever != 0 && rotor->spin != 0) {
         float tip = rotor->spin * rotor->radius;
         float push = GLM_PIf * BOX_PHYSICS_AIR / 3 * (float)rotor->blades * rotor->chord *

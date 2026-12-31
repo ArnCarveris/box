@@ -23,6 +23,10 @@
 /** Units an actor moves in a frame at the most: one that is further away was put there */
 #define BOX_PORTAL_ACTOR_STRIDE (2.0f)
 
+/** Distance from the plane of a portal at which an actor already stands in it: its bounds are
+ * those of a frame ago */
+#define BOX_PORTAL_ACTOR_NEAR (0.1f)
+
 /** Where an actor was when its sector was last followed */
 typedef struct PortalActorAt {
     vec3 at;                /**< World position */
@@ -378,6 +382,71 @@ static void BoxPortalActorSectors(
     }
 }
 
+/** Check whether a box stands in the opening of a portal, across its plane.
+ *
+ * @param p The portal
+ * @param min Smallest corner of the box, in world space
+ * @param max Largest corner of the box
+ * @param margin How far from the plane it may end and still count
+ * @param past Receives how far it reaches past the plane along the normal of the portal
+ * @return Whether it does
+ */
+static bool box_portal_actor_in(
+    const box_portal_portal_t *p,
+    const vec3 min,
+    const vec3 max,
+    float margin,
+    float *past)
+{
+    float reach = 0;
+    vec3 from;
+    int32_t k;
+
+    for (k = 0; k < 3; k ++) {
+        float half = (max[k] - min[k]) * 0.5f;
+        from[k] = min[k] + half - p->center[k];
+        reach += fabsf(p->normal[k]) * half;
+    }
+
+    float middle = glm_vec3_dot(from, ECS_CONST_CAST(float*, p->normal));
+    *past = middle + reach;
+
+    return fabsf(middle) < reach + margin &&
+        fabsf(glm_vec3_dot(from, ECS_CONST_CAST(float*, p->right))) < p->width * 0.5f &&
+        fabsf(glm_vec3_dot(from, ECS_CONST_CAST(float*, p->up))) < p->height * 0.5f;
+}
+
+int32_t box_portal_actor_across(
+    const ecs_world_t *world,
+    const box_portal_index_t *index,
+    ecs_entity_t e,
+    int32_t sector)
+{
+    box_portal_links_t links = box_portal_sector_links(index, sector);
+    ecs_entity_t scene = 0;
+    int32_t i, result = -1;
+    vec3 min, max;
+    float past;
+
+    if (!links.count || !box_spatial_bounds(world, e, &scene, min, max)) {
+        goto done;
+    }
+
+    for (i = 0; i < links.count && result < 0; i ++) {
+        const box_portal_portal_t *p = ecs_vec_get_t(&index->portals, box_portal_portal_t,
+            *ecs_vec_get_t(&index->links, int32_t, links.first + i));
+
+        if (p->link < 0 && p->open > 0 && p->scene == scene &&
+            box_portal_actor_in(p, min, max, BOX_PORTAL_ACTOR_NEAR, &past))
+        {
+            result = p->front == sector ? p->back : p->front;
+        }
+    }
+
+done:
+    return result;
+}
+
 float box_portal_actors_spill(
     const ecs_world_t *world,
     const box_portal_index_t *index,
@@ -387,15 +456,15 @@ float box_portal_actors_spill(
     ecs_entity_t sector = ecs_vec_get_t(&index->sector->sectors, box_sector_t, p->front)->entity;
     ecs_iter_t it = ecs_each(world, PortalActorAt);
     float result = 0;
-    int32_t i, k;
+    int32_t i;
 
     glm_vec3_fill(box[0], FLT_MAX);
     glm_vec3_fill(box[1], -FLT_MAX);
     while (ecs_each_next(&it)) {
         for (i = 0; i < it.count; i ++) {
             ecs_entity_t e = it.entities[i], scene = 0;
-            vec3 min, max, from, half;
-            float past, reach = 0;
+            vec3 min, max;
+            float past;
 
             if (ecs_get_target(world, e, InSector, 0) != sector ||
                 !box_spatial_bounds(world, e, &scene, min, max) || scene != p->scene)
@@ -403,18 +472,8 @@ float box_portal_actors_spill(
                 continue;
             }
 
-            for (k = 0; k < 3; k ++) {
-                half[k] = (max[k] - min[k]) * 0.5f;
-                from[k] = min[k] + half[k] - p->center[k];
-                reach += fabsf(p->normal[k]) * half[k];
-            }
-
-            past = glm_vec3_dot(from, ECS_CONST_CAST(float*, p->normal));
-            if (fabsf(past) < reach &&
-                fabsf(glm_vec3_dot(from, ECS_CONST_CAST(float*, p->right))) < p->width * 0.5f &&
-                fabsf(glm_vec3_dot(from, ECS_CONST_CAST(float*, p->up))) < p->height * 0.5f)
-            {
-                result = fmaxf(result, past + reach);
+            if (box_portal_actor_in(p, min, max, 0, &past)) {
+                result = fmaxf(result, past);
                 glm_vec3_minv(box[0], min, box[0]);
                 glm_vec3_maxv(box[1], max, box[1]);
             }

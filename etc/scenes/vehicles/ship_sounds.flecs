@@ -1,0 +1,182 @@
+using box.audio
+using box.audio.synth
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.portal
+using box.physics
+using box.controllers
+
+// What a ship sounds like, made by the synth, and the sounds that follow its state. The loops of
+// machines hold whole cycles of every wave, so they start over unheard; those of noise last long
+// and fade.
+
+// The main engine of a ship at full ahead, a big slow diesel: six cylinders fire 12 times a second,
+// each a thump of the hull with a burst of combustion noise. The harmonics from 60 to 150 Hz carry
+// it on small speakers. Short pulses, as a saw would spend its level below what is heard
+prefab ShipSfx_engine {
+  Sound: {seed: 27}
+  Envelope: {sustain: 1, hold: 4}
+  Drive: {drive: 0.4}
+  Filter: {kind: LowPass, cutoff: 260}
+  fire { Oscillator: {wave: Square, pulse_width: 0.09, frequency: 12, level: 0.5} }
+  uneven { Oscillator: {wave: Square, pulse_width: 0.05, frequency: 6, level: 0.2} }
+  hull { Oscillator: {wave: Sine, frequency: 36, level: 0.12} }
+  frame { Oscillator: {wave: Triangle, frequency: 84, level: 0.3} }
+  combustion {
+    Oscillator: {wave: Noise, color: NoisePink, level: 0.45}
+    Lfo: {wave: LfoSaw, rate: 12, amplitude: 0.95}
+  }
+}
+
+// The water a ship throws up
+prefab ShipSfx_wash {
+  Sound: {seed: 28}
+  Envelope: {attack: 0.2, sustain: 1, hold: 39, release: 0.2}
+  Filter: {kind: LowPass, cutoff: 1500}
+  foam { Oscillator: {wave: Noise, color: NoisePink, level: 0.8} }
+  churn { Lfo: {wave: LfoTriangle, rate: 1.7, amplitude: 0.2} }
+}
+
+prefab ShipSfx_horn {
+  Sound: {seed: 29}
+  Envelope: {attack: 0.12, sustain: 1, hold: 2.6, release: 0.7}
+  Filter: {kind: LowPass, cutoff: 750, resonance: 0.1}
+  low { Oscillator: {wave: Saw, frequency: 98, level: 0.4} }
+  high { Oscillator: {wave: Saw, frequency: 123, level: 0.3} }
+}
+
+// The engine telegraph as it rings a new order
+prefab ShipSfx_bell {
+  Sound: {seed: 36}
+  Envelope: {attack: 0.002, decay: 0.5}
+  strike { Oscillator: {wave: Triangle, frequency: 1870, level: 0.4} }
+  body { Oscillator: {wave: Sine, frequency: 2790, level: 0.2} }
+}
+
+// The main engine of a ship, at the speed of its shaft
+template ShipEngineSound {
+  prop ship: entity = 0               // Entity with the ShipStatus
+  prop volume: f32 = 0.45             // At full ahead, most of that as it idles
+  prop near: f32 = 9                  // Distance up to which it is as loud as that
+
+  const rpm: f32 = ship[ShipStatus].rpm
+  Spatial: {min_distance: near, max_distance: 80, cutoff: 200}
+  Source: {
+    sound: ShipSfx_engine, loop: true, playing: rpm > 2,
+    volume: volume * (0.65 + 0.35 * min(rpm / 120, 1)), pitch: 0.55 + 0.45 * rpm / 120
+  }
+}
+
+// The auxiliary diesel of a ship, which gives it power at the quay as at sea
+template ShipAuxiliarySound {
+  prop volume: f32 = 0.28
+
+  Spatial: {min_distance: 6, max_distance: 60, cutoff: 300}
+  Source: {sound: KitSfx_generator, loop: true, volume: volume, pitch: 0.8}
+}
+
+// What is heard of a ship outside: the wash at its stern, louder with its speed, the sea on its
+// hull and its horn, a blast as it leaves its berth
+template ShipSound {
+  prop ship: entity = 0               // Entity with the ShipStatus
+  prop stern: box.types.vec3 = {0, 0, 0}
+  prop middle: box.types.vec3 = {0, 0, 0}
+  prop funnel: box.types.vec3 = {0, 0, 0}
+
+  mut berthed = false                 // It was moored when its status was last written
+
+  const knots: f32 = ship[ShipStatus].speed
+  const moored = ship[ShipStatus].moored
+
+  wash {
+    Position: {stern.x, stern.y, stern.z}
+    Spatial: {min_distance: 8, max_distance: 120, cutoff: 900}
+    Source: {
+      sound: ShipSfx_wash, loop: true, playing: knots > 0.5, volume: 0.7 * min(knots / 12, 1)
+    }
+  }
+
+  lapping {
+    Position: {middle.x, middle.y, middle.z}
+    Spatial: {min_distance: 8, max_distance: 55, cutoff: 900}
+    Source: {sound: KitSfx_surf, loop: true, volume: 0.2, pitch: 1.2}
+  }
+
+  horn {
+    Position: {funnel.x, funnel.y, funnel.z}
+    Spatial: {min_distance: 25, max_distance: 400, cutoff: 700}
+    Source: {sound: ShipSfx_horn, playing: false, volume: 0.35}
+  }
+
+  // Starts again when one of the constants above changes, not what it would read itself
+  async {
+    if berthed && !moored {
+      horn[Source].playing = true
+    }
+
+    berthed = moored
+  }
+}
+
+// What is heard at the helm of a ship: its engine through the hull, the water along the bow, the
+// steering gear as the rudder is over, the telegraph as the order to the engine changes, and the
+// wheel as someone takes it or lets go
+template ShipHelmSound {
+  prop ship: entity = 0               // Entity with the DriveSeat and the ShipStatus
+
+  mut order: i32 = 0                  // Those of the status and the seat when last written
+  mut driver: entity = 0
+
+  const knots: f32 = ship[ShipStatus].speed
+  const over: f32 = abs(ship[ShipStatus].rudder) / 35
+  const order_now: i32 = ship[ShipStatus].telegraph
+  const driver_now: entity = ship[DriveSeat].driver
+
+  ShipEngineSound engine(ship: ship, volume: 0.22, near: 3) { Position: {0, -1, 0} }
+  KitVentSound vent { Position: {0, 1.5, -1} }
+
+  bow {
+    Position: {0, 0, 1}
+    Spatial: {min_distance: 3, max_distance: 25}
+    Source: {
+      sound: ShipSfx_wash, loop: true, pitch: 0.8, playing: knots > 0.5,
+      volume: 0.2 * min(knots / 12, 1)
+    }
+  }
+
+  gear {
+    Position: {0, -1, 0}
+    Spatial: {min_distance: 1.5, max_distance: 15}
+    Source: {
+      sound: KitSfx_motor, loop: true, pitch: 0.6 + 0.3 * over, playing: over > 0.1,
+      volume: 0.08 + 0.12 * over
+    }
+  }
+
+  telegraph {
+    Position: {0.55, 0, 0}
+    Spatial: {min_distance: 1.5, max_distance: 15}
+    Source: {sound: ShipSfx_bell, playing: false, volume: 0.35}
+  }
+
+  wheel {
+    Position: {0, 0, 0}
+    Spatial: {min_distance: 1.5, max_distance: 15}
+    Source: {sound: ScreenSfx_press, playing: false, volume: 0.5, pitch: 0.5}
+  }
+
+  async {
+    if order_now != order {
+      order = order_now
+      telegraph[Source].playing = true
+    }
+  }
+
+  async {
+    if driver_now != driver {
+      driver = driver_now
+      wheel[Source].playing = true
+    }
+  }
+}

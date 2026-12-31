@@ -16,28 +16,28 @@ template BunkerLoftInterior : ConstructionPart {
   AmbientLight: {sky: {255, 235, 213}, ground: {170, 156, 141}, intensity: 0.018}
 
   // Walls, floor and ceiling, facing into the room
-  wall_1 : BunkerMat_plaster { Position: {-7, 1.5, 14.1}; Quad: {8, 3} }
-  wall_2 : BunkerMat_plaster { Position: {-3.1, 1.5, 17.5}; Rotation: {0, -1.5708, 0}; Quad: {7, 3} }
-  wall_3 : BunkerMat_plaster { Position: {-7, 1.5, 20.9}; Rotation: {0, 3.1416, 0}; Quad: {8, 3} }
-  wall_4 : BunkerMat_plaster { Position: {-10.9, 0.45, 17.5}; Rotation: {0, 1.5708, 0}; Quad: {7, 0.9} }
-  wall_5 : BunkerMat_plaster { Position: {-10.9, 2.55, 17.5}; Rotation: {0, 1.5708, 0}; Quad: {7, 0.9} }
-  wall_6 : BunkerMat_plaster { Position: {-10.9, 1.5, 15}; Rotation: {0, 1.5708, 0}; Quad: {2, 1.2} }
-  wall_7 : BunkerMat_plaster { Position: {-10.9, 1.5, 20}; Rotation: {0, 1.5708, 0}; Quad: {2, 1.2} }
-  floor_1 : BunkerMat_woodfloor { Position: {-7, 0.05, 14.65}; Rotation: {-1.5708, 0, 0}; Quad: {8, 1.3} }
-  floor_2 : BunkerMat_woodfloor { Position: {-7, 0.05, 18.85}; Rotation: {-1.5708, 0, 0}; Quad: {8, 4.3} }
-  floor_3 : BunkerMat_woodfloor { Position: {-8.85, 0.05, 16}; Rotation: {-1.5708, 0, 0}; Quad: {4.3, 1.4} }
-  floor_4 : BunkerMat_woodfloor { Position: {-4.15, 0.05, 16}; Rotation: {-1.5708, 0, 0}; Quad: {2.3, 1.4} }
-  ceiling_1 : BunkerMat_wood { Position: {-7, 2.95, 17.5}; Rotation: {1.5708, 0, 0}; Quad: {8, 7} }
+  wall_1 : KitMat_plaster { Position: {-7, 1.5, 14.1}; Quad: {8, 3} }
+  wall_2 : KitMat_plaster { Position: {-3.1, 1.5, 17.5}; Rotation: {0, -1.5708, 0}; Quad: {7, 3} }
+  wall_3 : KitMat_plaster { Position: {-7, 1.5, 20.9}; Rotation: {0, 3.1416, 0}; Quad: {8, 3} }
+  wall_4 : KitMat_plaster { Position: {-10.9, 0.45, 17.5}; Rotation: {0, 1.5708, 0}; Quad: {7, 0.9} }
+  wall_5 : KitMat_plaster { Position: {-10.9, 2.55, 17.5}; Rotation: {0, 1.5708, 0}; Quad: {7, 0.9} }
+  wall_6 : KitMat_plaster { Position: {-10.9, 1.5, 15}; Rotation: {0, 1.5708, 0}; Quad: {2, 1.2} }
+  wall_7 : KitMat_plaster { Position: {-10.9, 1.5, 20}; Rotation: {0, 1.5708, 0}; Quad: {2, 1.2} }
+  floor_1 : KitMat_woodfloor { Position: {-7, 0.05, 14.65}; Rotation: {-1.5708, 0, 0}; Quad: {8, 1.3} }
+  floor_2 : KitMat_woodfloor { Position: {-7, 0.05, 18.85}; Rotation: {-1.5708, 0, 0}; Quad: {8, 4.3} }
+  floor_3 : KitMat_woodfloor { Position: {-8.85, 0.05, 16}; Rotation: {-1.5708, 0, 0}; Quad: {4.3, 1.4} }
+  floor_4 : KitMat_woodfloor { Position: {-4.15, 0.05, 16}; Rotation: {-1.5708, 0, 0}; Quad: {2.3, 1.4} }
+  ceiling_1 : KitMat_wood { Position: {-7, 2.95, 17.5}; Rotation: {1.5708, 0, 0}; Quad: {8, 7} }
 
   // Props
-  prop_26 : BunkerModel_desk { Position: {-8.5, 0, 19.5} }
-  prop_27 : BunkerModel_crate { Position: {-4, 0, 20}; Rotation: {0, 0.2618, 0} }
-  prop_28 : BunkerModel_crateSmall { Position: {-9.8, 0, 14.8}; Rotation: {0, 0.6981, 0} }
+  prop_26 : KitModel_desk { Position: {-8.5, 0, 19.5} }
+  prop_27 : KitModel_crate { Position: {-4, 0, 20}; Rotation: {0, 0.2618, 0} }
+  prop_28 : KitModel_crateSmall { Position: {-9.8, 0, 14.8}; Rotation: {0, 0.6981, 0} }
 
   // Lights
-  BunkerLamp light_18(
+  KitLamp light_18(
     sector: room,
-    model: BunkerModel_bulb,
+    model: KitModel_bulb,
     color: {255, 179, 102},
     intensity: 8,
     range: 4
@@ -45,9 +45,9 @@ template BunkerLoftInterior : ConstructionPart {
     Position: {-8.5, 2.4, 19.5}
   }
 
-  BunkerLamp light_19(
+  KitLamp light_19(
     sector: room,
-    model: BunkerModel_bulb,
+    model: KitModel_bulb,
     color: {255, 179, 102},
     intensity: 6.4,
     range: 4
@@ -59,36 +59,36 @@ template BunkerLoftInterior : ConstructionPart {
 // The loft's outside: the exterior faces of its walls and its roof, which the outdoors owns (no
 // room above them); the room holds it beside its interior, not in it
 template BunkerLoftExterior : ConstructionPart {
-  loft_ext_1_top : BunkerMat_concrete { Position: {-7, 6.7, 13.95}; Rotation: {-1.5708, 0, 0}; Quad: {8, 0.1} }
-  loft_ext_1_zn : BunkerMat_concrete { Position: {-7, 5.1, 13.9}; Rotation: {0, 3.1416, 0}; Quad: {8, 3.2} }
-  loft_ext_2_xp : BunkerMat_concrete { Position: {-2.9, 5.1, 17.5}; Rotation: {0, 1.5708, 0}; Quad: {7, 3.2} }
-  loft_ext_2_top : BunkerMat_concrete { Position: {-2.95, 6.7, 17.5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 7} }
-  loft_ext_3_top : BunkerMat_concrete { Position: {-7, 6.7, 21.05}; Rotation: {-1.5708, 0, 0}; Quad: {8, 0.1} }
-  loft_ext_3_zp : BunkerMat_concrete { Position: {-7, 5.1, 21.1}; Quad: {8, 3.2} }
-  loft_ext_4_xn : BunkerMat_concrete { Position: {-11.1, 3.95, 17.5}; Rotation: {0, -1.5708, 0}; Quad: {7, 0.9} }
-  loft_ext_4_top : BunkerMat_concrete { Position: {-11.05, 4.4, 17.5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 7} }
-  loft_ext_5_xn : BunkerMat_concrete { Position: {-11.1, 6.15, 17.5}; Rotation: {0, -1.5708, 0}; Quad: {7, 1.1} }
-  loft_ext_5_top : BunkerMat_concrete { Position: {-11.05, 6.7, 17.5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 7} }
-  loft_ext_5_bottom : BunkerMat_concrete { Position: {-11.05, 5.6, 17.5}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 7} }
-  loft_ext_6_xn : BunkerMat_concrete { Position: {-11.1, 5, 15}; Rotation: {0, -1.5708, 0}; Quad: {2, 1.2} }
-  loft_ext_6_zp : BunkerMat_concrete { Position: {-11.05, 5, 16}; Quad: {0.1, 1.2} }
-  loft_ext_7_xn : BunkerMat_concrete { Position: {-11.1, 5, 20}; Rotation: {0, -1.5708, 0}; Quad: {2, 1.2} }
-  loft_ext_7_zn : BunkerMat_concrete { Position: {-11.05, 5, 19}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 1.2} }
-  loft_ext_8_xn : BunkerMat_concrete { Position: {-11.1, 5.1, 13.95}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 3.2} }
-  loft_ext_8_top : BunkerMat_concrete { Position: {-11.05, 6.7, 13.95}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
-  loft_ext_8_zp : BunkerMat_concrete { Position: {-11.05, 5.1, 14}; Quad: {0.1, 3.2} }
-  loft_ext_8_zn : BunkerMat_concrete { Position: {-11.05, 5.1, 13.9}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 3.2} }
-  loft_ext_9_xp : BunkerMat_concrete { Position: {-2.9, 5.1, 13.95}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 3.2} }
-  loft_ext_9_top : BunkerMat_concrete { Position: {-2.95, 6.7, 13.95}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
-  loft_ext_9_zn : BunkerMat_concrete { Position: {-2.95, 5.1, 13.9}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 3.2} }
-  loft_ext_10_xp : BunkerMat_concrete { Position: {-2.9, 5.1, 21.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 3.2} }
-  loft_ext_10_top : BunkerMat_concrete { Position: {-2.95, 6.7, 21.05}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
-  loft_ext_10_zp : BunkerMat_concrete { Position: {-2.95, 5.1, 21.1}; Quad: {0.1, 3.2} }
-  loft_ext_11_xn : BunkerMat_concrete { Position: {-11.1, 5.1, 21.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 3.2} }
-  loft_ext_11_top : BunkerMat_concrete { Position: {-11.05, 6.7, 21.05}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
-  loft_ext_11_zp : BunkerMat_concrete { Position: {-11.05, 5.1, 21.1}; Quad: {0.1, 3.2} }
-  loft_ext_11_zn : BunkerMat_concrete { Position: {-11.05, 5.1, 21}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 3.2} }
-  loft_roof_1 : BunkerMat_roof { Position: {-7, 6.7, 17.5}; Rotation: {-1.5708, 0, 0}; Quad: {8, 7} }
+  loft_ext_1_top : KitMat_concrete { Position: {-7, 6.7, 13.95}; Rotation: {-1.5708, 0, 0}; Quad: {8, 0.1} }
+  loft_ext_1_zn : KitMat_concrete { Position: {-7, 5.1, 13.9}; Rotation: {0, 3.1416, 0}; Quad: {8, 3.2} }
+  loft_ext_2_xp : KitMat_concrete { Position: {-2.9, 5.1, 17.5}; Rotation: {0, 1.5708, 0}; Quad: {7, 3.2} }
+  loft_ext_2_top : KitMat_concrete { Position: {-2.95, 6.7, 17.5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 7} }
+  loft_ext_3_top : KitMat_concrete { Position: {-7, 6.7, 21.05}; Rotation: {-1.5708, 0, 0}; Quad: {8, 0.1} }
+  loft_ext_3_zp : KitMat_concrete { Position: {-7, 5.1, 21.1}; Quad: {8, 3.2} }
+  loft_ext_4_xn : KitMat_concrete { Position: {-11.1, 3.95, 17.5}; Rotation: {0, -1.5708, 0}; Quad: {7, 0.9} }
+  loft_ext_4_top : KitMat_concrete { Position: {-11.05, 4.4, 17.5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 7} }
+  loft_ext_5_xn : KitMat_concrete { Position: {-11.1, 6.15, 17.5}; Rotation: {0, -1.5708, 0}; Quad: {7, 1.1} }
+  loft_ext_5_top : KitMat_concrete { Position: {-11.05, 6.7, 17.5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 7} }
+  loft_ext_5_bottom : KitMat_concrete { Position: {-11.05, 5.6, 17.5}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 7} }
+  loft_ext_6_xn : KitMat_concrete { Position: {-11.1, 5, 15}; Rotation: {0, -1.5708, 0}; Quad: {2, 1.2} }
+  loft_ext_6_zp : KitMat_concrete { Position: {-11.05, 5, 16}; Quad: {0.1, 1.2} }
+  loft_ext_7_xn : KitMat_concrete { Position: {-11.1, 5, 20}; Rotation: {0, -1.5708, 0}; Quad: {2, 1.2} }
+  loft_ext_7_zn : KitMat_concrete { Position: {-11.05, 5, 19}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 1.2} }
+  loft_ext_8_xn : KitMat_concrete { Position: {-11.1, 5.1, 13.95}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 3.2} }
+  loft_ext_8_top : KitMat_concrete { Position: {-11.05, 6.7, 13.95}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  loft_ext_8_zp : KitMat_concrete { Position: {-11.05, 5.1, 14}; Quad: {0.1, 3.2} }
+  loft_ext_8_zn : KitMat_concrete { Position: {-11.05, 5.1, 13.9}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 3.2} }
+  loft_ext_9_xp : KitMat_concrete { Position: {-2.9, 5.1, 13.95}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 3.2} }
+  loft_ext_9_top : KitMat_concrete { Position: {-2.95, 6.7, 13.95}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  loft_ext_9_zn : KitMat_concrete { Position: {-2.95, 5.1, 13.9}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 3.2} }
+  loft_ext_10_xp : KitMat_concrete { Position: {-2.9, 5.1, 21.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 3.2} }
+  loft_ext_10_top : KitMat_concrete { Position: {-2.95, 6.7, 21.05}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  loft_ext_10_zp : KitMat_concrete { Position: {-2.95, 5.1, 21.1}; Quad: {0.1, 3.2} }
+  loft_ext_11_xn : KitMat_concrete { Position: {-11.1, 5.1, 21.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 3.2} }
+  loft_ext_11_top : KitMat_concrete { Position: {-11.05, 6.7, 21.05}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  loft_ext_11_zp : KitMat_concrete { Position: {-11.05, 5.1, 21.1}; Quad: {0.1, 3.2} }
+  loft_ext_11_zn : KitMat_concrete { Position: {-11.05, 5.1, 21}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 3.2} }
+  loft_roof_1 : KitMat_roof { Position: {-7, 6.7, 17.5}; Rotation: {-1.5708, 0, 0}; Quad: {8, 7} }
 }
 
 // The room the bunker holds (kit/construction): its interior, its exterior and its breaker
