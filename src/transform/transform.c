@@ -376,14 +376,21 @@ bool box_transform_spread(
     const ecs_world_t *world,
     const ecs_table_t *table)
 {
-    const ecs_world_t *real = world ? ecs_get_world(world) : NULL;
+    const ecs_type_t *type = table ? ecs_table_get_type(table) : NULL;
+    const ecs_id_t pair = ecs_pair(EcsIsA, DynamicTransformSpread);
+    bool spread = false, own = false, kept = false, placed = false;
+    int32_t i;
 
-    return table && ecs_table_has_id(real, table, ecs_pair(EcsIsA, DynamicTransformSpread)) &&
-        !ecs_table_has_id(real, table, DynamicTransform) &&
-        !ecs_table_has_id(real, table, ManualTransform) &&
-        ecs_table_has_id(real, table, ecs_id(WorldTransform)) &&
-        ecs_search_relation(real, table, 0, ecs_id(Position), EcsIsA, EcsSelf | EcsUp,
-            NULL, NULL, NULL) != -1;
+    for (i = 0; type && i < type->count && !own; i ++) {
+        ecs_id_t id = type->array[i];
+        spread |= id == pair;
+        own = id == DynamicTransform || id == ManualTransform;
+        kept |= id == ecs_id(WorldTransform);
+        placed |= id == ecs_id(Position);
+    }
+
+    return spread && !own && kept && (placed || ecs_search_relation(ecs_get_world(world), table, 0,
+        ecs_id(Position), EcsIsA, EcsSelf | EcsUp, NULL, NULL, NULL) != -1);
 }
 
 void transformWorldCacheInvalidate(

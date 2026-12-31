@@ -27,6 +27,7 @@ typedef struct box_portal_walk_t {
     int32_t light_count;                      /**< Lights */
     int32_t *first;                           /**< Per sector its first light, -1 for none */
     int32_t *next;                            /**< Per light the next of its sector, -1 for none */
+    float *range;                             /**< Per sector the longest range of its lights */
     const float *sun;                         /**< Unit direction toward the sun, NULL for none */
     const float *eye;                         /**< World position of the eye */
     int32_t sector;                           /**< Sector the light shines into */
@@ -249,7 +250,7 @@ static void box_portal_light_keep(
 
 /** List the lights of each sector, in the order of the lights.
  *
- * @param w The walk, whose first and next are allocated here
+ * @param w The walk, whose first, next and range are allocated here
  */
 static void box_portal_light_group(
     box_portal_walk_t *w)
@@ -258,6 +259,7 @@ static void box_portal_light_group(
 
     w->first = ecs_os_malloc_n(int32_t, sectors + w->light_count);
     w->next = &w->first[sectors];
+    w->range = ecs_os_calloc_n(float, sectors);
     for (i = 0; i < sectors; i ++) {
         w->first[i] = -1;
     }
@@ -267,6 +269,7 @@ static void box_portal_light_group(
         if (sector >= 0 && sector < sectors) {
             w->next[i] = w->first[sector];
             w->first[sector] = i;
+            w->range[sector] = glm_max(w->range[sector], w->lights[i].range);
         }
     }
 }
@@ -391,6 +394,39 @@ static void box_portal_light_walk(
     const box_portal_path_t *path,
     int32_t from);
 
+/** Check whether a step out through a portal can find nothing: it is the last one, the sector
+ * behind the portal has no sun, and none of its lights can be in range of both the portal and the
+ * opening before it, which are more than two ranges apart.
+ *
+ * @param w The walk
+ * @param across The sector behind the portal
+ * @param opening The opening of the portal
+ * @param path The openings that led to it
+ * @param via The via of the lights from there
+ * @return Whether the step can be skipped
+ */
+static bool box_portal_light_dark(
+    const box_portal_walk_t *w,
+    int32_t across,
+    const box_portal_aperture_t *opening,
+    const box_portal_path_t *path,
+    int32_t via)
+{
+    bool result = false;
+
+    if (path->count && path->count + 1 == BOX_PORTAL_LIGHT_DEPTH &&
+        !(w->sun && across == 0 && !via))
+    {
+        const box_portal_aperture_t *a = &path->apertures[0];
+        float size = glm_vec3_norm(ECS_CONST_CAST(float*, opening->right)) +
+            glm_vec3_norm(ECS_CONST_CAST(float*, opening->up));
+
+        result = box_portal_light_reach(opening->center, a) - size >= 2 * w->range[across];
+    }
+
+    return result;
+}
+
 /** Step from a sector out through an open portal: keep the lights behind it and the sun, and walk
  * on from there.
  *
@@ -463,16 +499,20 @@ static void box_portal_light_walk(
         int32_t portal = links[a.first + i];
         const box_portal_portal_t *p = &portals[portal];
         int32_t across = p->front == sector ? p->back : p->front;
-        box_portal_aperture_t opening = w->apertures[portal];
 
         if ((across == w->sector && !path->via) || across == sector || portal == from ||
-            !opening.open)
+            !w->apertures[portal].open)
         {
             continue;
         }
 
+        box_portal_aperture_t opening = w->apertures[portal];
         if (path->via) {
             box_portal_aperture_warp(box_portal_light_warp(w->index, path->via), &opening);
+        }
+
+        if (box_portal_light_dark(w, across, &opening, path, path->via)) {
+            continue;
         }
 
         box_portal_light_step(w, across, portal, &opening, p->back == across ? 1.0f : -1.0f,
@@ -489,7 +529,7 @@ static void box_portal_light_walk(
         }
 
         opening = box_portal_light_opening(w->index, w->apertures, warp);
-        if (opening.open) {
+        if (opening.open && !box_portal_light_dark(w, p->back, &opening, path, warp + 1)) {
             box_portal_light_step(w, p->back, warp, &opening, 1.0f, path, warp + 1);
         }
     }
@@ -541,6 +581,7 @@ int32_t box_portal_through(
         box_portal_light_group(&w);
         box_portal_light_walk(&w, sector, &path, -1);
         ecs_os_free(w.first);
+        ecs_os_free(w.range);
         qsort(out, (size_t)w.count, sizeof(box_portal_through_t), box_portal_through_compare);
     }
 
