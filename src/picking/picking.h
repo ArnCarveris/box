@@ -218,7 +218,6 @@ struct box_pick_state_t {
     ecs_entity_t screen;    /**< Target of the events no view handles */
     ecs_entity_t hovered;   /**< Entity that carries Hovered */
     ecs_entity_t pressed;   /**< Entity that carries Pressed */
-    vec3 point;             /**< Where the last pick hit hovered, in its scene */
     box_pick_capture_t capture; /**< The capture of the held button */
     ecs_entity_t last;      /**< Target the last pointer event went to, 0 for the screen */
     vec2 cursor;            /**< Cursor of the last pointer event */

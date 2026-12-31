@@ -366,6 +366,20 @@ void Blocking_captured_moves_follower(void) {
     test_assert(fabsf(p->y + 5) < 0.001f);
     test_flt(p->z, 2);
 
+    /* Neither a move of the camera nor one of the panel is a frame late */
+    WorldTransform buf;
+    ecs_set(world, ecs_lookup(world, "camera"), Position, {17, -9, 100});
+    ecs_progress(world, 0.1f);
+    const WorldTransform *t = box_transform_world(world, arrow, &buf);
+    test_assert(fabs(t->position[0] - 17) < 0.001);
+    test_assert(fabs(t->position[1] + 9) < 0.001);
+    ecs_add(world, panel, DynamicTransform);
+    ecs_set(world, panel, Position, {-10, 14, 0});
+    ecs_progress(world, 0.1f);
+    t = box_transform_world(world, arrow, &buf);
+    test_assert(fabs(t->position[0] - 17) < 0.001);
+    test_assert(fabs(t->position[1] + 9) < 0.001);
+
     /* The panel moves away under the still crosshair */
     ecs_set(world, panel, Position, {-20, 400, 0});
     ecs_progress(world, 0.1f);

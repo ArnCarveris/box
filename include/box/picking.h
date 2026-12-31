@@ -68,9 +68,10 @@ extern ECS_TAG_DECLARE(PointerIgnore);
  * ancestor, such as an arrow on a console screen in the 3D scene.
  *
  * While Mouse.captured and the pointer events go to the panel or a child of it, the x and y of its
- * Position follow the hit, one frame behind like Hovered, and its z stays. Else it is Disabled: a
- * free cursor shows the place itself. Give it Ignore, so that it is not what the pointer hits, and
- * in a layout a parent with DirectionNone, so that the layout does not place it.
+ * Position follow the ray of the cursor through the camera as the frame draws it, and its z stays.
+ * Else it is Disabled: a free cursor shows the place itself. Give it Ignore, so that it is not what
+ * the pointer hits, and in a layout a parent with DirectionNone, so that the layout does not place
+ * it.
  */
 extern ECS_TAG_DECLARE(PointerFollow);
 

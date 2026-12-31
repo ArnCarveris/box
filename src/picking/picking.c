@@ -11,6 +11,7 @@
 
 #define BOX_PICKING_IMPL
 #include "picking.h"
+#include "../transform/transform.h"
 
 ECS_COMPONENT_DECLARE(PickingState);
 ECS_TAG_DECLARE(Interactive);
@@ -258,7 +259,6 @@ static void box_pick_publish(
     box_pick_tag(world, Hovered, st->hovered, pick->target);
     box_pick_tag(world, Pressed, st->pressed, pressed);
     st->hovered = pick->target;
-    glm_vec3_copy(ECS_CONST_CAST(float*, pick->point), st->point);
     st->pressed = pressed;
     if (!cur || ecs_os_memcmp_t(cur, &status, PickStatus)) {
         ecs_singleton_set_ptr(world, PickStatus, &status);
@@ -632,26 +632,22 @@ void BoxPickingUpdate(
     }
 }
 
-/** Move the PointerFollow entities to where the captured cursor hits their panels, the nearest
- * ancestors that take the pointer, and disable those whose panel it is not on.
+/** Enable the PointerFollow entities whose panel, the nearest ancestor that takes the pointer, the
+ * captured cursor is on, and disable the others.
  *
- * @param it Iterator over PointerFollow, Position and ?Disabled, with the module state as context
+ * @param it Iterator over PointerFollow and ?Disabled, with the module state as context
  */
 static void BoxPickingFollow(
     ecs_iter_t *it)
 {
     const box_pick_state_t *st = it->ctx;
-    const Position *p = ecs_field(it, Position, 1);
     const Input *in = ecs_singleton_get(it->world, Input);
     bool known = in && in->mouse.captured && st->hovered && ecs_is_alive(it->world, st->hovered);
-    bool disabled = ecs_field_is_set(it, 2);
-    box_pick_t pick = { .target = known ? st->hovered : 0 };
+    bool disabled = ecs_field_is_set(it, 1);
     int32_t i, depth;
-    glm_vec3_copy(ECS_CONST_CAST(float*, st->point), pick.point);
     for (i = 0; i < it->count; i ++) {
-        ecs_entity_t parent = ecs_get_parent(it->world, it->entities[i]);
-        ecs_entity_t panel = parent, e = pick.target;
-        EcsScriptMouseEvent at = {0};
+        ecs_entity_t panel = ecs_get_parent(it->world, it->entities[i]);
+        ecs_entity_t e = known ? st->hovered : 0;
         while (panel && !ecs_has_id(it->world, panel, InputBlocker) &&
             !ecs_has_id(it->world, panel, Interactive))
         {
@@ -666,16 +662,65 @@ static void BoxPickingFollow(
         if (on == disabled) {
             ecs_enable(it->stage, it->entities[i], on);
         }
+    }
+}
 
-        if (!on) {
+/** Move the enabled PointerFollow entities to where the ray of the cursor meets their plane.
+ *
+ * Runs in OnStore like box.projection, after the transforms of the frame, so they do not trail a
+ * camera that moves. Position is written without OnSet, as the world transform is final here.
+ *
+ * @param it Iterator over PointerFollow, Position, WorldTransform, ?Rotation and ?Scale, with the
+ * module state as context
+ */
+static void BoxPickingPlace(
+    ecs_iter_t *it)
+{
+    Position *p = ecs_field(it, Position, 1);
+    WorldTransform *t = ecs_field(it, WorldTransform, 2);
+    const Rotation *r = ecs_field(it, Rotation, 3);
+    const Scale *s = ecs_field(it, Scale, 4);
+    bool spread = box_transform_spread(it->world, it->table);
+    vec3 origin, dir;
+    int32_t i;
+    if (!box_pick_cursor_ray(it->world, it->ctx,
+        ecs_singleton_get(it->world, PickStatus)->view, origin, dir))
+    {
+        goto done;
+    }
+
+    for (i = 0; i < it->count; i ++) {
+        ecs_entity_t parent = ecs_get_parent(it->world, it->entities[i]);
+        WorldTransform buf, next;
+        const WorldTransform *frame = parent ?
+            transformGetParentWorldTransform(it->world, parent, &buf) : NULL;
+        mat4 m = GLM_MAT4_IDENTITY_INIT;
+        vec3 o, d;
+        glm_vec3_copy(origin, o);
+        if (frame) {
+            box_transform_mat4(frame, frame->position, m);
+            glm_mat4_inv(m, m);
+            box_dvec3_rel((double[3]){ origin[0], origin[1], origin[2] }, frame->position, o);
+        }
+
+        glm_mat4_mulv3(m, o, 1.0f, o);
+        glm_mat4_mulv3(m, dir, 0.0f, d);
+        if (fabsf(d[2]) < 1e-8f) {
             continue;
         }
 
-        box_pick_local(it->world, parent, &pick, &at);
-        if (at.local_x != p[i].x || at.local_y != p[i].y) {
-            ecs_set(it->stage, it->entities[i], Position, { at.local_x, at.local_y, p[i].z });
+        float k = (p[i].z - o[2]) / d[2];
+        p[i].x = o[0] + d[0] * k;
+        p[i].y = o[1] + d[1] * k;
+        transformSingle(frame, &next, &p[i], r ? &r[i] : NULL, s ? &s[i] : NULL);
+        if (!spread && !box_transform_equal(&t[i], &next)) {
+            t[i] = next;
+            ecs_modified(it->stage, it->entities[i], WorldTransform);
         }
     }
+
+done:
+    return;
 }
 
 void box_pick_hook_set(
@@ -926,10 +971,23 @@ void BoxPickingImport(
         .phase = EcsPreUpdate,
         .query.terms = {
             { .id = PointerFollow },
-            { .id = ecs_id(Position) },
             { .id = EcsDisabled, .oper = EcsOptional }
         },
         .callback = BoxPickingFollow,
+        .ctx = st
+    });
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "Place" }),
+        .phase = EcsOnStore,
+        .query.terms = {
+            { .id = PointerFollow },
+            { .id = ecs_id(Position), .inout = EcsInOut },
+            { .id = ecs_id(WorldTransform), .inout = EcsInOut },
+            { .id = ecs_id(Rotation), .inout = EcsIn, .oper = EcsOptional },
+            { .id = ecs_id(Scale), .inout = EcsIn, .oper = EcsOptional }
+        },
+        .callback = BoxPickingPlace,
         .ctx = st
     });
 
