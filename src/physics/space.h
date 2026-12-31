@@ -5,8 +5,9 @@
  *
  * A space for sectors that a mover carries is in the frame of the mover. What stands still in a
  * room of a ship then stands still for Box3D too, however the ship moves, and what the ship does is
- * felt through the gravity of the space: it leans against the mover, and what changes the velocity
- * of the mover pulls the other way, so loose bodies slide when a ship leans or hits something.
+ * felt through the gravity of the space: it leans against the mover, and a hit that changes the
+ * velocity of the mover pulls the other way, so loose bodies slide when a ship leans or hits
+ * something, and rest while it only gains speed.
  *
  * shortcut: the pull is that at the center of mass of a dynamic mover, the same in all its rooms;
  * give each body its own when far ends of a ship that turns fast have to differ.

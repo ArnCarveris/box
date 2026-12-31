@@ -157,6 +157,7 @@
                     "walker_keeps_place_in_a_lift",
                     "walker_keeps_place_in_a_lift_room",
                     "loose_things_slide_as_a_ship_leans",
+                    "loose_things_rest_as_a_ship_gains_speed",
                     "loose_things_feel_a_hit",
                     "sensor_notices_its_sides",
                     "sensor_is_not_solid",

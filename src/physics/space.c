@@ -12,6 +12,9 @@
 /** Change of gravity that wakes the bodies of a space: a lean of 2 degrees */
 #define BOX_PHYSICS_LEAN_WAKE (0.35f)
 
+/** Least acceleration of a mover that is a hit: loose things do not feel its engine */
+#define BOX_PHYSICS_HIT (2.0f)
+
 /** Greatest acceleration bodies feel of their mover: a harder hit lasts longer instead */
 #define BOX_PHYSICS_JOLT (30.0f)
 
@@ -383,7 +386,9 @@ void box_physics_space_lean(
     if (box_physics_space_frame(world, space, true, &frame)) {
         if (carrier) {
             b3Vec3 speed = b3Body_GetLinearVelocity(carrier->id);
-            b3Vec3 jolt = b3Add(s->jolt, b3Sub(s->speed, speed));
+            b3Vec3 change = b3Sub(s->speed, speed);
+            bool hit = b3Length(change) > BOX_PHYSICS_HIT * dt;
+            b3Vec3 jolt = hit ? b3Add(s->jolt, change) : s->jolt;
             float size = b3Length(jolt);
             float feels = fminf(size, BOX_PHYSICS_JOLT_SPEED);
             float now = fminf(feels, BOX_PHYSICS_JOLT * dt);

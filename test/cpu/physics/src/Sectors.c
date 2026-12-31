@@ -389,7 +389,7 @@ void Sectors_loose_things_slide_as_a_ship_leans(void) {
     ecs_fini(world);
 }
 
-/** A sled with a room that slides into a rock, and a crate in the room */
+/** A sled with a room that slides into a rock, and a crate and a ball in the room */
 static const char *sectors_sled =
     "ground { Position: {0, -0.5, 0}; Box: {200, 1, 200}; RigidBody: {kind: Static, friction: 0} }\n"
     "rock { Position: {15, 2, 0}; Box: {2, 4, 20}; RigidBody: {kind: Static} }\n"
@@ -405,8 +405,31 @@ static const char *sectors_sled =
     "    floor { Position: {0, -0.1, 0}; Box: {12, 0.2, 8} }\n"
     "    wall { Position: {5.9, 2, 0}; Box: {0.2, 4, 8} }\n"
     "    crate { Position: {-3, 0.5, 0}; Rotation: {0, 0, 0}; Box: {1, 1, 1}; RigidBody }\n"
+    "    ball { Position: {-3, 0.3, 2.5}; Sphere: {radius: 0.3}; RigidBody }\n"
     "  }\n"
     "}\n";
+
+void Sectors_loose_things_rest_as_a_ship_gains_speed(void) {
+    ecs_world_t *world = sectors_world(sectors_sled);
+    ecs_entity_t sled = ecs_lookup(world, "sled"), ball = ecs_lookup(world, "sled.room.ball");
+    ecs_delete(world, ecs_lookup(world, "rock"));
+    sectors_frames(world, 60);
+    test_bool(b3Body_IsAwake(ecs_get(world, ball, PhysicsBody)->id), false);
+
+    /* A thrust of 0.5 m/s2 is no hit */
+    double x = ecs_get(world, ball, Position)->x;
+    for (int32_t i = 0; i < 120; i ++) {
+        b3BodyId body = ecs_get(world, sled, PhysicsBody)->id;
+        b3Vec3 v = b3Body_GetLinearVelocity(body);
+        b3Body_SetLinearVelocity(body, (b3Vec3){ v.x + 0.5f / 60, v.y, v.z });
+        sectors_frames(world, 1);
+    }
+
+    test_assert(ecs_get(world, sled, RigidBody)->velocity[0] > 5.9f);
+    test_assert(fabs(ecs_get(world, ball, Position)->x - x) < 0.01);
+
+    ecs_fini(world);
+}
 
 void Sectors_loose_things_feel_a_hit(void) {
     ecs_world_t *world = sectors_world(sectors_sled);
@@ -420,7 +443,6 @@ void Sectors_loose_things_feel_a_hit(void) {
         sectors_frames(world, 1);
         fastest = fmaxf(fastest, (float)(ecs_get(world, crate, Position)->x - x) * 60);
     }
-
 
     /* The sled stopped at the rock and the crate slid on, no faster than the sled was */
     test_assert(fabsf(ecs_get(world, sled, RigidBody)->velocity[0]) < 0.5f);
