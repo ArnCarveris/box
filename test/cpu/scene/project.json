@@ -195,7 +195,8 @@
                     "hidden_from_shape_queries",
                     "follow_bounds_and_moves",
                     "delete_disabled_element",
-                    "follow_moving_mover"
+                    "follow_moving_mover",
+                    "many_on_a_turned_mover"
                 ]
             },
             {

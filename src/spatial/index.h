@@ -4,7 +4,7 @@
  *
  * Each scene has exact static leaves and dynamic leaves expanded along the last displacement. A
  * DynamicTransform leaf encloses all its shapes and moves in the tree when they leave its bounds.
- * Dynamic UI elements follow the owner.
+ * One more leaf, of the UI tree, encloses the UI elements under it.
  *
  * Items hold the bounds of the last update; moved static leaves catch up on the next query.
  * Entities under SpatialIgnore have no item, so they cost no update.
@@ -20,10 +20,9 @@
 typedef struct SpatialProxy {
     ecs_entity_t scene; /**< Scene the entity is indexed in */
     int32_t item;       /**< Item of the entity in its scene, -1 when it is not indexed */
-    int32_t mover;      /**< Mover the shape is indexed under, -1 when it is not */
-    int32_t member;     /**< Slot of the shape in its mover */
-    int32_t follow;     /**< Mover the dynamic UI element follows, -1 when it does not */
-    int32_t follower;   /**< Slot of the UI element among the followers of its mover */
+    int32_t mover;      /**< Mover the entity is indexed under, -1 when it is not */
+    int32_t member;     /**< Slot of the entity in its group of its mover */
+    bool ui;            /**< That group is the UI elements of the mover, else its shapes */
     bool dirty;         /**< The entity is in the list of changed entities */
     bool rescope;       /**< The scene of the entity may have changed */
 } SpatialProxy;
@@ -61,35 +60,47 @@ typedef struct box_spatial_item_t {
                           *   indexed */
 } box_spatial_item_t;
 
-/** A shape under a mover */
+/** A shape or a UI element under a mover */
 typedef struct box_spatial_member_t {
-    ecs_entity_t entity; /**< The shape, 0 when it left the mover */
-    vec3 shape_min;      /**< Minimum corner of the local bounds of the shape */
-    vec3 shape_max;      /**< Maximum corner of the local bounds of the shape */
+    ecs_entity_t entity; /**< The entity, 0 when it left the mover */
+    vec3 shape_min;      /**< Minimum corner of the local bounds of the entity */
+    vec3 shape_max;      /**< Maximum corner of the local bounds of the entity */
     box_spatial_solid_t solid; /**< Solid of the shape, classified when it joins */
     ecs_entity_t owner;  /**< Owner of the shape (box_spatial_shape_t), resolved when it joins */
     vec3 min;            /**< Minimum corner of the bounds in the frame of the mover */
     vec3 max;            /**< Maximum corner of the bounds in the frame of the mover */
-    bool disabled;       /**< The shape is disabled, queries skip it */
+    bool disabled;       /**< The entity is disabled, queries skip it */
 } box_spatial_member_t;
 
-/** The spatial state of a mover of the mover registry (box_transform_movers_t), an entity that
- * owns DynamicTransform: one leaf of the dynamic tree over the shapes under it that are not
- * under another mover, which places the dynamic UI elements that follow it */
-typedef struct box_spatial_mover_t {
-    ecs_entity_t entity; /**< The mover, 0 when the index holds no reference to it */
-    ecs_entity_t frame;  /**< The mover or its nearest ancestor with a Position, 0 for none */
-    ecs_entity_t scene;  /**< Scene of the leaf */
-    int32_t item;        /**< Item of the leaf in its scene, -1 when it has none */
-    ecs_vec_t members;   /**< box_spatial_member_t, the shapes under the mover */
-    ecs_vec_t followers; /**< ecs_entity_t, the dynamic UI elements under the mover, each an
-                          *   item of the UI tree */
+/** Group of the shapes of a mover, whose leaf is in the dynamic tree */
+#define BOX_SPATIAL_SHAPES (0)
+
+/** Group of the UI elements of a mover, whose leaf is in the UI tree */
+#define BOX_SPATIAL_ELEMENTS (1)
+
+/** Groups of a mover */
+#define BOX_SPATIAL_GROUPS (2)
+
+/** The shapes or the UI elements under a mover: one leaf in a tree of the scene, whatever moves */
+typedef struct box_spatial_group_t {
+    int32_t item;        /**< Item of the leaf in the scene of the mover, -1 when it has none */
+    ecs_vec_t members;   /**< box_spatial_member_t */
     int32_t live;        /**< Members that did not leave */
     vec3 min;            /**< Minimum corner of the bounds of the members in the frame */
     vec3 max;            /**< Maximum corner of the bounds of the members in the frame */
-    WorldTransform pose; /**< Pose of the mover in the registry the leaf was placed with */
     box_bvh_t tree;      /**< Members by index over their bounds in the frame, when built */
     bool built;          /**< The tree holds the members as of the last refit */
+} box_spatial_group_t;
+
+/** The spatial state of a mover of the mover registry (box_transform_movers_t), an entity that
+ * owns DynamicTransform: the shapes and the UI elements under it that are not under another
+ * mover, which keep their bounds in its frame */
+typedef struct box_spatial_mover_t {
+    ecs_entity_t entity; /**< The mover, 0 when the index holds no reference to it */
+    ecs_entity_t frame;  /**< The mover or its nearest ancestor with a Position, 0 for none */
+    ecs_entity_t scene;  /**< Scene of the leaves */
+    box_spatial_group_t groups[BOX_SPATIAL_GROUPS]; /**< The shapes and the UI elements */
+    WorldTransform pose; /**< Pose of the mover in the registry the leaves were placed with */
     bool dirty;          /**< The members or their place in the frame changed */
     bool full;           /**< Every member is bounded again in the next refit */
     bool left;           /**< A member left since the last refit */
@@ -355,18 +366,19 @@ void box_spatial_movers_init(
 void box_spatial_movers_fini(
     box_spatial_t *index);
 
-/** Put a shape under its mover, or give it new local bounds when it is there.
+/** Put a shape or a UI element under its mover, or give it new local bounds when it is there.
  *
  * @param world The world
  * @param index The index
- * @param p The proxy of the shape
- * @param e The shape
+ * @param p The proxy of the entity
+ * @param e The entity
  * @param mover The mover entity
- * @param shape_min Minimum corner of the local bounds of the shape
- * @param shape_max Maximum corner of the local bounds of the shape
+ * @param ui The entity is a UI element, as it was when it is there
+ * @param shape_min Minimum corner of the local bounds of the entity
+ * @param shape_max Maximum corner of the local bounds of the entity
  * @param solid Solid of the shape
  * @param owner Owner of the shape, 0 for none
- * @param disabled The shape is disabled
+ * @param disabled The entity is disabled
  */
 void box_spatial_mover_join(
     const ecs_world_t *world,
@@ -374,62 +386,34 @@ void box_spatial_mover_join(
     SpatialProxy *p,
     ecs_entity_t e,
     ecs_entity_t mover,
+    bool ui,
     const vec3 shape_min,
     const vec3 shape_max,
     box_spatial_solid_t solid,
     ecs_entity_t owner,
     bool disabled);
 
-/** Make a dynamic UI element follow its mover, which places it again when it moves.
- *
- * @param world The world
- * @param index The index
- * @param p The proxy of the UI element
- * @param e The UI element
- * @param mover The mover entity
- */
-void box_spatial_mover_follow(
-    const ecs_world_t *world,
-    box_spatial_t *index,
-    SpatialProxy *p,
-    ecs_entity_t e,
-    ecs_entity_t mover);
-
-/** Stop a UI element from following its mover.
- *
- * @param world The world
- * @param index The index
- * @param p The proxy of the UI element
- * @param e The UI element
- */
-void box_spatial_mover_unfollow(
-    ecs_world_t *world,
-    box_spatial_t *index,
-    SpatialProxy *p,
-    ecs_entity_t e);
-
-/** Take a shape out of its mover.
+/** Take a shape or a UI element out of its mover.
  *
  * @param index The index
- * @param p The proxy of the shape
+ * @param p The proxy of the entity
  */
 void box_spatial_mover_leave(
     box_spatial_t *index,
     SpatialProxy *p);
 
-/** Flag a shape under a mover as disabled or enabled.
+/** Flag a shape or a UI element under a mover as disabled or enabled.
  *
  * @param index The index
- * @param p The proxy of the shape
- * @param disabled The shape is disabled
+ * @param p The proxy of the entity
+ * @param disabled The entity is disabled
  */
 void box_spatial_mover_disable(
     box_spatial_t *index,
     const SpatialProxy *p,
     bool disabled);
 
-/** Refit the mover an entity moves with and place its followers in the subtree of the entity,
- * after its place in the frame of the mover changed.
+/** Refit the mover an entity moves with, after its place in the frame of the mover changed.
  *
  * @param world The world
  * @param index The index
@@ -440,8 +424,7 @@ void box_spatial_mover_touch(
     box_spatial_t *index,
     ecs_entity_t e);
 
-/** Bound the members of the changed movers again, give them their leaves and place their
- * followers that moved.
+/** Bound the members of the changed movers again and give the movers their leaves.
  *
  * @param world The world
  * @param index The index
@@ -457,7 +440,7 @@ void box_spatial_movers_refit(
 void box_spatial_movers_drain(
     box_spatial_t *index);
 
-/** Move the leaves of the movers the mover registry moved and place their followers.
+/** Move the leaves of the movers the mover registry moved.
  *
  * @param world The world
  * @param index The index
@@ -467,21 +450,23 @@ int32_t box_spatial_movers_place(
     const ecs_world_t *world,
     box_spatial_t *index);
 
-/** Get the tree over the members of a mover in its frame, building it when a refit left it
- * stale, so that a mover nobody queries never builds one.
+/** Get the tree over a group of a mover in its frame, building it when a refit left it stale, so
+ * that a mover nobody queries never builds one.
  *
  * @param index The index, which owns the scratch buffers of the build
  * @param mover The slot of the mover
+ * @param group BOX_SPATIAL_SHAPES or BOX_SPATIAL_ELEMENTS
  * @return The tree, NULL when the mover has too few members for one: test them one by one
  */
 const box_bvh_t* box_spatial_mover_tree(
     box_spatial_t *index,
-    int32_t mover);
+    int32_t mover,
+    int32_t group);
 
-/** Get the world bounds of a shape under a mover, from its world transform.
+/** Get the world bounds of a shape or a UI element under a mover, from its world transform.
  *
  * @param world The world
- * @param m The shape
+ * @param m The member
  * @param min Receives the minimum corner
  * @param max Receives the maximum corner
  */

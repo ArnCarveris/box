@@ -92,8 +92,7 @@ typedef struct box_spatial_stats_t {
     int32_t entities; /**< Indexed entities, the shapes under movers included */
     int32_t movers;   /**< Movers, each one leaf of the dynamic tree over the shapes under it */
     int32_t updated;  /**< Entities the last update placed again */
-    int32_t rebound;  /**< Movers and dynamic UI elements whose transform changed since the
-                       *   last update */
+    int32_t rebound;  /**< Movers whose transform changed since the last update */
     int32_t moved;    /**< Dynamic leaves the last update moved in their tree */
     int32_t visited;  /**< Changed entities and movers the last update looked at, 0 for an
                        *   update that found nothing to do */
@@ -217,10 +216,10 @@ int32_t box_spatial_overlap_sphere(
 
 /** Get a counter that changes whenever a query on the static and UI trees of a scene can answer
  * differently: an entity indexed, removed, disabled, moved, reshaped, or a scene that gains or
- * loses its index. Movers do not count.
+ * loses its index. Movers do not count, nor the UI elements under them.
  *
  * Reading it places nothing. A change counts with the update that indexes it, a removal and a
- * disabled entity at once, a dynamic UI element when a query places it.
+ * disabled entity at once.
  *
  * @param world The world
  * @param scene The scene, 0 for the default scene

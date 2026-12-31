@@ -3,10 +3,10 @@
  * @brief Registers box.spatial and keeps the index of every scene up to date.
  *
  * Observers collect changed shapes and subtrees, so an update only bounds what changed. Moved
- * leaves and movers (mover.c) with the dynamic UI elements that follow them are placed by the
- * first query of a frame, or by box.spatial.Update when the last frame queried.
+ * leaves and movers (mover.c) are placed by the first query of a frame, or by
+ * box.spatial.Update when the last frame queried.
  *
- * A shape with DynamicTransform is indexed under its mover and a dynamic UI element follows it.
+ * A shape or a UI element with DynamicTransform is indexed under its mover.
  * SpatialIgnore subtrees are not indexed; adding or removing the tag or DynamicTransform walks
  * the subtree.
  */
@@ -36,7 +36,7 @@ static void box_spatial_proxy_ctor(
     (void)ti;
     for (i = 0; i < count; i ++) {
         proxies[i] = (SpatialProxy){
-            .item = -1, .mover = -1, .member = -1, .follow = -1, .follower = -1
+            .item = -1, .mover = -1, .member = -1
         };
     }
 }
@@ -140,24 +140,16 @@ static void box_spatial_unindex(
 
 /** Take an entity out of the index and out of its mover.
  *
- * @param world The world
  * @param index The index
  * @param p The proxy of the entity
- * @param e The entity
  */
 static void box_spatial_forget(
-    ecs_world_t *world,
     box_spatial_t *index,
-    SpatialProxy *p,
-    ecs_entity_t e)
+    SpatialProxy *p)
 {
     box_spatial_unindex(index, p);
     if (p->mover >= 0) {
         box_spatial_mover_leave(index, p);
-    }
-
-    if (p->follow >= 0) {
-        box_spatial_mover_unfollow(world, index, p, e);
     }
 }
 
@@ -211,9 +203,8 @@ static void BoxSpatialOnRescope(
     }
 }
 
-/** Bound the shapes of a mover again and place its followers when a local transform under it
- * changed: the place of the entity in the frame of its mover moved. A mover that moves itself
- * only places its leaf and its followers.
+/** Bound the members of a mover again when a local transform under it changed: the place of the
+ * entity in the frame of its mover moved. A mover that moves itself only places its leaves.
  *
  * @param it The iterator of the observer
  */
@@ -261,7 +252,7 @@ static void BoxSpatialOnRemove(
         for (i = 0; i < it->count; i ++) {
             SpatialProxy *p = ecs_get_mut(it->world, it->entities[i], SpatialProxy);
             if (p) {
-                box_spatial_forget(it->world, it->ctx, p, it->entities[i]);
+                box_spatial_forget(it->ctx, p);
             }
         }
     }
@@ -542,22 +533,18 @@ static void box_spatial_refresh(
     box_spatial_solid_t solid = indexed && !ui ? box_spatial_solid(world, cache, e) :
         BoxSpatialSolidBox;
     ecs_entity_t mover = indexed && dynamic ? box_transform_mover_of(world, e) : 0;
-    ecs_entity_t member_of = ui ? 0 : mover;
-    ecs_entity_t follow = ui ? mover : 0;
-    if (p->mover >= 0 && box_spatial_mover(index, p->mover)->entity != member_of) {
+    if (p->mover >= 0 &&
+        (box_spatial_mover(index, p->mover)->entity != mover || p->ui != ui))
+    {
         box_spatial_mover_leave(index, p);
     }
 
-    if (p->follow >= 0 && box_spatial_mover(index, p->follow)->entity != follow) {
-        box_spatial_mover_unfollow(world, index, p, e);
-    }
-
-    if (p->item >= 0 && (!indexed || scene != p->scene || member_of)) {
+    if (p->item >= 0 && (!indexed || scene != p->scene || mover)) {
         box_spatial_unindex(index, p);
     }
 
-    if (member_of) {
-        box_spatial_mover_join(world, index, p, e, member_of, l_min, l_max, solid, owner,
+    if (mover) {
+        box_spatial_mover_join(world, index, p, e, mover, ui, l_min, l_max, solid, owner,
             ecs_has_id(world, e, EcsDisabled));
         index->stats.updated ++;
         goto done;
@@ -590,9 +577,6 @@ static void box_spatial_refresh(
     }
 
     index->stats.updated += indexed;
-    if (follow && p->follow < 0) {
-        box_spatial_mover_follow(world, index, p, e, follow);
-    }
 done:
     return;
 }
@@ -635,8 +619,7 @@ static void box_spatial_walk(
     ecs_vec_clear(roots);
 }
 
-/** Place the movers with their followers and move the static and UI leaves of the last update,
- * once per update.
+/** Place the movers and move the static and UI leaves of the last update, once per update.
  *
  * @param world The world
  * @param index The index
@@ -785,12 +768,13 @@ void box_spatial_stats(
         stats->entities += s->count;
     }
 
-    int32_t i;
+    int32_t i, k;
     for (i = 0; i < ecs_vec_count(&index->movers); i ++) {
         const box_spatial_mover_t *m = box_spatial_mover(index, i);
-        if (m->entity && m->item >= 0) {
-            stats->movers ++;
-            stats->entities += m->live - 1;
+        for (k = 0; k < BOX_SPATIAL_GROUPS && m->entity; k ++) {
+            bool placed = m->groups[k].item >= 0;
+            stats->movers += placed && k == BOX_SPATIAL_SHAPES;
+            stats->entities += placed ? m->groups[k].live - 1 : 0;
         }
     }
 

@@ -137,7 +137,7 @@ void SpatialElements_follow_moving_mover(void) {
     ecs_progress(world, 0);
     test_assert(box_spatial_bounds(world, panel, NULL, min, max));
     box_spatial_stats(world, &stats);
-    test_int(stats.rebound, 3);
+    test_int(stats.rebound, 1);
     test_flt(min[0], 8);
     test_flt(max[0], 12);
     test_assert(box_spatial_bounds(world, label, NULL, min, max));
@@ -163,6 +163,83 @@ void SpatialElements_follow_moving_mover(void) {
     test_assert(!box_spatial_ray(world, &ray, &hit));
     box_spatial_stats(world, &stats);
     test_int(stats.rebound, 0);
+
+    ecs_fini(world);
+}
+
+/** Cast a ray down on a scene at a point of the ground plane, UI elements included.
+ *
+ * @param world The world
+ * @param x X of the ray
+ * @param z Z of the ray
+ * @return The nearest entity it hits, 0 for none
+ */
+static ecs_entity_t spatial_elements_under(
+    const ecs_world_t *world,
+    float x,
+    float z)
+{
+    box_spatial_hit_t hit = {0};
+    box_spatial_ray_t ray = { .origin = {x, 10, z}, .dir = {0, -1, 0}, .ui = true };
+
+    return box_spatial_ray(world, &ray, &hit) ? hit.entity : 0;
+}
+
+void SpatialElements_many_on_a_turned_mover(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t mover = ecs_new(world);
+    ecs_entity_t panels[20];
+    box_spatial_stats_t stats;
+    int32_t i;
+    ecs_add(world, mover, DynamicTransform);
+    ecs_set(world, mover, Position, {0, 0, 0});
+    for (i = 0; i < 20; i ++) {
+        panels[i] = ecs_new_w_pair(world, EcsChildOf, mover);
+        ecs_set(world, panels[i], Position, {(float)(2 * i), 0, 0});
+        ecs_set(world, panels[i], Rotation, {-GLM_PI_2f, 0, 0});
+        ecs_set(world, panels[i], LayoutBounds, {1, 1});
+    }
+
+    ecs_progress(world, 0);
+    test_uint(spatial_elements_under(world, 14, 0), panels[7]);
+    test_uint(spatial_elements_under(world, 15, 0), 0);
+    uint64_t revision = box_spatial_static_revision(world, 0);
+
+    // A quarter turn takes the row from +x to -z
+    ecs_set(world, mover, Position, {100, 0, 0});
+    ecs_set(world, mover, Rotation, {0, GLM_PI_2f, 0});
+    ecs_progress(world, 0);
+    test_uint(spatial_elements_under(world, 100, -14), panels[7]);
+    test_uint(spatial_elements_under(world, 14, 0), 0);
+    box_spatial_stats(world, &stats);
+    test_int(stats.rebound, 1);
+    test_int(stats.entities, 20);
+    test_int(stats.movers, 0);
+    test_uint(box_spatial_static_revision(world, 0), revision);
+
+    ecs_enable(world, panels[7], false);
+    test_uint(spatial_elements_under(world, 100, -14), 0);
+    ecs_enable(world, panels[7], true);
+    test_uint(spatial_elements_under(world, 100, -14), panels[7]);
+
+    // A shape in place of the element joins the shapes of the mover
+    ecs_set(world, panels[7], Box, {1, 1, 1});
+    ecs_progress(world, 0);
+    box_spatial_stats(world, &stats);
+    test_int(stats.entities, 20);
+    test_int(stats.movers, 1);
+    box_spatial_hit_t hit = {0};
+    box_spatial_ray_t ray = {
+        .origin = {100, 10, -14}, .dir = {0, -1, 0}, .shapes = true
+    };
+    test_assert(box_spatial_ray(world, &ray, &hit));
+    test_uint(hit.entity, panels[7]);
+
+    ecs_remove(world, panels[7], Box);
+    ecs_progress(world, 0);
+    test_uint(spatial_elements_under(world, 100, -14), panels[7]);
+    test_uint(spatial_elements_under(world, 100, -38), panels[19]);
 
     ecs_fini(world);
 }

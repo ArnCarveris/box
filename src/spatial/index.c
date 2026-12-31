@@ -278,7 +278,8 @@ bool box_spatial_item_set(
     bool stretch = box_spatial_ahead(it, min, max, frame, margin, ahead);
     bool same = it->tree == tree && glm_vec3_eqv(it->min, ECS_CONST_CAST(float*, min)) &&
         glm_vec3_eqv(it->max, ECS_CONST_CAST(float*, max));
-    s->revision += !same && (it->tree != BOX_SPATIAL_DYNAMIC || tree != BOX_SPATIAL_DYNAMIC);
+    s->revision += !same && it->mover < 0 &&
+        (it->tree != BOX_SPATIAL_DYNAMIC || tree != BOX_SPATIAL_DYNAMIC);
     glm_vec3_copy(ECS_CONST_CAST(float*, min), it->min);
     glm_vec3_copy(ECS_CONST_CAST(float*, max), it->max);
     it->frame = frame;
