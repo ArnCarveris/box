@@ -28,14 +28,14 @@ static int32_t box_portal_path_opening(
 {
     const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
     const int32_t *links = ecs_vec_first_t(&index->links, int32_t);
+    const int32_t *warps = ecs_vec_first_t(&index->warps, int32_t);
     box_portal_links_t near = box_portal_sector_links(index, sector);
-    int32_t count = near.count + ecs_vec_count(&index->portals), result = -1;
+    int32_t count = near.count + ecs_vec_count(&index->warps), result = -1;
 
     while (*k < count && result < 0) {
-        int32_t i = *k < near.count ? links[near.first + *k] : *k - near.count;
-        bool warp = portals[i].link >= 0 && portals[i].front == sector;
+        int32_t i = *k < near.count ? links[near.first + *k] : warps[*k - near.count];
 
-        result = *k < near.count || warp ? i : -1;
+        result = *k < near.count || portals[i].front == sector ? i : -1;
         (*k) ++;
     }
 
@@ -114,11 +114,13 @@ static void box_portal_paths_start(
  *
  * @param index The index
  * @param paths The ways
+ * @param done Per portal, whether its way is the best one already
  * @param at The portal
  */
 static void box_portal_paths_extend(
     const box_portal_index_t *index,
     box_portal_paths_t *paths,
+    const bool *done,
     int32_t at)
 {
     const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
@@ -132,6 +134,11 @@ static void box_portal_paths_extend(
 
         while ((next = box_portal_path_opening(index, side ? p->back : p->front, &k)) >= 0) {
             const box_portal_portal_t *q = &portals[next];
+
+            if (done[next]) {
+                continue;
+            }
+
             float length = glm_vec3_distance(
                 ECS_CONST_CAST(float*, out), ECS_CONST_CAST(float*, q->center));
             box_portal_step_t step = steps[at];
@@ -175,7 +182,7 @@ void box_portal_paths_find(
 
         if (at >= 0) {
             done[at] = true;
-            box_portal_paths_extend(index, out, at);
+            box_portal_paths_extend(index, out, done, at);
         }
     } while (at >= 0);
 

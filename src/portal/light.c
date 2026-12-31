@@ -25,6 +25,8 @@ typedef struct box_portal_walk_t {
     const box_portal_aperture_t *apertures;   /**< The openings of its portals */
     const box_portal_light_t *lights;         /**< The lights of the scene */
     int32_t light_count;                      /**< Lights */
+    int32_t *first;                           /**< Per sector its first light, -1 for none */
+    int32_t *next;                            /**< Per light the next of its sector, -1 for none */
     const float *sun;                         /**< Unit direction toward the sun, NULL for none */
     const float *eye;                         /**< World position of the eye */
     int32_t sector;                           /**< Sector the light shines into */
@@ -245,6 +247,30 @@ static void box_portal_light_keep(
     }
 }
 
+/** List the lights of each sector, in the order of the lights.
+ *
+ * @param w The walk, whose first and next are allocated here
+ */
+static void box_portal_light_group(
+    box_portal_walk_t *w)
+{
+    int32_t i, sectors = ecs_vec_count(&w->index->sector->sectors);
+
+    w->first = ecs_os_malloc_n(int32_t, sectors + w->light_count);
+    w->next = &w->first[sectors];
+    for (i = 0; i < sectors; i ++) {
+        w->first[i] = -1;
+    }
+
+    for (i = w->light_count - 1; i >= 0; i --) {
+        int32_t sector = w->lights[i].sector;
+        if (sector >= 0 && sector < sectors) {
+            w->next[i] = w->first[sector];
+            w->first[sector] = i;
+        }
+    }
+}
+
 /** Keep the lights of a sector that shine through a run of openings: those on the far side of
  * each opening and within their range of it.
  *
@@ -260,11 +286,11 @@ static void box_portal_light_lights(
     float near = box_portal_light_near(w, &path->apertures[path->count - 1]);
     int32_t i, k;
 
-    for (i = 0; i < w->light_count; i ++) {
+    for (i = w->first[sector]; i >= 0; i = w->next[i]) {
         const box_portal_light_t *l = &w->lights[i];
         float weight = l->intensity * near;
 
-        if (l->sector != sector || l->via != path->via || l->range <= 0) {
+        if (l->via != path->via || l->range <= 0) {
             continue;
         }
 
@@ -431,7 +457,8 @@ static void box_portal_light_walk(
     const box_portal_portal_t *portals = ecs_vec_first_t(&w->index->portals, box_portal_portal_t);
     box_portal_links_t a = box_portal_sector_links(w->index, sector);
     const int32_t *links = ecs_vec_first_t(&w->index->links, int32_t);
-    int32_t i, count = path->via ? 0 : ecs_vec_count(&w->index->portals);
+    const int32_t *warps = ecs_vec_first_t(&w->index->warps, int32_t);
+    int32_t i, count = path->via ? 0 : ecs_vec_count(&w->index->warps);
 
     for (i = 0; i < a.count; i ++) {
         int32_t portal = links[a.first + i];
@@ -454,16 +481,17 @@ static void box_portal_light_walk(
     }
 
     for (i = 0; i < count; i ++) {
-        const box_portal_portal_t *p = &portals[i];
+        int32_t warp = warps[i];
+        const box_portal_portal_t *p = &portals[warp];
         box_portal_aperture_t opening;
 
-        if (p->link < 0 || p->front != sector) {
+        if (p->front != sector) {
             continue;
         }
 
-        opening = box_portal_light_opening(w->index, w->apertures, i);
+        opening = box_portal_light_opening(w->index, w->apertures, warp);
         if (opening.open) {
-            box_portal_light_step(w, p->back, i, &opening, 1.0f, path, i + 1);
+            box_portal_light_step(w, p->back, warp, &opening, 1.0f, path, warp + 1);
         }
     }
 }
@@ -511,7 +539,9 @@ int32_t box_portal_through(
     if (max > 0 && sector >= 0 && sector < ecs_vec_count(&index->sector->sectors) &&
         ecs_vec_count(apertures) == ecs_vec_count(&index->portals))
     {
+        box_portal_light_group(&w);
         box_portal_light_walk(&w, sector, &path, -1);
+        ecs_os_free(w.first);
         qsort(out, (size_t)w.count, sizeof(box_portal_through_t), box_portal_through_compare);
     }
 
@@ -663,11 +693,12 @@ int32_t box_portal_light_warped(
     const box_portal_aperture_t *openings = ecs_vec_first_t(apertures, box_portal_aperture_t);
     bool known = light->sector >= 0 && light->sector < ecs_vec_count(&index->sector->sectors) &&
         ecs_vec_count(apertures) == ecs_vec_count(&index->portals);
-    int32_t i, result = 0, count = known ? ecs_vec_count(&index->portals) : 0;
+    const int32_t *warps = ecs_vec_first_t(&index->warps, int32_t);
+    int32_t i, result = 0, count = known ? ecs_vec_count(&index->warps) : 0;
 
     for (i = 0; i < count && result < max; i ++) {
-        if (box_portal_light_reaches_warp(index, openings, light, i)) {
-            box_portal_light_take(&portals[i], light, &out[result]);
+        if (box_portal_light_reaches_warp(index, openings, light, warps[i])) {
+            box_portal_light_take(&portals[warps[i]], light, &out[result]);
             result ++;
         }
     }

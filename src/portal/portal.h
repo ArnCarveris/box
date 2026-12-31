@@ -128,6 +128,7 @@ typedef struct box_portal_index_t {
                              *   of what stands in them, for their front */
     ecs_vec_t links;        /**< int32_t, the portals of each sector */
     ecs_vec_t sector_links; /**< box_portal_links_t, by sector index: its portals in links */
+    ecs_vec_t warps;        /**< int32_t, the portals that are ends of warps, in order */
     ecs_vec_t shared;       /**< box_portal_shared_t, the sectors that share a position, by the
                              *   rest of their mover */
     ecs_vec_t placed;       /**< bool per sector, whether the place of the outdoors of its scene

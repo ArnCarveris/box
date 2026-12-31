@@ -57,6 +57,7 @@ static void box_portal_index_release(
         ecs_map_fini(&index->frames);
         ecs_map_fini(&index->seen);
         ecs_vec_fini_t(NULL, &index->sector_links, box_portal_links_t);
+        ecs_vec_fini_t(NULL, &index->warps, int32_t);
         ecs_vec_fini_t(NULL, &index->shared, box_portal_shared_t);
         ecs_vec_fini_t(NULL, &index->placed, bool);
         box_portal_freeze_fini(index);
@@ -340,7 +341,7 @@ static void box_portal_index_portals(
 }
 
 /** List the portals of every sector: each portal is listed by the two sectors on its sides. A
- * warp is listed by none: crossing, the traversal and the light walk look for warps themselves.
+ * warp is listed by none, but in the warps of the index.
  *
  * @param index The index
  */
@@ -355,11 +356,14 @@ static void box_portal_index_links(
     ecs_vec_set_count_t(NULL, &index->sector_links, box_portal_links_t, sector_count);
     box_portal_links_t *sectors = ecs_vec_first_t(&index->sector_links, box_portal_links_t);
     ecs_os_memset_n(sectors, 0, box_portal_links_t, sector_count);
+    ecs_vec_clear(&index->warps);
 
     for (i = 0; i < portal_count; i ++) {
         if (portals[i].link < 0) {
             sectors[portals[i].front].count ++;
             sectors[portals[i].back].count ++;
+        } else {
+            *ecs_vec_append_t(NULL, &index->warps, int32_t) = i;
         }
     }
 
@@ -801,6 +805,7 @@ void box_portal_index_import(
     ecs_map_init(&index->frozen, NULL);
     ecs_map_init(&index->seen, NULL);
     ecs_vec_init_t(NULL, &index->sector_links, box_portal_links_t, 0);
+    ecs_vec_init_t(NULL, &index->warps, int32_t, 0);
     ecs_vec_init_t(NULL, &index->shared, box_portal_shared_t, 0);
     ecs_vec_init_t(NULL, &index->placed, bool, 0);
     index->dirty = true;

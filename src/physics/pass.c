@@ -95,9 +95,10 @@ static bool box_physics_passes(
     int32_t sector = box_sector_index_of(index->sector, ecs_get_target(world, e, InSector, 0));
     vec3 corners[8], velocity;
     bool placed = false, result = false;
-    for (int32_t i = 0; i < ecs_vec_count(&index->portals) && !result; i ++) {
-        const box_portal_portal_t *p = ecs_vec_get_t(&index->portals, box_portal_portal_t, i);
-        if (p->link >= 0 && p->front == sector && p->open > BOX_PORTAL_SHUT) {
+    for (int32_t i = 0; i < ecs_vec_count(&index->warps) && !result; i ++) {
+        const box_portal_portal_t *p = ecs_vec_get_t(&index->portals, box_portal_portal_t,
+            *ecs_vec_get_t(&index->warps, int32_t, i));
+        if (p->front == sector && p->open > BOX_PORTAL_SHUT) {
             vec2 deep, side, high;
             if (!placed) {
                 box_physics_pass_corners(index, sector, id, corners, velocity);
