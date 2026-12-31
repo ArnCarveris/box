@@ -64,6 +64,16 @@ extern ECS_DECLARE(Clicked);
  */
 extern ECS_TAG_DECLARE(PointerIgnore);
 
+/** Keeps an entity where the captured cursor hits its panel, the nearest Interactive or InputBlocker
+ * ancestor, such as an arrow on a console screen in the 3D scene.
+ *
+ * While Mouse.captured and the pointer events go to the panel or a child of it, the x and y of its
+ * Position follow the hit, one frame behind like Hovered, and its z stays. Else it is Disabled: a
+ * free cursor shows the place itself. Give it Ignore, so that it is not what the pointer hits, and
+ * in a layout a parent with DirectionNone, so that the layout does not place it.
+ */
+extern ECS_TAG_DECLARE(PointerFollow);
+
 /** Added to the entity the pointer events go to while the cursor is over it.
  *
  * While a button holds a capture it stays on the captured entity, whatever is under the cursor. */
@@ -136,7 +146,8 @@ ECS_STRUCT(PickStatus, {
     ecs_entity_t hit_view; /**< View whose ray found hit */
     vec3 point;           /**< Hit position of hit in its scene */
     float distance;       /**< Distance of point from the near plane of the view */
-    vec2 cursor;          /**< Cursor in window points the pick was made at */
+    vec2 cursor;          /**< Cursor in window points the pick was made at, the middle of the
+                           *   window while Mouse.captured */
     ecs_entity_t captured; /**< Entity that captured the pointer with a press, 0 for none */
     vec2 drag;            /**< Cursor movement since the press while captured, else 0 */
     PointerCursor shape;  /**< Shape of the pointer cursor, from the Cursor on the path of target */

@@ -275,6 +275,7 @@
                 "testcases": [
                     "capture_unknown_camera",
                     "capture_no_active_camera",
+                    "active_camera_of_window",
                     "render_scene_deleted_next_frame",
                     "render_entity_copy",
                     "render_unknown",

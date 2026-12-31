@@ -865,6 +865,8 @@
                 "testcases": [
                     "stops_pass_through",
                     "press_stays_on_panel",
+                    "captured_aims_middle",
+                    "captured_moves_follower",
                     "mouse_binding",
                     "camera_look_and_zoom",
                     "hover_and_wheel",

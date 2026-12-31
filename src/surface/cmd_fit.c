@@ -93,7 +93,7 @@ static float box_cmd_fit_aspect(
 {
     float result = cam->aspect_ratio;
     if (result <= 0) {
-        ecs_entity_t view = box_cmd_render_view(world, camera, 0, false);
+        ecs_entity_t view = box_cmd_render_view(world, camera, false);
         float width = 0, height = 0;
         if (!view || !box_surface_view_size(world, NULL, view, &width, &height) ||
             width <= 0 || height <= 0)

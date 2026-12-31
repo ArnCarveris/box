@@ -1161,7 +1161,7 @@ static char* box_cmd_ablate_start(
         goto done;
     }
 
-    view = view ? view : box_cmd_render_view(world, camera, 0, false);
+    view = view ? view : box_cmd_render_view(world, camera, false);
     if (!view) {
         ecs_err("ablate: no view of the camera");
         goto done;

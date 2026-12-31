@@ -86,7 +86,7 @@ static ecs_entity_t box_cmd_portal_view(
         result = box_portal_window_view(world);
 
         if (!result) {
-            result = box_cmd_render_view(world, 0, 0, true);
+            result = box_cmd_render_view(world, 0, true);
         }
 
         if (!result) {

@@ -87,7 +87,8 @@ static char* box_cmd_render_file(
     return path;
 }
 
-/** Find the surface that is shown first: the surface created first.
+/** Find the surface that is shown first: the window created first, else the first of the surfaces
+ * that render into a texture, such as a screen in a scene.
  *
  * @param world The world
  * @return The surface entity, 0 when there is none
@@ -95,13 +96,45 @@ static char* box_cmd_render_file(
 static ecs_entity_t box_cmd_render_surface(
     ecs_world_t *world)
 {
-    ecs_entity_t result = 0;
+    ecs_entity_t result = 0, textured = 0;
     ecs_iter_t it = ecs_each(world, Surface);
     while (ecs_each_next(&it)) {
+        const Surface *s = ecs_field(&it, Surface, 0);
         int32_t i;
         for (i = 0; i < it.count; i ++) {
-            if (!result || it.entities[i] < result) {
-                result = it.entities[i];
+            ecs_entity_t *first = s[i].texture ? &textured : &result;
+            if (!*first || it.entities[i] < *first) {
+                *first = it.entities[i];
+            }
+        }
+    }
+
+    return result ? result : textured;
+}
+
+/** Check whether a surface renders a view: a child of its view_root, else, without one, a view no
+ * other surface claims.
+ *
+ * @param world The world
+ * @param surface The surface, 0 for none, which renders every view
+ * @param view The view
+ * @return Whether the surface renders the view
+ */
+static bool box_cmd_render_shows(
+    ecs_world_t *world,
+    ecs_entity_t surface,
+    ecs_entity_t view)
+{
+    const Surface *own = surface ? ecs_get(world, surface, Surface) : NULL;
+    ecs_entity_t parent = ecs_get_parent(world, view);
+    bool result = !own || !own->view_root || own->view_root == parent;
+    if (own && !own->view_root && parent) {
+        ecs_iter_t it = ecs_each(world, Surface);
+        while (ecs_each_next(&it)) {
+            const Surface *s = ecs_field(&it, Surface, 0);
+            int32_t i;
+            for (i = 0; i < it.count; i ++) {
+                result = result && s[i].view_root != parent;
             }
         }
     }
@@ -153,17 +186,16 @@ void box_cmd_render_size(
 /** Find the first view, in render order (View.order, then creation), that renders a camera.
  *
  * @param world The world
- * @param camera The camera, 0 for any camera with a Camera
- * @param root Parent the view must have, 0 for any parent
+ * @param camera The camera, 0 for any camera in a view of the surface shown first
  * @param clearing Only consider views that clear
  * @return The view entity, 0 when there is none
  */
 ecs_entity_t box_cmd_render_view(
     ecs_world_t *world,
     ecs_entity_t camera,
-    ecs_entity_t root,
     bool clearing)
 {
+    ecs_entity_t surface = camera ? 0 : box_cmd_render_surface(world);
     ecs_entity_t result = 0;
     int32_t order = 0;
     ecs_iter_t it = ecs_query_iter(world, ecs_singleton_get(world, BoxCommandQueries)->views);
@@ -175,7 +207,7 @@ ecs_entity_t box_cmd_render_view(
             bool match = camera ? c == camera
                 : c && ecs_is_alive(world, c) && ecs_has(world, c, Camera);
             match = match && (!clearing || views[i].clear.enabled);
-            match = match && (!root || ecs_has_pair(world, it.entities[i], EcsChildOf, root));
+            match = match && (camera || box_cmd_render_shows(world, surface, it.entities[i]));
             if (match && (!result ||
                 box_view_compare(views[i].order, it.entities[i], order, result) < 0))
             {
@@ -186,20 +218,6 @@ ecs_entity_t box_cmd_render_view(
     }
 
     return result;
-}
-
-/** Get the parent of the views the surface shown first renders.
- *
- * @param world The world
- * @return The view root of the surface, 0 for every view
- */
-static ecs_entity_t box_cmd_render_view_root(
-    ecs_world_t *world)
-{
-    ecs_entity_t surface = box_cmd_render_surface(world);
-    const Surface *s = surface ? ecs_get(world, surface, Surface) : NULL;
-
-    return s ? s->view_root : 0;
 }
 
 /** Get the camera of a command: the camera argument, else the camera of the first view of the
@@ -222,7 +240,7 @@ ecs_entity_t box_cmd_render_camera(
         ecs_os_free(path);
         result = 0;
     } else if (!result) {
-        ecs_entity_t view = box_cmd_render_view(world, 0, box_cmd_render_view_root(world), false);
+        ecs_entity_t view = box_cmd_render_view(world, 0, false);
         if (view) {
             result = ecs_get(world, view, View)->camera;
         } else {
@@ -245,10 +263,10 @@ static void box_cmd_render_clear(
     ecs_entity_t camera,
     ClearSettings *out)
 {
-    ecs_entity_t view = box_cmd_render_view(world, camera, 0, true);
+    ecs_entity_t view = box_cmd_render_view(world, camera, true);
     ecs_os_memset_t(out, 0, ClearSettings);
     if (!view) {
-        view = box_cmd_render_view(world, 0, box_cmd_render_view_root(world), true);
+        view = box_cmd_render_view(world, 0, true);
     }
 
     if (view) {
@@ -270,7 +288,7 @@ static void box_cmd_render_capture_size(
     int32_t *width,
     int32_t *height)
 {
-    ecs_entity_t view = box_cmd_render_view(world, camera, 0, false);
+    ecs_entity_t view = box_cmd_render_view(world, camera, false);
     ecs_entity_t surface = view ? box_surface_of_view(world, NULL, view) : 0;
     if (surface) {
         box_cmd_render_surface_size(world, surface, width, height);

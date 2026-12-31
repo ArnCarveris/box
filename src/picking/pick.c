@@ -1677,17 +1677,7 @@ done:
     return result;
 }
 
-/** Find the surface the window cursor is on: Input.surface, the surface with the input focus,
- * else the first surface without a texture.
- *
- * Its size is the window size of Input once known, else the size the surface requests, else
- * the default surface size.
- *
- * @param world The world
- * @param st The module state
- * @param out Receives the surface
- */
-static void box_pick_input_surface(
+void box_pick_input_surface(
     const ecs_world_t *world,
     box_pick_state_t *st,
     box_pick_surface_t *out)

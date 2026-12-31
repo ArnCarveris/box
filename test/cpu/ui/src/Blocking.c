@@ -252,6 +252,130 @@ void Blocking_press_stays_on_panel(void) {
     ecs_fini(world);
 }
 
+/** Capture callback of a platform that grants every capture */
+static bool BlockingCapture(ecs_world_t *world, ecs_entity_t surface, bool captured, void *ctx) {
+    (void)world;
+    (void)surface;
+    (void)ctx;
+    return captured;
+}
+
+void Blocking_captured_aims_middle(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
+    box_input_platform_set(world, &(box_input_platform_t){ .capture = BlockingCapture });
+
+    /* A panel in the middle of the window; the bound action counts the presses past it */
+    test_assert(ecs_script(world, { .code =
+        "using box.transform\n"
+        "using box.geometry\n"
+        "using box.camera\n"
+        "using box.view\n"
+        "using box.input\n"
+        "using box.picking\n"
+        "Fire { Action: {}; Binding: {key: MouseLeft} }\n"
+        "camera { Position: {0, 0, 100}; Camera: {ortho: true, ortho_scale: 1} }\n"
+        "panel { Position: {0, 0, 0}; Rect: {200, 100}; InputBlocker }\n"
+        "view { View: {camera: camera} }\n" }) != 0);
+    ecs_entity_t panel = ecs_lookup(world, "panel");
+    ecs_entity_t fire = ecs_lookup(world, "Fire");
+    ecs_progress(world, 0.1f);
+    ecs_progress(world, 0.1f);
+
+    box_input_mouse_move(world, 100, 100, false);
+    ecs_progress(world, 0.1f);
+    ecs_progress(world, 0.1f);
+    test_assert(ecs_singleton_get(world, PickStatus)->target != panel);
+
+    /* The hidden cursor of a capture stays in the corner and moves on; the middle is picked */
+    ecs_singleton_get_mut(world, Input)->focused = true;
+    ecs_singleton_get_mut(world, Input)->capture = true;
+    ecs_progress(world, 0.1f);
+    ecs_progress(world, 0.1f);
+    test_bool(ecs_singleton_get(world, Input)->mouse.captured, true);
+    test_assert(ecs_singleton_get(world, PickStatus)->target == panel);
+    box_input_mouse_move(world, 40, 30, false);
+    ecs_progress(world, 0.1f);
+    test_assert(ecs_singleton_get(world, PickStatus)->target == panel);
+
+    box_input_key(world, KeyMouseLeft, true);
+    ecs_progress(world, 0.1f);
+    test_assert(ecs_has(world, panel, Pressed));
+    test_bool(ecs_get(world, fire, ActionState)->down, false);
+    box_input_key(world, KeyMouseLeft, false);
+    ecs_progress(world, 0.1f);
+    test_assert(!ecs_has(world, panel, Pressed));
+
+    /* Let go, the cursor picks where it is again */
+    ecs_singleton_get_mut(world, Input)->capture = false;
+    box_input_mouse_move(world, 100, 100, false);
+    ecs_progress(world, 0.1f);
+    ecs_progress(world, 0.1f);
+    box_input_mouse_move(world, 101, 100, false);
+    ecs_progress(world, 0.1f);
+    test_assert(ecs_singleton_get(world, PickStatus)->target != panel);
+
+    ecs_fini(world);
+}
+
+void Blocking_captured_moves_follower(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
+    box_input_platform_set(world, &(box_input_platform_t){ .capture = BlockingCapture });
+
+    /* The middle of the window is right of and below the middle of the scaled panel */
+    test_assert(ecs_script(world, { .code =
+        "using box.transform\n"
+        "using box.geometry\n"
+        "using box.camera\n"
+        "using box.view\n"
+        "using box.picking\n"
+        "camera { Position: {0, 0, 100}; Camera: {ortho: true, ortho_scale: 1} }\n"
+        "panel {\n"
+        "  Position: {-20, 10, 0}; Scale: {2, 2, 2}; Rect: {200, 100}; InputBlocker\n"
+        "  button { Position: {0, 0, 1}; Rect: {60, 40}; Interactive }\n"
+        "  overlay {\n"
+        "    Position: {5, 0, 0}\n"
+        "    arrow { Position: {3, 4, 2}; PointerFollow }\n"
+        "  }\n"
+        "}\n"
+        "view { View: {camera: camera} }\n" }) != 0);
+    ecs_entity_t panel = ecs_lookup(world, "panel");
+    ecs_entity_t arrow = ecs_lookup(world, "panel.overlay.arrow");
+    ecs_progress(world, 0.1f);
+    test_assert(ecs_has_id(world, arrow, EcsDisabled));
+
+    box_input_mouse_move(world, 640, 360, false);
+    ecs_progress(world, 0.1f);
+    test_assert(ecs_has_id(world, arrow, EcsDisabled));
+
+    ecs_singleton_get_mut(world, Input)->focused = true;
+    ecs_singleton_get_mut(world, Input)->capture = true;
+    ecs_progress(world, 0.1f);
+    ecs_progress(world, 0.1f);
+    test_assert(ecs_singleton_get(world, PickStatus)->target == ecs_lookup(world, "panel.button"));
+    test_assert(!ecs_has_id(world, arrow, EcsDisabled));
+    const Position *p = ecs_get(world, arrow, Position);
+    test_assert(fabsf(p->x - 5) < 0.001f);
+    test_assert(fabsf(p->y + 5) < 0.001f);
+    test_flt(p->z, 2);
+
+    /* The panel moves away under the still crosshair */
+    ecs_set(world, panel, Position, {-20, 400, 0});
+    ecs_progress(world, 0.1f);
+    ecs_progress(world, 0.1f);
+    ecs_progress(world, 0.1f);
+    test_assert(ecs_has_id(world, arrow, EcsDisabled));
+
+    ecs_fini(world);
+}
+
 void Blocking_mouse_binding(void) {
     // input_fixes/ui_blocks_input
     ecs_world_t *world = ecs_init();

@@ -131,7 +131,7 @@ static void box_cmd_camera_switch(
         goto done;
     }
 
-    view = box_cmd_render_view(world, camera, 0, false);
+    view = box_cmd_render_view(world, camera, false);
     if (!view) {
         char *path = ecs_get_path(world, camera);
         ecs_err("no view renders camera '%s'", path);
@@ -202,7 +202,7 @@ static void box_cmd_camera_status(
         goto done;
     }
 
-    view = box_cmd_render_view(world, camera, 0, false);
+    view = box_cmd_render_view(world, camera, false);
     path = ecs_get_path(world, camera);
     *(char**)result->ptr = flecs_asprintf("%s, freeze %s, cascades %s", path,
         box_cmd_camera_freeze_get(world, view) ? "on" : "off",

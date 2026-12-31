@@ -7,19 +7,20 @@
 
 // Rooms, openings and occluders are Sector, Portal and Occluder (include/box/portal.h),
 // the doors PortalDoor templates (portal/door.flecs); what is behind closed or unseen portals is
-// not drawn. Walk with WASD (Shift runs, Space jumps, W/S climb ladders). E or F takes the helm of
-// a ship beside it and lets go. The command `fly` in the console flies where the camera looks.
+// not drawn. Walk with WASD (Shift runs, Space jumps, W/S climb ladders) and click to look around
+// with the mouse, Escape lets go of it. E or F takes the helm of a ship beside it and lets go. The
+// command `fly` in the console flies where the camera looks.
 //
 // In water W swims where the camera looks, Space rises and Ctrl sinks. F picks up what is loose and
 // puts it down; hold the left button and let go to throw it.
 //
 // The doors open for the camera. The access control screen on the control room console
-// (portal_bunker/bunker/control) locks and unlocks them: aim the cursor at it within 3 m and click.
-// The round gate on the corridor's north wall warps to a bay of the freighter's yellow container
-// or to the cargo ship's wheelhouse, dialed on the screen beside it; only the dialed bay streams
-// in. The container's door opens from the dialed bay into the freighter's hold. The gate also
-// dials two worlds apart where the bunker stands, which only the gate leads into: a town under the
-// island's sky (portal_bunker/worlds/town) and an orbital dock among the stars, with a sky and
+// (portal_bunker/bunker/control) locks and unlocks them: aim the crosshair at it within 3 m and
+// click. The round gate on the corridor's north wall warps to a bay of the freighter's yellow
+// container or to the cargo ship's wheelhouse, dialed on the screen beside it; only the dialed bay
+// streams in. The container's door opens from the dialed bay into the freighter's hold. The gate
+// also dials two worlds apart where the bunker stands, which only the gate leads into: a town under
+// the island's sky (portal_bunker/worlds/town) and an orbital dock among the stars, with a sky and
 // lights of its own (portal_bunker/worlds/cosmos). CLOSE on the dialed row shuts the gate.
 include ui/widgets
 include portal/door
@@ -76,6 +77,10 @@ using box.view
 using box.effects
 using box.surface
 using box.controllers
+using box.geometry
+using box.material
+using box.layout
+using box.picking
 
 // The camera is the viewer of the facility screen (portal_bunker/bunker/control): declared here so
 // that the compound can name it before the camera below adds to it
@@ -197,7 +202,7 @@ camera {
     speed: 4.2, run_speed: 7.5, eye: 1.65, radius: 0.3, step: 0.55, jump: 5.2, gravity: 18,
     ladder_speed: 2.4, swim_speed: 0.45, swim_jump: 3.5, swim_depth: 1.3, fly_speed: 5, boost: 2.8,
     physics: true,
-    turn: {speed: 1.8, sensitivity: 0.0022}, ground: -12
+    turn: {speed: 1.8, sensitivity: 0.0022, capture: true}, ground: -12
   }
   box.controllers.Grabber: {speed: 14, mass: 60}
   box.view.PortalActor
@@ -255,6 +260,33 @@ view {
     shadows: {enabled: true},
     effects: [{effect: water_blur}, {effect: exposure}, {effect: bloom}, {effect: tonemap}, {effect: smaa}]
   }
+}
+
+// The crosshair, as in the physics scene: a dot that fills a ring while a throw charges, tinted
+// while something is held
+hud {
+  Scene: {}
+  eye { Position: {0, 0, 100}; Camera: {ortho: true, ortho_scale: 1} }
+
+  screen {
+    Fill: {surface: window}
+    Layout: {}
+
+    crosshair {
+      const grabber = camera[Grabber]
+      const size = 6 + 34 * grabber.charge
+      PointerIgnore
+      Item: {
+        h: Center, v: Middle, width: {mode: Fixed, value: size}, height: {mode: Fixed, value: size}
+      }
+      Rect: {1, 1}
+      Rgb: {255, grabber.held != 0 ? 200 : 255, grabber.held != 0 ? 90 : 255}
+      Opacity: {0.8 - 0.4 * grabber.charge}
+      Border: {width: 1, radius: size / 2, color: {20, 20, 20, 160}}
+    }
+  }
+
+  view { View: {camera: hud.eye, order: 1, lighting: {enabled: false}, culling: {enabled: false}} }
 }
 
 // What the walker hears, and the blur of its view under water

@@ -34,6 +34,22 @@ prefab PortalSfx_press {
   tone { box.audio.synth.Oscillator: {wave: Triangle, frequency: 1180, frequency_end: 900, sweep: 0.05, level: 0.5} }
 }
 
+// The arrow on a screen under the crosshair of a walker, its tip at the origin
+prefab PortalPointer {
+  outline {
+    Path2D: {start: {0, 0}, closed: true, segments: [
+      {end: {0, -17}}, {end: {4.5, -13}}, {end: {7.9, -20.2}}, {end: {10.7, -19.1}},
+      {end: {7.3, -11.8}}, {end: {12.9, -11.8}}
+    ]}
+  }
+
+  box.spatial.Ignore
+  PointerFollow
+  Polygon2D: {path: outline}
+  Rgb: {255, 255, 255}
+  Border: {width: 1.2, color: {0, 0, 0, 255}}
+}
+
 template PortalScreen {
   prop width: f32 = 1.92              // Width of the screen in metres
   prop height: f32 = 0.72             // Height of the screen in metres
@@ -53,6 +69,13 @@ template PortalScreen {
   RigidBody: {kind: None}             // Its panels change all the time; the prop is solid
   PickRange: {distance: range}
   InputBlocker
+
+  // Over everything the screen shows, from its middle
+  overlay {
+    Float: {h: Center, v: Middle, anchor_h: Center, anchor_v: Middle}
+    Layout: {}
+    pointer : PortalPointer { Position: {0, 0, 1} }
+  }
 
   // Every control on it reports what the user does with a change
   async {

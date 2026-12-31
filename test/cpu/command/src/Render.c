@@ -51,6 +51,39 @@ void Render_capture_no_active_camera(void) {
     box_render_null_free(null);
 }
 
+void Render_active_camera_of_window(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_null_t *null = box_render_null_new();
+    box_render_backend_t backend = box_render_null_backend(null);
+    box_render_set_backend(world, &backend);
+
+    /* A screen in the scene shows its own camera, and is made before the window and its view */
+    test_assert(ecs_script(world, { .code =
+        "using box.camera\n"
+        "using box.view\n"
+        "using box.surface\n"
+        "using box.texture\n"
+        "screen_cam { Camera: {} }\n"
+        "feed { Texture: {} }\n"
+        "views { view { View: {camera: screen_cam, order: -1} } }\n"
+        "monitor {\n"
+        "  Surface: {width: 64, height: 32, texture: feed, view_root: views}\n"
+        "}\n"
+        "eye { Camera: {} }\n"
+        "window { Surface: {width: 320, height: 200} }\n"
+        "view { View: {camera: eye} }\n" }) != 0);
+    ecs_entity_t s = ecs_shell_session_init(world, NULL);
+    char *out = box_command_run(world, s, "camera", NULL);
+    test_assert(out != NULL);
+    test_assert(strstr(out, "eye") != NULL);
+    test_assert(strstr(out, "screen_cam") == NULL);
+    ecs_os_free(out);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
 void Render_render_scene_deleted_next_frame(void) {
     // command/render
     ecs_world_t *world = ecs_init();

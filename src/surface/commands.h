@@ -76,15 +76,14 @@ void box_cmd_subtree(
 /** Find the first view, in render order (View.order, then creation), that renders a camera.
  *
  * @param world The world
- * @param camera The camera, 0 for any camera with a Camera
- * @param root Parent the view must have, 0 for any parent
+ * @param camera The camera, 0 for any camera in a view of the surface shown first, a window
+ * unless there are only surfaces that render into a texture
  * @param clearing Only consider views that clear
  * @return The view entity, 0 when there is none
  */
 ecs_entity_t box_cmd_render_view(
     ecs_world_t *world,
     ecs_entity_t camera,
-    ecs_entity_t root,
     bool clearing);
 
 /** Get the camera of a command: the camera argument, else the camera of the first view of the
