@@ -9,6 +9,15 @@
 /** Distance by which two sectors must reach into each other to overlap: rooms share walls */
 #define BOX_PHYSICS_SECTOR_OVERLAP (0.01f)
 
+/** Change of gravity that wakes the bodies of a space: a lean of 2 degrees */
+#define BOX_PHYSICS_LEAN_WAKE (0.35f)
+
+/** Greatest acceleration bodies feel of their mover: a harder hit lasts longer instead */
+#define BOX_PHYSICS_JOLT (30.0f)
+
+/** Greatest change of velocity they feel of one hit */
+#define BOX_PHYSICS_JOLT_SPEED (8.0f)
+
 /** Get a space.
  *
  * @param state The state
@@ -298,6 +307,94 @@ b3WorldId box_physics_space_world(
     }
 
     return s->world;
+}
+
+/** Set the gravity of a space.
+ *
+ * @param s The space
+ * @param gravity The gravity in the frame of the space
+ * @param change Change since the bodies were last woken that wakes them. Toggling sleep does.
+ */
+static void box_physics_space_pull(
+    box_physics_space_t *s,
+    b3Vec3 gravity,
+    float change)
+{
+    b3World_SetGravity(s->world, gravity);
+    if (b3Distance(gravity, s->felt) >= change) {
+        b3World_EnableSleeping(s->world, false);
+        b3World_EnableSleeping(s->world, true);
+        s->felt = gravity;
+    }
+}
+
+/** Get the body of the mover of a space, whose changes of velocity its bodies feel.
+ *
+ * @param world The world
+ * @param s The space
+ * @return The body, NULL unless it is a dynamic one outdoors
+ */
+static const PhysicsBody* box_physics_space_carrier(
+    const ecs_world_t *world,
+    const box_physics_space_t *s)
+{
+    const PhysicsBody *body = s->mover && ecs_is_alive(world, s->mover) ?
+        ecs_get(world, s->mover, PhysicsBody) : NULL;
+    bool feels = body && body->spaces[0] == BOX_PHYSICS_OUTDOORS && b3Body_IsValid(body->id) &&
+        b3Body_GetType(body->id) == b3_dynamicBody;
+
+    return feels ? body : NULL;
+}
+
+void box_physics_spaces_prepare(
+    ecs_world_t *world)
+{
+    PhysicsState *state = ecs_singleton_get_mut(world, PhysicsState);
+    const float *g = ecs_singleton_get(world, PhysicsWorld)->gravity;
+    bool other = memcmp(g, state->gravity, sizeof(vec3)) != 0;
+    for (int32_t i = 0; i < ecs_vec_count(&state->spaces); i ++) {
+        box_physics_space_t *s = box_physics_space(state, i);
+        const PhysicsBody *carrier = box_physics_space_carrier(world, s);
+        if (other && b3World_IsValid(s->world)) {
+            box_physics_space_pull(s, (b3Vec3){ g[0], g[1], g[2] }, 0);
+        }
+
+        if (carrier && (carrier->moved || s->carrier != s->mover)) {
+            s->speed = b3Body_GetLinearVelocity(carrier->id);
+            s->jolt = b3Vec3_zero;
+        }
+
+        s->carrier = carrier ? s->mover : 0;
+    }
+
+    ecs_os_memcpy(state->gravity, g, sizeof(vec3));
+}
+
+void box_physics_space_lean(
+    ecs_world_t *world,
+    int32_t space,
+    float dt)
+{
+    const PhysicsState *state = ecs_singleton_get(world, PhysicsState);
+    box_physics_space_t *s = box_physics_space(state, space);
+    const PhysicsBody *carrier = box_physics_space_carrier(world, s);
+    b3Vec3 gravity = { state->gravity[0], state->gravity[1], state->gravity[2] };
+    b3WorldTransform frame;
+    if (box_physics_space_frame(world, space, true, &frame)) {
+        if (carrier) {
+            b3Vec3 speed = b3Body_GetLinearVelocity(carrier->id);
+            b3Vec3 jolt = b3Add(s->jolt, b3Sub(s->speed, speed));
+            float size = b3Length(jolt);
+            float feels = fminf(size, BOX_PHYSICS_JOLT_SPEED);
+            float now = fminf(feels, BOX_PHYSICS_JOLT * dt);
+            b3Vec3 way = size > 0 ? b3MulSV(1 / size, jolt) : b3Vec3_zero;
+            s->speed = speed;
+            s->jolt = b3MulSV(feels - now, way);
+            gravity = b3MulAdd(gravity, now / dt, way);
+        }
+
+        box_physics_space_pull(s, b3InvRotateVector(frame.q, gravity), BOX_PHYSICS_LEAN_WAKE);
+    }
 }
 
 b3WorldId box_physics_world_of(

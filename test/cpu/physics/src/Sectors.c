@@ -191,6 +191,23 @@ void Sectors_room_moves_with_its_mover(void) {
     ecs_fini(world);
 }
 
+void Sectors_sleeper_goes_with_its_room(void) {
+    ecs_world_t *world = sectors_world(sectors_ship);
+    ecs_entity_t e = ecs_insert(world, ecs_value(Position, { 38, 0.5, 2 }),
+        ecs_value(Box, { 1, 1, 1 }), ecs_value(RigidBody, { .density = 1000 }));
+    ecs_add_pair(world, e, InSector, ecs_lookup(world, "ship.cabin"));
+    sectors_frames(world, 90);
+    test_bool(b3Body_IsAwake(ecs_get(world, e, PhysicsBody)->id), false);
+
+    /* It has no parent that would carry it */
+    ecs_set(world, ecs_lookup(world, "ship"), Position, { 50, 0, 0 });
+    sectors_frames(world, 2);
+    test_assert(fabs(ecs_get(world, e, Position)->x - 48) < 0.02);
+    test_bool(b3Body_IsAwake(ecs_get(world, e, PhysicsBody)->id), false);
+
+    ecs_fini(world);
+}
+
 /** Get where the feet of the walker are in the frame of an entity.
  *
  * @param world The world
@@ -319,6 +336,97 @@ void Sectors_walker_keeps_feet_as_deck_leans(void) {
     sectors_aboard(world, after);
     test_assert(glm_vec3_distance((vec3){ (float)before[0], (float)before[1], (float)before[2] },
         (vec3){ (float)after[0], (float)after[1], (float)after[2] }) < 0.005f);
+
+    ecs_fini(world);
+}
+
+/** Lean the ship over a second and get how far something loose in its cabin went aboard.
+ *
+ * @param world The world
+ * @param lean The lean in radians
+ * @param name The name of the loose thing
+ * @param frames Frames to wait after that
+ * @return The distance along the deck
+ */
+static double sectors_slid(
+    ecs_world_t *world,
+    float lean,
+    const char *name,
+    int32_t frames)
+{
+    ecs_entity_t ship = ecs_lookup(world, "ship"), loose = ecs_lookup(world, name);
+    float from = ecs_get(world, ship, Rotation)->z;
+    Position before = *ecs_get(world, loose, Position);
+    for (int32_t i = 1; i <= 60 + frames; i ++) {
+        float share = fminf((float)i / 60, 1);
+        ecs_set(world, ship, Rotation, { 0, 0, from + (lean - from) * share });
+        sectors_frames(world, 1);
+    }
+
+    const Position *after = ecs_get(world, loose, Position);
+
+    return hypot(after->x - before.x, after->z - before.z);
+}
+
+void Sectors_loose_things_slide_as_a_ship_leans(void) {
+    ecs_world_t *world = sectors_world(sectors_ship);
+    ecs_entity_t cabin = ecs_lookup(world, "ship.cabin");
+    ecs_entity_t ball = ecs_insert(world, ecs_value(Position, { 0, 0.3, 2 }),
+        ecs_value(Sphere, { .radius = 0.3f }), ecs_value(RigidBody, { .density = 1000 }));
+    ecs_add_pair(world, ball, EcsChildOf, cabin);
+    ecs_set_name(world, ball, "ball");
+    sectors_frames(world, 90);
+
+    /* A calm sway moves nothing, a lean rolls the ball, and only a steep one slides the crate */
+    for (int32_t i = 0; i < 4; i ++) {
+        test_assert(sectors_slid(world, i % 2 ? -0.01f : 0.01f, "ship.cabin.ball", 0) < 0.01);
+    }
+
+    test_assert(sectors_slid(world, 0.1f, "ship.cabin.ball", 30) > 0.3);
+    test_assert(sectors_slid(world, 0.2f, "ship.cabin.crate", 60) < 0.02);
+    test_assert(sectors_slid(world, 0.8f, "ship.cabin.crate", 30) > 0.3);
+
+    ecs_fini(world);
+}
+
+/** A sled with a room that slides into a rock, and a crate in the room */
+static const char *sectors_sled =
+    "ground { Position: {0, -0.5, 0}; Box: {200, 1, 200}; RigidBody: {kind: Static, friction: 0} }\n"
+    "rock { Position: {15, 2, 0}; Box: {2, 4, 20}; RigidBody: {kind: Static} }\n"
+    "sled {\n"
+    "  Position: {0, 0, 0}\n"
+    "  DynamicTransform\n"
+    "  RigidBody: {velocity: {5, 0, 0}}\n"
+    "  keel { Position: {0, 0.25, 0}; Box: {12, 0.5, 8} }\n"
+    "  room {\n"
+    "    Sector\n"
+    "    Position: {0, 0.5, 0}\n"
+    "    AreaVolume: {shape: [{-6, -4}, {6, -4}, {6, 4}, {-6, 4}], height: 4}\n"
+    "    floor { Position: {0, -0.1, 0}; Box: {12, 0.2, 8} }\n"
+    "    wall { Position: {5.9, 2, 0}; Box: {0.2, 4, 8} }\n"
+    "    crate { Position: {-3, 0.5, 0}; Rotation: {0, 0, 0}; Box: {1, 1, 1}; RigidBody }\n"
+    "  }\n"
+    "}\n";
+
+void Sectors_loose_things_feel_a_hit(void) {
+    ecs_world_t *world = sectors_world(sectors_sled);
+    ecs_entity_t sled = ecs_lookup(world, "sled"), crate = ecs_lookup(world, "sled.room.crate");
+    float fastest = 0;
+    sectors_frames(world, 60);
+    test_assert(fabs(ecs_get(world, crate, Position)->x + 3) < 0.02);
+    test_assert(ecs_get(world, sled, Position)->x > 4);
+    for (int32_t i = 0; i < 120; i ++) {
+        double x = ecs_get(world, crate, Position)->x;
+        sectors_frames(world, 1);
+        fastest = fmaxf(fastest, (float)(ecs_get(world, crate, Position)->x - x) * 60);
+    }
+
+
+    /* The sled stopped at the rock and the crate slid on, no faster than the sled was */
+    test_assert(fabsf(ecs_get(world, sled, RigidBody)->velocity[0]) < 0.5f);
+    test_assert(fastest > 1 && fastest < 5);
+    test_assert(ecs_get(world, crate, Position)->x > -2);
+    test_assert(ecs_get(world, crate, Position)->x < 5.5);
 
     ecs_fini(world);
 }

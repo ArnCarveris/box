@@ -571,7 +571,7 @@ static void BoxPhysicsKeep(
 }
 
 /** Step the simulation by the time of the frame, once every Terrain with a body has its ground.
- * Toggling sleep wakes every body, so that resting ones notice other gravity.
+ * The outdoors go first, so that the rooms of a mover feel what it did in the same step.
  *
  * shortcut: the length of a step follows the frame rate, so runs only repeat with a fixed frame
  * delta; use an accumulator and interpolate poses when they must repeat without one.
@@ -582,27 +582,14 @@ static void BoxPhysicsStep(
     ecs_iter_t *it)
 {
     PhysicsState *state = ecs_singleton_get_mut(it->world, PhysicsState);
-    const PhysicsWorld *settings = ecs_singleton_get(it->world, PhysicsWorld);
     float dt = box_physics_delta(it->world);
     state->waiting = state->missing;
     state->missing = false;
     if (dt > 0 && !state->waiting && (state->used || state->senses)) {
-        const float *g = settings->gravity;
         const box_physics_space_t *spaces = ecs_vec_first_t(&state->spaces, box_physics_space_t);
         int32_t count = ecs_vec_count(&state->spaces);
         int32_t steps = (int32_t)fmaxf(ceilf(dt * BOX_PHYSICS_RATE - 0.01f), 1);
-        if (memcmp(g, state->gravity, sizeof(vec3))) {
-            for (int32_t i = 0; i < count; i ++) {
-                if (b3World_IsValid(spaces[i].world)) {
-                    b3World_SetGravity(spaces[i].world, (b3Vec3){ g[0], g[1], g[2] });
-                    b3World_EnableSleeping(spaces[i].world, false);
-                    b3World_EnableSleeping(spaces[i].world, true);
-                }
-            }
-
-            ecs_os_memcpy(state->gravity, g, sizeof(vec3));
-        }
-
+        box_physics_spaces_prepare(it->world);
         for (int32_t i = 0; i < steps; i ++) {
             float step = dt / (float)steps;
             box_physics_pilots_steer(it->world, state->pilots, step);
@@ -611,6 +598,7 @@ static void BoxPhysicsStep(
             box_physics_rotors_push(it->world, state->rotors, step);
             for (int32_t k = 0; k < count; k ++) {
                 if (b3World_IsValid(spaces[k].world)) {
+                    box_physics_space_lean(it->world, k, step);
                     b3World_Step(spaces[k].world, step, BOX_PHYSICS_SUBSTEPS);
                     box_physics_hits_read(it->world, spaces[k].world);
                 }
@@ -620,7 +608,7 @@ static void BoxPhysicsStep(
 }
 
 /** Write the poses and velocities of the dynamic bodies to their entities. A body that sleeps
- * only moves in the frame of its parent.
+ * only moves in the frame of its parent, or with the mover of the room it is in.
  *
  * @param it Iterator over the bodies
  */
@@ -632,13 +620,16 @@ static void BoxPhysicsPull(
     Position *p = ecs_field(it, Position, 2);
     Rotation *r = ecs_field(it, Rotation, 3);
     bool stepped = box_physics_delta(it->world) > 0;
+    b3WorldTransform frame;
 
     for (int32_t i = 0; stepped && i < it->count; i ++) {
         ecs_entity_t e = it->entities[i];
         bool dynamic = b3Body_IsValid(body[i].id) &&
             b3Body_GetType(body[i].id) == b3_dynamicBody;
         bool awake = dynamic && b3Body_IsAwake(body[i].id);
-        if (dynamic && (awake || body[i].awake || ecs_get_parent(it->world, e))) {
+        if (dynamic && (awake || body[i].awake || ecs_get_parent(it->world, e) ||
+            box_physics_space_frame(it->world, body[i].spaces[0], false, &frame)))
+        {
             b3WorldTransform pose = b3Body_GetTransform(body[i].id);
             box_physics_motion_t motion = box_physics_space_motion(it->world, body[i].id,
                 body[i].spaces[0], false, (box_physics_motion_t){

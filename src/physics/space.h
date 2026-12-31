@@ -4,10 +4,12 @@
  * do not overlap, so that rooms at the same place do not collide with each other.
  *
  * A space for sectors that a mover carries is in the frame of the mover. What stands still in a
- * room of a ship then stands still for Box3D too, however the ship moves.
+ * room of a ship then stands still for Box3D too, however the ship moves, and what the ship does is
+ * felt through the gravity of the space: it leans against the mover, and what changes the velocity
+ * of the mover pulls the other way, so loose bodies slide when a ship leans or hits something.
  *
- * shortcut: such a space takes no notice of how its mover turns and speeds up, so loose bodies in
- * it do not slide when a ship leans; push them against the motion of the mover when they have to.
+ * shortcut: the pull is that at the center of mass of a dynamic mover, the same in all its rooms;
+ * give each body its own when far ends of a ship that turns fast have to differ.
  */
 
 #ifndef BOX_PHYSICS_SPACE_H
@@ -26,6 +28,10 @@
 typedef struct box_physics_space_t {
     b3WorldId world;         /**< The Box3D world, null until the first body */
     ecs_entity_t mover;      /**< Mover whose frame it is in, 0 for world space */
+    ecs_entity_t carrier;    /**< Mover that speed is of, 0 before the first step */
+    b3Vec3 speed;            /**< Velocity the mover had after the last step */
+    b3Vec3 jolt;             /**< Change of velocity its bodies still have to feel */
+    b3Vec3 felt;             /**< Gravity its bodies were last woken for */
 } box_physics_space_t;
 
 /** What the simulation keeps for a sector, by the slot of the sector index */
@@ -80,6 +86,27 @@ void box_physics_spaces_of(
     const ecs_world_t *world,
     ecs_entity_t e,
     int32_t out[2]);
+
+/** Take in what was set since the last step: other gravity, which wakes every body, and movers that
+ * were put somewhere, which is no motion to feel.
+ *
+ * @param world The world
+ */
+void box_physics_spaces_prepare(
+    ecs_world_t *world);
+
+/** Turn the gravity of a space as its mover leans, and pull its bodies against what the last step
+ * of the outdoors changed in the velocity of the mover. Bodies at rest wake once it changed by
+ * enough to move them.
+ *
+ * @param world The world
+ * @param space The space, without a mover its gravity stays
+ * @param dt Seconds of the step to come
+ */
+void box_physics_space_lean(
+    ecs_world_t *world,
+    int32_t space,
+    float dt);
 
 /** Get the Box3D world of a space, created when it has none.
  *
