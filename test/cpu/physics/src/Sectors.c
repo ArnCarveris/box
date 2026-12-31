@@ -487,7 +487,7 @@ static const char *sectors_barge =
     "  Position: {0, 0, 0}\n"
     "  RigidBody: {velocity: {3, 0, 0}, friction: 0}\n"
     "  keel { Position: {0, 0.5, 0}; Box: {8, 1, 8} }\n"
-    "  deck { Position: {0, 2, 0}; TriangleCollider;\n"
+    "  deck { Position: {0, 2, 0}; TriangleCollider\n"
     "    ProfileExtrusion: {profile: side, depth: 2, cap_end: true} }\n"
     "  platform { Position: {0, 0.9, 0}; Box: {2, 0.4, 2}; RigidBody: {kind: Kinematic} }\n"
     "}\n"
@@ -507,6 +507,37 @@ void Sectors_hollow_body_carries(void) {
     test_assert(fabs(ecs_get(world, ecs_lookup(world, "crate"), Position)->x - x) < 1.2);
     test_assert(fabs(ecs_get(world, ecs_lookup(world, "cup"), Position)->x - x - 3) < 0.2);
     test_assert(fabs(sectors_height(world, "cup") - 3.25) < 0.05);
+
+    ecs_fini(world);
+}
+
+/** A body with a keel and two decks of triangles, one of them mirrored, each under a ball */
+static const char *sectors_decks =
+    "using box.controllers\n"
+    "side { Path2D: {start: {-1, -2}, closed: true, segments: [{kind: Line, end: {2, -2}},\n"
+    "  {kind: Line, end: {2, 2}}, {kind: Line, end: {-1, 2}}]}; Profile2D: {outer: side} }\n"
+    "ground { Position: {0, -0.5, 0}; Box: {200, 1, 200}; RigidBody: {kind: Static} }\n"
+    "barge {\n"
+    "  Position: {0, 0, 0}\n"
+    "  RigidBody\n"
+    "  keel { Position: {0, 0.5, 0}; Box: {8, 1, 4} }\n"
+    "  port { Position: {-5, 2, 0}; TriangleCollider\n"
+    "    ProfileExtrusion: {profile: side, depth: 2, cap_end: true} }\n"
+    "  starboard { Position: {5, 2, 0}; Scale: {-1, 1, 1}; TriangleCollider\n"
+    "    ProfileExtrusion: {profile: side, depth: 2, cap_end: true} }\n"
+    "}\n"
+    "left { Position: {-4, 4, 0}; Sphere: {radius: 0.25}; RigidBody }\n"
+    "right { Position: {4, 4, 0}; Sphere: {radius: 0.25}; RigidBody }\n";
+
+void Sectors_triangles_of_a_body_are_one_shape(void) {
+    ecs_world_t *world = sectors_world(sectors_decks);
+    sectors_frames(world, 120);
+
+    /* What each shape of a moving body costs in a step does not grow with its triangles */
+    const PhysicsBody *body = ecs_get(world, ecs_lookup(world, "barge"), PhysicsBody);
+    test_int(b3Body_GetShapeCount(body->id), 2);
+    test_assert(fabs(sectors_height(world, "left") - 3.25) < 0.05);
+    test_assert(fabs(sectors_height(world, "right") - 3.25) < 0.05);
 
     ecs_fini(world);
 }

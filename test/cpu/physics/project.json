@@ -158,6 +158,7 @@
                     "sensor_notices_its_sides",
                     "sensor_is_not_solid",
                     "hollow_body_carries",
+                    "triangles_of_a_body_are_one_shape",
                     "kinematic_keeps_hole",
                     "thrown_out_of_a_ship",
                     "floats_in_water_found"

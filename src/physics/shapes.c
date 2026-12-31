@@ -7,6 +7,7 @@
 #include "room.h"
 #include "../geometry/mesh_cache.h"
 #include <box/controllers.h>
+#include <float.h>
 #include <math.h>
 
 /** Relative difference below which the extents of a round shape count as equal */
@@ -26,6 +27,9 @@ typedef struct box_physics_shapes_t {
     box_physics_compound_t *compound; /**< Takes the shapes instead of a body, NULL for a body */
     b3BodyId id;              /**< The Box3D body */
     PhysicsBody *body;        /**< Its body, which keeps the triangles */
+    ecs_vec_t *points;        /**< b3Vec3, gathers the corners of the triangles of a body that
+                               *   moves, which become one shape; NULL to add those of each mesh */
+    ecs_vec_t *indices;       /**< int32_t, gathers three corners for each triangle */
     b3WorldTransform pose;    /**< Pose of the body in world space */
     b3ShapeDef def;           /**< Surface and density of its shapes */
     bool dynamic;             /**< Has a mass: convex, but for a TriangleCollider */
@@ -119,7 +123,45 @@ static bool box_physics_hull_add(
     return hull != NULL;
 }
 
-/** Add the triangles of a mesh. They have no mass and do not touch other triangles.
+/** Make a shape of triangles. They have no mass and do not touch other triangles.
+ *
+ * @param s The shapes of the body
+ * @param points The corners in the frame of the body
+ * @param count The number of corners
+ * @param indices Three corners for each triangle, counter-clockwise
+ * @param index_count The number of indices
+ * @return false when no triangle has an area
+ */
+static bool box_physics_mesh_add(
+    const box_physics_shapes_t *s,
+    b3Vec3 *points,
+    int32_t count,
+    int32_t *indices,
+    int32_t index_count)
+{
+    b3MeshData *data = b3CreateMesh(&(b3MeshDef){
+        .vertices = points,
+        .indices = indices,
+        .vertexCount = count,
+        .triangleCount = index_count / 3,
+        .weldVertices = true,
+        .weldTolerance = BOX_PHYSICS_WELD,
+        .identifyEdges = true
+    }, NULL, 0);
+    if (data && s->compound) {
+        box_physics_compound_mesh(s->compound, data, &s->def.baseMaterial);
+    } else if (data) {
+        b3ShapeDef def = s->def;
+        def.density = 0;
+        *ecs_vec_append_t(NULL, &s->body->meshes, b3MeshData*) = data;
+        b3CreateMeshShape(s->id, &def, data, b3Vec3_one);
+    }
+
+    return data != NULL;
+}
+
+/** Add the triangles of a mesh. Those of a body that moves are gathered: each shape costs time
+ * in every step.
  *
  * @param s The shapes of the body
  * @param m The placed mesh
@@ -131,33 +173,39 @@ static bool box_physics_triangles_add(
     const box_physics_mesh_t *m,
     b3Vec3 *points)
 {
-    int32_t count = m->mesh->index_count ? m->mesh->index_count : m->mesh->vertex_count;
+    int32_t vertex_count = m->mesh->vertex_count;
+    int32_t count = m->mesh->index_count ? m->mesh->index_count : vertex_count;
+    int32_t first = s->points ? ecs_vec_count(s->points) : 0;
+    int32_t last = glm_mat3_det(ECS_CONST_CAST(vec3*, m->basis)) < 0 ? 1 : 2;
     int32_t *indices = ecs_os_malloc_n(int32_t, count);
-    for (int32_t i = 0; i < count; i ++) {
-        indices[i] = m->mesh->index_count ? (int32_t)m->mesh->indices[i] : i;
+    float area = 0;
+    for (int32_t i = 0; i + 2 < count; i += 3) {
+        int32_t corners[3];
+        for (int32_t k = 0; k < 3; k ++) {
+            corners[k] = m->mesh->index_count ? (int32_t)m->mesh->indices[i + k] : i + k;
+        }
+
+        const b3Vec3 *a = &points[corners[0]];
+        area = fmaxf(area, b3Length(b3Cross(b3Sub(points[corners[1]], *a),
+            b3Sub(points[corners[2]], *a))));
+        indices[i] = first + corners[0];
+        indices[i + 3 - last] = first + corners[1];
+        indices[i + last] = first + corners[2];
     }
 
-    b3MeshData *data = b3CreateMesh(&(b3MeshDef){
-        .vertices = points,
-        .indices = indices,
-        .vertexCount = m->mesh->vertex_count,
-        .triangleCount = count / 3,
-        .weldVertices = true,
-        .weldTolerance = BOX_PHYSICS_WELD,
-        .identifyEdges = true,
-        .clockWiseWinding = glm_mat3_det(ECS_CONST_CAST(vec3*, m->basis)) < 0
-    }, NULL, 0);
+    bool result = area > FLT_MIN;
+    if (result && s->points) {
+        ecs_os_memcpy_n(ecs_vec_grow_t(NULL, s->points, b3Vec3, vertex_count), points, b3Vec3,
+            vertex_count);
+        ecs_os_memcpy_n(ecs_vec_grow_t(NULL, s->indices, int32_t, count / 3 * 3), indices, int32_t,
+            count / 3 * 3);
+    } else if (result) {
+        result = box_physics_mesh_add(s, points, vertex_count, indices, count);
+    }
+
     ecs_os_free(indices);
-    if (data && s->compound) {
-        box_physics_compound_mesh(s->compound, data, &s->def.baseMaterial);
-    } else if (data) {
-        b3ShapeDef def = s->def;
-        def.density = 0;
-        *ecs_vec_append_t(NULL, &s->body->meshes, b3MeshData*) = data;
-        b3CreateMeshShape(s->id, &def, data, b3Vec3_one);
-    }
 
-    return data != NULL;
+    return result;
 }
 
 /** Place the mesh of a shape in the frame of the body.
@@ -321,8 +369,14 @@ void box_physics_shapes_add(
     b3BodyId id,
     PhysicsBody *body)
 {
+    ecs_vec_t points, indices;
+    ecs_vec_init_t(NULL, &points, b3Vec3, 0);
+    ecs_vec_init_t(NULL, &indices, int32_t, 0);
+    bool moves = rb->kind != RigidBodyStatic;
     box_physics_shapes_t s = {
         .world = world,
+        .points = moves ? &points : NULL,
+        .indices = &indices,
         .root = e,
         .rb = rb,
         .id = id,
@@ -342,4 +396,12 @@ void box_physics_shapes_add(
 
         box_physics_tree_add(&s, e);
     }
+
+    if (ecs_vec_count(&indices)) {
+        box_physics_mesh_add(&s, ecs_vec_first_t(&points, b3Vec3), ecs_vec_count(&points),
+            ecs_vec_first_t(&indices, int32_t), ecs_vec_count(&indices));
+    }
+
+    ecs_vec_fini_t(NULL, &points, b3Vec3);
+    ecs_vec_fini_t(NULL, &indices, int32_t);
 }
