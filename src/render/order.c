@@ -474,12 +474,14 @@ static void box_draws_rank_write(
     }
 }
 
-/** Find the anchors of the layer groups of the order: the anchors (box_draws_plane_anchor) of
- * the entities that are not their own anchor.
+/** Find the anchor (box_draws_plane_anchor) of every entity of the order, and the anchors of the
+ * layer groups: those of the entities that are not their own anchor.
+ *
+ * Siblings follow one another in the order, so an anchor above them is looked up once.
  *
  * @param world The world
- * @param d The state
- * @param anchors Receives the anchors as keys
+ * @param d The state, whose order receives the anchors
+ * @param anchors Receives the anchors of the groups as keys
  */
 static void box_draws_order_anchors(
     ecs_world_t *world,
@@ -487,36 +489,39 @@ static void box_draws_order_anchors(
     ecs_map_t *anchors)
 {
     int32_t i, count = ecs_vec_count(&d->order);
-    const box_draw_order_t *order = ecs_vec_first_t(&d->order, box_draw_order_t);
+    box_draw_order_t *order = ecs_vec_first_t(&d->order, box_draw_order_t);
+    ecs_entity_t last = 0, above = 0;
     for (i = 0; i < count; i ++) {
         ecs_entity_t e = order[i].entity;
         if (!ecs_is_alive(world, e)) {
             continue;
         }
 
-        ecs_entity_t anchor = box_draws_plane_anchor(world, d, e);
-        if (anchor && anchor != e) {
-            ecs_map_ensure(anchors, anchor);
+        ecs_entity_t parent = ecs_get_parent(world, e);
+        if (parent != last) {
+            last = parent;
+            above = parent ? box_draws_plane_anchor(world, d, parent) : 0;
+        }
+
+        order[i].anchor = above ? above : box_draws_plane_anchor(world, d, e);
+        if (order[i].anchor && order[i].anchor != e) {
+            ecs_map_ensure(anchors, order[i].anchor);
         }
     }
 }
 
-/** Get the plane record index of an entity: that of the layer group of its anchor, 0 when its
- * anchor anchors no group.
+/** Get the plane record index of the layer group of an anchor.
  *
- * @param world The world
  * @param d The state
  * @param anchors The anchors of the groups
- * @param e The entity
- * @return The plane record index, 0 for none
+ * @param anchor The anchor, 0 for none
+ * @return The plane record index, 0 when it anchors no group
  */
 static int32_t box_draws_order_plane(
-    ecs_world_t *world,
     box_render_draws_t *d,
     const ecs_map_t *anchors,
-    ecs_entity_t e)
+    ecs_entity_t anchor)
 {
-    ecs_entity_t anchor = box_draws_plane_anchor(world, d, e);
     int32_t result = 0;
     if (anchor && ecs_map_get(anchors, anchor)) {
         result = box_draws_plane_of(d, anchor);
@@ -554,7 +559,7 @@ static void box_draws_order_runs(
             continue;
         }
 
-        int32_t plane = box_draws_order_plane(world, d, &anchors, e);
+        int32_t plane = box_draws_order_plane(d, &anchors, order[i].anchor);
         ecs_map_val_t *tree = ecs_map_ensure(&d->tree_ranks, order[i].tree);
         uint32_t top = order[i].floating ? BOX_DRAWS_RANK_FLOATING : 0;
         BoxShadowSlot *bs = d->box_shadows ? ecs_get_mut(world, e, BoxShadowSlot) : NULL;

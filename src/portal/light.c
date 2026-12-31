@@ -283,10 +283,10 @@ static void box_portal_light_lights(
     int32_t sector,
     const box_portal_path_t *path)
 {
-    float near = box_portal_light_near(w, &path->apertures[path->count - 1]);
-    int32_t i, k;
+    int32_t i = w->first[sector], k;
+    float near = i >= 0 ? box_portal_light_near(w, &path->apertures[path->count - 1]) : 0;
 
-    for (i = w->first[sector]; i >= 0; i = w->next[i]) {
+    for (; i >= 0; i = w->next[i]) {
         const box_portal_light_t *l = &w->lights[i];
         float weight = l->intensity * near;
 
@@ -297,17 +297,16 @@ static void box_portal_light_lights(
         for (k = 0; k < path->count && weight > 0; k ++) {
             const box_portal_aperture_t *a = &path->apertures[k];
             vec3 d;
-            float reach = box_portal_light_reach(l->position, a);
 
             glm_vec3_sub(ECS_CONST_CAST(float*, l->position), ECS_CONST_CAST(float*, a->center),
                 d);
-            if (glm_vec3_dot(d, ECS_CONST_CAST(float*, a->normal)) * path->far[k] <= 0 ||
-                reach >= l->range)
-            {
-                weight = 0;
-            } else {
-                weight *= (1.0f - reach / l->range) * (1.0f - reach / l->range);
-            }
+
+            float ahead = glm_vec3_dot(d, ECS_CONST_CAST(float*, a->normal)) * path->far[k];
+            bool near_plane = ahead > 0 && ahead < l->range;
+            float reach = near_plane ? box_portal_light_reach(l->position, a) : l->range;
+            weight *= reach < l->range
+                ? (1.0f - reach / l->range) * (1.0f - reach / l->range)
+                : 0;
         }
 
         if (weight > BOX_PORTAL_LIGHT_FAINT) {

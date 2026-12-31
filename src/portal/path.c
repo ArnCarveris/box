@@ -105,12 +105,14 @@ static void box_portal_paths_start(
             steps[portal].cost = steps[portal].distance;
             box_portal_path_pass(portals, &portals[portal], &steps[portal]);
             steps[portal].first = portal;
+            steps[portal].sector = paths->sector;
         }
     }
 }
 
-/** Lengthen the way to a portal to the other portals of its two sectors, or of the one a warp leads
- * to, where that is better than the way they have.
+/** Lengthen the way to a portal to the other portals of the sector behind it, or of the one a warp
+ * leads to, where that is better than the way they have. Back in the sector it came through, no way
+ * gets shorter by the portal.
  *
  * @param index The index
  * @param paths The ways
@@ -127,29 +129,27 @@ static void box_portal_paths_extend(
     box_portal_step_t *steps = ecs_vec_first_t(&paths->steps, box_portal_step_t);
     const box_portal_portal_t *p = &portals[at];
     const float *out = p->link >= 0 ? portals[p->link].center : p->center;
-    int32_t side, k, next;
+    int32_t sector = p->link >= 0 || steps[at].sector == p->front ? p->back : p->front;
+    int32_t k = 0, next;
 
-    for (side = p->link >= 0 ? 1 : 0; side < 2; side ++) {
-        k = 0;
+    while ((next = box_portal_path_opening(index, sector, &k)) >= 0) {
+        const box_portal_portal_t *q = &portals[next];
 
-        while ((next = box_portal_path_opening(index, side ? p->back : p->front, &k)) >= 0) {
-            const box_portal_portal_t *q = &portals[next];
+        if (done[next] || q->scene != paths->scene) {
+            continue;
+        }
 
-            if (done[next]) {
-                continue;
-            }
+        float length = glm_vec3_distance(
+            ECS_CONST_CAST(float*, out), ECS_CONST_CAST(float*, q->center));
+        box_portal_step_t step = steps[at];
+        step.distance += length;
+        step.cost += length;
+        step.second = step.second >= 0 ? step.second : next;
+        step.sector = sector;
+        box_portal_path_pass(portals, q, &step);
 
-            float length = glm_vec3_distance(
-                ECS_CONST_CAST(float*, out), ECS_CONST_CAST(float*, q->center));
-            box_portal_step_t step = steps[at];
-            step.distance += length;
-            step.cost += length;
-            step.second = step.second >= 0 ? step.second : next;
-            box_portal_path_pass(portals, q, &step);
-
-            if (q->scene == paths->scene && step.cost < steps[next].cost) {
-                steps[next] = step;
-            }
+        if (step.cost < steps[next].cost) {
+            steps[next] = step;
         }
     }
 }

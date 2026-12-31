@@ -230,6 +230,7 @@ typedef struct box_portal_step_t {
     int32_t first;          /**< First portal on it, the portal itself in the sector it starts in,
                              *   -1 when nothing leads to the portal */
     int32_t second;         /**< Portal after the first one, -1 for none */
+    int32_t sector;         /**< Sector it comes to the portal through */
 } box_portal_step_t;
 
 /** The best ways from a point through the portals of its scene */

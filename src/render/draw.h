@@ -528,6 +528,8 @@ typedef struct box_draw_order_t {
     bool floating;          /**< The entity or an ancestor floats, so it draws after the rest */
     ecs_entity_t tree;      /**< Topmost ancestor that is not a scene root, the entity itself
                              *   without one: the entities of a tree count their ranks together */
+    ecs_entity_t anchor;    /**< Topmost 2D shape among it and its ancestors as of the last runs,
+                             *   0 for none */
 } box_draw_order_t;
 
 /** Consecutive slots of one batch that draw one after another in the draw order of a scene */
