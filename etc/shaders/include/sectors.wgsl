@@ -27,6 +27,9 @@ const SECTOR_LINKS: u32 = 4u;
 // Distance off its surface along the geometric normal of the point whose sector a fragment takes.
 const SECTOR_LOOKUP: f32 = 0.1;
 
+// Openings of the outdoors that one sphere bounds, BOX_PORTAL_SHADE_FACING_GROUP.
+const SECTOR_FACING_GROUP: u32 = 8u;
+
 // Distance along its normal within which an outdoor fragment that faces an open portal of the
 // outdoors takes the sector behind it, BOX_PORTAL_SHADE_FACING.
 const SECTOR_FACING: f32 = 4.0;
@@ -72,20 +75,36 @@ fn sector_world(relative: vec3f) -> vec3f {
 
 // The sector an outdoor point p faces into along n through an open portal of the outdoors within
 // SECTOR_FACING, 0 for none: the underside of a cover lifting off a hatch is lit as the hold below
-// it, not by the sky (box_portal_shade_sector). The portals follow the records of the block.
+// it, not by the sky (box_portal_shade_sector). The portals follow the records of the block, each
+// with the square of the distance to its center past which nothing faces it, as the sphere of each
+// SECTOR_FACING_GROUP of them, which follow the portals.
 fn sector_facing(p: vec3f, n: vec3f) -> i32 {
     let header = sector_block[0];
     let at = u32(header.z) + SECTOR_RECORD * u32(header.y);
-    let room = select(0u, (SECTOR_BLOCK - 1u - at) / 3u, at < SECTOR_BLOCK);
+    let room = select(0u, (SECTOR_BLOCK - 1u - at) * 8u / 25u, at < SECTOR_BLOCK);
     let count = min(u32(sector_block[min(at, SECTOR_BLOCK - 1u)].x), room);
     var result = 0;
     for (var i = 0u; i < count && result == 0; i++) {
+        if (i % SECTOR_FACING_GROUP == 0u) {
+            let group = sector_block[at + 1u + 3u * count + i / SECTOR_FACING_GROUP];
+            let away = group.xyz - p;
+            if (dot(away, away) > group.w) {
+                i += SECTOR_FACING_GROUP - 1u;
+                continue;
+            }
+        }
+
         let c = sector_block[at + 1u + 3u * i];
+        let up = sector_block[at + 3u + 3u * i];
+        let to_center = c.xyz - p;
+        if (dot(to_center, to_center) > up.w) {
+            continue;
+        }
+
         let r = sector_block[at + 2u + 3u * i];
-        let u = sector_block[at + 3u + 3u * i].xyz;
+        let u = up.xyz;
         let toward = normalize(cross(r.xyz, u)) * r.w;
         let d = dot(n, toward);
-        let to_center = c.xyz - p;
         let t = select(-1.0, dot(to_center, toward) / d, d > SECTOR_FACING_COS);
         let hit = n * t - to_center;
         if (t > 0.0 && t < SECTOR_FACING && abs(dot(hit, r.xyz)) <= dot(r.xyz, r.xyz) &&

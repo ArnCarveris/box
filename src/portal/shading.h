@@ -45,6 +45,9 @@ extern "C" {
  * that only grazes the opening, such as a cover folded up beside it, stays outdoors whole */
 #define BOX_PORTAL_SHADE_FACING_COS (0.7071f)
 
+/** Openings of the outdoors in a block that one sphere bounds: a point outside it skips them */
+#define BOX_PORTAL_SHADE_FACING_GROUP (8)
+
 /** Sectors whose lights through portals a block holds at most when no traversal says which are
  * seen; the nearest to the eye */
 #define BOX_PORTAL_SHADE_NEAR_SECTORS (24)

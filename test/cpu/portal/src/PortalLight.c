@@ -464,6 +464,63 @@ void PortalLight_shade_facing(void) {
     ecs_fini(world);
 }
 
+void PortalLight_shade_facing_many(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    /* A row of 20 rooms 10 apart, more than two groups of openings, each open to the south */
+    test_int(ecs_script_run(world, "row",
+        "using box.transform\n"
+        "using box.view\n"
+        "using box.portal\n"
+        "for i in 0..20 {\n"
+        "  \"room_{i}\" {\n"
+        "    Position: {10 * i, 0, 0}\n"
+        "    interior {\n"
+        "      Sector\n"
+        "      AreaVolume: {shape: [{-3, 0}, {3, 0}, {3, 6}, {-3, 6}], height: 3}\n"
+        "    }\n"
+        "    entry { Position: {0, 1.2, 0}; AreaRect: {size: {2, 2.4}, normal: {0, 0, 1}}; Portal }\n"
+        "  }\n"
+        "}\n", NULL), 0);
+    ecs_progress(world, 0.1f);
+    ecs_progress(world, 0.1f);
+
+    vec3 eye = { 0, 1.5f, -20 }, south = { 0, 0, 1 }, north = { 0, 0, -1 };
+    ecs_vec_t block, apertures;
+    int32_t i;
+    ecs_vec_init_t(NULL, &block, vec4, 0);
+    ecs_vec_init_t(NULL, &apertures, box_portal_aperture_t, 0);
+    box_portal_apertures(world, box_portal_index(world), &apertures);
+    box_portal_shade_desc_t desc = {
+        .index = box_portal_index(world),
+        .apertures = &apertures,
+        .eye = eye
+    };
+    test_bool(box_portal_shade_pack(world, &desc, &block, BOX_PORTAL_SHADE_MAX), true);
+
+    /* What faces the opening of any room takes it, up to the corners of the opening and just short
+     * of the distance; what is past either, between two rooms or facing away, stays outdoors */
+    const vec4 *b = ecs_vec_first_t(&block, vec4);
+    for (i = 0; i < 20; i ++) {
+        char name[32];
+        float x = 10.0f * (float)i;
+        ecs_os_snprintf(name, 32, "room_%d.interior", i);
+        int32_t room = portal_test_sector(world, name);
+        test_int(box_portal_shade_sector(b, (vec3){x, 1.2f, -1}, south), room);
+        test_int(box_portal_shade_sector(b, (vec3){x + 0.99f, 2.39f, -3.99f}, south), room);
+        test_int(box_portal_shade_sector(b, (vec3){x - 0.99f, 0.01f, -3.99f}, south), room);
+        test_int(box_portal_shade_sector(b, (vec3){x, 1.2f, -4.01f}, south), 0);
+        test_int(box_portal_shade_sector(b, (vec3){x + 1.01f, 1.2f, -1}, south), 0);
+        test_int(box_portal_shade_sector(b, (vec3){x + 5, 1.2f, -1}, south), 0);
+        test_int(box_portal_shade_sector(b, (vec3){x, 1.2f, -1}, north), 0);
+    }
+
+    ecs_vec_fini_t(NULL, &apertures, box_portal_aperture_t);
+    ecs_vec_fini_t(NULL, &block, vec4);
+    ecs_fini(world);
+}
+
 void PortalLight_shade_fog_chain(void) {
     ecs_world_t *world = portal_light_world();
     int32_t hall = portal_test_sector(world, "lit.hall");

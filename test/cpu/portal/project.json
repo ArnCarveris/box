@@ -161,6 +161,7 @@
                     "owner_reaches",
                     "shade_sectors",
                     "shade_facing",
+                    "shade_facing_many",
                     "shade_fog_chain",
                     "shade_unseen_fog",
                     "shade_throughs",

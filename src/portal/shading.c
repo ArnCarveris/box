@@ -9,7 +9,7 @@
  *
  * Entry: planes and links, the planes, then plane and fog of each link, nearest first. Light: index
  * (-1 the sun), openings and size; pass; the openings. After the records: the open portals of the
- * outdoors into sectors, their count, then center and sector, half width and side, up.
+ * outdoors into sectors (box_portal_shade_facings).
  */
 
 #include "shading.h"
@@ -34,9 +34,53 @@ static bool box_portal_shade_facing(
     return p->scene == desc->scene && (p->front == 0) != (p->back == 0) && a->open;
 }
 
-/** Write the openings between the outdoors and the sectors, after the records: a count, then per
- * opening its center and sector, half its width and the side of its sector (1 along the cross of
- * width and height, -1 against it), half its height.
+/** Get how many vec4 the openings between the outdoors and the sectors take.
+ *
+ * @param count The openings
+ * @return The vec4 of their count, of each and of each group
+ */
+static int32_t box_portal_shade_facings_size(
+    int32_t count)
+{
+    return 1 + 3 * count +
+        (count + BOX_PORTAL_SHADE_FACING_GROUP - 1) / BOX_PORTAL_SHADE_FACING_GROUP;
+}
+
+/** Write the sphere round what faces each group of openings.
+ *
+ * @param out The vec4 of the count, followed by the openings and room for the spheres
+ */
+static void box_portal_shade_facing_groups(
+    vec4 *out)
+{
+    int32_t i, k, count = (int32_t)out[0][0];
+    vec4 *sphere = &out[1 + 3 * count];
+    for (i = 0; i < count; i += BOX_PORTAL_SHADE_FACING_GROUP, sphere ++) {
+        int32_t end = glm_min(i + BOX_PORTAL_SHADE_FACING_GROUP, count);
+        vec3 min, max;
+        float radius = 0;
+        glm_vec3_copy(out[1 + 3 * i], min);
+        glm_vec3_copy(out[1 + 3 * i], max);
+        for (k = i + 1; k < end; k ++) {
+            glm_vec3_minv(min, out[1 + 3 * k], min);
+            glm_vec3_maxv(max, out[1 + 3 * k], max);
+        }
+
+        glm_vec3_center(min, max, *sphere);
+        for (k = i; k < end; k ++) {
+            radius = glm_max(radius, glm_vec3_distance(*sphere, out[1 + 3 * k]) +
+                sqrtf(out[3 + 3 * k][3]));
+        }
+
+        (*sphere)[3] = radius * radius;
+    }
+}
+
+/** Write the openings between the outdoors and the sectors: a count, then per opening its center
+ * and sector, half its width and the side of its sector (1 along the cross of width and height,
+ * -1 against it), half its height and its reach squared, how far what faces it lies at most.
+ *
+ * Then the sphere of each BOX_PORTAL_SHADE_FACING_GROUP of them, its center and radius squared.
  *
  * @param desc What the view sees
  * @param out The vec4 of the count, followed by room for the openings
@@ -64,11 +108,15 @@ static void box_portal_shade_facings(
             glm_vec3_copy(ECS_CONST_CAST(float*, a->right), out[2 + 3 * count]);
             out[2 + 3 * count][3] = toward >= 0 ? 1.0f : -1.0f;
             glm_vec3_copy(ECS_CONST_CAST(float*, a->up), out[3 + 3 * count]);
+            float reach = BOX_PORTAL_SHADE_FACING +
+                sqrtf(glm_vec3_norm2(out[2 + 3 * count]) + glm_vec3_norm2(out[3 + 3 * count]));
+            out[3 + 3 * count][3] = reach * reach;
             count ++;
         }
     }
 
     out[0][0] = (float)count;
+    box_portal_shade_facing_groups(out);
 }
 
 /** Get the fog of a sector.
@@ -155,7 +203,8 @@ static bool box_portal_shade_sectors(
     }
 
     records = 1 + 2 * boxes + 3 * movers;
-    size = records + BOX_PORTAL_SHADE_RECORD * sector_count + 1 + 3 * facings;
+    size = records + BOX_PORTAL_SHADE_RECORD * sector_count +
+        box_portal_shade_facings_size(facings);
     result = size <= max;
     if (result) {
         ecs_vec_grow_t(NULL, out, vec4, size);
@@ -551,10 +600,23 @@ static int32_t box_portal_shade_facing_sector(
     int32_t i, count = (int32_t)block[at][0], result = 0;
 
     for (i = 0; i < count && !result; i ++) {
+        const float *group = block[at + 1 + 3 * count + i / BOX_PORTAL_SHADE_FACING_GROUP];
+        if (!(i % BOX_PORTAL_SHADE_FACING_GROUP) &&
+            glm_vec3_distance2(ECS_CONST_CAST(float*, group), ECS_CONST_CAST(float*, p)) >
+                group[3])
+        {
+            i += BOX_PORTAL_SHADE_FACING_GROUP - 1;
+            continue;
+        }
+
         const float *c = block[at + 1 + 3 * i];
         const float *r = block[at + 2 + 3 * i];
         const float *u = block[at + 3 + 3 * i];
         vec3 toward, to_center, hit;
+        if (glm_vec3_distance2(ECS_CONST_CAST(float*, c), ECS_CONST_CAST(float*, p)) > u[3]) {
+            continue;
+        }
+
         glm_vec3_cross(ECS_CONST_CAST(float*, r), ECS_CONST_CAST(float*, u), toward);
         glm_vec3_normalize(toward);
         glm_vec3_scale(toward, r[3], toward);
