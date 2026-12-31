@@ -163,6 +163,7 @@ template CargoShipEngineRoom {
 
   BlockRoom: {
     min: {-6.5, -40}, max: {6.5, -13.5}, height: 11.9, lamp: false,
+    own_ceiling: true,
     shape: [
       {-6.5, -40}, {6.5, -40}, {6.5, -23.2}, {3.1, -23.2}, {3.1, -24.4}, {0.7, -24.4},
       {0.7, -22}, {3.1, -22}, {3.1, -23.2}, {6.5, -23.2}, {6.5, -13.5}, {-6.5, -13.5}
@@ -218,6 +219,31 @@ template CargoShipEngineRoom {
   BlockWall lift_starboard(
     along_z: true, at: 3.1, inward: 1, from: -24.5, to: -21.9, height: 11.9,
     material: BunkerMat_shipwall)
+
+  // The ceiling round the casing, which the lift's car passes through
+  ceiling_port : BunkerMat_steel {
+    Position: {-2.95, 11.85, -26.75}
+    Rotation: {1.5708, 0, 0}
+    Quad: {7.1, 26.5}
+  }
+
+  ceiling_starboard : BunkerMat_steel {
+    Position: {4.85, 11.85, -26.75}
+    Rotation: {1.5708, 0, 0}
+    Quad: {3.3, 26.5}
+  }
+
+  ceiling_aft : BunkerMat_steel {
+    Position: {1.9, 11.85, -32.25}
+    Rotation: {1.5708, 0, 0}
+    Quad: {2.6, 15.5}
+  }
+
+  ceiling_fore : BunkerMat_steel {
+    Position: {1.9, 11.85, -17.7}
+    Rotation: {1.5708, 0, 0}
+    Quad: {2.6, 8.4}
+  }
 
   lift_light : BunkerModel_wallLamp {
     Position: {1.9, 2.6, -21.84}

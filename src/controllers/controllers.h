@@ -512,8 +512,8 @@ bool box_controller_pose(
  * now. A carrier that is gone is dropped.
  *
  * @param world The world
- * @param colliders Go to where the colliders of the mover are, which is behind the mover itself
- *   until the end of the frame, to move among them
+ * @param rider The body to move among the colliders of the mover, to go to where they are, which is
+ *   behind the mover itself until the end of the frame; 0 to go to the mover
  * @param carrier The mover, 0 for none, cleared when it is gone
  * @param pose Its world transform at the last call, 16 floats as a mat4, written
  * @param p The point, moved in place
@@ -521,8 +521,8 @@ bool box_controller_pose(
  * @return Whether the point or the yaw changed
  */
 bool box_controller_ride(
-    const ecs_world_t *world,
-    bool colliders,
+    ecs_world_t *world,
+    ecs_entity_t rider,
     ecs_entity_t *carrier,
     float *pose,
     Position *p,
@@ -534,12 +534,14 @@ bool box_controller_ride(
  * the body moved, so the next box_controller_ride carries the body on from there.
  *
  * @param world The world
+ * @param rider The body
  * @param shape The shape below the feet, 0 for none
  * @param carrier The carrier, written: the mover of the shape, 0 when it moves with none
  * @param pose Its world transform, 16 floats as a mat4, written when the carrier changes
  */
 void box_controller_board(
-    const ecs_world_t *world,
+    ecs_world_t *world,
+    ecs_entity_t rider,
     ecs_entity_t shape,
     ecs_entity_t *carrier,
     float *pose);

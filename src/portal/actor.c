@@ -304,7 +304,7 @@ static void box_portal_actor_landed(
     if (mover && p_at) {
         Position was = *p_at;
         glm_mat4_copy(ECS_CONST_CAST(vec4*, mover->placed), pose);
-        box_controller_ride(world, false, &carrier, (float*)pose, p_at, r);
+        box_controller_ride(world, 0, &carrier, (float*)pose, p_at, r);
         m->at[0] += (float)(p_at->x - was.x);
         m->at[1] += (float)(p_at->y - was.y);
         m->at[2] += (float)(p_at->z - was.z);

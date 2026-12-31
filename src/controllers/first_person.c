@@ -475,7 +475,7 @@ static bool box_first_person_climb(
         glm_vec3_copy(ladder.up, up);
         *below = ladder.below;
         if (fp->climbing) {
-            box_controller_board(world, ladder.shape, &fp->carrier, fp->carrier_pose);
+            box_controller_board(world, e, ladder.shape, &fp->carrier, fp->carrier_pose);
         }
     } else if (in->held[BoxControllerForward] &&
         (box_first_person_surfaced(fp) || climbed) &&
@@ -612,10 +612,10 @@ static bool box_first_person_step(
     fp->grounded = (landed || hit.grounded) && !fp->flying;
     box_first_person_swim(world, fp, &body, &feet);
     if (fp->grounded) {
-        box_controller_board(world, hit.ground, &fp->carrier, fp->carrier_pose);
+        box_controller_board(world, e, hit.ground, &fp->carrier, fp->carrier_pose);
     } else if (fp->swimming || fp->flying) {
         ecs_entity_t room = fp->flying && InSector ? ecs_get_target(world, e, InSector, 0) : 0;
-        box_controller_board(world, room, &fp->carrier, fp->carrier_pose);
+        box_controller_board(world, e, room, &fp->carrier, fp->carrier_pose);
     }
 
     bool held = fp->grounded || fp->flying || fp->climbing || fp->swimming;
@@ -652,7 +652,8 @@ static void box_first_person_turn_velocity(
 }
 
 /** Carry a controller with the mover it stands on: to where its colliders are before it moves among
- * them, and then to where the mover is now.
+ * them, and then to where the mover is now. The feet are carried, with the eye above them: the body
+ * stands upright, so the eye of one that stands still sways as its deck leans, not its feet.
  *
  * @param it The iterator over the controllers
  * @param e The controlled entity
@@ -670,7 +671,10 @@ static void box_first_person_ride(
     Rotation *r)
 {
     float yaw = r->y;
-    if (box_controller_ride(it->world, colliders, &fp->carrier, fp->carrier_pose, p, r)) {
+    Position feet = { p->x, p->y - fp->height, p->z };
+    if (box_controller_ride(it->world, colliders ? e : 0, &fp->carrier, fp->carrier_pose, &feet,
+        r)) {
+        *p = (Position){ feet.x, feet.y + fp->height, feet.z };
         box_first_person_turn_velocity(fp, r->y - yaw);
         ecs_modified(it->stage, e, Position);
         ecs_modified(it->stage, e, Rotation);

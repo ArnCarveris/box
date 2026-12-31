@@ -217,6 +217,7 @@ static void box_seat_leave(
  * on with what was driven until they stand.
  *
  * @param world The world
+ * @param e The controlled entity
  * @param fp The controller, its seat and velocity are written
  * @param seat The seat
  * @param way The way
@@ -225,6 +226,7 @@ static void box_seat_leave(
  */
 static void box_seat_out(
     ecs_world_t *world,
+    ecs_entity_t e,
     FirstPersonController *fp,
     const DriveSeat *seat,
     const ControllerSeat *way,
@@ -243,7 +245,7 @@ static void box_seat_out(
     if (way->left <= 0) {
         glm_vec3_zero(fp->velocity);
         fp->grounded = false;
-        box_controller_board(world, fp->seat, &fp->carrier, fp->carrier_pose);
+        box_controller_board(world, e, fp->seat, &fp->carrier, fp->carrier_pose);
         fp->seat = 0;
     }
 }
@@ -381,7 +383,7 @@ bool box_seat_update(
             way->leaves ? &(box_controller_input_t){0} : in, dt);
         box_seat_look(world, fp, seat, way, in, p, r, dt);
         if (way->leaves) {
-            box_seat_out(world, fp, seat, way, p, r);
+            box_seat_out(world, e, fp, seat, way, p, r);
         }
     } else if (was) {
         r->z = 0;

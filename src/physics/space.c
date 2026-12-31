@@ -325,7 +325,7 @@ bool box_physics_space_frame(
         versor q;
         frame = *t;
         if (stepped) {
-            box_physics_carry(world, mover, &frame);
+            box_physics_carry(world, mover, true, &frame);
         }
 
         for (int32_t i = 0; i < 3; i ++) {

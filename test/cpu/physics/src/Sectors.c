@@ -111,6 +111,7 @@ static const char *sectors_house =
     "}\n"
     "ground { Position: {10, -0.5, 0}; Box: {10, 1, 10}; RigidBody: {kind: Static} }\n"
     "inside { (InSector, house.room); Position: {3, 0.5, 0}; Box: {1, 1, 1};\n"
+    "  DynamicTransform\n"
     "  RigidBody: {velocity: {6, 0, 0}, friction: 0} }\n"
     "outside { Position: {7, 0.5, 0}; Box: {1, 1, 1};\n"
     "  RigidBody: {velocity: {-6, 0, 0}, friction: 0} }\n"
@@ -190,7 +191,26 @@ void Sectors_room_moves_with_its_mover(void) {
     ecs_fini(world);
 }
 
-/** Get where the eye of the walker is in the frame of the ship.
+/** Get where the feet of the walker are in the frame of an entity.
+ *
+ * @param world The world
+ * @param name The name of the entity
+ * @param out Receives the point
+ */
+static void sectors_feet_in(
+    ecs_world_t *world,
+    const char *name,
+    dvec3 out)
+{
+    WorldTransform buf, inverse;
+    ecs_entity_t walker = ecs_lookup(world, "walker");
+    const Position *p = ecs_get(world, walker, Position);
+    float height = ecs_get(world, walker, FirstPersonController)->height;
+    box_transform_inverse(box_transform_world(world, ecs_lookup(world, name), &buf), &inverse);
+    box_transform_point(&inverse, (vec3){ (float)p->x, (float)p->y - height, (float)p->z }, out);
+}
+
+/** Get where the feet of the walker are in the frame of the ship.
  *
  * @param world The world
  * @param out Receives the point
@@ -199,10 +219,7 @@ static void sectors_aboard(
     ecs_world_t *world,
     dvec3 out)
 {
-    WorldTransform buf, inverse;
-    const Position *p = ecs_get(world, ecs_lookup(world, "walker"), Position);
-    box_transform_inverse(box_transform_world(world, ecs_lookup(world, "ship"), &buf), &inverse);
-    box_transform_point(&inverse, (vec3){ (float)p->x, (float)p->y, (float)p->z }, out);
+    sectors_feet_in(world, "ship", out);
 }
 
 /** Sail the ship and test that the walker keeps its place aboard.
@@ -286,6 +303,89 @@ void Sectors_walker_keeps_footing_on_a_lean(void) {
 
     test_int(off, 0);
     ecs_fini(world);
+}
+
+void Sectors_walker_keeps_feet_as_deck_leans(void) {
+    ecs_world_t *world = sectors_world(sectors_ship);
+    dvec3 before, after;
+    sectors_frames(world, 30);
+    sectors_aboard(world, before);
+    for (int32_t i = 1; i <= 60; i ++) {
+        ecs_set(world, ecs_lookup(world, "ship"), Rotation, { 0.001f * (float)i, 0, 0 });
+        sectors_frames(world, 1);
+    }
+
+    /* The body stands upright, so only the eye above the feet sways aboard */
+    sectors_aboard(world, after);
+    test_assert(glm_vec3_distance((vec3){ (float)before[0], (float)before[1], (float)before[2] },
+        (vec3){ (float)after[0], (float)after[1], (float)after[2] }) < 0.005f);
+
+    ecs_fini(world);
+}
+
+/** A body that floats free, with a shaft that may be a room, a car that a script moves in it, and a
+ * walker close to all its walls */
+static const char *sectors_raft =
+    "raft {\n"
+    "  Position: {0, 0, 0}\n"
+    "  DynamicTransform\n"
+    "  RigidBody\n"
+    "  keel { Position: {0, -2, 0}; Box: {8, 1, 8} }\n"
+    "  shaft { car {\n"
+    "    Position: {0, 0, 0}\n"
+    "    DynamicTransform\n"
+    "    RigidBody: {kind: Kinematic}\n"
+    "    deck { Position: {0, -0.5, 0}; Box: {2, 1, 2} }\n"
+    "    front { Position: {0, 1.5, -0.42}; Box: {2, 3, 0.2} }\n"
+    "    back { Position: {0, 1.5, 0.42}; Box: {2, 3, 0.2} }\n"
+    "    port { Position: {-0.42, 1.5, 0}; Box: {0.2, 3, 2} }\n"
+    "    starboard { Position: {0.42, 1.5, 0}; Box: {0.2, 3, 2} }\n"
+    "  } }\n"
+    "}\n"
+    "walker { Position: {0, 1.7, 0}; PortalActor\n"
+    "  box.controllers.FirstPersonController: {physics: true, ground: -100} }\n";
+
+/** Throw the raft, whose car stands and then rises, and test that the walker keeps its place in it.
+ *
+ * @param room The script of the room that the shaft is, empty for none
+ */
+static void sectors_lift(
+    const char *room)
+{
+    ecs_world_t *world = sectors_world(sectors_raft);
+    ecs_entity_t car = ecs_lookup(world, "raft.shaft.car");
+    test_int(ecs_script_run(world, "room", room, NULL), 0);
+    dvec3 before, after;
+    ecs_singleton_ensure(world, PhysicsWorld)->gravity[1] = 0;
+    ecs_singleton_modified(world, PhysicsWorld);
+    sectors_frames(world, 10);
+    sectors_feet_in(world, "raft.shaft.car", before);
+    ecs_set(world, ecs_lookup(world, "raft"), RigidBody, {
+        .density = 1000,
+        .velocity = { 6, 0, 0 }, .angular_velocity = { 0, 0.5f, 0 }
+    });
+
+    for (int32_t i = 0; i < 120; i ++) {
+        ecs_set(world, car, Position, { 0, i < 60 ? 0 : 0.02 * (i - 60), 0 });
+        sectors_frames(world, 1);
+        sectors_feet_in(world, "raft.shaft.car", after);
+        test_assert(fabs(after[0] - before[0]) < 0.005 && fabs(after[2] - before[2]) < 0.005);
+    }
+
+    test_assert(ecs_get(world, ecs_lookup(world, "walker"), FirstPersonController)->carrier == car);
+    test_assert(ecs_get(world, ecs_lookup(world, "raft"), Position)->x > 10);
+    ecs_fini(world);
+}
+
+void Sectors_walker_keeps_place_in_a_lift(void) {
+    sectors_lift("");
+}
+
+void Sectors_walker_keeps_place_in_a_lift_room(void) {
+    sectors_lift("using box.transform\nusing box.view\n"
+        "raft { shaft { Sector; Position: {0, 0, 0}\n"
+        "  AreaVolume: {shape: [{-3, -3}, {3, -3}, {3, 3}, {-3, 3}], height: 9} } }\n"
+        "walker { (InSector, raft.shaft) }\n");
 }
 
 /** A room with an opening that has a sensor, another room at the same place, and an actor */

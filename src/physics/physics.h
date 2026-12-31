@@ -126,11 +126,14 @@ void box_physics_body_clear(
  *
  * @param world The world
  * @param e The entity
+ * @param all Look above a body that is not dynamic too, for the one that carries it, such as a
+ *   platform that moves in a ship
  * @param transform Its world transform before the step, written in place
  */
 void box_physics_carry(
     const ecs_world_t *world,
     ecs_entity_t e,
+    bool all,
     WorldTransform *transform);
 
 /** Get the pose of an entity in the frame of a space, from its world position, its Rotation and

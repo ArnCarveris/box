@@ -5,7 +5,7 @@
  */
 
 #include "controllers.h"
-#include "../physics/physics.h"
+#include "mover_space.h"
 #include "../spatial/index.h"
 #include <math.h>
 
@@ -20,16 +20,19 @@ static float box_ride_yaw(
     return atan2f(-m[0][2], m[0][0]);
 }
 
-/** Get where the colliders of a mover are: where it was last drawn, and for a rigid body where the
- * step took it since.
+/** Get where the colliders of a mover are: where it was last drawn, and for a dynamic body where
+ * the step took it since. In a room of a body that moves they all went with that body; elsewhere
+ * those of a platform on it follow only in the next step.
  *
  * @param world The world
+ * @param rider The body that moves among them
  * @param mover The mover
  * @param out Receives the transform
  * @return Whether the mover was drawn yet
  */
 static bool box_ride_colliders(
-    const ecs_world_t *world,
+    ecs_world_t *world,
+    ecs_entity_t rider,
     ecs_entity_t mover,
     mat4 out)
 {
@@ -37,7 +40,9 @@ static bool box_ride_colliders(
     const WorldTransform *t = box_transform_world(world, mover, &buf);
     if (t) {
         WorldTransform now = *t;
-        box_physics_carry(world, mover, &now);
+        box_mover_space_t space = { 0 };
+        box_mover_space_find(world, rider, ecs_get(world, rider, Position), &space);
+        box_physics_carry(world, mover, space.mover != 0, &now);
         box_transform_mat4(&now, NULL, out);
     }
 
@@ -45,8 +50,8 @@ static bool box_ride_colliders(
 }
 
 bool box_controller_ride(
-    const ecs_world_t *world,
-    bool colliders,
+    ecs_world_t *world,
+    ecs_entity_t rider,
     ecs_entity_t *carrier,
     float *pose,
     Position *p,
@@ -62,7 +67,7 @@ bool box_controller_ride(
     }
 
     if (*carrier) {
-        placed = colliders ? box_ride_colliders(world, *carrier, now) :
+        placed = rider ? box_ride_colliders(world, rider, *carrier, now) :
             box_controller_pose(world, *carrier, now);
     }
 
@@ -89,7 +94,8 @@ bool box_controller_ride(
 }
 
 void box_controller_board(
-    const ecs_world_t *world,
+    ecs_world_t *world,
+    ecs_entity_t rider,
     ecs_entity_t shape,
     ecs_entity_t *carrier,
     float *pose)
@@ -100,7 +106,7 @@ void box_controller_board(
     if (mover != *carrier) {
         bool placed = mover && box_controller_pose(world, mover, now);
         *carrier = placed ? mover : 0;
-        if (placed && !box_ride_colliders(world, mover, (vec4*)pose)) {
+        if (placed && !box_ride_colliders(world, rider, mover, (vec4*)pose)) {
             ecs_os_memcpy(pose, now, ECS_SIZEOF(mat4));
         }
     }

@@ -24,14 +24,39 @@ b3WorldTransform box_physics_pose_world(
         b3InvMulWorldTransforms(b3WorldTransform_identity, pose)) : pose;
 }
 
+/** Get the dynamic body an entity is or is part of.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param all Look above a body that is not dynamic too
+ * @return The body, NULL for none
+ */
+static const PhysicsBody* box_physics_dynamic_of(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    bool all)
+{
+    const PhysicsBody *result = NULL;
+    ecs_entity_t root = ecs_has(world, e, RigidBody) ? e : box_physics_body_above(world, e);
+    while (root && !result) {
+        const PhysicsBody *body = ecs_get(world, root, PhysicsBody);
+        bool dynamic = body && b3Body_IsValid(body->id) &&
+            b3Body_GetType(body->id) == b3_dynamicBody;
+        result = dynamic ? body : NULL;
+        root = all ? box_physics_body_above(world, root) : 0;
+    }
+
+    return result;
+}
+
 void box_physics_carry(
     const ecs_world_t *world,
     ecs_entity_t e,
+    bool all,
     WorldTransform *transform)
 {
-    ecs_entity_t root = ecs_has(world, e, RigidBody) ? e : box_physics_body_above(world, e);
-    const PhysicsBody *body = root ? ecs_get(world, root, PhysicsBody) : NULL;
-    if (body && b3Body_IsValid(body->id) && b3Body_GetType(body->id) == b3_dynamicBody) {
+    const PhysicsBody *body = box_physics_dynamic_of(world, e, all);
+    if (body) {
         int32_t space = body->spaces[0];
         b3WorldTransform now = box_physics_pose_world(world, space, true,
             b3Body_GetTransform(body->id));
@@ -77,7 +102,7 @@ static float box_physics_parent(
     }
 
     if (stepped && parent) {
-        box_physics_carry(world, parent, transform);
+        box_physics_carry(world, parent, true, transform);
     }
 
     det = glm_mat3_det(transform->basis);
