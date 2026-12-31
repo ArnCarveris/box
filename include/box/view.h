@@ -184,7 +184,8 @@ ECS_ENUM(OverdrawMode, {
 ECS_STRUCT(BvhDebug, {
     bool static_tree;       /**< Boxes of the static tree, the shapes that move on change */
     bool dynamic_tree;      /**< Boxes of the dynamic tree, the shapes with DynamicTransform */
-    bool ui_tree;           /**< Boxes of the UI tree, the UI elements without a shape */
+    bool ui_tree;           /**< Boxes of the UI tree, the UI elements without a shape, those
+                             *   under one mover as one box */
     bool mover_trees;       /**< Boxes of the tree of every mover (DynamicTransform) over the
                              *   shapes under it, in its frame */
     bool leaves;            /**< Also the boxes of the entities, default true */
